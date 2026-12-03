@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="t d">
+  <title id="t">Fallkasten</title>
+  <desc id="d">Fallkasten logo: a case file drawer holding a balance scale, next to the name Fallkasten and the tagline "Case management for law firms, inside Obsidian".</desc>
+  <style>
+    .bg { fill: #f6f4ef; }
+    .ink { fill: #1f2a37; }
+    .muted { fill: #5b6675; }
+    .accent { fill: #8a5a2b; }
+    .stroke-ink { stroke: #1f2a37; }
+    .stroke-accent { stroke: #8a5a2b; }
+    .paper { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #161b22; }
+      .ink { fill: #e6edf3; }
+      .muted { fill: #9aa7b4; }
+      .accent { fill: #d4a373; }
+      .stroke-ink { stroke: #e6edf3; }
+      .stroke-accent { stroke: #d4a373; }
+      .paper { fill: #21262d; }
+    }
+    text { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  </style>
+
+  <rect class="bg" width="1200" height="320" rx="24"/>
+
+  <!-- emblem: a case file drawer (Fallkasten) holding a balance scale -->
+  <g transform="translate(96 56)">
+    <!-- files sticking out of the drawer -->
+    <rect class="paper stroke-ink" x="34" y="18" width="140" height="84" rx="6" stroke-width="5"/>
+    <rect class="paper stroke-ink" x="52" y="4" width="140" height="84" rx="6" stroke-width="5"/>
+    <!-- drawer -->
+    <rect class="accent" x="10" y="74" width="200" height="132" rx="14"/>
+    <rect class="bg" x="78" y="96" width="64" height="16" rx="8"/>
+    <!-- scale (dark in both themes, for contrast on the drawer) -->
+    <g stroke="#1f2a37" stroke-width="6" stroke-linecap="round" fill="none">
+      <line x1="110" y1="128" x2="110" y2="190"/>
+      <line x1="82" y1="190" x2="138" y2="190"/>
+      <line x1="66" y1="136" x2="154" y2="136"/>
+      <path d="M66 136 l-16 30 h32 z"/>
+      <path d="M154 136 l-16 30 h32 z"/>
+    </g>
+    <circle fill="#1f2a37" cx="110" cy="128" r="6"/>
+  </g>
+
+  <!-- name and tagline -->
+  <text class="ink" x="360" y="168" font-size="96" font-weight="700" letter-spacing="-2">Fallkasten</text>
+  <text class="muted" x="364" y="222" font-size="30">Case management for law firms, inside Obsidian</text>
+  <rect class="accent" x="364" y="246" width="88" height="6" rx="3"/>
+</svg>

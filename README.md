@@ -1,39 +1,70 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="Fallkasten — case management for law firms, inside Obsidian" width="100%">
+</p>
+
 # Fallkasten
 
-Plugin [Obsidian](https://obsidian.md) de gestion de dossiers pour un cabinet d'avocat (pratique française : JAF,
-conclusions, pièces et bordereaux, numéros RG, délais de procédure art. 641 / 642 CPC, agenda et rappels,
-correspondance via Outlook).
+An [Obsidian](https://obsidian.md) plugin that turns a vault into a case management system for a law firm,
+built around French legal practice: family court (JAF), written submissions (*conclusions*), exhibits and exhibit
+lists (*pièces* and *bordereaux*), court docket numbers (RG), procedural deadlines (articles 641 and 642 of the
+French Code of Civil Procedure), hearings, reminders and Outlook correspondence.
 
-Nécessite le plugin **Claudian**.
+The vault stays the single source of truth: every case, procedure, filing, exhibit and deadline is a Markdown note
+with typed properties. The plugin creates those notes, checks them, and keeps the derived data (next hearing,
+reminders, calendar) up to date.
 
-## Installation (développement)
+> The user interface and the in-depth documentation are in **French**.
+
+Requires the **Claudian** plugin.
+
+## Features
+
+- **Cases and procedures** – one folder per case (`2026-014 Client v. Opponent`), several procedures per case
+  (one docket number each: summary proceedings, merits, appeal, enforcement…), with their filings.
+- **Exhibits and exhibit lists** – exhibits belong to the case and have no number of their own; each filing's
+  exhibit list numbers them, and a number is never reused once communicated.
+- **Deadlines and hearings** – one note per date, computed with French public holidays and the 641/642 rules
+  (dates are flagged *to be checked* until confirmed), reminders, dashboards (Obsidian Bases), `.ics` export and
+  sync to an Outlook calendar.
+- **Correspondence** – Outlook import, filing into cases, and drafting outgoing emails that the user reviews and
+  sends from Outlook (the plugin never sends anything itself).
+- **Property checks** – every note is checked against a schema; problems are shown in a banner with one-click
+  fixes.
+- **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
+  created if missing; nothing existing is ever modified.
+- **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
+  "open case only" eye toggle, collapsed note properties (Alt+P), pause switch.
+
+## Installation (development)
 
 ```bash
-cd <coffre>/.obsidian/plugins
+cd <vault>/.obsidian/plugins
 git clone git@github.com:eflorent2020/fallkasten.git
 cd fallkasten
 npm install
-npm run build        # vérification TypeScript + tests + main.js
+npm run build        # type check + tests + main.js
 ```
 
-Puis activer « Fallkasten » dans Obsidian (Paramètres → Plugins communautaires). Au premier lancement, le plugin
-crée les dossiers système du coffre (`00 A classer` … `70 Archives`).
+Then enable **Fallkasten** in Obsidian (Settings → Community plugins).
 
-## Commandes
+`main.js` is a build output and is not committed: run `npm run build` after every clone or pull.
 
-| Commande | Rôle |
+## Scripts
+
+| Command | Purpose |
 |---|---|
-| `npm run build` | vérification TypeScript, tests, puis `main.js` |
-| `npm test` | tests des fonctions pures (`test/`) |
-| `npm run check-obsidian` | vérifie qu'Obsidian contient encore les éléments internes utilisés (après une mise à jour) |
+| `npm run build` | TypeScript check, tests, then bundle `main.js` (a failing test blocks the build) |
+| `npm test` | unit tests of the pure functions (`test/`) |
+| `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 
-## Documentation
+## Documentation (French)
 
-- `GUIDE_UTILISATEUR.md` : utilisation au quotidien
-- `DESIGN.md` : flux de données et organisation du code
-- `DICTIONNAIRE.md` : schéma des propriétés des notes
+- [`GUIDE_UTILISATEUR.md`](GUIDE_UTILISATEUR.md) – day-to-day use
+- [`DESIGN.md`](DESIGN.md) – data flow, code organisation and maintenance rules
+- [`DICTIONNAIRE.md`](DICTIONNAIRE.md) – note property schema
 
-## Confidentialité
+## Confidentiality
 
-Ce dépôt ne contient **que le code**. Les données du coffre (dossiers clients) et les fichiers que le plugin écrit
-dans son dossier (`data.json`, `journal.log`) sont exclus par `.gitignore` et ne doivent jamais être versionnés.
+This repository contains **code only**. Client data lives in the vault, outside the plugin folder. The files the
+plugin writes into its own folder (`data.json` for settings and shown reminders, `journal.log`) may contain client
+names and paths: they are excluded by `.gitignore` and must never be committed.
