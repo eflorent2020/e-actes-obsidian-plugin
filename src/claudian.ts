@@ -9,7 +9,8 @@ import type FallkastenPlugin from "./main";
  *  - installé mais désactivé → activé automatiquement (API interne du gestionnaire de plugins).
  * Le reste de Fallkasten fonctionne sans Claudian (agenda, rappels, contrôles…).
  *
- * Bouton « robot » : ouvre / ferme le panneau de Claudian, sans jamais désactiver le plugin.
+ * Bouton « robot » : ouvre / ferme le panneau de Claudian, sans jamais désactiver le plugin. L'emplacement
+ * (volet de droite, de gauche ou onglet principal) est celui du réglage de Claudian « emplacement du panneau ».
  */
 
 /** Identifiant, type de panneau et commande d'ouverture (« Toggle chat view ») de Claudian. */
@@ -75,26 +76,32 @@ export class Claudian {
     return this.app.workspace.getLeavesOfType(CLAUDIAN_VIEW)[0];
   }
 
-  /** Volet latéral qui contient le panneau (droite par défaut). */
-  private sideOf(leaf: WorkspaceLeaf | undefined): Collapsible {
+  /**
+   * Volet latéral qui contient le panneau, ou null s'il est dans la zone principale (réglage de Claudian
+   * « emplacement du panneau » = onglet principal). Sans panneau : volet de droite (emplacement par défaut).
+   */
+  private sideOf(leaf: WorkspaceLeaf | undefined): Collapsible | null {
     const ws = this.app.workspace;
-    return (leaf && leaf.getRoot() === ws.leftSplit ? ws.leftSplit : ws.rightSplit) as unknown as Collapsible;
+    const root = leaf?.getRoot();
+    if (root === ws.leftSplit) return ws.leftSplit as unknown as Collapsible;
+    if (!leaf || root === ws.rightSplit) return ws.rightSplit as unknown as Collapsible;
+    return null; // onglet de la zone principale (ou fenêtre détachée)
   }
 
-  /** Panneau affiché : présent et son volet latéral déplié. */
+  /** Panneau affiché : présent, et son volet latéral déplié s'il est dans un volet. */
   get panelOpen(): boolean {
     const leaf = this.leaf;
-    return !!leaf && !this.sideOf(leaf).collapsed;
+    return !!leaf && !this.sideOf(leaf)?.collapsed;
   }
 
-  /** Ouvre le panneau (Claudian réactivé au besoin) ou le ferme (son volet latéral se replie). */
+  /** Ouvre le panneau (Claudian réactivé au besoin) ou le ferme (onglet fermé ; volet latéral replié s'il y était). */
   async togglePanel(): Promise<void> {
     const ws = this.app.workspace;
     try {
       if (this.panelOpen) {
         const side = this.sideOf(this.leaf);
         ws.detachLeavesOfType(CLAUDIAN_VIEW);
-        side.collapse?.();
+        side?.collapse?.();
         return;
       }
       if (!isClaudianInstalled(this.app)) {
@@ -109,7 +116,7 @@ export class Claudian {
       }
       const leaf = this.leaf;
       if (leaf) await ws.revealLeaf(leaf);
-      else this.sideOf(undefined).expand?.();
+      else this.sideOf(undefined)?.expand?.();
     } catch (e) {
       await this.plugin.log("error", "claudian", "ouverture / fermeture du panneau impossible", e);
       new Notice(`Panneau Claudian : ${(e as Error).message}`);

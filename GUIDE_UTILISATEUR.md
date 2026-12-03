@@ -38,6 +38,8 @@ plugins : la vérification est faite au démarrage.
 - **Bouton robot** (en bas du volet de gauche, à côté du bouton pause) : **ouvre ou ferme le panneau** de Claudian,
   en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
   bouton ouvre sa page dans la boutique.
+- **Ouvrir Claudian comme une note** (onglet principal plutôt que volet de droite) : Paramètres → Claudian →
+  emplacement du panneau de discussion → onglet principal. Le bouton robot suit ce réglage (il ferme alors l'onglet).
 - Plugin en pause : pas de vérification ni d'activation au démarrage (le bouton robot reste utilisable).
 
 ## Propriétés repliées
