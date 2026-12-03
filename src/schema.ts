@@ -1,0 +1,566 @@
+/**
+ * Schéma des propriétés (frontmatter) par type de note.
+ * Miroir exécutable de DICTIONNAIRE.md ; AGENTS.md du coffre reste la règle.
+ * Une valeur autorisée se désigne par « type.propriété » (ex. `dossier.statut`) : le même nom de clé
+ * peut avoir un vocabulaire différent selon le type de note (statut d'un dossier ≠ statut d'une échéance).
+ */
+
+export type FieldKind = "text" | "enum" | "date" | "link" | "list" | "number" | "checkbox";
+
+/** H = saisie humaine, P = calculée par le plugin, I = posée à l'import. */
+export type Owner = "H" | "P" | "I";
+
+export interface FieldDef {
+  kind: FieldKind;
+  owner: Owner;
+  /** Valeurs proposées (enum). */
+  values?: string[];
+  /** Enum : true = valeurs libres acceptées en plus de la liste. */
+  open?: boolean;
+  /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
+  from?: "people" | "clients" | "adverses" | "avocats" | "courts";
+  default?: string | number | boolean | string[] | number[];
+  required?: boolean;
+  /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
+  optional?: boolean;
+  /** Non encore validée dans AGENTS.md : écrite seulement si le réglage « propriétés proposées » est actif. */
+  proposed?: boolean;
+  pattern?: RegExp;
+  patternHint?: string;
+  /** Lien : un texte simple est aussi accepté (ex. partie adverse sans fiche, `nous`, adresse email). */
+  allowText?: boolean;
+}
+
+/**
+ * Modèle : dossier (affaire) 1 ── 0..n procédure (1 procédure = 1 n° RG, une juridiction)
+ *          dossier 1 ── 0..n pièce   : Pièces/<pièce>/ = un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
+ *          procédure 1 ── 0..n acte  : Actes/<acte>/ = un sous-dossier par acte (note `acte` + PDF)
+ *          acte 1 ── 0..1 bordereau  : note `bordereau` dans le dossier de l'acte ; elle liste et NUMÉROTE des pièces du dossier
+ */
+export type NoteType =
+  | "dossier"
+  | "procedure"
+  | "acte"
+  | "bordereau"
+  | "piece"
+  | "personne"
+  | "juridiction"
+  | "echeance"
+  | "audience"
+  | "correspondance"
+  | "note"
+  | "chronologie"
+  | "facturation"
+  | "documentation";
+
+export type TypeSchema = Record<string, FieldDef>;
+
+const h = (kind: FieldKind, extra: Partial<FieldDef> = {}): FieldDef => ({ kind, owner: "H", ...extra });
+const p = (kind: FieldKind, extra: Partial<FieldDef> = {}): FieldDef => ({ kind, owner: "P", optional: true, ...extra });
+const imp = (kind: FieldKind, extra: Partial<FieldDef> = {}): FieldDef => ({ kind, owner: "I", optional: true, ...extra });
+
+const DOSSIER_LINK = h("link");
+const PROCEDURE_LINK = h("link");
+const TAGS = h("list", { default: [] });
+
+/**
+ * Matières (domaine du dossier), liste FERMÉE. Les 13 premières valeurs sont celles d'origine (ne pas les renommer :
+ * des dossiers les utilisent). Reprise REDACTES (TYPAFF) : JAF → divorce/garde…, CPH → prud'hommes, VENTES → vente immobilière,
+ * ADJUDICATION → saisie immobilière, ENVOI EN POSSESSION → succession, CREDIT → crédit, CONSEIL → conseil.
+ */
+export const MATIERES = [
+  // valeurs d'origine
+  "divorce",
+  "garde",
+  "succession",
+  "contrat",
+  "prud'hommes",
+  "assurances",
+  "crédit",
+  "surendettement",
+  "vente immobilière",
+  "bail",
+  "pénal",
+  "conseil",
+  "divers",
+  // famille et personnes
+  "séparation de corps",
+  "après divorce",
+  "pension alimentaire",
+  "autorité parentale",
+  "filiation",
+  "adoption",
+  "violences conjugales",
+  "régimes matrimoniaux",
+  "pacs et concubinage",
+  "libéralités",
+  "partage",
+  "protection des majeurs",
+  "état civil",
+  "nationalité",
+  "droit des étrangers",
+  // obligations et responsabilité
+  "responsabilité civile",
+  "dommage corporel",
+  "responsabilité médicale",
+  "accident de la circulation",
+  "consommation",
+  "recouvrement",
+  "voies d'exécution",
+  // immobilier
+  "bail commercial",
+  "bail rural",
+  "copropriété",
+  "construction",
+  "troubles du voisinage",
+  "saisie immobilière",
+  "urbanisme",
+  "expropriation",
+  // travail et protection sociale
+  "sécurité sociale",
+  "accident du travail",
+  "fonction publique",
+  // affaires
+  "droit des sociétés",
+  "procédures collectives",
+  "commercial",
+  "concurrence",
+  "propriété intellectuelle",
+  "données personnelles",
+  "fiscal",
+  // public, pénal et divers
+  "administratif",
+  "environnement",
+  "pénal des affaires",
+  "pénal routier",
+  "mineurs",
+  "victimes",
+];
+
+/**
+ * Rôle du client dans une procédure, liste simple (sans distinguer la juridiction), ouverte : « Autre… » permet une saisie libre.
+ * Un même rôle peut servir en plusieurs matières (ex. « requérant » en civil gracieux et devant le TA).
+ */
+export const ROLES_CLIENT = [
+  // civil, commercial, prud'homal
+  "demandeur", // engage le procès en première instance (assignation ou requête)
+  "défendeur", // celui contre qui le procès est engagé ; aussi l'administration attaquée devant le TA
+  "intervenant volontaire", // tiers qui rejoint spontanément une instance en cours
+  "intervenant forcé", // tiers attrait par une partie
+  "appelé en garantie", // ex. assureur, sous-traitant
+  "requérant", // saisit le juge par requête (gracieux, mesures non contradictoires) ; recours devant le TA
+  "tiers opposant", // conteste un jugement auquel il n'était pas partie
+  // pénal
+  "victime",
+  "partie civile", // victime qui demande réparation
+  "plaignant", // a déposé plainte, avant ou sans constitution de partie civile
+  "mis en cause", // soupçonné au stade de l'enquête
+  "gardé à vue",
+  "suspect libre",
+  "témoin assisté",
+  "mis en examen",
+  "prévenu", // tribunal de police ou correctionnel
+  "accusé", // cour d'assises ou cour criminelle départementale
+  "civilement responsable", // répond financièrement des dommages (parents, employeur)
+  "condamné", // après jugement (aménagement de peine, JAP)
+  "détenu",
+  // administratif
+  "intervenant", // tiers intéressé au maintien ou à l'annulation de la décision (ex. bénéficiaire d'un permis)
+  // selon le stade du recours
+  "appelant",
+  "intimé", // peut former appel incident
+  "demandeur au pourvoi", // Cour de cassation, Conseil d'État
+  "défendeur au pourvoi",
+  // exécution (JEX)
+  "créancier poursuivant", // ou saisissant
+  "débiteur saisi",
+];
+
+/** Natures de procédure : chacune reçoit son propre numéro (RG, pourvoi, parquet…) quand une juridiction est saisie. */
+export const NATURES_PROCEDURE = [
+  "référé", // TJ / président : un RG propre, distinct du fond
+  "référé expertise", // mesure d'instruction avant tout procès
+  "requête", // ordonnance sur requête (non contradictoire)
+  "fond", // assignation ou requête au fond
+  "divorce", // JAF : les mesures provisoires (AOMP) restent dans le même RG
+  "après divorce", // JAF : modification de résidence, pension… nouveau RG
+  "appel", // cour d'appel : RG propre à la cour (+ n° Portalis)
+  "appel à bref délai", // appel d'ordonnance de référé, de mesures provisoires…
+  "pourvoi", // Cour de cassation : numéro de pourvoi (format 26-12.345)
+  "opposition", // contre un jugement par défaut / une injonction de payer
+  "injonction de payer", // requête puis ordonnance, RG propre
+  "exécution", // JEX : contestation de saisie, délais de grâce
+  "saisie immobilière", // JEX : orientation, adjudication
+  "expertise", // suivi par le contrôle des expertises (parfois RG distinct)
+  "prud'hommes", // CPH : conciliation puis jugement dans le même RG
+  "surendettement", // commission (n° de dossier BdF) puis recours devant le juge
+  "partage judiciaire",
+  "pénal", // plainte, partie civile : n° de parquet ou d'instruction
+  "procédure participative", // conventionnelle : pas de RG avant homologation
+  "médiation",
+];
+
+/** Natures d'acte : tout ce qui s'insère dans une procédure. */
+export const NATURES_ACTE = [
+  "assignation",
+  "requête",
+  "déclaration d'appel",
+  "constitution",
+  "conclusions",
+  "conclusions récapitulatives",
+  "conclusions d'incident",
+  "communication de pièces", // l'acte se réduit à son bordereau
+  "sommation de communiquer",
+  "demande de renvoi",
+  "message RPVA", // échange avec le greffe ou le confrère via le RPVA
+  "avis du greffe", // convocation, avis de fixation, calendrier
+  "calendrier de procédure",
+  "ordonnance de mise en état",
+  "ordonnance de clôture",
+  "ordonnance sur mesures provisoires",
+  "ordonnance de référé",
+  "jugement",
+  "arrêt",
+  "signification", // acte de commissaire de justice
+  "dires à expert",
+  "rapport d'expertise",
+  "note en délibéré",
+  "dossier de plaidoirie",
+  "désistement",
+  "mémoire", // cassation
+];
+
+export const SCHEMA: Record<NoteType, TypeSchema> = {
+  dossier: {
+    numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
+    client: h("link", { from: "clients", required: true }),
+    partie_adverse: h("link", { from: "adverses", allowText: true }),
+    avocat_adverse: h("link", { from: "avocats" }),
+    matiere: h("enum", { values: MATIERES }), // liste fermée : une faute de frappe est signalée
+    statut: h("enum", { values: ["ouvert", "en attente", "sursis", "clos"], default: "ouvert", required: true }),
+    prochaine_audience: p("date", { optional: false }),
+    prochaine_echeance: p("date", { optional: false }), // CALCULÉ : échéance à venir la plus proche
+    echeance_en_retard: p("date", { optional: false }), // CALCULÉ : échéance dépassée non faite la plus ancienne
+    ouverture: h("date", { required: true }),
+    numdos_legacy: imp("text", { proposed: true, optional: false }),
+    clients_associes: h("list", { proposed: true, default: [] }),
+    autres_adverses: h("list", { proposed: true, default: [] }),
+    tiers: h("list", { proposed: true, default: [] }),
+    avocat_charge: h("text", { proposed: true }),
+    honoraires: h("enum", { proposed: true, values: ["horaire", "forfait", "aj"] }),
+    taux_horaire: h("number", { proposed: true }),
+    aj_numero: h("text", { proposed: true }),
+    cote_archive: imp("text", { proposed: true }),
+    tags: TAGS,
+  },
+  procedure: {
+    dossier: h("link", { required: true }),
+    nature: h("enum", { open: true, values: NATURES_PROCEDURE, required: true }),
+    juridiction: h("link", { from: "courts" }),
+    chambre: h("text"), // formation, cabinet du JAF, chambre de la cour
+    numero_rg: h("text"), // RG « AA/NNNNN » ; pourvoi « AA-NN.NNN » ; vide tant que non attribué
+    numero_portalis: h("text", { optional: true }), // cour d'appel
+    role_client: h("enum", { values: ROLES_CLIENT, open: true }), // liste proposée + « Autre… » (saisie libre)
+    avocat_adverse: h("link", { from: "avocats" }), // peut changer d'une procédure à l'autre (postulant en appel…)
+    date_saisine: h("date", { required: true }),
+    acte_introductif: h("link"),
+    procedure_parente: h("link"), // appel → fond, pourvoi → appel, exécution → jugement
+    statut: h("enum", { values: ["en cours", "sursis", "radiée", "jugée", "désistement", "caduque", "close"], default: "en cours", required: true }),
+    date_decision: h("date"),
+    decision: h("link"),
+    tags: TAGS,
+  },
+  acte: {
+    dossier: DOSSIER_LINK,
+    procedure: h("link", { required: true }),
+    nature: h("enum", { open: true, values: NATURES_ACTE, required: true }),
+    partie: h("enum", { values: ["nous", "adverse", "juridiction", "tiers"], required: true }),
+    numero: h("number"), // conclusions n°…
+    date: h("date", { required: true }),
+    date_communication: h("date"), // notification RPVA, signification, dépôt
+    mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
+    tags: TAGS,
+  },
+  /**
+   * Bordereau de pièces d'un acte : note dans le dossier de l'acte. C'est LUI qui numérote :
+   * `pieces` = liens vers les pièces du dossier, dans l'ordre ; le tableau « N° | Pièce | Description » du corps fait foi.
+   * Dans une procédure, une pièce garde son numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant.
+   */
+  bordereau: {
+    dossier: h("link", { required: true }),
+    procedure: h("link", { required: true }),
+    acte: h("link", { required: true }), // l'acte du même dossier
+    date_communication: h("date"),
+    pieces: h("list", { default: [] }), // liens vers les notes de pièce (Pièces/<pièce>/<pièce>.md), dans l'ordre des numéros
+    tags: TAGS,
+  },
+  /**
+   * Pièce : note `_Piece.md` dans son sous-dossier Pièces/<pièce>/, à côté de ses fichiers (un ou plusieurs PDF, images,
+   * tableurs, autres) et des conversions produites par d'autres plugins (images → PDF → OCR JSON).
+   * Pas de numéro : il est porté par le bordereau.
+   */
+  piece: {
+    dossier: h("link", { required: true }),
+    partie: h("enum", { values: ["nous", "adverse"], required: true }), // qui produit la pièce
+    description: h("text", { required: true }),
+    date_document: h("date"),
+    fichier_principal: h("link"), // le fichier communiqué / joint (en général le PDF) ; proposé par le contrôle
+    fichiers: p("list", { optional: false, default: [] }), // CALCULÉ : tous les fichiers du dossier de la pièce
+    formats: p("list", { optional: false, default: [] }), // CALCULÉ : pdf | image | tableur | texte | ocr | autre
+    ocr: p("link", { optional: false }), // CALCULÉ : résultat d'OCR (*.ocr.json) s'il existe
+    tags: TAGS,
+  },
+  personne: {
+    role: h("enum", {
+      open: true,
+      values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme"],
+    }),
+    email: h("text"),
+    telephone: h("text"),
+    adresse: h("text"),
+    cabinet: h("text"),
+    id_redactes: imp("text", { proposed: true }),
+    nature: h("enum", { proposed: true, values: ["physique", "morale"] }),
+    barreau: h("text", { proposed: true }),
+    formule_politesse: h("text", { proposed: true }),
+    tags: TAGS,
+  },
+  juridiction: {
+    ville: h("text"),
+    adresse: h("text"),
+    greffe: h("text"),
+    telephone: h("text"),
+    email: h("text"),
+    alias: imp("list", { proposed: true }),
+    tags: TAGS,
+  },
+  echeance: {
+    dossier: DOSSIER_LINK,
+    procedure: PROCEDURE_LINK,
+    nature: h("enum", { open: true, values: ["appel", "conclusions", "communication de pièces", "prescription", "relance"] }),
+    date: h("date", { required: true }),
+    point_de_depart: h("date"),
+    fondement: h("text"),
+    criticite: h("enum", { values: ["fatale", "importante", "interne"], default: "importante", required: true }),
+    rappels: h("list"),
+    statut: h("enum", { values: ["à faire", "fait", "reporté", "caduc"], default: "à faire", required: true }),
+    fait_le: h("date"),
+    date_a_verifier: p("checkbox"),
+    debut_alerte: p("date"),
+    prochain_rappel: p("date"),
+    tags: TAGS,
+  },
+  audience: {
+    dossier: h("link", { required: true }),
+    procedure: h("link", { required: true }), // une audience relève toujours d'une procédure
+
+    date: h("date", { required: true }),
+    heure: h("text", { pattern: /^\d{2}:\d{2}$/, patternHint: "HH:MM" }),
+    juridiction: h("link", { from: "courts" }),
+    salle: h("text"),
+    objet: h("enum", { open: true, values: ["plaidoirie", "AOMP", "mise en état", "délibéré", "médiation"] }),
+    rappels: h("list"),
+    statut: h("enum", { values: ["à venir", "tenue", "renvoyée", "radiée"], default: "à venir", required: true }),
+    renvoi_au: h("date"),
+    renvoi_de: h("link", { optional: true }),
+    debut_alerte: p("date"),
+    prochain_rappel: p("date"),
+    tags: TAGS,
+  },
+  correspondance: {
+    dossier: DOSSIER_LINK,
+    procedure: PROCEDURE_LINK, // renseignée si l'échange relève d'une procédure (greffe, confrère)
+    support: h("enum", { values: ["email", "courrier postal"], required: true }),
+    sens: h("enum", { values: ["entrant", "sortant"], required: true }),
+    date_reception: h("date"),
+    date_envoi: h("date"),
+    de: h("link", { allowText: true }), // personne, juridiction, `nous` ou adresse
+    a: h("list"),
+    cc: h("list", { optional: true }),
+    objet: h("text"),
+    pieces_jointes: h("list", { optional: true }),
+    envoye: p("checkbox"),
+    outlook_id: p("text"),
+    outlook_prepare_le: p("text"),
+    envoye_le: p("text"),
+    copie_msg: p("link"),
+    outlook_message_id: imp("text"),
+    importe_le: imp("text"),
+    dossier_suggere: imp("text"),
+    raison_suggestion: imp("text"),
+    tags: TAGS,
+  },
+  note: {
+    dossier: DOSSIER_LINK,
+    date: h("date"),
+    participants: h("list"),
+    tags: TAGS,
+  },
+  chronologie: {},
+  /** Facturation/ du dossier : convention d'honoraires, temps passé (autres clés libres : mode, taux_horaire, provision…). */
+  facturation: {
+    dossier: DOSSIER_LINK,
+  },
+  /** 60 Documentation/ : catalogue des délais, barèmes… */
+  documentation: {},
+};
+
+/** Dossier des procédures dans une affaire. */
+export const PROCEDURES_DIR = "Procédures";
+/** Dossier des pièces de l'affaire (un sous-dossier par pièce). */
+export const PIECES_DIR = "Pièces";
+/** Dossier des actes d'une procédure (un sous-dossier par acte). */
+export const ACTES_DIR = "Actes";
+
+/** Sous-dossiers créés pour chaque affaire (avec _Dossier.md et Chronologie.md, produits par le code). `{agenda}` = réglage. */
+export const DOSSIER_SUBFOLDERS = ["{agenda}", PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
+
+/** Sous-dossiers d'une procédure. */
+export const PROCEDURE_SUBFOLDERS = [ACTES_DIR];
+
+/** Nom du sous-dossier d'une pièce : « 2018-01-25 Livret de famille », « … (adverse) ». Pas de numéro. */
+export const pieceName = (partie: string, description: string, dateDocument?: string): string =>
+  `${dateDocument ? `${dateDocument} ` : ""}${description}${partie === "adverse" ? " (adverse)" : ""}`;
+
+/** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
+export const PIECE_NOTE = "_Piece.md";
+
+/** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<pièce>]] ». */
+export const pieceLink = (caseFolder: string, pieceFolder: string): string => `[[${caseFolder}/${PIECES_DIR}/${pieceFolder}/_Piece|${pieceFolder}]]`;
+
+/** Catégorie d'un fichier de pièce d'après son nom ; les conversions OCR sont nommées « *.ocr.json ». */
+export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" | "ocr" | "autre" {
+  const n = name.toLowerCase();
+  if (/\.ocr\.json$/.test(n)) return "ocr";
+  const ext = n.slice(n.lastIndexOf(".") + 1);
+  if (ext === "pdf") return "pdf";
+  if (["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp"].includes(ext)) return "image";
+  if (["xls", "xlsx", "xlsm", "ods", "csv"].includes(ext)) return "tableur";
+  if (["doc", "docx", "odt", "rtf", "txt"].includes(ext)) return "texte";
+  return "autre";
+}
+export const FORMAT_ORDER = ["pdf", "image", "tableur", "texte", "ocr", "autre"];
+
+/** Nom de la note bordereau d'un acte. */
+export const bordereauName = (acteName: string): string => `Bordereau - ${acteName}`;
+
+/** Champs effectifs d'un type, dans l'ordre d'écriture. */
+export function fieldsOf(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
+  return Object.entries(SCHEMA[type]).filter(([, f]) => includeProposed || !f.proposed);
+}
+
+/** Libellé « type.propriété » d'un champ. */
+export const fieldId = (type: NoteType, key: string): string => `${type}.${key}`;
+
+/** Valeurs fixes autorisées pour `type.propriété` (vide si champ libre ou dynamique). */
+export function allowedValues(type: NoteType, key: string): string[] {
+  return SCHEMA[type][key]?.values ?? [];
+}
+
+// ---------------------------------------------------------------- validation
+
+const isEmpty = (v: unknown): boolean =>
+  v === null || v === undefined || (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
+
+export interface FieldIssue {
+  key: string;
+  problem: "required" | "enum" | "date" | "number" | "pattern";
+  message: string;
+}
+
+/**
+ * Problèmes de valeur d'après le schéma (obligatoire, liste fermée, date, nombre, format), sous forme structurée :
+ * utilisé par les fenêtres de saisie (`validate`) et par le contrôle des notes existantes (`checks.ts`).
+ * Les propriétés calculées par le plugin (`P`) ne sont pas contrôlées.
+ */
+export function fieldIssues(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): FieldIssue[] {
+  const out: FieldIssue[] = [];
+  const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
+  for (const [key, f] of fieldsOf(type, includeProposed)) {
+    if (f.owner === "P") continue;
+    const v = values[key];
+    if (isEmpty(v)) {
+      if (f.required && f.owner === "H") add(key, "required", "valeur obligatoire.");
+      continue;
+    }
+    if (Array.isArray(v)) continue; // listes : pas de contrôle de valeur
+    const s = String(v).trim();
+    if (f.kind === "enum" && f.values && !f.open && !f.values.includes(s))
+      add(key, "enum", `« ${s} » n'est pas dans la liste (${f.values.length > 8 ? `choisis parmi ${f.values.length} valeurs` : f.values.join(", ")}).`);
+    if (f.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(s)) add(key, "date", "date attendue au format AAAA-MM-JJ.");
+    if (f.kind === "number" && !isFinite(Number(s))) add(key, "number", "nombre attendu.");
+    if (f.pattern && typeof v === "string" && !f.pattern.test(s)) add(key, "pattern", `format attendu ${f.patternHint ?? f.pattern.source}.`);
+  }
+  return out;
+}
+
+/** Erreurs de validation (messages en français) pour un jeu de valeurs. */
+export function validate(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): string[] {
+  return fieldIssues(type, values, includeProposed).map((i) => i.message);
+}
+
+/** Clés qui doivent figurer dans une note de ce type (même vides). `tags` reste facultatif. */
+export function requiredKeys(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
+  return fieldsOf(type, includeProposed).filter(([k, f]) => !f.optional && k !== "tags");
+}
+
+/** Valeur écrite pour une clé absente : sa valeur par défaut, `[]` pour une liste, sinon vide. */
+export const emptyValue = (f: FieldDef): unknown => f.default ?? (f.kind === "list" ? [] : null);
+
+// ---------------------------------------------------------------- YAML
+
+const NUMBER_LIKE = /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+const RESERVED = /^(true|false|yes|no|on|off|null|~)$/i;
+
+function scalar(v: unknown, kind: FieldKind): string {
+  if (typeof v === "boolean" || typeof v === "number") return String(v);
+  const s = String(v);
+  if (kind === "link" || /^\[\[/.test(s)) return JSON.stringify(s);
+  if (kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const needsQuotes =
+    s !== s.trim() ||
+    /^[-?:,[\]{}#&*!|>'"%@`]/.test(s) ||
+    /: |\s#|:$/.test(s) ||
+    NUMBER_LIKE.test(s) ||
+    RESERVED.test(s) ||
+    /^\d{4}-\d{2}-\d{2}/.test(s);
+  return needsQuotes ? JSON.stringify(s) : s;
+}
+
+/** Une valeur « lien » : "Nom" → "[[Nom]]", inchangée si déjà un lien. */
+export const asLink = (name: string): string => (/^\[\[.*\]\]$/.test(name.trim()) ? name.trim() : `[[${name.trim()}]]`);
+
+/**
+ * Bloc frontmatter complet (avec les `---`) : toutes les clés du schéma, dans l'ordre, vides si besoin.
+ * Les clés `optional` sans valeur sont omises ; les clés hors schéma présentes dans `values` sont ajoutées à la fin.
+ */
+export function renderFrontmatter(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): string {
+  const lines = ["---", `type: ${type}`];
+  const emit = (key: string, v: unknown, kind: FieldKind) => {
+    if (Array.isArray(v)) {
+      if (!v.length) lines.push(`${key}: []`);
+      else if (v.every((x) => typeof x === "number")) lines.push(`${key}: [${v.join(", ")}]`);
+      else {
+        lines.push(`${key}:`);
+        for (const x of v) lines.push(`  - ${scalar(x, kind === "list" ? "text" : kind)}`);
+      }
+    } else if (isEmpty(v)) lines.push(`${key}:`);
+    else lines.push(`${key}: ${scalar(v, kind)}`);
+  };
+  const known = new Set<string>(["type"]);
+  for (const [key, f] of fieldsOf(type, includeProposed)) {
+    known.add(key);
+    const v = values[key] !== undefined ? values[key] : f.default;
+    if (f.optional && isEmpty(v)) continue;
+    emit(key, v, f.kind);
+  }
+  for (const [key, v] of Object.entries(values)) if (!known.has(key) && !isEmpty(v)) emit(key, v, "text");
+  lines.push("---");
+  return lines.join("\n");
+}
+
+/** Corps d'une note sans son frontmatter. */
+export function stripFrontmatter(md: string): string {
+  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(md);
+  return m ? md.slice(m[0].length) : md;
+}

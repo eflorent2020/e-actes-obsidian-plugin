@@ -1,0 +1,403 @@
+import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import type FallkastenPlugin from "./main";
+import {
+  agendaFolderFor,
+  caseLink,
+  createUniqueFile,
+  DelaiType,
+  defaultRappels,
+  linkText,
+  listCases,
+  q,
+  sanitizeFileName,
+} from "./agenda";
+import { computeDeadline, DeadlineResult, formatFR, normalizeDate, nonWorkingReason, parseUnit, todayISO, Unit, weekdayFR } from "./dates";
+import { parseNumberList } from "./settings";
+import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
+
+const defaultProc = (plugin: FallkastenPlugin, caseFolder: string | null): string | null =>
+  defaultProcedure(listProcedures(plugin.app, plugin.settings, caseFolder))?.folder ?? null;
+
+const CRITICITES = ["fatale", "importante", "interne"];
+
+function dateInput(setting: Setting, value: string, onChange: (v: string) => void): HTMLInputElement {
+  let el: HTMLInputElement | null = null;
+  setting.addText((t) => {
+    t.inputEl.type = "date";
+    t.setValue(value).onChange(onChange);
+    el = t.inputEl;
+  });
+  return el as unknown as HTMLInputElement;
+}
+
+function caseDropdown(plugin: FallkastenPlugin, setting: Setting, value: string | null, onChange: (v: string | null) => void): void {
+  setting.addDropdown((d) => {
+    d.addOption("", "Cabinet (hors dossier)");
+    for (const c of listCases(plugin.app, plugin.settings)) d.addOption(c.folder, c.folder);
+    d.setValue(value ?? "").onChange((v) => onChange(v || null));
+  });
+}
+
+async function openFile(app: App, file: TFile): Promise<void> {
+  await app.workspace.getLeaf(false).openFile(file);
+}
+
+// ---------------------------------------------------------------------------
+
+export class EcheanceModal extends Modal {
+  private caseFolder: string | null;
+  private procFolder: string | null;
+  private libelle = "";
+  private nature = "";
+  private mode: "date" | "calcul" = "date";
+  private date = "";
+  private delaiCode = "";
+  private duree = 15;
+  private unite: Unit = "jours";
+  private depart = todayISO();
+  private criticite = "importante";
+  private rappels: number[];
+  private fondement = "";
+  private delais: DelaiType[] = [];
+  private result: DeadlineResult | null = null;
+  private body!: HTMLElement;
+
+  constructor(private plugin: FallkastenPlugin, caseFolder: string | null) {
+    super(plugin.app);
+    this.caseFolder = caseFolder;
+    this.procFolder = defaultProc(plugin, caseFolder);
+    this.rappels = defaultRappels(plugin.settings, "echeance", this.criticite);
+  }
+
+  async onOpen(): Promise<void> {
+    this.delais = await this.plugin.loadDelais();
+    this.titleEl.setText("Nouvelle échéance");
+    this.body = this.contentEl.createDiv();
+    this.render();
+  }
+
+  private render(): void {
+    const el = this.body;
+    el.empty();
+    const s = new Setting(el).setName("Dossier");
+    caseDropdown(this.plugin, s, this.caseFolder, (v) => {
+      this.caseFolder = v;
+      this.procFolder = defaultProc(this.plugin, v);
+      this.render();
+    });
+    if (this.caseFolder) {
+      const ps = new Setting(el).setName("Procédure").setDesc("Vide si l'échéance ne relève d'aucune procédure (ex. relance, prescription avant action).");
+      procedureDropdown(this.app, this.plugin.settings, ps, this.caseFolder, this.procFolder, (v) => (this.procFolder = v));
+    }
+
+    new Setting(el).setName("Libellé").addText((t) => {
+      t.setPlaceholder("ex. Conclusions n°2").setValue(this.libelle).onChange((v) => (this.libelle = v));
+      window.setTimeout(() => t.inputEl.focus(), 0);
+    });
+
+    new Setting(el).setName("Date").addDropdown((d) =>
+      d
+        .addOption("date", "Date connue")
+        .addOption("calcul", "Calculer à partir d'un délai")
+        .setValue(this.mode)
+        .onChange((v) => {
+          this.mode = v as "date" | "calcul";
+          this.render();
+        })
+    );
+
+    if (this.mode === "date") {
+      const ds = new Setting(el).setName("Date de l'échéance");
+      const warn = el.createDiv({ cls: "lcm-calc" });
+      const showWarn = () => {
+        warn.empty();
+        const r = this.date ? nonWorkingReason(this.date, this.plugin.settings.alsaceMoselle) : null;
+        if (r) warn.setText(`⚠ Le ${formatFR(this.date)} est un ${r}.`);
+      };
+      dateInput(ds, this.date, (v) => {
+        this.date = v;
+        showWarn();
+      });
+      showWarn();
+    } else {
+      new Setting(el).setName("Délai").addDropdown((d) => {
+        d.addOption("", "Personnalisé");
+        for (const x of this.delais) d.addOption(x.code, `${x.libelle} (${x.duree} ${x.unite})`);
+        d.setValue(this.delaiCode).onChange((v) => {
+          this.delaiCode = v;
+          const x = this.delais.find((y) => y.code === v);
+          if (x) {
+            this.duree = x.duree;
+            this.unite = x.unite;
+            this.criticite = CRITICITES.includes(x.criticite) ? x.criticite : "fatale";
+            this.rappels = defaultRappels(this.plugin.settings, "echeance", this.criticite);
+            this.fondement = x.fondement;
+            this.nature = this.nature || x.code;
+            if (!this.libelle) this.libelle = x.libelle;
+          }
+          this.render();
+        });
+      });
+      if (!this.delaiCode) {
+        new Setting(el)
+          .setName("Durée")
+          .addText((t) => {
+            t.inputEl.type = "number";
+            t.setValue(String(this.duree)).onChange((v) => {
+              this.duree = parseInt(v, 10);
+              this.recompute();
+            });
+          })
+          .addDropdown((d) =>
+            d
+              .addOptions({ jours: "jours", semaines: "semaines", mois: "mois", ans: "ans" })
+              .setValue(this.unite)
+              .onChange((v) => {
+                this.unite = parseUnit(v) ?? "jours";
+                this.recompute();
+              })
+          );
+      }
+      const x = this.delais.find((y) => y.code === this.delaiCode);
+      const ds = new Setting(el).setName("Point de départ").setDesc(x?.depart ?? "Date de l'acte ou de l'événement qui fait courir le délai");
+      dateInput(ds, this.depart, (v) => {
+        this.depart = v;
+        this.recompute();
+      });
+      el.createDiv({ cls: "lcm-calc", attr: { id: "lcm-calc" } });
+      this.recompute();
+    }
+
+    new Setting(el).setName("Nature").setDesc("ex. appel, conclusions, communication de pièces").addText((t) => t.setValue(this.nature).onChange((v) => (this.nature = v)));
+    new Setting(el).setName("Fondement").addText((t) => t.setValue(this.fondement).onChange((v) => (this.fondement = v)));
+
+    let rappelsInput: HTMLInputElement | null = null;
+    new Setting(el).setName("Criticité").addDropdown((d) => {
+      for (const c of CRITICITES) d.addOption(c, c);
+      d.setValue(this.criticite).onChange((v) => {
+        this.criticite = v;
+        this.rappels = defaultRappels(this.plugin.settings, "echeance", v);
+        if (rappelsInput) rappelsInput.value = this.rappels.join(", ");
+      });
+    });
+    new Setting(el).setName("Rappels (jours avant)").addText((t) => {
+      rappelsInput = t.inputEl;
+      t.setValue(this.rappels.join(", ")).onChange((v) => (this.rappels = parseNumberList(v)));
+    });
+
+    new Setting(el).addButton((b) => b.setButtonText("Créer").setCta().onClick(() => void this.submit()));
+  }
+
+  private recompute(): void {
+    const box = this.body.querySelector("#lcm-calc");
+    this.result = computeDeadline(this.depart, this.duree, this.unite, this.plugin.settings.alsaceMoselle);
+    if (!box) return;
+    box.empty();
+    if (!this.result) {
+      box.setText("Renseigne une durée et un point de départ.");
+      return;
+    }
+    box.createEl("div", { text: `→ ${weekdayFR(this.result.final)} ${formatFR(this.result.final)}`, cls: "lcm-calc-date" });
+    box.createEl("div", { text: this.result.explication });
+    box.createEl("div", { text: "Délais de distance non inclus. La note sera créée avec « date à vérifier ».", cls: "lcm-muted" });
+  }
+
+  private async submit(): Promise<void> {
+    const computed = this.mode === "calcul";
+    const date = computed ? this.result?.final ?? "" : normalizeDate(this.date) ?? "";
+    if (!date) return void new Notice("Date de l'échéance manquante ou invalide.");
+    if (!this.libelle.trim()) return void new Notice("Libellé manquant.");
+
+    const fm = [
+      "---",
+      "type: echeance",
+      `dossier: ${caseLink(this.caseFolder)}`,
+      `procedure: ${procedureLink(this.caseFolder, this.procFolder)}`,
+      `nature: ${this.nature ? q(this.nature) : ""}`,
+      `date: ${date}`,
+      `point_de_depart: ${computed ? this.depart : ""}`,
+      `fondement: ${this.fondement ? q(this.fondement) : ""}`,
+      `criticite: ${this.criticite}`,
+      `rappels: [${this.rappels.join(", ")}]`,
+      "statut: à faire",
+      "fait_le:",
+    ];
+    if (computed) fm.push("date_a_verifier: true");
+    fm.push("---", "", `# ${this.libelle.trim()}`, "");
+    if (computed && this.result) {
+      fm.push(
+        "> [!warning] Date calculée automatiquement, à vérifier",
+        `> ${this.result.explication}.`,
+        "> Délais de distance non inclus. Une fois vérifiée, lance la commande « Confirmer la date calculée ».",
+        ""
+      );
+    }
+    fm.push("## Notes", "");
+
+    const base = sanitizeFileName(`${date} Échéance - ${this.libelle}`);
+    const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.caseFolder), base, fm.join("\n"));
+    this.close();
+    await openFile(this.app, file);
+    this.plugin.scheduleSync();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+export interface AudienceDefaults {
+  caseFolder: string | null;
+  procFolder?: string | null;
+  objet?: string;
+  date?: string;
+  heure?: string;
+  juridiction?: string;
+  salle?: string;
+  renvoiDe?: TFile;
+}
+
+export class AudienceModal extends Modal {
+  private d: Required<Omit<AudienceDefaults, "renvoiDe">>;
+
+  constructor(private plugin: FallkastenPlugin, defaults: AudienceDefaults, private onCreated?: (file: TFile, date: string) => Promise<void>) {
+    super(plugin.app);
+    const procFolder = defaults.procFolder !== undefined ? defaults.procFolder : defaultProc(plugin, defaults.caseFolder);
+    this.d = {
+      caseFolder: defaults.caseFolder,
+      procFolder,
+      objet: defaults.objet ?? "",
+      date: defaults.date ?? "",
+      heure: defaults.heure ?? "",
+      juridiction: defaults.juridiction ?? this.caseJuridiction(defaults.caseFolder, procFolder),
+      salle: defaults.salle ?? "",
+    };
+    this.renvoiDe = defaults.renvoiDe ?? null;
+  }
+  private renvoiDe: TFile | null;
+
+  /** Juridiction de la procédure choisie ; à défaut, ancienne propriété `juridiction` du dossier. */
+  private caseJuridiction(caseFolder: string | null, procFolder: string | null): string {
+    if (!caseFolder) return "";
+    const fromProc = procedureJuridiction(this.app, this.plugin.settings, caseFolder, procFolder);
+    if (fromProc) return fromProc;
+    const c = listCases(this.app, this.plugin.settings).find((x) => x.folder === caseFolder);
+    const fm = c?.caseNote ? this.app.metadataCache.getFileCache(c.caseNote)?.frontmatter : undefined;
+    return linkText(fm?.juridiction);
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    this.titleEl.setText(this.renvoiDe ? "Renvoi : nouvelle audience" : "Nouvelle audience");
+    if (!this.renvoiDe) {
+      const s = new Setting(el).setName("Dossier");
+      caseDropdown(this.plugin, s, this.d.caseFolder, (v) => {
+        this.d.caseFolder = v;
+        this.d.procFolder = defaultProc(this.plugin, v);
+        this.d.juridiction = this.caseJuridiction(v, this.d.procFolder);
+        this.contentEl.empty();
+        this.onOpen();
+      });
+    }
+    // une audience relève toujours d'une procédure (aussi pour un renvoi d'une ancienne audience sans procédure)
+    if (this.d.caseFolder) {
+      const procs = listProcedures(this.app, this.plugin.settings, this.d.caseFolder);
+      if (!procs.length) {
+        el.createDiv({
+          cls: "lcm-calc",
+          text: "⚠ Ce dossier n'a aucune procédure. Une audience relève toujours d'une procédure (juridiction saisie, n° RG) : crée d'abord la procédure.",
+        });
+        new Setting(el).addButton((b) =>
+          b
+            .setButtonText("Créer la procédure…")
+            .setCta()
+            .onClick(() => {
+              this.close();
+              new NewProcedureModal(this.plugin, this.d.caseFolder).open();
+            })
+        );
+        return;
+      }
+      if (!this.d.procFolder || !procs.some((p) => p.folder === this.d.procFolder)) {
+        this.d.procFolder = (defaultProcedure(procs) ?? procs[0]).folder;
+        this.d.juridiction = this.caseJuridiction(this.d.caseFolder, this.d.procFolder);
+      }
+      const ps = new Setting(el).setName("Procédure").setDesc("Obligatoire : la juridiction est reprise de la procédure.");
+      procedureDropdown(
+        this.app,
+        this.plugin.settings,
+        ps,
+        this.d.caseFolder,
+        this.d.procFolder,
+        (v) => {
+          this.d.procFolder = v;
+          this.d.juridiction = this.caseJuridiction(this.d.caseFolder, v);
+          if (jurInput) jurInput.value = this.d.juridiction;
+        },
+        false
+      );
+    }
+    new Setting(el).setName("Objet").setDesc("ex. plaidoirie, mise en état, AOMP").addText((t) => t.setValue(this.d.objet).onChange((v) => (this.d.objet = v)));
+    dateInput(new Setting(el).setName("Date"), this.d.date, (v) => (this.d.date = v));
+    new Setting(el).setName("Heure").addText((t) => {
+      t.inputEl.type = "time";
+      t.setValue(this.d.heure).onChange((v) => (this.d.heure = v));
+    });
+    let jurInput: HTMLInputElement | null = null;
+    new Setting(el).setName("Juridiction").addText((t) => {
+      jurInput = t.inputEl;
+      t.setValue(this.d.juridiction).onChange((v) => (this.d.juridiction = v));
+    });
+    new Setting(el).setName("Salle").addText((t) => t.setValue(this.d.salle).onChange((v) => (this.d.salle = v)));
+    new Setting(el).addButton((b) => b.setButtonText("Créer").setCta().onClick(() => void this.submit()));
+  }
+
+  private async submit(): Promise<void> {
+    const date = normalizeDate(this.d.date);
+    if (!date) return void new Notice("Date d'audience manquante ou invalide.");
+    if (!this.d.caseFolder) return void new Notice("Choisis un dossier.");
+    if (!this.d.procFolder) return void new Notice("Une audience relève toujours d'une procédure : choisis-la (ou crée-la avec « Nouvelle procédure »).");
+    const objet = this.d.objet.trim() || "audience";
+    const jur = this.d.juridiction.trim();
+    const lines = [
+      "---",
+      "type: audience",
+      `dossier: ${caseLink(this.d.caseFolder)}`,
+      `procedure: ${procedureLink(this.d.caseFolder, this.d.procFolder)}`,
+      `date: ${date}`,
+      `heure: ${this.d.heure ? q(this.d.heure) : ""}`,
+      `juridiction: ${jur ? q(`[[${jur}]]`) : ""}`,
+      `salle: ${this.d.salle ? q(this.d.salle) : ""}`,
+      `objet: ${q(objet)}`,
+      `rappels: [${this.plugin.settings.rappelsAudience.join(", ")}]`,
+      "statut: à venir",
+      "renvoi_au:",
+    ];
+    if (this.renvoiDe) lines.push(`renvoi_de: ${q(`[[${this.renvoiDe.basename}]]`)}`);
+    lines.push(
+      "---",
+      "",
+      `# ${objet.charAt(0).toUpperCase()}${objet.slice(1)}`,
+      "",
+      "## Préparation",
+      "- [ ] Relire le dossier et les dernières écritures",
+      "- [ ] Vérifier le bordereau de pièces",
+      "- [ ] Prévenir le client",
+      "",
+      "## Compte rendu",
+      ""
+    );
+    const base = sanitizeFileName(`${date} Audience - ${objet}`);
+    const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.d.caseFolder), base, lines.join("\n"));
+    if (this.onCreated) await this.onCreated(file, date);
+    this.close();
+    await openFile(this.app, file);
+    this.plugin.scheduleSync();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}

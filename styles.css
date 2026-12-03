@@ -1,0 +1,108 @@
+/* Styles du plugin Fallkasten */
+
+.lcm-status { cursor: pointer; }
+.lcm-status-late { color: var(--text-error); font-weight: 600; }
+
+.lcm-notice { cursor: pointer; }
+
+.lcm-calc {
+  margin: 0 0 1em;
+  padding: 0.5em 0.75em;
+  border-left: 3px solid var(--interactive-accent);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.lcm-calc:empty { display: none; }
+.lcm-calc-date { font-weight: 600; font-size: var(--font-ui-medium); margin-bottom: 0.25em; }
+.lcm-muted { color: var(--text-muted); margin-top: 0.25em; }
+
+
+.lcm-mail h6 { margin: 1em 0 0.25em; }
+.lcm-attach { display: block; padding: 0.15em 0; cursor: pointer; }
+.lcm-chips { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.25em; }
+.lcm-chip { background: var(--background-modifier-border); border-radius: var(--radius-s); padding: 0.05em 0.4em; }
+.lcm-chip-x { margin-left: 0.35em; cursor: pointer; color: var(--text-muted); }
+.lcm-chip-x:hover { color: var(--text-error); }
+
+.lcm-classer { width: min(760px, 95vw); }
+.lcm-plan { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 0.5em 0.75em; margin: 0.75em 0; }
+.lcm-plan-file { font-weight: 600; }
+.lcm-plan .setting-item { padding: 0.4em 0; border-top: none; }
+.lcm-summary li { margin: 0.2em 0; }
+.lcm-errors { margin-top: 0.75em; padding: 0.5em 0.75em; border-left: 3px solid var(--text-error); background: var(--background-secondary); }
+
+/* Bandeau de correction affiché en haut d'une note (contrôle des liens dossier / procédure) */
+.lcm-note-banner {
+  flex: 0 0 auto;
+  margin: 0.5em 1em 0;
+  padding: 0.5em 0.75em;
+  border-left: 3px solid var(--color-orange);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.lcm-note-banner-title { font-weight: 600; color: var(--color-orange); margin-bottom: 0.25em; }
+.lcm-note-banner-row { display: flex; gap: 0.75em; align-items: center; justify-content: space-between; padding: 0.3em 0; border-top: 1px solid var(--background-modifier-border); }
+.lcm-note-banner-row:first-of-type { border-top: none; }
+.lcm-note-banner-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lcm-note-banner-actions { display: flex; gap: 0.35em; align-items: center; flex: 0 0 auto; justify-content: flex-end; flex-wrap: wrap; }
+.lcm-note-banner-input { width: 14em; }
+
+/* Boutons au-dessus de l'explorateur masqués (réglage « Masquer les boutons de l'explorateur », ui-control.ts).
+   Ciblés par libellé (FR/EN, deux apostrophes) puis, à défaut, par icône (noms Lucide selon les versions). */
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="Nouvelle note"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="Nouveau dossier"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="Modifier l'ordre de tri"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="Modifier l’ordre de tri"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="New note"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="New folder"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button[aria-label="Change sort order"],
+body.lcm-hide-nav-buttons .nav-header .nav-action-button:has(svg.lucide-edit, svg.lucide-square-pen, svg.lucide-folder-plus, svg.lucide-sort-asc, svg.lucide-arrow-up-narrow-wide, svg.lucide-arrow-down-wide-narrow) {
+  display: none;
+}
+
+/* Bouton « Tout développer / Tout réduire » de l'explorateur toujours masqué (hors pause ; ui-control.ts).
+   Un seul bouton qui change d'icône : repéré par ses deux icônes Lucide, puis par libellé (FR/EN). */
+body.lcm-hide-expand-all .nav-header .nav-action-button:has(svg.lucide-chevrons-up-down, svg.lucide-chevrons-down-up),
+body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Tout développer"],
+body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Tout réduire"],
+body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Expand all"],
+body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all"] {
+  display: none;
+}
+
+/* Bouton pause / reprise (bas du panneau de gauche ou ruban) : couleur d'accent quand actif, atténué en pause */
+.lcm-pause-button { color: var(--color-accent); }
+.lcm-pause-button.is-paused { color: var(--text-faint); }
+/* Bouton Claudian : couleur d'accent quand son panneau est ouvert (claudian.ts) */
+.lcm-claudian-button.is-active { color: var(--color-accent); }
+
+/* Icône à la place du numéro des dossiers racine (ui-control.ts) */
+.lcm-folder-icon { display: inline-flex; vertical-align: -2px; margin-right: 0.4em; color: var(--color-accent); }
+.lcm-folder-icon svg { width: var(--icon-s, 14px); height: var(--icon-s, 14px); }
+
+/* Context menu section "Fallkasten" */
+.menu-item.lcm-menu-title { opacity: 1; }
+.menu-item.lcm-menu-title .menu-item-title { color: var(--color-accent); font-weight: 600; }
+.menu-item.lcm-menu-title .menu-item-icon,
+.menu-item.lcm-menu-title .menu-item-icon svg { color: var(--color-accent); display: flex; }
+.menu-item.lcm-menu-item .menu-item-icon svg { color: var(--color-accent); }
+
+/* Recherche de dossier au-dessus de l'explorateur (ui-control.ts) */
+.nav-buttons-container:has(.lcm-case-search) { flex-wrap: nowrap; }
+.lcm-case-search { flex: 1 1 8em; min-width: 6em; display: flex; align-items: center; margin: 0 4px; }
+.lcm-case-search input { width: 100%; height: var(--input-height, 28px); font-size: var(--font-ui-small); }
+.lcm-case-search-sub { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.lcm-case-search { gap: 4px; }
+.lcm-new-case-button { flex: 0 0 auto; color: var(--color-accent); }
+.lcm-new-case-button:hover { color: var(--color-accent); background: var(--background-modifier-hover); }
+.lcm-new-case-button svg { stroke-width: 2.75; }
+/* Bouton « œil » : accentué quand seul le dossier ouvert est affiché */
+.lcm-eye-button.is-active { color: var(--color-accent); }
+
+/* Diagnostic de l'interface (ui-diagnostic.ts) */
+.lcm-diagnostic { width: 100%; border-collapse: collapse; font-size: var(--font-ui-small); }
+.lcm-diagnostic th, .lcm-diagnostic td { text-align: left; padding: 0.3em 0.5em; border-bottom: 1px solid var(--background-modifier-border); vertical-align: top; }
+.lcm-diagnostic tr.is-ok td:first-child { color: var(--color-green); }
+.lcm-diagnostic tr.is-absent td:first-child { color: var(--color-red); font-weight: 600; }
+.lcm-diagnostic tr.is-na td:first-child { color: var(--text-faint); }

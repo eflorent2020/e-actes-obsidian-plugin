@@ -1,0 +1,53 @@
+filters:
+  and:
+    - type == "dossier"
+    - file.inFolder("{{casesFolder}}")
+views:
+  - type: table
+    name: Dossiers en cours
+    filters:
+      and:
+        - statut != "clos"
+    order:
+      - numero_dossier
+      - file.folder
+      - client
+      - matiere
+      - statut
+      - echeance_en_retard
+      - prochaine_echeance
+      - prochaine_audience
+    sort:
+      - property: numero_dossier
+        direction: ASC
+  - type: table
+    name: Par urgence
+    filters:
+      and:
+        - statut != "clos"
+        - prochaine_echeance || prochaine_audience
+    order:
+      - prochaine_echeance
+      - prochaine_audience
+      - numero_dossier
+      - file.folder
+      - client
+      - matiere
+    sort:
+      - property: prochaine_echeance
+        direction: ASC
+  - type: table
+    name: Échéances en retard
+    filters:
+      and:
+        - statut != "clos"
+        - echeance_en_retard
+    order:
+      - echeance_en_retard
+      - numero_dossier
+      - file.folder
+      - client
+      - prochaine_echeance
+    sort:
+      - property: echeance_en_retard
+        direction: ASC

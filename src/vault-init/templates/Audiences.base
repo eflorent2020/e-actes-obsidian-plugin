@@ -1,0 +1,76 @@
+filters:
+  and:
+    - type == "audience"
+    - file.inFolder("{{casesFolder}}")
+formulas:
+  jours_restants: (note.date - today()).days
+views:
+  - type: table
+    name: Cette semaine
+    filters:
+      and:
+        - statut == "à venir"
+        - note.date >= today()
+        - note.date <= today() + "7d"
+    order:
+      - date
+      - heure
+      - formula.jours_restants
+      - dossier
+      - objet
+      - juridiction
+      - salle
+      - statut
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: À venir
+    filters:
+      and:
+        - statut == "à venir"
+        - note.date >= today()
+    order:
+      - date
+      - heure
+      - formula.jours_restants
+      - dossier
+      - objet
+      - juridiction
+      - salle
+      - statut
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: Compte rendu manquant
+    filters:
+      and:
+        - statut == "à venir"
+        - note.date < today()
+    order:
+      - date
+      - heure
+      - formula.jours_restants
+      - dossier
+      - objet
+      - juridiction
+      - salle
+      - statut
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: Toutes
+    order:
+      - date
+      - heure
+      - formula.jours_restants
+      - dossier
+      - objet
+      - juridiction
+      - salle
+      - statut
+    sort:
+      - property: date
+        direction: DESC

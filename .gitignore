@@ -1,0 +1,22 @@
+# ------------------------------------------------------------------------------------------------
+# DONNÉES DU COFFRE : ne jamais versionner (secret professionnel).
+# Ce dépôt ne contient que le code du plugin. Le coffre Obsidian (dossiers clients, agenda,
+# correspondance…) est en dehors de ce dossier ; les fichiers ci-dessous, eux, sont écrits ICI par le plugin.
+# (git n'accepte pas de commentaire en fin de ligne : un commentaire par ligne.)
+# ------------------------------------------------------------------------------------------------
+# réglages + rappels déjà affichés (clés = chemins de dossiers clients)
+data.json
+# journal (noms de dossiers, chemins)
+journal.log
+journal.old.log
+*.log
+*.msg
+*.ics
+
+# Dépendances et fichiers générés (main.js : `npm run build`)
+node_modules/
+main.js
+
+# Divers
+.DS_Store
+Thumbs.db

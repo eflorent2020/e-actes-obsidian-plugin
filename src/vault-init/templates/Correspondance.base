@@ -1,0 +1,48 @@
+filters:
+  and:
+    - type == "correspondance"
+    - file.inFolder("{{casesFolder}}")
+formulas:
+  date_courrier: if(sens == "entrant", note.date_reception, note.date_envoi)
+views:
+  - type: table
+    name: Toute la correspondance
+    order:
+      - formula.date_courrier
+      - dossier
+      - sens
+      - support
+      - de
+      - a
+      - objet
+    sort:
+      - property: formula.date_courrier
+        direction: DESC
+  - type: table
+    name: Reçue
+    filters:
+      and:
+        - sens == "entrant"
+    order:
+      - date_reception
+      - dossier
+      - support
+      - de
+      - objet
+    sort:
+      - property: date_reception
+        direction: DESC
+  - type: table
+    name: Envoyée
+    filters:
+      and:
+        - sens == "sortant"
+    order:
+      - date_envoi
+      - dossier
+      - support
+      - a
+      - objet
+    sort:
+      - property: date_envoi
+        direction: DESC

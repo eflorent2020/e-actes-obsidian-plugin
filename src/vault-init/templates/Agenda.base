@@ -1,0 +1,117 @@
+filters:
+  and:
+    - type == "echeance" || type == "audience"
+    - file.inFolder("{{casesFolder}}") || file.inFolder("{{officeFolder}}")
+formulas:
+  jours: (note.date - today()).days
+views:
+  - type: table
+    name: Aujourd'hui
+    filters:
+      and:
+        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - note.date >= today()
+        - note.date < today() + "1d"
+    order:
+      - heure
+      - file.name
+      - dossier
+      - criticite
+    sort:
+      - property: heure
+        direction: ASC
+  - type: table
+    name: En retard
+    filters:
+      and:
+        - type == "echeance"
+        - statut == "à faire"
+        - note.date < today()
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+      - criticite
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: 7 prochains jours
+    filters:
+      and:
+        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - note.date >= today()
+        - note.date <= today() + "7d"
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+      - heure
+      - criticite
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: 30 prochains jours
+    filters:
+      and:
+        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - note.date >= today()
+        - note.date <= today() + "30d"
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+      - heure
+      - criticite
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: En alerte
+    filters:
+      and:
+        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - note.debut_alerte <= today()
+        - note.date > today() + "7d"
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+      - criticite
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: Audiences sans compte rendu
+    filters:
+      and:
+        - type == "audience"
+        - statut == "à venir"
+        - note.date < today()
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+    sort:
+      - property: date
+        direction: ASC
+  - type: table
+    name: Dates à vérifier
+    filters:
+      and:
+        - date_a_verifier == true
+        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+    order:
+      - date
+      - formula.jours
+      - file.name
+      - dossier
+    sort:
+      - property: date
+        direction: ASC

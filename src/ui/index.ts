@@ -1,0 +1,97 @@
+import { Notice } from "obsidian";
+import type FallkastenPlugin from "../main";
+import type { UiContext, UiFeature } from "./feature";
+import { MenuHiding } from "./menu-hiding";
+import { ExplorerCss } from "./explorer-css";
+import { FolderIcons } from "./folder-icons";
+import { CaseView } from "./case-view";
+import { ExplorerToolbar } from "./explorer-toolbar";
+import { SidebarButtons } from "./sidebar-buttons";
+import { PropertiesFold } from "./properties-fold";
+import { UiDiagnostic } from "./diagnostic";
+import { renderUiSettings } from "./settings-section";
+
+export { OWN_MENU_SECTION } from "./menu-hiding";
+
+/**
+ * Interface du plugin dans Obsidian : pause / reprise et retouches de l'interface d'Obsidian.
+ *
+ *   menu-hiding.ts       entrées du clic droit masquées
+ *   explorer-css.ts      boutons natifs et fichiers masqués dans l'explorateur (CSS)
+ *   folder-icons.ts      icônes à la place des numéros des dossiers racine
+ *   case-view.ts         « 10 Dossiers » : tri Z→A, dossier ouvert, œil, repli
+ *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
+ *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche
+ *   properties-fold.ts   propriétés repliées (Alt+P)
+ *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
+ *   explorer-api.ts      SEUL accès à l'API interne de l'explorateur
+ *   settings-section.ts  section « Interface » des réglages
+ *
+ * Pour ajouter une fonction : un fichier qui implémente UiFeature (feature.ts), ajouté à `features` ci-dessous.
+ *
+ * INTERRUPTEUR DANS LE CODE : `false` désactive toute l'interface (pas de pause, pas de retouche, pas de réglages).
+ */
+export const UI_CONTROL_ENABLED = true;
+
+export class UiControl implements UiContext {
+  readonly propertiesFold: PropertiesFold;
+  private readonly features: UiFeature[];
+
+  constructor(readonly plugin: FallkastenPlugin) {
+    const cases = new CaseView(this);
+    this.propertiesFold = new PropertiesFold(this);
+    this.features = [
+      new MenuHiding(this),
+      new ExplorerCss(this),
+      new FolderIcons(this),
+      cases,
+      new ExplorerToolbar(this, cases),
+      new SidebarButtons(this, () => this.togglePause()),
+      this.propertiesFold,
+      new UiDiagnostic(plugin),
+    ];
+  }
+
+  /** Le plugin est-il en pause ? (toujours non si l'interface est désactivée dans le code) */
+  get paused(): boolean {
+    return UI_CONTROL_ENABLED && this.plugin.settings.paused;
+  }
+
+  /** Interface active : interrupteur du code et pas de pause (lu par chaque fonction). */
+  get active(): boolean {
+    return UI_CONTROL_ENABLED && !this.paused;
+  }
+
+  register(): void {
+    if (!UI_CONTROL_ENABLED) return;
+    this.plugin.addCommand({ id: "pause-reprise", name: "Mettre en pause / reprendre le plugin", callback: () => void this.togglePause() });
+    for (const f of this.features) f.register?.();
+    this.plugin.app.workspace.onLayoutReady(() => this.applyAll());
+    this.plugin.register(() => this.features.forEach((f) => f.dispose?.()));
+  }
+
+  /** Réapplique toutes les fonctions (réglage modifié, pause, démarrage). */
+  applyAll(): void {
+    for (const f of this.features) f.apply?.();
+  }
+
+  /** Après un changement de pause (bouton, commande ou réglage). */
+  async onPauseChanged(): Promise<void> {
+    this.applyAll();
+    if (this.active) this.propertiesFold.apply(true);
+    await this.plugin.onPauseChanged();
+  }
+
+  async togglePause(): Promise<void> {
+    const s = this.plugin.settings;
+    s.paused = !s.paused;
+    await this.plugin.saveSettings();
+    await this.onPauseChanged();
+    new Notice(s.paused ? "⏸ Fallkasten en pause : menus, bandeaux, synchronisation et rappels suspendus." : "▶ Fallkasten repris.");
+  }
+
+  /** Section « Interface » des réglages (rien si l'interface est désactivée dans le code). */
+  settingsSection(el: HTMLElement, save: () => Promise<void>): void {
+    if (UI_CONTROL_ENABLED) renderUiSettings(this, el, save);
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "fallkasten",
+  "version": "0.1.0",
+  "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node scripts/run-tests.mjs && node esbuild.config.mjs production",
+    "check-obsidian": "node scripts/check-obsidian.mjs",
+    "test": "node scripts/run-tests.mjs"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.21.5",
+    "obsidian": "^1.8.7",
+    "tslib": "^2.6.2",
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,0 +1,112 @@
+# Design — flux de données
+
+Principe : **le coffre (Markdown + frontmatter) est la source de vérité.** Chaque propriété a un seul
+propriétaire (humain ou plugin, voir `DICTIONNAIRE.md`) ; il n'y a jamais de synchronisation bidirectionnelle.
+
+```
+Entrées                         Coffre (vérité)                    Sorties
+───────                         ───────────────                    ───────
+Outlook EXPORT ──import──▶ 00 A classer ──classer──▶ 10 Dossiers/<dossier>/…
+Saisie (notes, commandes) ─────────────────────────────────▶ Agenda/, Correspondance/, …
+REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu]
+                                     │
+                     metadataCache / vault events (debounce)
+                                     ▼
+                              plugin : sync()  ──▶ propriétés P (prochaine_audience, prochain_rappel…)
+                                     │          ──▶ agenda.ics (racine), calendrier Outlook « Fallkasten », rappels ; tableau de bord Agenda.base (onglet)
+                                     │          ──▶ Outlook : brouillon pré-rempli ; envoi constaté → envoye: true
+                                     ▼
+                         index SQLite (sql.js) [prévu]  ──▶ requêtes/agrégats (soldes, relances)
+                         + archive REDACTES lecture seule    ──▶ propriétés P de facturation
+```
+
+- **Schéma** : `src/schema.ts` décrit chaque type de note (clés, ordre, origine, valeurs `type.propriété`).
+  Les créations (« Nouveau dossier », « Nouvelle procédure », fiches personnes) écrivent toutes les clés, vides si besoin.
+- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) → actes (un sous-dossier chacun) ; les pièces appartiennent
+  au dossier (un sous-dossier chacune, sans numéro) ; le bordereau d'un acte (note dans son sous-dossier) liste et
+  numérote des pièces du dossier. Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts`.
+- **Fichiers de pièce** : `Pièces/<pièce>/` = `_Piece.md` + fichiers (PDF, images, tableurs…) + conversions déposées par
+  d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui recalcule
+  `fichiers` / `formats` / `ocr` (propriétés P) ; `fichier_principal` (H) est proposé par le contrôle.
+  Images des dossiers et de « 00 A classer » (PNG, JPEG, WebP) : clic droit ou commande « Pivoter de 90° » (horaire / antihoraire), enregistrée
+  à la place de l'original (`src/image-rotate.ts`).
+- **Contrôle des propriétés** (`src/checks.ts`, à chaque synchronisation, piloté par `schema.ts` ; hors archives et
+  « 00 A classer ») : (1) emplacement : `dossier` / `procedure` = dossier et procédure où se trouve la note,
+  `numero_dossier` = préfixe ; (2) générique, tous types : clés absentes, valeurs (`fieldIssues` : obligatoire, liste
+  fermée, date, nombre, format), liens (cassé, mauvais dossier source `from`, texte au lieu d'un lien).
+  Chaque anomalie porte une correction sûre (`fix`) ou des choix (`choices`) ; elle s'affiche dans un **bandeau en haut
+  de la note** (Corriger / liste + Appliquer). Commande « Corriger les propriétés des notes » pour le coffre entier.
+- **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
+  pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
+  export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
+  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ;
+  - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
+    masqués (CLAUDE.md, AGENTS.md + réglage) ;
+  - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
+  - `case-view.ts` : « 10 Dossiers » trié de Z à A (`casesReverseSort`) ; dossier ouvert (celui du fichier actif, ou
+    du dernier tant qu'un onglet en montre un fichier, un seul à la fois) ; œil (`showAllCases`) qui bascule seul
+    (fermé dès qu'un dossier est ouvert, ouvert sinon) ; aucun dossier ouvert → « 10 Dossiers » replié ;
+  - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (retiré du
+    clic droit), recherche approchée (nom, client, partie adverse → `_Dossier.md`), œil ;
+  - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ;
+  - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
+    chaque note affichée (DOM `.metadata-container`, clic sur son titre) ; un clic manuel tient tant que la même note
+    reste affichée ;
+  - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
+  - `settings-section.ts` : section « Interface » des réglages.
+- **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
+  « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
+  jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
+  fichiers dans `src/vault-init/templates/` (loader esbuild « text »), avec `{{casesFolder}}` / `{{officeFolder}}`.
+- **Dépendance Claudian** (`src/claudian.ts`, isolé) : au démarrage, notice si Claudian n'est pas installé, activation
+  automatique s'il est désactivé (API interne `enablePluginAndSave`) ; bouton robot = ouverture / fermeture du
+  panneau, jamais de désactivation. Le reste du plugin ne dépend pas de Claudian pour fonctionner.
+- **Éléments internes d'Obsidian** (tri / repli de l'explorateur, barre de l'explorateur, propriétés, menus, gestion
+  des plugins) : vérifiés au démarrage par `src/ui/diagnostic.ts` (notice une fois par changement, `journal.log`,
+  commande « Diagnostic de l'interface ») et hors Obsidian par `npm run check-obsidian` (`scripts/check-obsidian.mjs`,
+  liste `scripts/obsidian-internals.json`). Toute nouvelle dépendance interne doit être ajoutée aux deux.
+- **Coffre → plugin** : lecture seule du frontmatter via `metadataCache`, déclenchée par les événements du coffre
+  (`changed`, `delete`, `rename`) et un intervalle ; idempotent.
+- **Plugin → coffre** : uniquement les propriétés `P` (via `processFrontMatter`), réécrites seulement si la valeur change.
+- **Index SQLite (prévu)** : dérivé, jetable, reconstruit depuis le coffre ; hors synchronisation de fichiers.
+  L'archive REDACTES (historique, documents, journaux) y est importée en lecture seule, pas en notes.
+- **Jointures** : `numero_dossier`, `numdos_legacy`, `id_redactes` — jamais un chemin de fichier.
+- Tableaux de bord : `20 Tableaux de bord/*.base` filtrent sur `type` et les propriétés du dictionnaire.
+
+## Organisation du code et maintenance
+
+```
+src/
+  main.ts              point d'entrée : assemble les modules, petite interface stable pour les autres
+                       (settings, items, anomalies, log, scheduleSync, saveSettings, loadDelais, activateView)
+  core/                journal.ts (journal.log), store.ts (data.json : réglages + rappels affichés, réparation
+                       et suivi des chemins)
+  sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
+                       reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
+  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »),
+                       agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
+  settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
+  schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux
+  agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; ics.ts, outlook-calendar.ts : exports
+  dossier.ts, procedure.ts, pieces.ts, bordereau.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
+  claudian.ts          dépendance au plugin Claudian (isolée)
+  vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
+  ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature
+test/                  tests des fonctions pures (`npm test`) ; obsidian-stub.ts remplace le module « obsidian »
+scripts/               check-obsidian.mjs (+ obsidian-internals.json), run-tests.mjs, windows/ (Outlook)
+```
+
+Règles :
+
+- **Une fonction d'interface = un fichier dans `src/ui/`** qui implémente `UiFeature` (`register` / `apply` /
+  `dispose`) et lit `ctx.active` (pause). L'ajouter à la liste `features` de `ui/index.ts`.
+- **API interne de l'explorateur : uniquement via `src/ui/explorer-api.ts`.** Toute autre dépendance interne
+  d'Obsidian (classe CSS, méthode non documentée) s'ajoute à `ui/diagnostic.ts` **et** à
+  `scripts/obsidian-internals.json`.
+- **Logique pure séparée de l'accès à Obsidian** (ex. `casesFolderItems`, `vaultSpec`, `computeDeadline`,
+  `proposeNumbers`) et testée dans `test/`. Un commentaire « (fonction pure, testée) » doit correspondre à un test.
+- **`main.ts` reste un assembleur** : une nouvelle fonction va dans le module de son thème (`actions/`, `sync/`,
+  `ui/`…) ; une commande s'ajoute dans `actions/commands.ts` (ne jamais changer l'`id` d'une commande existante :
+  les raccourcis clavier y sont attachés).
+- `npm run build` = vérification TypeScript (src et tests) + tests + empaquetage : un test qui échoue bloque le build.
+- Après une mise à jour d'Obsidian : `npm run check-obsidian` (voir `GUIDE_UTILISATEUR.md`).

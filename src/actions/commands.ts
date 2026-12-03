@@ -1,0 +1,86 @@
+import { Command } from "obsidian";
+import { isActive } from "../agenda";
+import { importFromOutlook } from "../import";
+import { resolveBundle, startClassement } from "../classer";
+import { NewMailModal, checkSent, isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
+import { NewCaseModal } from "../dossier";
+import { FixLinksModal } from "../checks";
+import { syncOutlookCalendar } from "../outlook-calendar";
+import { isRotatable, rotateWithNotice } from "../image-rotate";
+import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
+import { NewBordereauModal, acteOfPath } from "../bordereau";
+import { NewMeetingNoteModal } from "../notes";
+import { NewProcedureModal } from "../procedure";
+import type FallkastenPlugin from "../main";
+import { activeCase, activeItem, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
+
+/**
+ * Commandes de la palette (Ctrl+P), par thème. Les identifiants (`id`) ne doivent pas changer : les raccourcis
+ * clavier de l'utilisateur y sont attachés. Commandes ajoutées ailleurs : pause (ui/index.ts), Alt+P
+ * (ui/properties-fold.ts), diagnostic (ui/diagnostic.ts), structure du coffre (vault-init/).
+ */
+
+/** Commande disponible seulement si `when()` renvoie une valeur (sinon grisée dans la palette). */
+function when<T>(id: string, name: string, test: () => T | null | false | undefined, run: (v: T) => void): Command {
+  return {
+    id,
+    name,
+    checkCallback: (checking) => {
+      const v = test();
+      if (!v) return false;
+      if (!checking) run(v);
+      return true;
+    },
+  };
+}
+
+export function registerCommands(plugin: FallkastenPlugin): void {
+  const p = plugin;
+  const active = () => p.app.workspace.getActiveFile();
+  const commands: Command[] = [
+    // dossiers, procédures, annuaire
+    { id: "nouveau-dossier", name: "Nouveau dossier", callback: () => new NewCaseModal(p).open() },
+    { id: "nouvelle-procedure", name: "Nouvelle procédure", callback: () => new NewProcedureModal(p, activeCase(p)).open() },
+    {
+      id: "nouvelle-personne",
+      name: "Nouvelle personne",
+      callback: () => {
+        const f = active();
+        new NewPersonModal(p, f ? peopleSubfolderOf(f.path, p.settings) : null).open();
+      },
+    },
+    { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
+    when("nouveau-bordereau", "Nouveau bordereau de l'acte", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
+    when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
+    { id: "corriger-liens", name: "Corriger les propriétés des notes", callback: () => new FixLinksModal(p).open() },
+
+    // agenda
+    { id: "nouvelle-echeance", name: "Nouvelle échéance", callback: () => newEcheance(p) },
+    { id: "nouvelle-audience", name: "Nouvelle audience", callback: () => newAudience(p) },
+    when("marquer-fait", "Marquer l'échéance comme faite / l'audience comme tenue", () => { const it = activeItem(p); return it && isActive(it) && it; }, (it) => void markDone(p, it)),
+    when("confirmer-date", "Confirmer la date calculée", () => { const it = activeItem(p); return it && it.aVerifier && it; }, (it) => void confirmDate(p, it)),
+    when("renvoyer-audience", "Renvoyer l'audience (créer la suivante)", () => { const it = activeItem(p); return it && it.kind === "audience" && isActive(it) && it; }, (it) => renvoi(p, it)),
+    { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },
+    { id: "ouvrir-aujourdhui", name: "Ouvrir l'agenda (tableau de bord)", callback: () => void p.activateView() },
+    { id: "exporter-ics", name: "Exporter l'agenda (.ics)", callback: () => void p.sync.exportIcs(true) },
+    when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => outlookAvailable(), () => void syncOutlookCalendar(p, true)),
+
+    // courriels (Outlook : envoi par l'utilisateur seulement, règle 10)
+    { id: "nouveau-courriel", name: "Nouveau courriel", callback: () => new NewMailModal(p, activeCase(p)).open() },
+    when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return outlookAvailable() && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
+    when("verifier-envois-outlook", "Vérifier les envois Outlook", () => outlookAvailable(), () => void checkSent(p, true)),
+    when("importer-outlook", "Importer le dossier Outlook (EXPORT) dans la boîte de réception", () => outlookAvailable(), () => void importFromOutlook(p)),
+    when("classer-courriel", "Classer ce courriel dans un dossier…", () => { const f = active(); return f && resolveBundle(p, f); }, (b) => void startClassement(p, [b])),
+
+    // images
+    ...[true, false].map((clockwise) =>
+      when(
+        clockwise ? "pivoter-image-horaire" : "pivoter-image-antihoraire",
+        clockwise ? "Pivoter l'image de 90° (sens horaire)" : "Pivoter l'image de 90° (sens antihoraire)",
+        () => { const f = active(); return f && isRotatable(f, p.settings) && f; },
+        (f) => void rotateWithNotice(p, f, clockwise)
+      )
+    ),
+  ];
+  for (const c of commands) p.addCommand(c);
+}

@@ -1,0 +1,36 @@
+filters:
+  and:
+    - type == "procedure"
+    - file.inFolder("{{casesFolder}}")
+views:
+  - type: table
+    name: Procédures en cours
+    filters:
+      and:
+        - statut == "en cours" || statut == "sursis"
+    order:
+      - dossier
+      - nature
+      - juridiction
+      - chambre
+      - numero_rg
+      - role_client
+      - avocat_adverse
+      - date_saisine
+      - statut
+    sort:
+      - property: date_saisine
+        direction: DESC
+  - type: table
+    name: Toutes les procédures
+    order:
+      - dossier
+      - nature
+      - juridiction
+      - numero_rg
+      - statut
+      - date_decision
+      - procedure_parente
+    sort:
+      - property: date_saisine
+        direction: DESC

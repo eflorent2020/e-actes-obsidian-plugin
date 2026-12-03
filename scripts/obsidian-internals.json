@@ -1,0 +1,100 @@
+{
+  "_comment": "Éléments internes (non documentés) d'Obsidian dont dépend le plugin. Lu par scripts/check-obsidian.mjs (recherche dans le code d'Obsidian). Tenir à jour avec src/ui/diagnostic.ts (vérification au démarrage) ; l'accès à l'explorateur est regroupé dans src/ui/explorer-api.ts.",
+  "items": [
+    {
+      "needle": "getSortedFolderItems",
+      "feature": "Tri Z→A et filtre « œil » de 10 Dossiers",
+      "where": "src/ui/explorer-api.ts wrapFolderSort (utilisé par ui/case-view.ts)"
+    },
+    {
+      "needle": "requestSort",
+      "feature": "Retri de l'explorateur après un changement",
+      "where": "src/ui/explorer-api.ts requestSort"
+    },
+    {
+      "needle": "fileItems",
+      "feature": "Repli de 10 Dossiers quand aucun dossier n'est ouvert",
+      "where": "src/ui/explorer-api.ts collapseFolders"
+    },
+    {
+      "needle": "setCollapsed",
+      "feature": "Repli de 10 Dossiers quand aucun dossier n'est ouvert",
+      "where": "src/ui/explorer-api.ts collapseFolders"
+    },
+    {
+      "needle": "nav-header",
+      "feature": "Barre de l'explorateur (+, recherche, œil)",
+      "where": "src/ui/explorer-api.ts explorerToolbar"
+    },
+    {
+      "needle": "nav-buttons-container",
+      "feature": "Barre de l'explorateur (+, recherche, œil)",
+      "where": "src/ui/explorer-api.ts explorerToolbar"
+    },
+    {
+      "needle": "nav-action-button",
+      "feature": "Barre de l'explorateur ; masquage des boutons natifs",
+      "where": "src/ui/explorer-api.ts toolbarButton, styles.css"
+    },
+    {
+      "needle": "Auto-reveal current file",
+      "feature": "Position de la recherche et de l'œil (libellé anglais ; le français est vérifié au démarrage)",
+      "where": "src/ui/explorer-api.ts REVEAL_LABEL (ui/explorer-toolbar.ts)"
+    },
+    {
+      "needle": "nav-files-container",
+      "feature": "Icônes des dossiers racine ; fichiers masqués",
+      "where": "src/ui/explorer-api.ts explorerFiles, ui/explorer-css.ts hiddenPathsCss"
+    },
+    {
+      "needle": "nav-folder-title-content",
+      "feature": "Icônes des dossiers racine",
+      "where": "src/ui/folder-icons.ts"
+    },
+    {
+      "needle": "metadata-container",
+      "feature": "Propriétés repliées (Alt+P)",
+      "where": "src/ui/properties-fold.ts"
+    },
+    {
+      "needle": "metadata-properties-heading",
+      "feature": "Propriétés repliées (Alt+P)",
+      "where": "src/ui/properties-fold.ts"
+    },
+    {
+      "needle": "is-collapsed",
+      "feature": "Propriétés repliées (Alt+P)",
+      "where": "src/ui/properties-fold.ts"
+    },
+    {
+      "needle": "workspace-drawer-vault-actions",
+      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban)",
+      "where": "src/ui/sidebar-buttons.ts"
+    },
+    {
+      "needle": "enablePluginAndSave",
+      "feature": "Activation automatique de Claudian (dépendance)",
+      "where": "src/claudian.ts ensure"
+    },
+    {
+      "needle": "executeCommandById",
+      "feature": "Bouton Claudian (ouverture du panneau)",
+      "where": "src/claudian.ts togglePanel"
+    },
+    {
+      "needle": "titleEl",
+      "feature": "Masquage d'entrées du clic droit",
+      "where": "src/ui/menu-hiding.ts"
+    },
+    {
+      "needle": "chevrons-up-down",
+      "feature": "Masquage du bouton « Tout développer / Tout réduire » (icône)",
+      "where": "styles.css lcm-hide-expand-all (ui/explorer-css.ts)"
+    },
+    {
+      "needle": "chevrons-down-up",
+      "feature": "Masquage du bouton « Tout développer / Tout réduire » (icône)",
+      "where": "styles.css lcm-hide-expand-all (ui/explorer-css.ts)"
+    }
+  ]
+}

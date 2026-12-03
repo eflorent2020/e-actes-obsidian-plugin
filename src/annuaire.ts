@@ -1,0 +1,240 @@
+import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import type FallkastenPlugin from "./main";
+import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
+import { LcmSettings } from "./settings";
+import { SCHEMA, renderFrontmatter } from "./schema";
+
+/**
+ * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
+ * Le contenu des notes est défini ici (le code fait foi) ; les propriétés viennent du schéma.
+ */
+
+/** Sous-dossiers de 40 Personnes/ et rôle par défaut de chacun. */
+export const PEOPLE_FOLDERS: { folder: string; role: string }[] = [
+  { folder: "Clients", role: "client" },
+  { folder: "Parties adverses", role: "adverse" },
+  { folder: "Avocats", role: "avocat" },
+  { folder: "Experts et intervenants", role: "expert" },
+];
+
+/** Sous-dossier où ranger une personne selon son rôle. */
+export function folderForRole(role: string): string {
+  if (role === "client") return "Clients";
+  if (role === "adverse") return "Parties adverses";
+  if (role === "avocat") return "Avocats";
+  return "Experts et intervenants";
+}
+
+/** Sous-dossier de 40 Personnes/ contenant un chemin (ex. « Avocats »), ou null. */
+export function peopleSubfolderOf(path: string, s: LcmSettings): string | null {
+  const root = normalizePath(s.peopleFolder);
+  if (!inFolder(path, root) || path === root) return null;
+  const sub = path.slice(root.length + 1).split("/")[0];
+  return PEOPLE_FOLDERS.some((p) => p.folder === sub) ? sub : null;
+}
+
+/** Nom de fiche : « Me Martin » pour un avocat (préfixe ajouté s'il manque), sinon le nom tel quel. */
+export function personFileName(name: string, role: string): string {
+  const n = name.trim().replace(/\s+/g, " ");
+  return role === "avocat" && !/^(Me|Maître)\s/i.test(n) ? `Me ${n}` : n.replace(/^Maître\s/i, "Me ");
+}
+
+/** Corps d'une fiche personne. */
+export const personBody = (name: string): string => `\n# ${name}\n\n## Dossiers\n`;
+
+/** Corps d'une fiche juridiction. */
+export const courtBody = (name: string): string =>
+  `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- RPVA / communication électronique :\n\n## Magistrats et usages\n`;
+
+/** Crée la fiche d'une personne ; erreur si elle existe déjà. */
+export async function createPerson(plugin: FallkastenPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
+  const { app, settings: s } = plugin;
+  const name = sanitizeFileName(personFileName(v.name, v.role));
+  if (!name) throw new Error("Nom manquant.");
+  if (app.metadataCache.getFirstLinkpathDest(name, "")) throw new Error(`Une note « ${name} » existe déjà.`);
+  const folder = normalizePath(`${s.peopleFolder}/${v.folder ?? folderForRole(v.role)}`);
+  await ensureFolder(app, folder);
+  const fm = renderFrontmatter("personne", { ...(v.values ?? {}), role: v.role }, s.proprietesProposees);
+  return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
+}
+
+/** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
+export async function createCourt(plugin: FallkastenPlugin, v: { name: string; values?: Record<string, string> }): Promise<TFile> {
+  const { app, settings: s } = plugin;
+  const name = sanitizeFileName(v.name.trim().replace(/\s+/g, " "));
+  if (!name) throw new Error("Nom manquant.");
+  if (app.metadataCache.getFirstLinkpathDest(name, "")) throw new Error(`Une note « ${name} » existe déjà.`);
+  const folder = normalizePath(s.courtsFolder);
+  await ensureFolder(app, folder);
+  const fm = renderFrontmatter("juridiction", v.values ?? {}, s.proprietesProposees);
+  return app.vault.create(`${folder}/${name}.md`, `${fm}\n${courtBody(name)}`);
+}
+
+// ---------------------------------------------------------------- suppression d'une fiche
+
+/** Fiche de l'annuaire supprimable : note `personne` dans 40 Personnes/ ou `juridiction` dans 50 Juridictions/. */
+export function annuaireCardKind(app: App, s: LcmSettings, file: TFile): "personne" | "juridiction" | null {
+  if (file.extension !== "md") return null;
+  const type = String(app.metadataCache.getFileCache(file)?.frontmatter?.type ?? "");
+  if (type === "personne" && inFolder(file.path, s.peopleFolder)) return "personne";
+  if (type === "juridiction" && inFolder(file.path, s.courtsFolder)) return "juridiction";
+  return null;
+}
+
+/** Notes qui pointent vers `file` (liens résolus d'Obsidian). */
+export function referencesTo(app: App, file: TFile): string[] {
+  const out: string[] = [];
+  for (const [source, targets] of Object.entries(app.metadataCache.resolvedLinks)) if (source !== file.path && targets[file.path]) out.push(source);
+  return out.sort();
+}
+
+/** Confirmation (suppression non intégrée à Obsidian) puis mise à la corbeille, selon les réglages d'Obsidian. */
+export class DeleteCardModal extends Modal {
+  constructor(private plugin: FallkastenPlugin, private file: TFile, private kind: "personne" | "juridiction") {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    const refs = referencesTo(this.app, this.file);
+    this.titleEl.setText(`Supprimer la fiche « ${this.file.basename} » ?`);
+    el.createEl("p", { text: `Fiche ${this.kind === "personne" ? "personne" : "juridiction"} : ${this.file.path}` });
+    if (refs.length) {
+      const box = el.createDiv({ cls: "lcm-errors" });
+      box.createEl("strong", { text: `Citée par ${refs.length} note(s) : leurs liens vers cette fiche deviendront cassés (signalés ensuite par le contrôle des propriétés).` });
+      const ul = box.createEl("ul");
+      for (const r of refs.slice(0, 8)) ul.createEl("li", { text: r });
+      if (refs.length > 8) ul.createEl("li", { text: `… et ${refs.length - 8} autre(s)` });
+    } else el.createEl("p", { cls: "lcm-muted", text: "Aucune note ne cite cette fiche." });
+    el.createEl("p", { cls: "lcm-muted", text: "Le fichier part dans la corbeille définie dans les réglages d'Obsidian (récupérable)." });
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
+      .addButton((b) =>
+        b
+          .setButtonText("Supprimer")
+          .setWarning()
+          .onClick(async () => {
+            const name = this.file.basename;
+            try {
+              await this.app.fileManager.trashFile(this.file);
+              await this.plugin.log("info", "annuaire", `fiche supprimée : ${this.file.path} (${refs.length} note(s) la citaient)`);
+              new Notice(`Fiche « ${name} » supprimée.${refs.length ? ` ${refs.length} lien(s) à corriger.` : ""}`);
+              this.close();
+              this.plugin.scheduleSync();
+            } catch (e) {
+              await this.plugin.log("error", "annuaire", `suppression impossible : ${this.file.path}`, e);
+              new Notice(`Suppression impossible : ${(e as Error).message}`);
+            }
+          })
+      );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ---------------------------------------------------------------- fenêtres
+
+abstract class FormModal extends Modal {
+  protected values: Record<string, string> = {};
+  protected errorsEl!: HTMLElement;
+
+  constructor(protected plugin: FallkastenPlugin) {
+    super(plugin.app);
+  }
+
+  protected text(el: HTMLElement, key: string, name: string, placeholder = "", focus = false): void {
+    new Setting(el).setName(name).addText((t) => {
+      t.setPlaceholder(placeholder).setValue(this.values[key] ?? "").onChange((x) => (this.values[key] = x.trim()));
+      if (focus) window.setTimeout(() => t.inputEl.focus(), 0);
+    });
+  }
+
+  protected async finish(create: () => Promise<TFile>): Promise<void> {
+    this.errorsEl.empty();
+    try {
+      const note = await create();
+      this.close();
+      await this.app.workspace.getLeaf(false).openFile(note);
+      this.plugin.scheduleSync();
+    } catch (e) {
+      this.errorsEl.createDiv({ text: `⚠ ${(e as Error).message}` });
+    }
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+export class NewPersonModal extends FormModal {
+  private role: string;
+  private folder: string;
+
+  constructor(plugin: FallkastenPlugin, folder: string | null) {
+    super(plugin);
+    this.folder = folder ?? "Clients";
+    this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    this.titleEl.setText("Nouvelle personne");
+    this.text(el, "name", "Nom complet", "ex. Jean Dupont, Me Martin, SCP Notaires Lyon", true);
+    new Setting(el)
+      .setName("Rôle")
+      .setDesc("Catégorie habituelle ; le rôle dans un dossier se lit dans le dossier ou la procédure.")
+      .addDropdown((d) => {
+        for (const r of SCHEMA.personne.role.values ?? []) d.addOption(r, r);
+        d.setValue(this.role).onChange((r) => {
+          this.role = r;
+          this.folder = folderForRole(r);
+          folderDrop?.setValue(this.folder);
+        });
+      });
+    let folderDrop: { setValue: (v: string) => unknown } | null = null;
+    new Setting(el).setName("Rangée dans").addDropdown((d) => {
+      for (const p of PEOPLE_FOLDERS) d.addOption(p.folder, `${this.plugin.settings.peopleFolder}/${p.folder}`);
+      d.setValue(this.folder).onChange((f) => (this.folder = f));
+      folderDrop = d;
+    });
+    this.text(el, "email", "Email", "Utilisée par « Nouveau courriel » et l'import Outlook");
+    this.text(el, "telephone", "Téléphone");
+    this.text(el, "adresse", "Adresse");
+    this.text(el, "cabinet", "Cabinet / structure", "Avocats, notaires, experts…");
+    this.errorsEl = el.createDiv({ cls: "lcm-calc" });
+    new Setting(el).addButton((b) =>
+      b
+        .setButtonText("Créer la fiche")
+        .setCta()
+        .onClick(() => {
+          const { name, ...values } = this.values;
+          void this.finish(() => createPerson(this.plugin, { name: name ?? "", role: this.role, folder: this.folder, values }));
+        })
+    );
+  }
+}
+
+export class NewCourtModal extends FormModal {
+  onOpen(): void {
+    const el = this.contentEl;
+    this.titleEl.setText("Nouvelle juridiction");
+    this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", true);
+    this.text(el, "ville", "Ville");
+    this.text(el, "adresse", "Adresse");
+    this.text(el, "greffe", "Greffe", "Service, horaires…");
+    this.text(el, "telephone", "Téléphone");
+    this.text(el, "email", "Email");
+    this.errorsEl = el.createDiv({ cls: "lcm-calc" });
+    new Setting(el).addButton((b) =>
+      b
+        .setButtonText("Créer la fiche")
+        .setCta()
+        .onClick(() => {
+          const { name, ...values } = this.values;
+          void this.finish(() => createCourt(this.plugin, { name: name ?? "", values }));
+        })
+    );
+  }
+}

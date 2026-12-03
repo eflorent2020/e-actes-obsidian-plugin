@@ -1,0 +1,213 @@
+import { App, MarkdownView, Menu, Modal, Notice, apiVersion } from "obsidian";
+import type FallkastenPlugin from "../main";
+import { isClaudianInstalled } from "../claudian";
+import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
+
+/**
+ * Auto-diagnostic des éléments internes (non documentés) d'Obsidian dont dépend le plugin.
+ * Les accès à l'explorateur passent par explorer-api.ts (mêmes fonctions que celles utilisées par l'interface).
+ * Lancé au démarrage, puis à la demande (commande « Diagnostic de l'interface »). Tenir à jour avec
+ * scripts/obsidian-internals.json (vérification hors Obsidian : `npm run check-obsidian`).
+ *
+ * Une notice n'est affichée que si le résultat change (nouvelle version d'Obsidian ou nouvel élément absent),
+ * pour ne pas alerter à chaque démarrage ; chaque anomalie est aussi écrite dans journal.log.
+ */
+
+export type ProbeState = "ok" | "absent" | "non vérifiable";
+export interface ProbeResult {
+  id: string;
+  feature: string;
+  state: ProbeState;
+  detail?: string;
+}
+
+type Probe = { id: string; feature: string; run: (app: App) => ProbeState | [ProbeState, string] };
+
+type AnyObj = Record<string, unknown> | undefined;
+const fn = (o: AnyObj, k: string) => typeof o?.[k] === "function";
+/** Sonde de l'explorateur : « non vérifiable » s'il est fermé. */
+const ifExplorer = (app: App, ok: () => ProbeState | [ProbeState, string]): ProbeState | [ProbeState, string] => (explorerView(app) ? ok() : "non vérifiable");
+
+const PROBES: Probe[] = [
+  {
+    id: "explorer.getSortedFolderItems",
+    feature: "Tri Z→A et filtre « œil » de 10 Dossiers",
+    run: (app) => ifExplorer(app, () => (canWrapSort(explorerView(app)) ? "ok" : "absent")),
+  },
+  {
+    id: "explorer.requestSort",
+    feature: "Retri de l'explorateur",
+    run: (app) => ifExplorer(app, () => (fn(explorerView(app) as AnyObj, "requestSort") || fn(explorerView(app) as AnyObj, "sort") ? "ok" : "absent")),
+  },
+  {
+    id: "explorer.fileItems.setCollapsed",
+    feature: "Repli de 10 Dossiers quand aucun dossier n'est ouvert",
+    run: (app) => ifExplorer(app, () => (canCollapse(explorerView(app)) ? "ok" : "absent")),
+  },
+  {
+    id: "explorer.nav-buttons-container",
+    feature: "Barre de l'explorateur (+, recherche, œil)",
+    run: (app) => ifExplorer(app, () => (explorerToolbar(app) ? "ok" : "absent")),
+  },
+  {
+    id: "explorer.auto-reveal",
+    feature: "Position de la recherche et de l'œil (avant « Révéler automatiquement le fichier actuel »)",
+    run: (app) =>
+      ifExplorer(app, () => {
+        const bar = explorerToolbar(app);
+        return bar && toolbarButton(bar, REVEAL_LABEL) ? "ok" : ["absent", "bouton introuvable par son libellé : recherche et œil placés plus loin"];
+      }),
+  },
+  {
+    id: "explorer.expand-all",
+    feature: "Masquage du bouton « Tout développer / Tout réduire »",
+    run: (app) =>
+      ifExplorer(app, () => {
+        const bar = explorerToolbar(app);
+        const known = bar?.querySelector(".nav-action-button:has(svg.lucide-chevrons-up-down, svg.lucide-chevrons-down-up)") ?? (bar && toolbarButton(bar, EXPAND_ALL_LABEL));
+        return known ? "ok" : ["absent", "bouton introuvable par son icône ou son libellé : il peut réapparaître"];
+      }),
+  },
+  {
+    id: "explorer.nav-files-container",
+    feature: "Icônes des dossiers racine ; fichiers masqués",
+    run: (app) => ifExplorer(app, () => (document.querySelector(".nav-files-container") ? "ok" : "absent")),
+  },
+  {
+    id: "drawer.vault-actions",
+    feature: "Boutons pause et Claudian en bas du volet de gauche",
+    run: () => (document.querySelector(".workspace-drawer-vault-actions") ? "ok" : ["absent", "boutons placés dans le ruban à la place"]),
+  },
+  {
+    id: "menu.items.titleEl",
+    feature: "Masquage d'entrées du clic droit",
+    run: () => {
+      const m = new Menu();
+      m.addItem((i) => i.setTitle("diagnostic"));
+      const items = (m as unknown as { items?: { titleEl?: unknown }[] }).items;
+      return Array.isArray(items) && items[0]?.titleEl instanceof HTMLElement ? "ok" : "absent";
+    },
+  },
+  {
+    id: "plugins.enablePluginAndSave",
+    feature: "Activation automatique de Claudian",
+    run: (app) => {
+      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
+      if (!isClaudianInstalled(app)) return "non vérifiable"; // Claudian absent : signalé par la vérification de dépendance
+      return fn(pm, "enablePluginAndSave") ? "ok" : "absent";
+    },
+  },
+  {
+    id: "commands.executeCommandById",
+    feature: "Bouton Claudian (ouverture du panneau)",
+    run: (app) =>
+      !isClaudianInstalled(app) ? "non vérifiable" : fn((app as unknown as { commands?: AnyObj }).commands, "executeCommandById") ? "ok" : "absent",
+  },
+  {
+    id: "properties.metadata-container",
+    feature: "Propriétés repliées (Alt+P)",
+    run: (app) => {
+      // réglage « Propriétés dans le document » autre que Visible : pas de bloc à replier, rien à vérifier
+      const mode = (app.vault as unknown as { getConfig?: (k: string) => unknown }).getConfig?.("propertiesInDocument");
+      if (mode && mode !== "visible") return "non vérifiable";
+      let box: HTMLElement | null = null;
+      app.workspace.iterateAllLeaves((l) => {
+        if (box || !(l.view instanceof MarkdownView) || !l.view.file) return;
+        const st = l.view.getState() as { mode?: string; source?: boolean };
+        if (st.mode === "source" && st.source) return; // mode source : YAML brut, pas de bloc
+        const fm = app.metadataCache.getFileCache(l.view.file)?.frontmatter;
+        if (!fm || !Object.keys(fm).length) return;
+        box = l.view.containerEl.querySelector<HTMLElement>(".metadata-container");
+        if (!box) box = l.view.containerEl; // note à propriétés affichée sans bloc : sera jugé ci-dessous
+      });
+      if (!box) return "non vérifiable"; // aucune note à propriétés ouverte
+      const b = box as HTMLElement;
+      if (!b.matches(".metadata-container")) return ["absent", "aucun bloc .metadata-container dans une note qui a des propriétés (ou mode source)"];
+      return b.querySelector(".metadata-properties-heading") ? "ok" : ["absent", "titre .metadata-properties-heading introuvable"];
+    },
+  },
+];
+
+export function runProbes(app: App): ProbeResult[] {
+  return PROBES.map((p) => {
+    try {
+      const r = p.run(app);
+      const [state, detail] = Array.isArray(r) ? r : [r, undefined];
+      return { id: p.id, feature: p.feature, state, detail };
+    } catch (e) {
+      return { id: p.id, feature: p.feature, state: "absent" as ProbeState, detail: `erreur : ${(e as Error).message}` };
+    }
+  });
+}
+
+export class UiDiagnostic {
+  private reportedProperties = false;
+
+  constructor(private plugin: FallkastenPlugin) {}
+
+  register(): void {
+    const p = this.plugin;
+    p.addCommand({ id: "diagnostic-interface", name: "Diagnostic de l'interface (éléments internes d'Obsidian)", callback: () => new DiagnosticModal(p.app, runProbes(p.app)).open() });
+    // au démarrage, une fois l'explorateur rendu
+    p.app.workspace.onLayoutReady(() => window.setTimeout(() => void this.startupCheck(), 3000));
+    // le bloc Propriétés n'est vérifiable qu'avec une note à propriétés ouverte : on le reteste à l'ouverture des notes
+    p.registerEvent(
+      p.app.workspace.on("file-open", () => {
+        if (this.reportedProperties) return;
+        window.setTimeout(() => void this.startupCheck(), 800);
+      })
+    );
+  }
+
+  private async startupCheck(): Promise<void> {
+    const results = runProbes(this.plugin.app);
+    if (results.find((r) => r.id === "properties.metadata-container")?.state !== "non vérifiable") this.reportedProperties = true;
+    const absent = results.filter((r) => r.state === "absent");
+    const signature = `${apiVersion}|${absent.map((r) => r.id).join(",")}`;
+    const s = this.plugin.settings;
+    if (signature === s.diagnosticSignature) return;
+    const previous = s.diagnosticSignature;
+    s.diagnosticSignature = signature;
+    await this.plugin.saveSettings();
+    if (absent.length) {
+      for (const r of absent) await this.plugin.log("warn", "diagnostic", `Obsidian ${apiVersion} : ${r.id} absent → ${r.feature}${r.detail ? ` (${r.detail})` : ""}`);
+      const n = new Notice(
+        `⚠ Fallkasten : Obsidian ${apiVersion} a changé, ${absent.length} fonction(s) de l'interface ne marche(nt) plus :\n` +
+          absent.map((r) => `• ${r.feature}`).join("\n") +
+          "\nCliquer pour le détail.",
+        0
+      );
+      n.messageEl.onclick = () => new DiagnosticModal(this.plugin.app, results).open();
+    } else if (previous) {
+      await this.plugin.log("info", "diagnostic", `Obsidian ${apiVersion} : tous les éléments internes vérifiables sont présents`);
+    }
+  }
+}
+
+class DiagnosticModal extends Modal {
+  constructor(app: App, private results: ProbeResult[]) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(`Diagnostic de l'interface — Obsidian ${apiVersion}`);
+    const c = this.contentEl;
+    c.createEl("p", {
+      text: "Éléments internes (non documentés) d'Obsidian utilisés par le plugin. « Non vérifiable » : l'élément n'est pas affiché en ce moment (ex. aucune note à propriétés ouverte, explorateur fermé).",
+    });
+    const t = c.createEl("table", { cls: "lcm-diagnostic" });
+    const head = t.createEl("tr");
+    ["État", "Fonction du plugin", "Élément"].forEach((h) => head.createEl("th", { text: h }));
+    for (const r of this.results) {
+      const tr = t.createEl("tr", { cls: `is-${r.state === "ok" ? "ok" : r.state === "absent" ? "absent" : "na"}` });
+      tr.createEl("td", { text: r.state === "ok" ? "✓ ok" : r.state === "absent" ? "✗ absent" : "– non vérifiable" });
+      tr.createEl("td", { text: r.feature + (r.detail ? ` (${r.detail})` : "") });
+      tr.createEl("td").createEl("code", { text: r.id });
+    }
+    c.createEl("p", { text: "Hors Obsidian : « npm run check-obsidian » dans le dossier du plugin (voir GUIDE_UTILISATEUR.md)." });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
