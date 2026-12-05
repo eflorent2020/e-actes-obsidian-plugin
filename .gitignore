@@ -16,6 +16,8 @@ journal.old.log
 # Dépendances et fichiers générés (main.js : `npm run build`)
 node_modules/
 main.js
+# outils locaux (binaire cccc : spécifique à la plateforme, voir AGENT.md)
+bin/
 
 # Divers
 .DS_Store
