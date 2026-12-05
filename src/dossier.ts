@@ -99,10 +99,11 @@ export function takenNumbers(app: App, s: LcmSettings, year: string): Set<number
   return taken;
 }
 
-export function firstFreeNumber(taken: Set<number>): number {
-  let n = 1;
-  while (taken.has(n)) n++;
-  return n;
+/** Numéro proposé pour un nouveau dossier : plus grand numéro pris de l'année + 1 (1 si aucun). (fonction pure) */
+export function nextNumber(taken: Set<number>): number {
+  let max = 0;
+  for (const n of taken) if (n > max) max = n;
+  return max + 1;
 }
 
 export const formatCaseNumber = (year: string, n: number): string => `${year}-${String(n).padStart(n > 999 ? 4 : 3, "0")}`;
@@ -217,7 +218,7 @@ export class NewCaseModal extends Modal {
 
   private refreshNumber(): void {
     if (this.numberTouched) return;
-    this.number = firstFreeNumber(takenNumbers(this.app, this.plugin.settings, this.year));
+    this.number = nextNumber(takenNumbers(this.app, this.plugin.settings, this.year));
     if (this.numberInput) this.numberInput.value = String(this.number);
   }
 
@@ -236,7 +237,7 @@ export class NewCaseModal extends Modal {
 
     new Setting(el)
       .setName("Numéro")
-      .setDesc("Premier numéro libre de l'année (10 Dossiers, Archives, numéros réservés).")
+      .setDesc("Numéro suivant : plus grand numéro de l'année + 1 (10 Dossiers, Archives, numéros réservés).")
       .addText((t) => {
         t.inputEl.size = 6;
         t.setValue(this.year).onChange((x) => {

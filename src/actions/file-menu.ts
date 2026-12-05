@@ -8,6 +8,7 @@ import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
+import { NewCaseModal } from "../dossier";
 import { OWN_MENU_SECTION } from "../ui";
 import type FallkastenPlugin from "../main";
 import { confirmDate, markDone, renvoi } from "./agenda-actions";
@@ -119,7 +120,10 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
     add("Pivoter de 90° ↺ (antihoraire)", "rotate-ccw", () => void rotateWithNotice(plugin, file, false));
   }
 
-  // « 10 Dossiers » ou son contenu (« Nouveau dossier » : bouton + au-dessus de l'explorateur, ui/explorer-toolbar.ts)
+  // « 10 Dossiers » lui-même : créer un dossier (même action que le bouton + de la barre de l'explorateur, ui/explorer-toolbar.ts)
+  if (file instanceof TFolder && file.path === normalizePath(s.casesFolder))
+    add("Créer un nouveau dossier …", "folder-plus", () => new NewCaseModal(plugin).open());
+  // « 10 Dossiers » ou son contenu
   if (inFolder(file.path, s.casesFolder) && plugin.anomalies.length)
     add(`Corriger les propriétés (${plugin.anomalies.length}) …`, "list-checks", () => new FixLinksModal(plugin).open());
 
