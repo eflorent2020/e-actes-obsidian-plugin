@@ -450,6 +450,8 @@ export class NewMailModal extends Modal {
       return out.sort((a, b) => a.path.localeCompare(b.path));
     };
     const groups: { group: string; files: TFile[] }[] = [{ group: "Pièces du dossier", files: filesIn(`${root}/Pièces`, true) }];
+    groups.push({ group: "Actes du dossier", files: filesIn(`${root}/Actes`, true) });
+    // ancien emplacement des actes (Procédures/<proc>/Actes/)
     for (const p of listProcedures(this.app, s, this.caseFolder)) groups.push({ group: `${procedureLabel(p)} · Actes`, files: filesIn(`${p.path}/Actes`, true) });
     groups.push({ group: "Correspondance/pièces jointes", files: filesIn(`${root}/Correspondance/pièces jointes`, false) });
     return groups;

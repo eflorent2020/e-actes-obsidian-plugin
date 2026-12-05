@@ -9,10 +9,7 @@ import correspondanceBase from "./templates/Correspondance.base";
 import echeancesBase from "./templates/Échéances.base";
 import proceduresBase from "./templates/Procédures.base";
 import roleBase from "./templates/Rôle.base";
-import delaisMd from "./templates/Délais.md";
-import { parseDelais } from "../agenda";
-import { CATALOGUES, catalogueBasePath, catalogueFileName, delaiBody } from "../catalogues";
-import { renderFrontmatter } from "../schema";
+import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -38,16 +35,8 @@ export interface InitItem {
   seedOf?: string;
 }
 
-/**
- * Délais de départ (une note chacun) : lignes du tableau du modèle templates/Délais.md (catalogue d'origine, à vérifier).
- * (fonction pure)
- */
-export function delaiSeeds(): { name: string; content: string }[] {
-  return parseDelais(delaisMd).map((d) => {
-    const v = { code: d.code, libelle: d.libelle, duree: d.duree, unite: d.unite, depart: d.depart, criticite: d.criticite, fondement: d.fondement, tags: [] };
-    return { name: catalogueFileName(d.code), content: `${renderFrontmatter("delai", v, false)}\n\n${delaiBody(v)}` };
-  });
-}
+/** Délais de départ (défini dans catalogues.ts, réexporté pour les tests). */
+export { delaiSeeds };
 
 /** Tableaux de bord créés à côté de celui de l'agenda (nom de fichier → modèle). */
 const DASHBOARDS: [string, string][] = [
@@ -105,13 +94,13 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(doc);
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
-  // délais de départ seulement dans un dossier neuf (les actions viennent de l'import REDACTES ou de la saisie)
+  // contenu de départ (`seeds` : délais, matières, actes) seulement dans un dossier neuf (les actions viennent de l'import)
   for (const c of CATALOGUES) {
     const dir = n(c.folder(s) || "");
     if (!dir || dir === "/") continue;
     folder(dir);
     file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
-    if (c.id === "delais") for (const d of delaiSeeds()) items.push({ kind: "file", path: n(`${dir}/${d.name}.md`), content: d.content, seedOf: dir });
+    for (const d of c.seeds?.(s) ?? []) items.push({ kind: "file", path: n(`${dir}/${d.name}.md`), content: d.content, seedOf: dir });
   }
 
   folder(s.archivesFolder);

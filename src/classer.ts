@@ -4,7 +4,7 @@ import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName
 import { formatFR, normalizeDate } from "./dates";
 import { asList, insertChronologieLine } from "./mail";
 import { EcheanceModal } from "./modals";
-import { defaultProcedure, listProcedures, procRoot, procedureDropdown, procedureLink } from "./procedure";
+import { defaultProcedure, listProcedures, procedureDropdown, procedureLink } from "./procedure";
 import { createActe, createPiece } from "./pieces";
 import { ACTES_DIR, NATURES_ACTE, PIECES_DIR, pieceName } from "./schema";
 
@@ -38,7 +38,7 @@ interface Plan {
 
 const DEST_LABELS: Record<Dest, string> = {
   pj: "Pièces jointes de la correspondance",
-  ecritures: "Acte de la procédure (Actes/<acte>/)",
+  ecritures: "Acte du dossier (Actes/<acte>/)",
   piece: "Notre pièce (Pièces/<pièce>/ du dossier)",
   adverse: "Pièce adverse (Pièces/<pièce>/ du dossier)",
   skip: "Ne pas classer",
@@ -206,11 +206,6 @@ class ClassementModal extends Modal {
     return defaultProcedure(listProcedures(this.app, this.plugin.settings, this.caseFolder))?.folder ?? null;
   }
 
-  /** Dossier de la procédure choisie, ou null. */
-  private procPath(): string | null {
-    return this.caseFolder && this.procFolder ? procRoot(this.plugin.settings, this.caseFolder, this.procFolder) : null;
-  }
-
   /** Nom du sous-dossier créé (pièce, acte) ou du fichier (pièce jointe). Une pièce n'a pas de numéro : le bordereau numérote. */
   private finalName(p: Plan): string {
     const ext = p.file.extension ? `.${p.file.extension}` : "";
@@ -238,15 +233,13 @@ class ClassementModal extends Modal {
   private destFolder(p: Plan): string {
     const root = `${this.plugin.settings.casesFolder}/${this.caseFolder}`;
     if (p.dest === "piece" || p.dest === "adverse") return `${root}/${PIECES_DIR}`;
-    if (p.dest === "ecritures") return `${this.procPath() ?? `${root}/?`}/${ACTES_DIR}`;
+    if (p.dest === "ecritures") return `${root}/${ACTES_DIR}`;
     return `${root}/Correspondance/pièces jointes`;
   }
 
   private validate(): string[] {
     const errs: string[] = [];
     if (!this.caseFolder) errs.push("Choisis un dossier.");
-    if (!this.procFolder && this.plans.some((p) => p.dest === "ecritures"))
-      errs.push("Un acte appartient à une procédure : choisis-la à l'étape 1 (ou crée-la avec « Nouvelle procédure »).");
     if (!this.noteName.trim()) errs.push("Nom de la note manquant.");
     for (const p of this.plans.filter((x) => (x.dest === "piece" || x.dest === "adverse") && !x.desc.trim())) errs.push(`${p.file.name} : description manquante.`);
     return errs;
@@ -404,7 +397,7 @@ class ClassementModal extends Modal {
       const rel = this.destFolder(p).slice(root.length + 1);
       let extra = "";
       if (p.dest === "piece" || p.dest === "adverse") extra = " + note de la pièce (à numéroter dans le bordereau d'un acte)";
-      if (p.dest === "ecritures") extra = ` + note de l'acte (procédure ${this.procFolder})`;
+      if (p.dest === "ecritures") extra = ` + note de l'acte (${this.procFolder ? `procédure ${this.procFolder}` : "hors procédure"})`;
       ul.createEl("li", { text: `${p.file.name} → ${rel}/${this.finalName(p)}${extra}` });
     }
     ul.createEl("li", {
@@ -454,8 +447,8 @@ class ClassementModal extends Modal {
           // une pièce = un sous-dossier de Pièces/ avec sa note (sans numéro)
           await createPiece(this.plugin, caseFolder, { partie: p.dest === "adverse" ? "adverse" : "nous", description: p.desc.trim() }, p.file);
         } else if (p.dest === "ecritures") {
-          // un acte = un sous-dossier de Actes/ dans la procédure, avec sa note
-          await createActe(this.plugin, caseFolder, this.procFolder as string, { name: this.acteName(p), nature: guessNature(p.name), partie: p.partie, date: this.date }, p.file);
+          // un acte = un sous-dossier de <dossier>/Actes/ avec sa note ; procédure (facultative) = celle choisie à l'étape 1
+          await createActe(this.plugin, caseFolder, this.procFolder, { name: this.acteName(p), nature: guessNature(p.name), partie: p.partie, date: this.date }, p.file);
         } else {
           await app.fileManager.renameFile(p.file, await this.uniquePath(this.destFolder(p), this.finalName(p)));
         }

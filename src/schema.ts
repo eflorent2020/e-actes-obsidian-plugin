@@ -36,7 +36,8 @@ export interface FieldDef {
 /**
  * Modèle : dossier (affaire) 1 ── 0..n procédure (1 procédure = 1 n° RG, une juridiction)
  *          dossier 1 ── 0..n pièce   : Pièces/<pièce>/ = un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
- *          procédure 1 ── 0..n acte  : Actes/<acte>/ = un sous-dossier par acte (note `acte` + PDF)
+ *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>/ = un sous-dossier par acte (note `acte` + PDF) ;
+ *          procédure 0..1 ── 0..n acte : la propriété `procedure` de l'acte (facultative : acte hors procédure)
  *          acte 1 ── 0..1 bordereau  : note `bordereau` dans le dossier de l'acte ; elle liste et NUMÉROTE des pièces du dossier
  */
 export type NoteType =
@@ -55,7 +56,9 @@ export type NoteType =
   | "facturation"
   | "documentation"
   | "action"
-  | "delai";
+  | "delai"
+  | "matiere"
+  | "type_acte";
 
 export type TypeSchema = Record<string, FieldDef>;
 
@@ -277,7 +280,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   },
   acte: {
     dossier: DOSSIER_LINK,
-    procedure: h("link", { required: true }),
+    procedure: h("link"), // facultative : un acte peut ne relever d'aucune procédure (mise en demeure, convention…)
     nature: h("enum", { open: true, values: NATURES_ACTE, required: true }),
     partie: h("enum", { values: ["nous", "adverse", "juridiction", "tiers"], required: true }),
     numero: h("number"), // conclusions n°…
@@ -289,11 +292,12 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   /**
    * Bordereau de pièces d'un acte : note dans le dossier de l'acte. C'est LUI qui numérote :
    * `pieces` = liens vers les pièces du dossier, dans l'ordre ; le tableau « N° | Pièce | Description » du corps fait foi.
-   * Dans une procédure, une pièce garde son numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant.
+   * Dans une procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre ;
+   * une nouvelle pièce prend le suivant.
    */
   bordereau: {
     dossier: h("link", { required: true }),
-    procedure: h("link", { required: true }),
+    procedure: h("link"), // celle de l'acte (vide si l'acte est hors procédure)
     acte: h("link", { required: true }), // l'acte du même dossier
     date_communication: h("date"),
     pieces: h("list", { default: [] }), // liens vers les notes de pièce (Pièces/<pièce>/<pièce>.md), dans l'ordre des numéros
@@ -421,6 +425,20 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     agenda: h("checkbox", { default: false }), // action d'agenda (PLANNING de REDACTES)
     tags: TAGS,
   },
+  /** Catalogue des matières : une note par matière dans le dossier du réglage `matieresFolder` (amorcé avec MATIERES). */
+  matiere: {
+    code: h("text", { required: true }), // valeur de `matiere` d'un dossier (ex. « divorce »)
+    libelle: h("text"),
+    famille: h("text"), // regroupement (Famille et personnes, Immobilier…)
+    tags: TAGS,
+  },
+  /** Catalogue des actes types : une note par acte dans le dossier du réglage `actesFolder`, liée à ses matières. */
+  type_acte: {
+    code: h("text", { required: true }), // nom de l'acte (ex. « Assignation en divorce ») ; ≠ note `acte` (acte déposé)
+    description: h("text"),
+    matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
+    tags: TAGS,
+  },
   /** Catalogue des délais de procédure : une note par délai dans le dossier du réglage `delaisFolder` (calcul des échéances). */
   delai: {
     code: h("text", { required: true }), // identifiant court, unique (ex. appel-refere) ; repris dans `nature` de l'échéance calculée
@@ -438,14 +456,14 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 export const PROCEDURES_DIR = "Procédures";
 /** Dossier des pièces de l'affaire (un sous-dossier par pièce). */
 export const PIECES_DIR = "Pièces";
-/** Dossier des actes d'une procédure (un sous-dossier par acte). */
-export const ACTES_DIR = "Actes";
+/** Dossier des actes de l'affaire (un sous-dossier par acte ; procédure facultative, portée par la note). */
+export const ACTES_DIR = "Actes"; // <dossier>/Actes/ (ancien emplacement, encore lu : Procédures/<proc>/Actes/)
 
 /** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
-export const DOSSIER_SUBFOLDERS = ["{agenda}", PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
+export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
 
-/** Sous-dossiers d'une procédure. */
-export const PROCEDURE_SUBFOLDERS = [ACTES_DIR];
+/** Sous-dossiers d'une procédure (aucun : ses actes sont dans <dossier>/Actes/, reliés par leur propriété `procedure`). */
+export const PROCEDURE_SUBFOLDERS: string[] = [];
 
 /** Nom du sous-dossier d'une pièce : « 2018-01-25 Livret de famille », « … (adverse) ». Pas de numéro. */
 export const pieceName = (partie: string, description: string, dateDocument?: string): string =>

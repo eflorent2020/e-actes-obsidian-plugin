@@ -54,6 +54,8 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
   assert.deepEqual(pairs({ ...DEFAULT_SETTINGS }), [
     ["60 Documentation/Actions", "60 Documentation/Actions.base", "actions"],
     ["60 Documentation/Délais", "60 Documentation/Délais.base", "delais"],
+    ["60 Documentation/Matières", "60 Documentation/Matières.base", "matieres"],
+    ["60 Documentation/Actes", "60 Documentation/Actes.base", "actes"],
     ["40 Personnes/Clients", "40 Personnes/Clients.base", "personnes-client"],
     ["40 Personnes/Parties adverses", "40 Personnes/Parties adverses.base", "personnes-adverse"],
     ["40 Personnes/Avocats", "40 Personnes/Avocats.base", "personnes-avocat"],
@@ -63,7 +65,7 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
   const custom = pairs({ ...DEFAULT_SETTINGS, actionsFolder: "Doc/Catalogue/", delaisFolder: "", peopleFolder: "Annuaire" });
   assert.deepEqual(custom[0], ["Doc/Catalogue", "Doc/Catalogue.base", "actions"]);
   assert.ok(!custom.some(([, , id]) => id === "delais"));
-  assert.deepEqual(custom[1], ["Annuaire/Clients", "Annuaire/Clients.base", "personnes-client"]);
+  assert.ok(custom.some(([d, , id]) => d === "Annuaire/Clients" && id === "personnes-client"));
   const css = folderViewsCss([['Doc/"A"', 'Doc/"A".base']]);
   assert.ok(css.includes('.nav-folder-title[data-path="Doc/\\"A\\""]) > .nav-folder-children { display: none; }'));
   assert.ok(css.includes('.nav-file-title[data-path="Doc/\\"A\\".base"]'));

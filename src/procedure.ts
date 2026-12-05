@@ -1,6 +1,7 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { caseLink, ensureFolder, linkText, listCases, sanitizeFileName } from "./agenda";
+import { ACTES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
+import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { LcmSettings } from "./settings";
 import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
@@ -75,7 +76,8 @@ export function procOfPath(path: string, s: LcmSettings): { caseFolder: string; 
 
 /**
  * Liste déroulante « Procédure » (valeur = nom du dossier de procédure, "" = aucune).
- * `allowNone = false` : pas d'option « aucune » (ex. audience, acte : toujours rattachés à une procédure).
+ * `allowNone = false` : pas d'option « aucune » (ex. audience : toujours rattachée à une procédure ;
+ * un acte, lui, peut être hors procédure).
  */
 export function procedureDropdown(
   app: App,
@@ -103,28 +105,7 @@ export const PROCEDURE_BODY = `
 
 **Calendrier / état :**
 
-## Actes
-\`\`\`base
-filters:
-  and:
-    - 'type == "acte" || type == "bordereau"'
-    - 'file.inFolder(this.file.folder + "/Actes")'
-views:
-  - type: table
-    name: Actes de la procédure
-    order:
-      - date
-      - file.name
-      - type
-      - nature
-      - partie
-      - date_communication
-      - pieces
-    sort:
-      - property: date
-        direction: ASC
-\`\`\`
-`;
+${linkedViewSection(ACTES_DE_LA_PROCEDURE)}`;
 
 export interface NewProcedureValues {
   nature: string;
@@ -137,7 +118,7 @@ export interface NewProcedureValues {
   procedure_parente?: string | null;
 }
 
-/** Crée « Procédures/<date> <Nature> - <Juridiction>/ » avec _Procédure.md, Actes/ et Pièces/. */
+/** Crée « Procédures/<date> <Nature> - <Juridiction>/ » avec _Procédure.md (ses actes sont dans <dossier>/Actes/). */
 export async function createProcedure(plugin: FallkastenPlugin, caseFolder: string, v: NewProcedureValues): Promise<TFile> {
   const { app, settings: s } = plugin;
   const nature = v.nature.trim();
@@ -163,6 +144,30 @@ export async function createProcedure(plugin: FallkastenPlugin, caseFolder: stri
   await ensureFolder(app, root);
   for (const sub of PROCEDURE_SUBFOLDERS) await ensureFolder(app, `${root}/${sub}`);
   return app.vault.create(`${root}/_Procédure.md`, content);
+}
+
+/**
+ * Remet la vue liée « Actes » dans les `_Procédure.md` existants du coffre (commande « Mettre à jour les vues liées ») :
+ * l'ancienne base locale (`file.inFolder(this.file.folder + "/Actes")`) ne voit plus les actes, passés dans
+ * `<dossier>/Actes/` ; `withLinkedView` la remplace par le filtre `file.hasLink(this.file)` et garde les annotations.
+ * Archives non touchées (règle 2). Idempotent.
+ */
+export async function updateProcedureViews(plugin: FallkastenPlugin): Promise<{ changed: number; total: number }> {
+  const { app, settings: s } = plugin;
+  let changed = 0;
+  let total = 0;
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (f.name !== "_Procédure.md" || !inFolder(f.path, s.casesFolder)) continue;
+    if (app.metadataCache.getFileCache(f)?.frontmatter?.type !== "procedure") continue;
+    total++;
+    await app.vault.process(f, (text) => {
+      const next = withLinkedView(text, ACTES_DE_LA_PROCEDURE);
+      if (next !== text) changed++;
+      return next;
+    });
+  }
+  await plugin.log("info", "procedure", `vues « Actes » mises à jour : ${changed} note(s) sur ${total}`);
+  return { changed, total };
 }
 
 /** Juridiction (texte) d'une procédure, pour pré-remplir une audience. */

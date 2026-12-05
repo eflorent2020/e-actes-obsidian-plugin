@@ -2,37 +2,66 @@ import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsi
 import type FallkastenPlugin from "./main";
 import { caseLink } from "./agenda";
 import { LcmSettings } from "./settings";
-import { procOfPath, procRoot, procedureLink } from "./procedure";
-import { piecesRoot } from "./pieces";
+import { procFolderFromLink, procOfPath, procRoot, procedureLink } from "./procedure";
+import { actesRoot, piecesRoot } from "./pieces";
 import { ACTES_DIR, PIECE_NOTE, bordereauName, pieceLink, renderFrontmatter } from "./schema";
 
 /**
  * Bordereau d'un acte : note « Bordereau - <acte>.md » dans le dossier de l'acte. Il numérote les pièces communiquées.
  * Règle 3 : dans une procédure (et pour un même côté : nos actes / ceux de l'adversaire), une pièce déjà communiquée
- * garde son numéro ; une nouvelle pièce prend le suivant ; un numéro n'est jamais réutilisé.
+ * garde son numéro ; une nouvelle pièce prend le suivant ; un numéro n'est jamais réutilisé. La procédure d'un acte est
+ * sa propriété `procedure` ; les actes hors procédure du dossier ont leur propre suite.
  */
 
 export interface ActeRef {
   caseFolder: string;
-  procFolder: string;
+  /** Procédure de l'acte (propriété `procedure`), null si l'acte est hors procédure. */
+  procFolder: string | null;
   acteName: string;
   acteNote: TFile;
   /** nous | adverse | juridiction | tiers (propriété `partie` de l'acte) */
   partie: string;
 }
 
-/** L'acte qui contient ce chemin : Procédures/<proc>/Actes/<acte>/… (note de l'acte requise), ou null. */
-export function acteOfPath(app: App, s: LcmSettings, path: string): ActeRef | null {
+/**
+ * Dossier « Actes » qui contient ce chemin et l'affaire : <dossier>/Actes (ou l'ancien Procédures/<proc>/Actes), ou null.
+ * (fonction pure, testée)
+ */
+export function actesFolderOf(path: string, s: LcmSettings): { caseFolder: string; root: string; legacyProc: string | null } | null {
+  const cases = normalizePath(s.casesFolder);
+  if (!path.startsWith(cases + "/")) return null;
+  const parts = path.slice(cases.length + 1).split("/");
+  if (parts[1] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0]), legacyProc: null };
   const inProc = procOfPath(path, s);
-  if (!inProc) return null;
-  const root = procRoot(s, inProc.caseFolder, inProc.procFolder);
-  const rest = path.slice(root.length + 1).split("/");
-  if (rest[0] !== ACTES_DIR || !rest[1]) return null;
-  const acteName = rest[1].replace(/\.md$/, "");
-  const note = app.vault.getAbstractFileByPath(`${root}/${ACTES_DIR}/${acteName}/${acteName}.md`);
+  if (inProc && parts[3] === ACTES_DIR) return { caseFolder: inProc.caseFolder, root: `${procRoot(s, inProc.caseFolder, inProc.procFolder)}/${ACTES_DIR}`, legacyProc: inProc.procFolder };
+  return null;
+}
+
+/** L'acte qui contient ce chemin : <dossier>/Actes/<acte>/… (note de l'acte requise), ou null. */
+export function acteOfPath(app: App, s: LcmSettings, path: string): ActeRef | null {
+  const where = actesFolderOf(path, s);
+  if (!where) return null;
+  const rest = path.slice(where.root.length + 1).split("/");
+  if (!rest[0]) return null;
+  const acteName = rest[0].replace(/\.md$/, "");
+  const note = app.vault.getAbstractFileByPath(`${where.root}/${acteName}/${acteName}.md`);
   if (!(note instanceof TFile)) return null;
   const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-  return { ...inProc, acteName, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous" };
+  const procFolder = procFolderFromLink(fm.procedure) ?? where.legacyProc;
+  return { caseFolder: where.caseFolder, procFolder, acteName, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous" };
+}
+
+/** Sous-dossiers d'actes d'une affaire : <dossier>/Actes/* et, ancien emplacement, Procédures/<proc>/Actes/*. */
+function acteFolders(app: App, s: LcmSettings, caseFolder: string): TFolder[] {
+  const roots = [actesRoot(s, caseFolder)];
+  const procs = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/Procédures`));
+  if (procs instanceof TFolder) for (const p of procs.children) if (p instanceof TFolder) roots.push(`${p.path}/${ACTES_DIR}`);
+  const out: TFolder[] = [];
+  for (const r of roots) {
+    const f = app.vault.getAbstractFileByPath(r);
+    if (f instanceof TFolder) for (const c of f.children) if (c instanceof TFolder) out.push(c);
+  }
+  return out;
 }
 
 /** Lignes d'un tableau de bordereau : « | 01 | [[cible\|alias]] | … | » → numéro + cible du lien. (fonction pure, testée) */
@@ -60,17 +89,20 @@ export function proposeNumbers(existing: Map<string, number>, selected: string[]
   return out;
 }
 
-/** Numéros déjà attribués dans la procédure, pour les actes du même côté : chemin de la note de pièce → numéro. */
+/**
+ * Numéros déjà attribués aux actes de la même procédure (même propriété `procedure` ; hors procédure : les autres actes
+ * hors procédure du dossier) et du même côté : chemin de la note de pièce → numéro.
+ */
 export async function existingNumbers(app: App, s: LcmSettings, acte: ActeRef): Promise<Map<string, number>> {
   const map = new Map<string, number>();
-  const actes = app.vault.getAbstractFileByPath(`${procRoot(s, acte.caseFolder, acte.procFolder)}/${ACTES_DIR}`);
-  if (!(actes instanceof TFolder)) return map;
   const sameSide = (p: string) => (acte.partie === "adverse" ? p === "adverse" : p !== "adverse");
-  for (const dir of actes.children) {
-    if (!(dir instanceof TFolder)) continue;
+  for (const dir of acteFolders(app, s, acte.caseFolder)) {
     const note = app.vault.getAbstractFileByPath(`${dir.path}/${dir.name}.md`);
-    const partie = note instanceof TFile ? String(app.metadataCache.getFileCache(note)?.frontmatter?.partie ?? "nous") : "nous";
-    if (!sameSide(partie)) continue;
+    if (!(note instanceof TFile)) continue;
+    const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+    const legacy = actesFolderOf(dir.path + "/x", s)?.legacyProc ?? null;
+    if ((procFolderFromLink(fm.procedure) ?? legacy) !== acte.procFolder) continue;
+    if (!sameSide(String(fm.partie ?? "nous"))) continue;
     for (const f of dir.children) {
       if (!(f instanceof TFile) || !f.basename.startsWith("Bordereau - ")) continue;
       for (const row of parseBordereauRows(await app.vault.cachedRead(f))) {
@@ -111,7 +143,7 @@ export function bordereauContent(acte: ActeRef, date: string, rows: { num: numbe
     "bordereau",
     {
       dossier: caseLink(acte.caseFolder).replace(/^"|"$/g, ""),
-      procedure: procedureLink(acte.caseFolder, acte.procFolder).replace(/^"|"$/g, ""),
+      procedure: procedureLink(acte.caseFolder, acte.procFolder).replace(/^"|"$/g, ""), // vide si hors procédure
       acte: `[[${acte.acteName}]]`,
       date_communication: date,
       pieces: rows.map((r) => pieceLink(acte.caseFolder, r.piece.folder)),
@@ -121,7 +153,7 @@ export function bordereauContent(acte: ActeRef, date: string, rows: { num: numbe
   const table = rows
     .map((r) => `| ${String(r.num).padStart(width, "0")} | ${pieceLink(acte.caseFolder, r.piece.folder).replace("|", "\\|")} | ${r.piece.description.replace(/\|/g, "-")} |`)
     .join("\n");
-  return `${fm}\n\n# ${bordereauName(acte.acteName)}\n\n> Pièces communiquées avec [[${acte.acteName}]]. **Le numéro appartient au bordereau** : dans la procédure, une pièce garde son numéro d'un bordereau à l'autre et une nouvelle pièce prend le suivant.\n\n| N° | Pièce | Description |\n|----|-------|-------------|\n${table}\n`;
+  return `${fm}\n\n# ${bordereauName(acte.acteName)}\n\n> Pièces communiquées avec [[${acte.acteName}]]. **Le numéro appartient au bordereau** : dans la procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre et une nouvelle pièce prend le suivant.\n\n| N° | Pièce | Description |\n|----|-------|-------------|\n${table}\n`;
 }
 
 export class NewBordereauModal extends Modal {
@@ -172,7 +204,7 @@ export class NewBordereauModal extends Modal {
     const side = this.acte.partie === "adverse" ? "de l'adversaire" : "de nos actes";
     el.createDiv({
       cls: "lcm-muted",
-      text: `Numérotation ${side} dans la procédure « ${this.acte.procFolder} » : ${this.existing.size} pièce(s) déjà numérotée(s), jusqu'au n° ${Math.max(0, ...this.existing.values()) || "—"}. Une pièce déjà communiquée garde son numéro.`,
+      text: `Numérotation ${side} ${this.acte.procFolder ? `dans la procédure « ${this.acte.procFolder} »` : "hors procédure (dans le dossier)"} : ${this.existing.size} pièce(s) déjà numérotée(s), jusqu'au n° ${Math.max(0, ...this.existing.values()) || "—"}. Une pièce déjà communiquée garde son numéro.`,
     });
     new Setting(el).setName("Afficher aussi les pièces de l'autre partie").addToggle((t) =>
       t.setValue(this.showAll).onChange((v) => {

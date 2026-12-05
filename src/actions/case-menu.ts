@@ -2,16 +2,17 @@ import { normalizePath } from "obsidian";
 import type FallkastenPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { inFolder } from "../agenda";
-import { PIECES_DIR, PROCEDURES_DIR } from "../schema";
+import { ACTES_DIR, PIECES_DIR, PROCEDURES_DIR } from "../schema";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { NewMailModal } from "../mail";
 import { NewCaseNoteModal } from "../notes";
 import { NewInvoiceModal } from "../facturation";
+import { NewActeModal } from "../pieces";
 import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
 
 /**
  * Clic droit dans un dossier d'affaire (10 Dossiers/<dossier>/…) : un menu par ZONE du dossier.
- *  - racine (le dossier lui-même, _Dossier.md) : créations du dossier (procédure, action, audience, courriel) ;
+ *  - racine (le dossier lui-même, _Dossier.md) : créations du dossier (procédure, acte, action, audience, courriel) ;
  *  - chaque sous-dossier standard, et tout ce qu'il contient : ses propres entrées seulement (ZONE_MENUS) ;
  *  - autre sous-dossier (créé à la main) : aucune entrée.
  * Les entrées propres à un élément (bordereau d'un acte, marquer fait, préparer l'envoi…) restent dans file-menu.ts.
@@ -19,12 +20,13 @@ import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
  * Ajouter une zone ou une entrée : compléter `CaseZone`, `zoneOfSub` et `ZONE_MENUS`.
  */
 
-export type CaseZone = "racine" | "agenda" | "correspondance" | "facturation" | "notes" | "pieces" | "procedures";
+export type CaseZone = "racine" | "agenda" | "actes" | "correspondance" | "facturation" | "notes" | "pieces" | "procedures";
 
 /** Zone d'un sous-dossier de premier niveau du dossier (nom du sous-dossier → zone). */
 function zoneOfSub(sub: string, s: LcmSettings): CaseZone | null {
   const zones: Record<string, CaseZone> = {
     [s.agendaSubfolder]: "agenda",
+    [ACTES_DIR]: "actes",
     Correspondance: "correspondance",
     Facturation: "facturation",
     Notes: "notes",
@@ -79,6 +81,12 @@ const procedureEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
   icon: "gavel",
   run: () => new NewProcedureModal(plugin, caseFolder).open(),
 });
+/** « Nouvel acte » : un acte appartient au dossier ; procédure pré-remplie si le clic est dans une procédure (facultative). */
+const acteEntry = ({ plugin, caseFolder, path }: ZoneContext): MenuEntry => ({
+  title: "Nouvel acte …",
+  icon: "file-signature",
+  run: () => new NewActeModal(plugin, caseFolder, procOfPath(path, plugin.settings)?.procFolder ?? null).open(),
+});
 const mailEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
   title: "Nouveau courriel sortant …",
   icon: "mail-plus",
@@ -87,8 +95,9 @@ const mailEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
 
 /** Entrées de chaque zone, dans l'ordre d'affichage. */
 export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
-  racine: (c) => [procedureEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c)],
+  racine: (c) => [procedureEntry(c), acteEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c)],
   agenda: (c) => [...audienceEntry(c), actionEntry(c)],
+  actes: (c) => [acteEntry(c)],
   correspondance: (c) => [
     mailEntry(c),
     { title: "Nouveau courrier sortant …", icon: "mail", run: () => new NewMailModal(c.plugin, c.caseFolder, "courrier postal").open() },
@@ -96,7 +105,7 @@ export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
   facturation: (c) => [{ title: "Nouvelle facture …", icon: "receipt", run: () => new NewInvoiceModal(c.plugin, c.caseFolder).open() }],
   notes: (c) => [{ title: "Nouvelle note …", icon: "notebook-pen", run: () => new NewCaseNoteModal(c.plugin, c.caseFolder, "note").open() }],
   pieces: () => [],
-  procedures: (c) => [procedureEntry(c)],
+  procedures: (c) => [procedureEntry(c), acteEntry(c)],
 };
 
 /** Entrées du menu d'un chemin cliqué dans un dossier d'affaire (vide ailleurs). */

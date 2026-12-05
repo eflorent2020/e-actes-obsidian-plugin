@@ -1,15 +1,17 @@
-import { App, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
-import { procRoot, procedureLink } from "./procedure";
-import { ACTES_DIR, FORMAT_ORDER, PIECES_DIR, PIECE_NOTE, fileFormat, pieceName, renderFrontmatter } from "./schema";
+import { procedureDropdown, procedureLink } from "./procedure";
+import { todayISO } from "./dates";
+import { ACTES_DIR, FORMAT_ORDER, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, fileFormat, pieceName, renderFrontmatter } from "./schema";
 
 /**
  * Pièces de l'affaire : Pièces/<pièce>/ contient la note `_Piece.md` et les fichiers (un ou plusieurs PDF, images,
  * tableurs, autres), plus les conversions déposées par d'autres plugins (images → PDF → `*.ocr.json`).
  * Une pièce n'a pas de numéro : c'est le bordereau d'un acte qui la numérote.
- * Actes d'une procédure : Procédures/<proc>/Actes/<acte>/ contient la note `acte` (même nom), son PDF et éventuellement son bordereau.
+ * Actes du dossier : <dossier>/Actes/<acte>/ contient la note `acte` (même nom), son PDF et éventuellement son bordereau ;
+ * la procédure de l'acte (facultative) est sa propriété `procedure`.
  */
 
 export const piecesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${PIECES_DIR}`);
@@ -103,17 +105,23 @@ export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, 
   );
 }
 
-/** Crée Procédures/<proc>/Actes/<acte>/ et la note de l'acte ; y déplace `file` s'il est fourni. Renvoie la note de l'acte. */
+/** Dossier des actes d'une affaire : <dossier>/Actes. */
+export const actesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}`);
+
+/**
+ * Crée <dossier>/Actes/<acte>/ et la note de l'acte (procédure facultative) ; y déplace `file` s'il est fourni.
+ * Renvoie la note de l'acte.
+ */
 export async function createActe(
   plugin: FallkastenPlugin,
   caseFolder: string,
-  procFolder: string,
-  a: { name: string; nature: string; partie: string; date: string },
+  procFolder: string | null,
+  a: { name: string; nature: string; partie: string; date: string; numero?: number },
   file?: TFile
 ): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(a.name);
-  const folder = `${procRoot(s, caseFolder, procFolder)}/${ACTES_DIR}/${name}`;
+  const folder = `${actesRoot(s, caseFolder)}/${name}`;
   let note = app.vault.getAbstractFileByPath(`${folder}/${name}.md`);
   await ensureFolder(app, folder);
   if (!(note instanceof TFile)) {
@@ -125,6 +133,7 @@ export async function createActe(
         nature: a.nature,
         partie: a.partie,
         date: a.date,
+        numero: a.numero,
       },
       s.proprietesProposees
     );
@@ -136,4 +145,70 @@ export async function createActe(
     await app.fileManager.renameFile(file, target);
   }
   return note as TFile;
+}
+
+/** Nom d'un acte : « AAAA-MM-JJ <Nature> [n°N] (<partie>) » (AGENTS.md, nommage des actes). (fonction pure, testée) */
+export function acteName(date: string, nature: string, partie: string, numero?: number): string {
+  const n = nature.trim();
+  return sanitizeFileName(`${date} ${n.charAt(0).toUpperCase()}${n.slice(1)}${numero ? ` n°${numero}` : ""} (${partie})`);
+}
+
+/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : un sous-dossier d'acte avec sa note ; procédure facultative. */
+export class NewActeModal extends Modal {
+  private date = todayISO();
+  private nature = "";
+  private numero = "";
+  private partie = "nous";
+  private procFolder: string | null;
+  private errorsEl!: HTMLElement;
+
+  constructor(private plugin: FallkastenPlugin, private caseFolder: string, procFolder: string | null = null) {
+    super(plugin.app);
+    this.procFolder = procFolder;
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    const s = this.plugin.settings;
+    this.titleEl.setText(`Nouvel acte — ${this.caseFolder}`);
+    new Setting(el).setName("Date").addText((t) => {
+      t.inputEl.type = "date";
+      t.setValue(this.date).onChange((v) => (this.date = v));
+    });
+    new Setting(el).setName("Nature *").addDropdown((d) => {
+      d.addOption("", "— choisir —");
+      for (const n of NATURES_ACTE) d.addOption(n, n);
+      d.setValue(this.nature).onChange((v) => (this.nature = v));
+    });
+    new Setting(el).setName("Numéro").setDesc("Facultatif (conclusions n°…).").addText((t) => {
+      t.inputEl.type = "number";
+      t.onChange((v) => (this.numero = v));
+    });
+    new Setting(el).setName("Partie").addDropdown((d) => {
+      for (const p of SCHEMA.acte.partie.values ?? []) d.addOption(p, p);
+      d.setValue(this.partie).onChange((v) => (this.partie = v));
+    });
+    const ps = new Setting(el).setName("Procédure").setDesc("Facultative : un acte peut ne relever d'aucune procédure.");
+    procedureDropdown(this.app, s, ps, this.caseFolder, this.procFolder, (v) => (this.procFolder = v));
+    this.errorsEl = el.createDiv({ cls: "lcm-errors" });
+    new Setting(el).addButton((b) => b.setButtonText("Créer l'acte").setCta().onClick(() => void this.submit()));
+  }
+
+  private async submit(): Promise<void> {
+    this.errorsEl.empty();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(this.date)) return void this.errorsEl.createDiv({ text: "⚠ Date invalide." });
+    if (!this.nature) return void this.errorsEl.createDiv({ text: "⚠ Nature manquante." });
+    const numero = this.numero.trim() ? Number(this.numero) : undefined;
+    if (numero !== undefined && !(Number.isInteger(numero) && numero > 0)) return void this.errorsEl.createDiv({ text: "⚠ Numéro invalide." });
+    const name = acteName(this.date, this.nature, this.partie, numero);
+    if (this.app.vault.getAbstractFileByPath(`${actesRoot(this.plugin.settings, this.caseFolder)}/${name}`)) return void this.errorsEl.createDiv({ text: `⚠ L'acte « ${name} » existe déjà.` });
+    const note = await createActe(this.plugin, this.caseFolder, this.procFolder, { name, nature: this.nature, partie: this.partie, date: this.date, numero });
+    this.close();
+    await this.app.workspace.getLeaf(false).openFile(note);
+    this.plugin.scheduleSync();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
 }

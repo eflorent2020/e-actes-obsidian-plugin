@@ -7,6 +7,10 @@ export interface LcmSettings {
   agendaSubfolder: string;
   /** Dossier du catalogue des délais : une note par délai (calcul des échéances). */
   delaisFolder: string;
+  /** Dossier du catalogue des matières (une note par matière). */
+  matieresFolder: string;
+  /** Dossier du catalogue des actes types (une note par acte, liée à ses matières). */
+  actesFolder: string;
   /** Dossier du catalogue des actions : une note par action (valeurs proposées pour la propriété `action` des échéances). */
   actionsFolder: string;
   rappelsFatale: number[];
@@ -64,6 +68,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   officeFolder: "30 Agenda Cabinet",
   agendaSubfolder: "Agenda",
   delaisFolder: "60 Documentation/Délais",
+  matieresFolder: "60 Documentation/Matières",
+  actesFolder: "60 Documentation/Actes",
   actionsFolder: "60 Documentation/Actions",
   rappelsFatale: [1, 0],
   rappelsImportante: [1, 0],
@@ -102,7 +108,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
 };
 
 /** Réglages qui désignent un dossier ou un fichier du coffre (réparés / suivis lors des renommages). */
-export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "sidebarDashboard"] as const;
+export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "matieresFolder", "actesFolder", "sidebarDashboard"] as const;
 
 /** Ne garde que les clés connues (les anciennes clés disparaissent du fichier de réglages). */
 export function knownSettings(s: Record<string, unknown>): LcmSettings {
@@ -169,6 +175,8 @@ export class LcmSettingTab extends PluginSettingTab {
     this.text("Agenda du cabinet", "Échéances non liées à un dossier (cotisations, formation, TVA...).", s.officeFolder, (v) => (s.officeFolder = v), save);
     this.text("Sous-dossier agenda", "Nom du sous-dossier d'agenda dans chaque affaire.", s.agendaSubfolder, (v) => (s.agendaSubfolder = v), save);
     this.text("Catalogue des délais", "Dossier des délais de procédure (une note par délai : code, libellé, durée, unité, point de départ, criticité, fondement). Vue : le fichier .base du même nom à côté.", s.delaisFolder, (v) => (s.delaisFolder = v), save);
+    this.text("Catalogue des matières", "Dossier des matières (une note par matière : code, libellé, famille), avec les actes liés à chacune.", s.matieresFolder, (v) => (s.matieresFolder = v), save);
+    this.text("Catalogue des actes", "Dossier des actes types (une note par acte : nom, description, matières liées).", s.actesFolder, (v) => (s.actesFolder = v), save);
     this.text("Catalogue des actions", "Dossier des actions (une note par action : code, libellé, agenda), proposées pour la propriété « action » des échéances. Vue : le fichier .base du même nom à côté.", s.actionsFolder, (v) => (s.actionsFolder = v), save);
     this.text(
       "Tableau de bord de l'agenda",

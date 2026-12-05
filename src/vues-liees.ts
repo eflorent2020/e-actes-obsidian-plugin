@@ -7,7 +7,8 @@
  * Réutilisable : définir une vue avec `linkedView({...})` (type de note listé, colonnes, tri), puis
  *   - à la création d'une note : `linkedViewSection(vue)` dans son corps ;
  *   - sur des notes existantes : `withLinkedView(texte, vue, anciensTitres)` remplace la section (ou l'ajoute à la fin).
- * Utilisé par : fiches de personnes (DOSSIERS_LIES), fiches de juridictions (PROCEDURES_LIEES) — src/annuaire.ts.
+ * Utilisé par : fiches de personnes (DOSSIERS_LIES), fiches de juridictions (PROCEDURES_LIEES) — src/annuaire.ts ;
+ * matières (ACTES_LIES) — src/catalogues.ts ; _Procédure.md (ACTES_DE_LA_PROCEDURE) — src/procedure.ts.
  * L'import REDACTES (DATAMODEL/redactes_import.js) écrit les mêmes blocs : les garder alignés.
  */
 
@@ -16,8 +17,8 @@ export interface LinkedViewSpec {
   heading: string;
   /** Nom de la vue (onglet de la base). */
   name: string;
-  /** `type` des notes listées. */
-  type: string;
+  /** `type` des notes listées (un ou plusieurs). */
+  type: string | string[];
   /** Formules Bases (nom → expression). */
   formulas?: Record<string, string>;
   /** Libellés des colonnes (propriété ou `formula.x` → libellé). */
@@ -36,7 +37,8 @@ const yamlStr = (s: string): string => (/^[\w.]+$/.test(s) ? s : JSON.stringify(
 
 /** Construit une vue liée (bloc ```base``` compris). (fonction pure) */
 export function linkedView(spec: LinkedViewSpec): LinkedView {
-  const l = ["```base", "filters:", "  and:", `    - 'type == "${spec.type}"'`, "    - file.hasLink(this.file)"];
+  const types = Array.isArray(spec.type) ? spec.type : [spec.type];
+  const l = ["```base", "filters:", "  and:", `    - '${types.map((t) => `type == "${t}"`).join(" || ")}'`, "    - file.hasLink(this.file)"];
   if (spec.formulas && Object.keys(spec.formulas).length) {
     l.push("formulas:");
     for (const [k, v] of Object.entries(spec.formulas)) l.push(`  ${k}: ${JSON.stringify(v)}`);
@@ -80,6 +82,29 @@ export const PROCEDURES_LIEES = linkedView({
   labels: { "formula.procedure": "Procédure", dossier: "Dossier", chambre: "Chambre", statut: "Statut", date_saisine: "Saisine" },
   order: ["formula.procedure", "dossier", "chambre", "statut", "date_saisine"],
   sort: [{ property: "date_saisine", direction: "DESC" }],
+});
+
+/**
+ * Actes (et bordereaux) d'une procédure : parmi tous les actes du dossier (`<dossier>/Actes/`), ceux dont la propriété
+ * `procedure` pointe vers la procédure affichée. Section « Actes » de _Procédure.md (indépendante de l'emplacement).
+ */
+export const ACTES_DE_LA_PROCEDURE = linkedView({
+  heading: "Actes",
+  name: "Actes de la procédure",
+  type: ["acte", "bordereau"],
+  order: ["date", "file.name", "type", "nature", "partie", "date_communication", "pieces"],
+  sort: [{ property: "date", direction: "ASC" }],
+});
+
+/** Actes types qui citent la note (propriété `matieres`). Notes du catalogue des matières. */
+export const ACTES_LIES = linkedView({
+  heading: "Actes",
+  name: "Actes de la matière",
+  type: "type_acte",
+  formulas: { acte: "file.asLink(code)" },
+  labels: { "formula.acte": "Acte", description: "Description" },
+  order: ["formula.acte", "description"],
+  sort: [{ property: "code", direction: "ASC" }],
 });
 
 /** Ligne d'une ancienne liste générée (« - [[…/_Dossier|…]] »), sans rien d'autre. (fonction pure) */

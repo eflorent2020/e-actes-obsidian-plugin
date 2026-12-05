@@ -8,7 +8,12 @@ import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
 import juridictionsBase from "./vault-init/templates/Juridictions.base";
-import { DOSSIERS_LIES, LinkedView, PROCEDURES_LIEES, withLinkedView } from "./vues-liees";
+import matieresBase from "./vault-init/templates/Matières.base";
+import actesBase from "./vault-init/templates/Actes types.base";
+import delaisMd from "./vault-init/templates/Délais.md";
+import { parseDelais } from "./agenda";
+import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
+import { ACTES_LIES, DOSSIERS_LIES, LinkedView, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -61,6 +66,44 @@ export interface CatalogueDef {
    * « Mettre à jour les vues liées » (updateLinkedViews).
    */
   linkedViews?: [view: LinkedView, oldHeadings: string[]][];
+  /**
+   * Champs de la fenêtre générique qui pointent vers un autre catalogue (clé → id du catalogue) : saisie « a, b »,
+   * chaque valeur doit être un code de ce catalogue ; enregistrée comme liste de liens vers ses notes.
+   */
+  linkFields?: Record<string, string>;
+  /** Contenu de départ (une note par élément), créé par vault-init seulement dans un dossier neuf. */
+  seeds?: (s: LcmSettings) => { name: string; content: string }[];
+}
+
+/** Lien vers l'élément `code` d'un catalogue : « [[<dossier>/<nom de fichier>|<code>]] ». (fonction pure) */
+export function catalogueLink(folder: string, code: string): string {
+  return `[[${normalizePath(folder)}/${catalogueFileName(code)}|${code}]]`;
+}
+
+/**
+ * « divorce, Saisie immobilière » → liens vers les éléments d'un catalogue (codes connus, casse ignorée) ; `unknown` =
+ * valeurs absentes du catalogue. (fonction pure, testée)
+ */
+export function parseCatalogueLinks(text: string, folder: string, codes: string[]): { links: string[]; unknown: string[] } {
+  const links: string[] = [];
+  const unknown: string[] = [];
+  for (const raw of text.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)) {
+    const code = codes.find((c) => c.toLowerCase() === raw.toLowerCase());
+    if (!code) unknown.push(raw);
+    else if (!links.includes(catalogueLink(folder, code))) links.push(catalogueLink(folder, code));
+  }
+  return { links, unknown };
+}
+
+/** Note de départ d'un catalogue (frontmatter du schéma + corps). */
+const seedNote = (type: NoteType, values: Record<string, unknown>, body: string) => `${renderFrontmatter(type, { ...values, tags: [] }, false)}\n\n${body}`;
+
+/** Délais de départ : lignes du tableau du modèle templates/Délais.md (catalogue d'origine, à vérifier). (fonction pure) */
+export function delaiSeeds(): { name: string; content: string }[] {
+  return parseDelais(delaisMd).map((d) => {
+    const v = { code: d.code, libelle: d.libelle, duree: d.duree, unite: d.unite, depart: d.depart, criticite: d.criticite, fondement: d.fondement };
+    return { name: catalogueFileName(d.code), content: seedNote("delai", v, delaiBody(v)) };
+  });
 }
 
 /** Texte d'une note avec les vues liées de son catalogue (remplacées ou ajoutées). (fonction pure, testée) */
@@ -149,6 +192,7 @@ export const CATALOGUES: CatalogueDef[] = [
     type: "delai",
     folder: (s) => s.delaisFolder,
     title: "Catalogue des délais",
+    seeds: () => delaiSeeds(),
     newLabel: "Nouveau délai",
     deleteLabel: "Supprimer le délai",
     commandIds: { create: "nouveau-delai", remove: "supprimer-delai" },
@@ -165,6 +209,58 @@ export const CATALOGUES: CatalogueDef[] = [
     usedBy: (app, code) => echeancesWith(app, "nature", code),
     usedByText: (n, code) => `${n} échéance(s) ont la nature « ${code} » : elles gardent leurs dates ; ce délai ne sera plus proposé au calcul.`,
     body: delaiBody,
+  },
+  {
+    id: "matieres",
+    type: "matiere",
+    folder: (s) => s.matieresFolder,
+    title: "Catalogue des matières",
+    newLabel: "Nouvelle matière",
+    deleteLabel: "Supprimer la matière",
+    commandIds: { create: "nouvelle-matiere", remove: "supprimer-matiere" },
+    baseTemplate: matieresBase,
+    fields: [
+      ["code", "Code", "Valeur de la propriété « matiere » d'un dossier (ex. divorce)."],
+      ["libelle", "Libellé"],
+      ["famille", "Famille", "ex. Famille et personnes, Immobilier."],
+    ],
+    usedBy: (app, code) =>
+      app.vault
+        .getMarkdownFiles()
+        .filter((f) => {
+          const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+          return fm?.type === "dossier" && String(fm.matiere ?? "").trim() === code;
+        })
+        .map((f) => f.path)
+        .sort(),
+    usedByText: (n, code) => `${n} dossier(s) ont la matière « ${code} » : ils la gardent ; les actes liés gardent un lien cassé.`,
+    body: (v) => `# ${String(v.libelle || v.code || "")}\n\n${linkedViewSection(ACTES_LIES)}`,
+    linkedViews: [[ACTES_LIES, []]],
+    seeds: () => matiereSeeds().map((m) => ({ name: catalogueFileName(m.code), content: seedNote("matiere", { ...m }, `# ${m.libelle}\n\n${linkedViewSection(ACTES_LIES)}`) })),
+  },
+  {
+    id: "actes",
+    type: "type_acte",
+    folder: (s) => s.actesFolder,
+    title: "Catalogue des actes",
+    newLabel: "Nouvel acte",
+    deleteLabel: "Supprimer l'acte",
+    commandIds: { create: "nouvel-acte-type", remove: "supprimer-acte-type" },
+    baseTemplate: actesBase,
+    fields: [
+      ["code", "Nom", "Nom de l'acte (ex. Assignation en divorce), unique."],
+      ["description", "Description"],
+      ["matieres", "Matières", "Codes des matières, séparés par des virgules (ex. divorce, saisie immobilière)."],
+    ],
+    linkFields: { matieres: "matieres" },
+    usedBy: () => [],
+    usedByText: (n) => `Utilisé par ${n} note(s).`,
+    body: (v) => `# ${String(v.code ?? "")}\n`,
+    seeds: (s) =>
+      acteSeeds().map((a) => ({
+        name: catalogueFileName(a.code),
+        content: seedNote("type_acte", { code: a.code, description: a.description, matieres: a.matieres.map((m) => catalogueLink(s.matieresFolder, m)) }, `# ${a.code}\n`),
+      })),
   },
   // fiches de personnes : un catalogue par sous-dossier de 40 Personnes/, fenêtres de l'annuaire (rôle = sous-dossier,
   // « Me » pour un avocat ; suppression avec les notes qui citent la fiche)
@@ -261,6 +357,7 @@ export class NewCatalogueItemModal extends Modal {
       } else {
         s.addText((t) => {
           if (f?.kind === "number") t.inputEl.type = "number";
+          if (this.def.linkFields?.[key]) t.setPlaceholder("code, code…");
           t.setValue(this.values[key] === undefined ? "" : String(this.values[key])).onChange((v) => {
             const x = v.trim();
             this.values[key] = f?.kind === "number" ? (x === "" ? undefined : Number(x)) : x;
@@ -286,6 +383,19 @@ export class NewCatalogueItemModal extends Modal {
       if (f?.required && (v === undefined || v === "" || (typeof v === "number" && !isFinite(v)))) errors.push(`${label} manquant.`);
       if (f?.kind === "number" && v !== undefined && !(typeof v === "number" && isFinite(v) && v > 0)) errors.push(`${label} : nombre positif attendu.`);
     }
+    // champs liés à un autre catalogue : codes → liens vers ses notes
+    const linked: Record<string, string[]> = {};
+    for (const [key, catId] of Object.entries(this.def.linkFields ?? {})) {
+      const target = CATALOGUES.find((c) => c.id === catId);
+      if (!target) continue;
+      const tdir = target.folder(this.plugin.settings);
+      const codes = catalogueFiles(this.app, tdir)
+        .map((f) => String(this.app.metadataCache.getFileCache(f)?.frontmatter?.code ?? "").trim())
+        .filter(Boolean);
+      const r = parseCatalogueLinks(String(this.values[key] ?? ""), tdir, codes);
+      if (r.unknown.length) errors.push(`${target.title} : ${r.unknown.map((u) => `« ${u} »`).join(", ")} introuvable(s).`);
+      linked[key] = r.links;
+    }
     const code = String(this.values.code ?? "").trim();
     const dir = normalizePath(this.def.folder(this.plugin.settings));
     const path = normalizePath(`${dir}/${catalogueFileName(code)}.md`);
@@ -298,7 +408,7 @@ export class NewCatalogueItemModal extends Modal {
     if (errors.length) return void errors.forEach((m) => this.errorsEl.createEl("div", { text: m }));
     try {
       await ensureFolder(this.app, dir);
-      const values = { ...this.values, code, tags: [] };
+      const values = { ...this.values, ...linked, code, tags: [] };
       await this.app.vault.create(path, `${renderFrontmatter(this.def.type, values, false)}\n\n${this.def.body?.(values) ?? ""}`);
       await this.plugin.log("info", "catalogue", `${this.def.id} : créé ${path}`);
       new Notice(`${this.def.title} : « ${code} » créé.`);

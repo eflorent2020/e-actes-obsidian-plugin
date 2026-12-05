@@ -1,0 +1,23 @@
+filters:
+  and:
+    - type == "type_acte"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  code_lien: file.asLink(code)
+properties:
+  formula.code_lien:
+    displayName: Acte
+  description:
+    displayName: Description
+  matieres:
+    displayName: Matières
+views:
+  - type: table
+    name: Tous les actes
+    order:
+      - formula.code_lien
+      - matieres
+      - description
+    sort:
+      - property: code
+        direction: ASC

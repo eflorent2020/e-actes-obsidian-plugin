@@ -45,10 +45,12 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
     const base = name.replace(/\.md$/, "");
     if (parts[0] === PROCEDURES_DIR) {
       if (parts.length === 3 && name === "_Procédure.md") return ["procedure"];
-      // Actes/<acte>/<acte>.md = acte ; Actes/<acte>/Bordereau - <acte>.md = bordereau ; autres notes (OCR…) libres
+      // ancien emplacement des actes (Procédures/<proc>/Actes/<acte>/), encore reconnu
       if (parts[2] === ACTES_DIR && parts.length === 5) return base === parts[3] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null;
       return null;
     }
+    // Actes/<acte>/<acte>.md = acte ; Actes/<acte>/Bordereau - <acte>.md = bordereau ; autres notes (OCR…) libres
+    if (parts[0] === ACTES_DIR) return parts.length === 3 ? (base === parts[1] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null) : null;
     // Pièces/<pièce>/_Piece.md = pièce ; autres notes du sous-dossier (OCR en markdown…) libres
     if (parts[0] === PIECES_DIR) return parts.length === 3 && name === PIECE_NOTE ? ["piece"] : null;
     if (parts[0] === s.agendaSubfolder) return / Audience - /.test(` ${name}`) ? ["audience"] : / Échéance - /.test(` ${name}`) ? ["echeance"] : ["echeance", "audience"];
@@ -86,7 +88,7 @@ function typeCheck(s: LcmSettings, f: TFile, type: string): Anomaly | null {
   return a;
 }
 /** Types pour lesquels `procedure` est obligatoire. */
-const PROC_REQUIRED = new Set(["acte", "bordereau", "audience"]);
+const PROC_REQUIRED = new Set(["audience"]); // un acte (et son bordereau) peut être hors procédure
 /** Types sans `procedure` (une pièce appartient au dossier, pas à une procédure). */
 const NO_PROCEDURE = new Set(["piece", "procedure"]);
 
@@ -223,7 +225,7 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
   else P.choices = listProcedures(app, s, caseFolder).map((p) => ({ value: unquote(procedureLink(caseFolder, p.folder)), label: procedureLabel(p) }));
   const tP = resolve(fm.procedure);
   if (empty(fm.procedure)) {
-    if (PROC_REQUIRED.has(type)) out.push({ ...P, message: `« procedure » obligatoire pour ${type === "acte" ? "un acte" : "une audience"}.` });
+    if (PROC_REQUIRED.has(type)) out.push({ ...P, message: "« procedure » obligatoire pour une audience." });
     else if (inProc) out.push({ ...P, message: "Note rangée dans une procédure mais « procedure » vide." });
   } else if (!tP) out.push({ ...P, message: `« procedure » ne mène à aucune note (${str(fm.procedure)}).` });
   else if (typeOf(tP) !== "procedure") out.push({ ...P, message: `« procedure » pointe vers une note qui n'est pas une procédure (${tP.basename}).` });

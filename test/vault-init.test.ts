@@ -41,9 +41,9 @@ test("modèles : valeurs de statut reprises du vocabulaire (src/vocabulaire.ts)"
 
 test("catalogue des délais : notes de départ seulement dans un dossier neuf, lisibles par le plugin", () => {
   const spec = vaultSpec({ ...DEFAULT_SETTINGS });
-  const seeds = spec.filter((i) => i.seedOf);
+  const seeds = spec.filter((i) => i.seedOf === "60 Documentation/Délais");
   assert.equal(seeds.length, parseDelais(delaisMd).length);
-  assert.ok(seeds.every((i) => i.seedOf === "60 Documentation/Délais" && i.path.startsWith("60 Documentation/Délais/")));
+  assert.ok(seeds.every((i) => i.path.startsWith("60 Documentation/Délais/")));
   assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf)); // dossier avant son contenu
   // relu comme le fait le plugin (frontmatter → DelaiType)
   const appel = delaiSeeds().find((d) => d.name === "appel")!;

@@ -22,9 +22,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 
 - **Schéma** : `src/schema.ts` décrit chaque type de note (clés, ordre, origine, valeurs `type.propriété`).
   Les créations (« Nouveau dossier », « Nouvelle procédure », fiches personnes) écrivent toutes les clés, vides si besoin.
-- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) → actes (un sous-dossier chacun) ; les pièces appartiennent
-  au dossier (un sous-dossier chacune, sans numéro) ; le bordereau d'un acte (note dans son sous-dossier) liste et
-  numérote des pièces du dossier. Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts`.
+- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) ; affaire → 0..n actes (`Actes/` du dossier, un
+  sous-dossier chacun), chaque acte lié **facultativement** à une procédure (sa propriété `procedure` ; ancien
+  emplacement `Procédures/<proc>/Actes/` encore lu) ; les pièces appartiennent au dossier (un sous-dossier chacune,
+  sans numéro) ; le bordereau d'un acte (note dans son sous-dossier) liste et numérote des pièces du dossier.
+  Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts`.
 - **Fichiers de pièce** : `Pièces/<pièce>/` = `_Piece.md` + fichiers (PDF, images, tableurs…) + conversions déposées par
   d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui recalcule
   `fichiers` / `formats` / `ocr` (propriétés P) ; `fichier_principal` (H) est proposé par le contrôle.
@@ -44,7 +46,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
   - `folder-views.ts` + `catalogue-note-bar.ts` : **catalogues** (`src/catalogues.ts`, générique : délais et actions dans
-    `60 Documentation/`, fiches des 4 sous-dossiers de `40 Personnes/` et de `50 Juridictions/` ; une note par élément, vue `<dossier>.base` à
+    `60 Documentation/`, matières et actes types (liés : `linkFields`), fiches des 4 sous-dossiers de `40 Personnes/` et de `50 Juridictions/` ;
+    contenu de départ par catalogue (`seeds`, créé seulement dans un dossier neuf) ; une note par élément, vue `<dossier>.base` à
     côté du dossier ; création / suppression par les fenêtres génériques ou celles du catalogue, ex. annuaire). Explorateur : notes et
     `.base` masqués (CSS sur `data-path`), clic sur le dossier = vue (Ctrl+clic : nouvel onglet ; sans `.base`, dossier
     ordinaire). Vue : Groupe / Filtre / Propriétés / « + Nouveau » masqués, bouton « Nouveau … » (fenêtre construite
@@ -53,8 +56,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `case-view.ts` : « 10 Dossiers » trié de Z à A (`casesReverseSort`) ; dossier ouvert (celui du fichier actif, ou
     du dernier tant qu'un onglet en montre un fichier, un seul à la fois) ; œil (`showAllCases`) qui bascule seul
     (fermé dès qu'un dossier est ouvert, ouvert sinon) ; aucun dossier ouvert → « 10 Dossiers » replié ;
-  - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (retiré du
-    clic droit), recherche approchée (nom, client, partie adverse → `_Dossier.md`), œil ;
+  - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (aussi
+    « Créer un nouveau dossier » au clic droit sur « 10 Dossiers », file-menu.ts), recherche approchée (nom, client,
+    partie adverse → `_Dossier.md`), œil ;
   - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ;
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
     chaque note affichée (DOM `.metadata-container`, clic sur son titre) ; un clic manuel tient tant que la même note
@@ -66,9 +70,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   chose. Anciennes notes : `src/gabarits.ts` (`stripDossierTemplate`) ne retire que ce qui est exactement du gabarit.
 - **Vues liées** (`src/vues-liees.ts`, réutilisable) : section `## …` + base intégrée filtrée par
   `file.hasLink(this.file)` (les notes d'un type qui pointent vers la note affichée), recalculée en direct ; rien n'est
-  recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures ». Posées par le
-  corps des fiches créées, par l'import REDACTES (même texte) et, sur les notes existantes, par la commande « Mettre à
-  jour les vues liées » (`linkedViews` des catalogues, `withLinkedView` : remplace la section, garde les annotations).
+  recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures », matières →
+  « Actes » (actes types liés), `_Procédure.md` → « Actes » (les actes du dossier dont `procedure` la cite,
+  `ACTES_DE_LA_PROCEDURE`). Posées par le corps des fiches créées, par l'import REDACTES (même texte) et, sur les notes
+  existantes, par la commande « Mettre à jour les vues liées » (`linkedViews` des catalogues + `updateProcedureViews`,
+  `withLinkedView` : remplace la section, garde les annotations ; archives non touchées).
 - **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
@@ -99,8 +105,8 @@ src/
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
   actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »), case-menu.ts (clic droit
-                       dans un dossier : un menu par zone — racine, Agenda, Correspondance, Facturation, Notes, Pièces,
-                       Procédures ; caseZoneOf + ZONE_MENUS),
+                       dans un dossier : un menu par zone — racine, Actes, Agenda, Correspondance, Facturation, Notes,
+                       Pièces, Procédures ; caseZoneOf + ZONE_MENUS),
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
   settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
   schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux

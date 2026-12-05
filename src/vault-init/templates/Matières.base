@@ -1,0 +1,29 @@
+filters:
+  and:
+    - type == "matiere"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  code_lien: file.asLink(code)
+  actes: file.backlinks.length
+properties:
+  formula.code_lien:
+    displayName: Matière
+  libelle:
+    displayName: Libellé
+  famille:
+    displayName: Famille
+  formula.actes:
+    displayName: Actes liés
+views:
+  - type: table
+    name: Toutes les matières
+    order:
+      - formula.code_lien
+      - libelle
+      - famille
+      - formula.actes
+    sort:
+      - property: famille
+        direction: ASC
+      - property: code
+        direction: ASC

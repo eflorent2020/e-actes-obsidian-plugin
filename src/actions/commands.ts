@@ -10,7 +10,7 @@ import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewMeetingNoteModal } from "../notes";
-import { NewProcedureModal } from "../procedure";
+import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type FallkastenPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
@@ -56,10 +56,11 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
-      name: "Mettre à jour les vues liées (dossiers des personnes, procédures des juridictions)",
+      name: "Mettre à jour les vues liées (personnes, juridictions, matières, actes des procédures)",
       callback: async () => {
         const r = await updateLinkedViews(p);
-        new Notice(`Vues liées : ${r.changed} fiche(s) mise(s) à jour sur ${r.total}.`);
+        const q = await updateProcedureViews(p);
+        new Notice(`Vues liées : ${r.changed + q.changed} note(s) mise(s) à jour sur ${r.total + q.total}.`);
       },
     },
     // catalogues (actions, délais, personnes, juridictions : src/catalogues.ts)

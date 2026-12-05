@@ -13,7 +13,8 @@ Clé de jointure : toujours une propriété stable (`numero_dossier`, `id_redact
 ```
 dossier (affaire)  1 ── 0..n  procédure   une procédure = une saisine = un n° RG, une juridiction
 dossier            1 ── 0..n  pièce       un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
-procédure          1 ── 0..n  acte        un sous-dossier par acte (note `acte` + PDF)
+dossier            1 ── 0..n  acte        un sous-dossier par acte (note `acte` + PDF) dans `Actes/` du dossier
+acte               0..1 ── 1  procédure   liaison FACULTATIVE : propriété `procedure` de l'acte (vide = acte hors procédure)
 acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier de l'acte : liste ET numérote des pièces du dossier
 ```
 
@@ -21,6 +22,11 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
 10 Dossiers/2026-014 Dupont c. Dupont/
   _Dossier.md                          affaire : client, parties, matière, statut (pas de RG ni de juridiction)
   Agenda/  Correspondance/  Notes/  Facturation/
+  Actes/                               actes du dossier ; procédure facultative (propriété `procedure` de la note)
+    2026-03-12 Conclusions n°1 (nous)/
+      2026-03-12 Conclusions n°1 (nous).md              note `acte`
+      2026-03-12 Conclusions n°1 (nous).pdf
+      Bordereau - 2026-03-12 Conclusions n°1 (nous).md  note `bordereau`
   Pièces/
     2018-01-25 Livret de famille/       <date du document> <Description>[ (adverse)]
       _Piece.md                         note `piece`
@@ -28,19 +34,17 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
       scan.ocr.json …                   conversions déposées par d'autres plugins
   Procédures/
     2026-02-20 Divorce - JAF Lyon/     <date de saisine> <Nature> - <Juridiction>
-      _Procédure.md                    RG, juridiction, rôle du client…
-      Actes/
-        2026-03-12 Conclusions n°1 (nous)/
-          2026-03-12 Conclusions n°1 (nous).md              note `acte`
-          2026-03-12 Conclusions n°1 (nous).pdf
-          Bordereau - 2026-03-12 Conclusions n°1 (nous).md  note `bordereau`
+      _Procédure.md                    RG, juridiction, rôle du client… ; « ## Actes » = vue des actes qui la citent
 ```
+
+Ancien emplacement des actes : `Procédures/<proc>/Actes/<acte>/` — encore reconnu (contrôle, bordereaux, courriels) ;
+les nouveaux actes sont créés dans `Actes/` du dossier.
 
 **Pièces et bordereaux**
 - Une pièce appartient au **dossier** (pas à une procédure) et **n'a pas de numéro**.
 - Le numéro appartient au **bordereau** de l'acte : `pieces` (liens vers les notes de pièce, dans l'ordre) et le tableau
   `N° | Pièce | Description` du corps, qui fait foi.
-- Dans une procédure, une pièce garde son numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant. Un numéro communiqué est définitif.
+- Dans une procédure (ou, pour les actes hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant. Un numéro communiqué est définitif.
 - Pièce adverse : sous-dossier « … (adverse) » ; son numéro est celui du bordereau adverse, repris dans la note `bordereau` de l'acte adverse.
 - Chemins : `…/Actes/<acte>/<acte>.pdf` répète le nom de l'acte ; sous Windows, rester sous 260 caractères (noms courts).
 
@@ -48,7 +52,7 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
-| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `facturation` `documentation` `action` `delai` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>/<acte>.md` → `acte`, `Actes/<acte>/Bordereau - …` → `bordereau`, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`, `60 Documentation/Actions/` → `action`, `60 Documentation/Délais/` → `delai`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
+| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `facturation` `documentation` `action` `delai` `matiere` `type_acte` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>/<acte>.md` → `acte`, `Actes/<acte>/Bordereau - …` → `bordereau`, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`, `60 Documentation/Actions/` → `action`, `60 Documentation/Délais/` → `delai`, `60 Documentation/Matières/` → `matiere`, `60 Documentation/Actes/` → `type_acte`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
 | `dossier` | `"[[AAAA-NNN Intitulé/_Dossier\|AAAA-NNN]]"` | H | Rattachement à l'affaire (vide = cabinet). |
 | `procedure` | `"[[AAAA-NNN Intitulé/Procédures/<proc>/_Procédure\|<Nature - Juridiction>]]"` | H | Rattachement à une procédure : actes et audiences (obligatoire), échéances et correspondance (si elles relèvent de la procédure). |
 | `tags` | liste | H | Classement libre, voir « Tags » en fin de fichier. |
@@ -109,7 +113,7 @@ Corps : synthèse, `## Procédures` (vue des procédures), `## Intervenants` (�
 | `statut` | `en cours` `sursis` `radiée` `jugée` `désistement` `caduque` `close` | H | |
 | `date_decision` / `decision` | date / lien vers l'acte | H | Décision qui met fin à l'instance. |
 
-Corps : objet, calendrier, `## Actes` (vue), `## Pièces` et `## Pièces adverses` (**registre**, colonnes `N° | Description | Date du document | Communiquée le / Reçue le | Acte | Statut / Observations`).
+Corps : objet, calendrier, `## Actes` (**vue liée** : les actes du dossier dont `procedure` pointe vers cette procédure, où qu'ils soient rangés), `## Pièces` et `## Pièces adverses` (**registre**, colonnes `N° | Description | Date du document | Communiquée le / Reçue le | Acte | Statut / Observations`).
 
 **Rôles du client** (`role_client`, liste ouverte : valeurs proposées + « Autre… » ; un même rôle sert en plusieurs matières) :
 
@@ -145,14 +149,16 @@ Corps : objet, calendrier, `## Actes` (vue), `## Pièces` et `## Pièces adverse
 | `pénal` | n° de parquet / d'instruction | Plainte, constitution de partie civile, audience correctionnelle. |
 | `procédure participative`, `médiation` | aucune juridiction | Pas de RG avant une éventuelle homologation. |
 
-## `acte` — `Procédures/<proc>/Actes/<acte>/<acte>.md`
+## `acte` — `Actes/<acte>/<acte>.md` (dans le dossier)
 
 Un sous-dossier par acte, nommé `AAAA-MM-JJ <Nature> n°<N> (<partie>)` ; la note et le PDF portent le même nom.
+L'acte appartient au **dossier** ; sa liaison à une procédure est **facultative** (propriété `procedure`).
+Ancien emplacement `Procédures/<proc>/Actes/<acte>/` encore reconnu.
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
-| `dossier` | lien | H | |
-| `procedure` | lien | H | **Obligatoire** : un acte appartient toujours à une procédure. |
+| `dossier` | lien | H | Obligatoire. |
+| `procedure` | lien | H | **Facultative** : la procédure à laquelle l'acte est rattaché ; vide = acte hors procédure (mise en demeure, convention, amiable…). La procédure affichée (`_Procédure.md`) liste les actes qui la citent. |
 | `nature` | voir liste ci-dessous (ouverte) | H | Obligatoire. |
 | `partie` | `nous` `adverse` `juridiction` `tiers` | H | `tiers` = expert, commissaire de justice… |
 | `numero` | entier | H | Conclusions n°… |
@@ -162,11 +168,12 @@ Un sous-dossier par acte, nommé `AAAA-MM-JJ <Nature> n°<N> (<partie>)` ; la no
 
 Corps : résumé, demandes / dispositif, lien vers son bordereau s'il en a un.
 
-## `bordereau` — `Procédures/<proc>/Actes/<acte>/Bordereau - <acte>.md`
+## `bordereau` — `Actes/<acte>/Bordereau - <acte>.md`
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
-| `dossier`, `procedure` | liens | H | Obligatoires ; la procédure est celle où se trouve le bordereau. |
+| `dossier` | lien | H | Obligatoire. |
+| `procedure` | lien | H | Celle de l'acte (vide si l'acte est hors procédure : la numérotation continue alors dans le dossier). |
 | `acte` | lien | H | L'acte du même sous-dossier (corrigé automatiquement sinon). |
 | `date_communication` | date | H | |
 | `pieces` | liste de liens vers des notes de pièce **du dossier** | H | Dans l'ordre des numéros ; chaque lien doit mener à une pièce de ce dossier. |
@@ -258,6 +265,26 @@ Catalogue des délais de procédure : une note par délai (nom de fichier = code
 | `depart` | texte : événement qui fait courir le délai (≠ `point_de_depart`, date de l'échéance) | H |
 | `criticite` | `fatale` `importante` `interne` (reprise par l'échéance) | H |
 | `fondement` | texte (`Art. 538 CPC`, `À VÉRIFIER`) | H |
+
+## `matiere` — `60 Documentation/Matières/`
+
+Catalogue des matières : une note par matière (nom de fichier = code), amorcé avec la liste `MATIERES` de `schema.ts` (59 valeurs). Même vue et mêmes outils que les autres catalogues (`src/catalogues.ts`) : `60 Documentation/Matières.base` (code, libellé, famille, nombre d'actes liés), ouverte par un clic sur le dossier ; « Nouvelle matière » ; barre en haut de la note (retour à la liste, « Supprimer la matière »). Chaque note affiche en direct, dans sa section « Actes », les actes types qui la citent (vue liée `ACTES_LIES`). Dossier : réglage « Catalogue des matières » (`matieresFolder`). La valeur `matiere` d'un dossier reste contrôlée par la liste `MATIERES` du schéma : une matière ajoutée au catalogue doit aussi y être ajoutée.
+
+| Clé | Format | Orig. |
+|---|---|---|
+| `code` | texte, unique (`divorce`, `saisie immobilière`) : la valeur de `matiere` d'un dossier | H |
+| `libelle` | texte (`Saisie immobilière`) | H |
+| `famille` | texte (`Famille et personnes`, `Immobilier`, `Affaires`…) | H |
+
+## `type_acte` — `60 Documentation/Actes/`
+
+Catalogue des actes types (à ne pas confondre avec la note `acte`, acte déposé dans une procédure) : une note par acte (nom de fichier = nom de l'acte), liée à ses matières. Vue `60 Documentation/Actes.base` (acte, matières, description) ; « Nouvel acte » (les matières se saisissent par leurs codes, séparés par des virgules) ; barre en haut de la note. Dossier : réglage « Catalogue des actes » (`actesFolder`).
+
+| Clé | Format | Orig. |
+|---|---|---|
+| `code` | texte, unique : nom de l'acte (`Assignation en divorce`) | H |
+| `description` | texte | H |
+| `matieres` | liste de liens vers les notes de matière (`"[[60 Documentation/Matières/divorce\|divorce]]"`) | H |
 
 ## `audience` — `Agenda/`
 

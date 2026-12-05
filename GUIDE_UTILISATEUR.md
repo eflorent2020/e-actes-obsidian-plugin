@@ -23,9 +23,9 @@ contenu par défaut. Sur un coffre vide, toute l'arborescence est donc installé
   revenir au modèle d'origine, déplacer le fichier dans `00 A classer/` puis relancer la commande ci-dessous. Les délais
   de départ ne sont créés que si le dossier `Délais/` n'existe pas : un délai supprimé n'est jamais recréé.
 
-### Catalogues (délais, actions, personnes, juridictions)
+### Catalogues (délais, actions, matières, actes, personnes, juridictions)
 
-Une note par élément dans `60 Documentation/Délais/`, `60 Documentation/Actions/` et les sous-dossiers de
+Une note par élément dans `60 Documentation/Délais/`, `Actions/`, `Matières/`, `Actes/` et les sous-dossiers de
 `40 Personnes/` (Clients, Parties adverses, Avocats, Experts et intervenants) et dans `50 Juridictions/`. Dans l'explorateur, ces dossiers ne
 listent pas leurs notes : **un clic sur le dossier ouvre sa vue** (tableau ; Ctrl+clic = nouvel onglet). Une fiche se
 retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
@@ -37,6 +37,8 @@ retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
   concernées : échéances pour un délai ou une action, notes qui citent la fiche pour une personne ou une juridiction ; corbeille d'Obsidian).
 - Aussi : Ctrl+P → « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; clic droit.
 - Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+- Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
+  (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
 - Une fiche de personne affiche ses **dossiers liés** (section « Dossiers »), une fiche de juridiction ses **procédures**
   (section « Procédures ») : tableaux recalculés en direct (tout dossier qui cite la fiche, archives comprises). Ctrl+P →
   « Mettre à jour les vues liées » les remet dans les fiches qui n'en ont pas.
@@ -52,17 +54,25 @@ Le menu « Fallkasten » dépend de l'endroit cliqué dans `10 Dossiers/<dossier
 
 | Où | Entrées |
 |---|---|
-| Le dossier lui-même, `_Dossier.md` | Nouvelle procédure, Nouvelle action, Nouvelle audience (si le dossier a une procédure), Nouveau courriel sortant |
+| Le dossier lui-même, `_Dossier.md` | Nouvelle procédure, Nouvel acte, Nouvelle action, Nouvelle audience (si le dossier a une procédure), Nouveau courriel sortant |
 | `Agenda/` et son contenu | Nouvelle audience (si le dossier a une procédure), Nouvelle action |
+| `Actes/` et son contenu | Nouvel acte (procédure facultative) ; « Nouveau bordereau » sur un acte |
 | `Correspondance/` et son contenu | Nouveau courriel sortant, Nouveau courrier sortant |
 | `Facturation/` et son contenu | Nouvelle facture |
 | `Notes/` et son contenu | Nouvelle note |
 | `Pièces/` et son contenu | — |
-| `Procédures/` et son contenu | Nouvelle procédure (et « Nouveau bordereau » sur un acte) |
+| `Procédures/` et son contenu | Nouvelle procédure, Nouvel acte (rattaché à la procédure cliquée) |
 
 S'y ajoutent les entrées propres à l'élément cliqué (marquer une échéance faite, préparer l'envoi d'un courriel…).
 « Nouvelle action » crée une échéance (avec sa propriété « action ») ; le compte rendu de rendez-vous reste
 disponible par Ctrl+P → « Nouveau compte rendu de rendez-vous ».
+
+**Actes et procédures.** Les actes appartiennent au **dossier** (`Actes/`, un sous-dossier par acte) ; leur propriété
+`procedure` (facultative) les rattache à une procédure — un acte peut être hors procédure (mise en demeure, convention,
+amiable…). La note `_Procédure.md` affiche ses actes dans sa section « Actes » : vue recalculée en direct, quel que soit
+leur emplacement. D'anciennes procédures dont la section « Actes » ne voit plus rien (actes déplacés) : Ctrl+P →
+« Mettre à jour les vues liées ». L'ancien emplacement `Procédures/<procédure>/Actes/` reste reconnu (contrôle,
+bordereaux, pièces jointes de courriel).
 
 ## Claudian (plugin requis)
 
