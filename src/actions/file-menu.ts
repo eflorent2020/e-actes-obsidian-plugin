@@ -1,18 +1,19 @@
 import { Menu, MenuItem, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
-import { AudienceModal, EcheanceModal } from "../modals";
+import { collectItems, inFolder, isActive } from "../agenda";
+import { EcheanceModal } from "../modals";
 import { importFromOutlook } from "../import";
 import { resolveBundle, resolveBundles, startClassement } from "../classer";
-import { NewMailModal, isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
+import { isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
-import { NewMeetingNoteModal } from "../notes";
-import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
 import { OWN_MENU_SECTION } from "../ui";
 import type FallkastenPlugin from "../main";
 import { confirmDate, markDone, renvoi } from "./agenda-actions";
+import { caseMenuEntries } from "./case-menu";
+import { pickAction } from "../action-picker";
+import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 
 /**
  * Section « Fallkasten » du clic droit (fichiers, dossiers, sélection multiple).
@@ -92,16 +93,25 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
     add(it.kind === "echeance" ? "Marquer l'échéance comme faite" : "Marquer l'audience comme tenue", "check-circle", () => void markDone(plugin, it));
     if (it.kind === "audience") add("Renvoyer l'audience…", "calendar-plus", () => renvoi(plugin, it));
   }
+  if (it && it.kind === "echeance") add("Choisir l'action…", "list-checks", () => void pickAction(plugin, it.file));
   if (it && it.aVerifier) add("Confirmer la date calculée", "badge-check", () => void confirmDate(plugin, it));
 
   // agenda du cabinet : échéances hors dossier (pas d'audience : une audience relève toujours d'une procédure)
   if (inFolder(file.path, s.officeFolder)) add("Nouvel événement …", "calendar-days", () => new EcheanceModal(plugin, null).open());
 
+  // catalogues (actions, délais, fiches de personnes) : « Nouveau … » sur le dossier, « Supprimer … » sur une note
+  // (aussi menu ⋮ de la note) ; ils remplacent les entrées génériques de l'annuaire ci-dessous
+  const catDir = file instanceof TFolder ? catalogueOfFolder(s, file.path) : null;
+  if (catDir) add(`${catDir.newLabel} …`, "plus", () => openCreate(plugin, catDir));
+  const catNote = file instanceof TFile ? catalogueOf(app, s, file) : null;
+  if (catNote && file instanceof TFile) add(`${catNote.deleteLabel} …`, "trash-2", () => openRemove(plugin, catNote, file));
+
   // annuaire : personnes (rôle par défaut = sous-dossier cliqué) et juridictions
-  if (inFolder(file.path, s.peopleFolder)) add("Nouvelle personne …", "user-plus", () => new NewPersonModal(plugin, peopleSubfolderOf(file.path, s)).open());
-  if (inFolder(file.path, s.courtsFolder)) add("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open());
+  if (inFolder(file.path, s.peopleFolder) && !catDir) add("Nouvelle personne …", "user-plus", () => new NewPersonModal(plugin, peopleSubfolderOf(file.path, s)).open());
+  if (inFolder(file.path, s.courtsFolder) && !catDir) add("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open());
   const card = file instanceof TFile ? annuaireCardKind(app, s, file) : null;
-  if (card && file instanceof TFile) add("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open());
+  if (card && file instanceof TFile && !catNote) add("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open());
+
 
   // image d'un dossier : rotation de 90°, enregistrée
   if (file instanceof TFile && isRotatable(file, s)) {
@@ -113,20 +123,11 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
   if (inFolder(file.path, s.casesFolder) && plugin.anomalies.length)
     add(`Corriger les propriétés (${plugin.anomalies.length}) …`, "list-checks", () => new FixLinksModal(plugin).open());
 
-  // dans un dossier (ou le dossier lui-même) : créer pour ce dossier
-  const caseFolder = caseOfPath(file.path, s) ?? (file instanceof TFolder && file.parent?.path === normalizePath(s.casesFolder) ? file.name : null);
-  if (!caseFolder) return;
-  add("Nouvelle procédure …", "gavel", () => new NewProcedureModal(plugin, caseFolder).open());
-  // acte : son bordereau (numérotation des pièces, règle 3)
+  // acte : son bordereau (numérotation des pièces, règle 3) — entrée propre à l'élément
   const acte = acteOfPath(app, s, file.path);
   if (acte) add("Nouveau bordereau …", "list-ordered", () => new NewBordereauModal(plugin, acte).open());
-  // Notes/ du dossier : compte rendu de rendez-vous
-  if (inFolder(file.path, normalizePath(`${s.casesFolder}/${caseFolder}/Notes`)))
-    add("Nouveau compte rendu …", "notebook-pen", () => new NewMeetingNoteModal(plugin, caseFolder).open());
-  add("Nouvelle échéance …", "alarm-clock", () => new EcheanceModal(plugin, caseFolder).open());
-  // une audience relève toujours d'une procédure : proposée seulement si le dossier en a une
-  const inProc = procOfPath(file.path, s);
-  if (inProc) add("Nouvelle audience …", "landmark", () => new AudienceModal(plugin, { caseFolder, procFolder: inProc.procFolder }).open());
-  else if (listProcedures(app, s, caseFolder).length) add("Nouvelle audience …", "landmark", () => new AudienceModal(plugin, { caseFolder }).open());
-  add("Nouveau courriel …", "mail-plus", () => new NewMailModal(plugin, caseFolder).open());
+
+  // dans un dossier d'affaire : menu de la zone cliquée (racine, Agenda, Correspondance, Facturation, Notes, Pièces,
+  // Procédures), voir case-menu.ts
+  for (const e of caseMenuEntries(plugin, file.path, file instanceof TFolder)) add(e.title, e.icon, e.run);
 }

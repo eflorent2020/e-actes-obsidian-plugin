@@ -4,6 +4,7 @@ import { formatFR, todayISO } from "../dates";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { procFolderFromLink, procOfPath } from "../procedure";
 import type FallkastenPlugin from "../main";
+import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "../vocabulaire";
 
 /**
  * Actions sur l'agenda, communes aux commandes (Ctrl+P) et au clic droit.
@@ -37,10 +38,10 @@ export function newAudience(plugin: FallkastenPlugin): void {
 export async function markDone(plugin: FallkastenPlugin, it: AgendaItem): Promise<void> {
   await plugin.app.fileManager.processFrontMatter(it.file, (f: Record<string, unknown>) => {
     if (it.kind === "echeance") {
-      f.statut = "fait";
+      f.statut = STATUT_ECHEANCE.FAIT;
       f.fait_le = todayISO();
     } else {
-      f.statut = "tenue";
+      f.statut = STATUT_AUDIENCE.TENUE;
     }
   });
   new Notice(it.kind === "echeance" ? "Échéance marquée comme faite." : "Audience marquée comme tenue. Pense au compte rendu.");
@@ -71,7 +72,7 @@ export function renvoi(plugin: FallkastenPlugin, it: AgendaItem): void {
     },
     async (_file, date) => {
       await plugin.app.fileManager.processFrontMatter(it.file, (f: Record<string, unknown>) => {
-        f.statut = "renvoyée";
+        f.statut = STATUT_AUDIENCE.RENVOYEE;
         f.renvoi_au = date;
       });
     }

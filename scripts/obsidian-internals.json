@@ -95,6 +95,51 @@
       "needle": "chevrons-down-up",
       "feature": "Masquage du bouton « Tout développer / Tout réduire » (icône)",
       "where": "styles.css lcm-hide-expand-all (ui/explorer-css.ts)"
+    },
+    {
+      "needle": "bases-toolbar",
+      "feature": "Agenda : bouton « Filtre : … » et masquage des boutons natifs",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "bases-toolbar-filter-menu",
+      "feature": "Agenda : bouton « Filtre : … » et masquage des boutons natifs",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "bases-toolbar-properties-menu",
+      "feature": "Agenda : bouton « Filtre : … » et masquage des boutons natifs",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "bases-toolbar-new-item-menu",
+      "feature": "Agenda : bouton « Filtre : … » et masquage des boutons natifs",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "text-icon-button",
+      "feature": "Agenda : bouton « Filtre : … » et masquage des boutons natifs",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "bases-toolbar-group-menu",
+      "feature": "Agenda : masquage du bouton Groupe",
+      "where": "src/ui/agenda-filter-button.ts, styles.css fk-agenda-dashboard"
+    },
+    {
+      "needle": "nav-folder-children",
+      "feature": "Dossier vue du catalogue des actions (contenu masqué, clic = vue .base)",
+      "where": "src/ui/folder-views.ts"
+    },
+    {
+      "needle": "collapse-icon",
+      "feature": "Dossier vue du catalogue des actions (contenu masqué, clic = vue .base)",
+      "where": "src/ui/folder-views.ts"
+    },
+    {
+      "needle": "nav-folder-title",
+      "feature": "Dossier vue du catalogue des actions (contenu masqué, clic = vue .base)",
+      "where": "src/ui/folder-views.ts"
     }
   ]
 }

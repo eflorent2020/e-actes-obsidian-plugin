@@ -1,0 +1,47 @@
+filters:
+  and:
+    - type == "action"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  code_lien: file.asLink(code)
+properties:
+  formula.code_lien:
+    displayName: Code
+  code:
+    displayName: Code
+  libelle:
+    displayName: Libellé
+  agenda:
+    displayName: Agenda
+views:
+  - type: table
+    name: Toutes les actions
+    order:
+      - formula.code_lien
+      - libelle
+      - agenda
+    sort:
+      - property: code
+        direction: ASC
+  - type: table
+    name: Actions d'agenda
+    filters:
+      and:
+        - agenda == true
+    order:
+      - formula.code_lien
+      - libelle
+    sort:
+      - property: code
+        direction: ASC
+  - type: table
+    name: Hors agenda
+    filters:
+      and:
+        - agenda != true
+    order:
+      - formula.code_lien
+      - libelle
+    sort:
+      - property: code
+        direction: ASC

@@ -9,7 +9,7 @@ views:
     name: En retard
     filters:
       and:
-        - statut == "à faire"
+        - (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())
         - note.date < today()
     order:
       - date
@@ -26,7 +26,7 @@ views:
     name: En alerte
     filters:
       and:
-        - statut == "à faire"
+        - (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())
         - note.debut_alerte <= today()
     order:
       - date
@@ -43,7 +43,7 @@ views:
     name: 7 prochains jours
     filters:
       and:
-        - statut == "à faire"
+        - (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())
         - note.date >= today()
         - note.date <= today() + "7d"
     order:
@@ -61,7 +61,7 @@ views:
     name: 30 prochains jours
     filters:
       and:
-        - statut == "à faire"
+        - (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())
         - note.date >= today()
         - note.date <= today() + "30d"
     order:

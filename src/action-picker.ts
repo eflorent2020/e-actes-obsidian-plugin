@@ -1,0 +1,82 @@
+import { AbstractInputSuggest, App, Notice, SuggestModal, TFile } from "obsidian";
+import type { ActionType } from "./agenda";
+import type FallkastenPlugin from "./main";
+
+/**
+ * Propriété `action` des échéances : valeur = code du catalogue des actions (réglage `actionsFolder`,
+ * `60 Documentation/Actions/`, une note par action, reprise de REDACTES ; vue `Actions.base`). Deux points d'entrée :
+ * - champ « Action » de « Nouvelle échéance » (autocomplétion `ActionSuggest`) ;
+ * - commande / clic droit « Choisir l'action… » sur une échéance (`ActionPickerModal`).
+ * Le catalogue reste ouvert : un code absent est accepté tel quel (pas d'anomalie).
+ */
+
+/** Recherche sur le code et le libellé, actions d'agenda d'abord. (fonction pure) */
+export function filterActions(actions: ActionType[], query: string, limit = 100): ActionType[] {
+  const q = query.toLowerCase().trim();
+  const hit = (a: ActionType) => !q || a.code.toLowerCase().includes(q) || a.libelle.toLowerCase().includes(q);
+  const starts = (a: ActionType) => (q && a.code.toLowerCase().startsWith(q) ? 0 : 1);
+  return actions
+    .filter(hit)
+    .sort((a, b) => starts(a) - starts(b) || Number(b.agenda) - Number(a.agenda) || a.code.localeCompare(b.code, "fr"))
+    .slice(0, limit);
+}
+
+function renderAction(a: ActionType, el: HTMLElement): void {
+  el.createDiv({ text: a.code });
+  if (a.libelle && a.libelle.toLowerCase() !== a.code.toLowerCase()) el.createEl("small", { text: a.libelle, cls: "lcm-muted" });
+}
+
+/** Autocomplétion d'un champ texte sur le catalogue des actions ; le champ reçoit le code. */
+export class ActionSuggest extends AbstractInputSuggest<ActionType> {
+  constructor(app: App, private input: HTMLInputElement, private actions: () => ActionType[], private onPick: (a: ActionType) => void) {
+    super(app, input);
+  }
+  protected getSuggestions(query: string): ActionType[] {
+    return filterActions(this.actions(), query);
+  }
+  renderSuggestion(a: ActionType, el: HTMLElement): void {
+    renderAction(a, el);
+  }
+  selectSuggestion(a: ActionType): void {
+    this.input.value = a.code;
+    this.input.dispatchEvent(new Event("input")); // met à jour la valeur du composant Setting
+    this.onPick(a);
+    this.close();
+  }
+}
+
+/** Fenêtre de choix d'une action (code + libellé). Entrée sans choix : le texte saisi est accepté comme code libre. */
+export class ActionPickerModal extends SuggestModal<ActionType> {
+  constructor(app: App, private actions: ActionType[], private onPick: (code: string) => void) {
+    super(app);
+    this.setPlaceholder("Action (code ou libellé)…");
+    this.setInstructions([
+      { command: "↑↓", purpose: "naviguer" },
+      { command: "↵", purpose: "choisir" },
+      { command: "échap", purpose: "annuler" },
+    ]);
+  }
+  getSuggestions(query: string): ActionType[] {
+    const list = filterActions(this.actions, query);
+    const q = query.trim();
+    if (q && !this.actions.some((a) => a.code.toLowerCase() === q.toLowerCase())) list.push({ code: q, libelle: "(code libre, hors catalogue)", agenda: false });
+    return list;
+  }
+  renderSuggestion(a: ActionType, el: HTMLElement): void {
+    renderAction(a, el);
+  }
+  onChooseSuggestion(a: ActionType): void {
+    this.onPick(a.code);
+  }
+}
+
+/** Choisit l'action d'une échéance et l'écrit dans son frontmatter (déclenché par l'utilisateur). */
+export async function pickAction(plugin: FallkastenPlugin, file: TFile): Promise<void> {
+  const actions = await plugin.loadActions();
+  if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
+  new ActionPickerModal(plugin.app, actions, (code) => {
+    void plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      fm.action = code;
+    });
+  }).open();
+}

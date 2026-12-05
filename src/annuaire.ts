@@ -3,6 +3,7 @@ import type FallkastenPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { SCHEMA, renderFrontmatter } from "./schema";
+import { DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
  * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
@@ -40,11 +41,10 @@ export function personFileName(name: string, role: string): string {
 }
 
 /** Corps d'une fiche personne. */
-export const personBody = (name: string): string => `\n# ${name}\n\n## Dossiers\n`;
+export const personBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(DOSSIERS_LIES)}`;
 
-/** Corps d'une fiche juridiction. */
-export const courtBody = (name: string): string =>
-  `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- RPVA / communication électronique :\n\n## Magistrats et usages\n`;
+/** Corps d'une fiche juridiction : titre et procédures liées en direct (vues-liees.ts), comme l'import REDACTES. */
+export const courtBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(PROCEDURES_LIEES)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
 export async function createPerson(plugin: FallkastenPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {

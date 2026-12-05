@@ -1,0 +1,115 @@
+/**
+ * Vues liées : sections de note qui listent, EN DIRECT, les notes d'un type qui pointent vers la note affichée.
+ * Chaque section est un titre `## …` suivi d'un bloc ```base``` intégré : dans une base intégrée, `this` désigne la note
+ * qui la contient ; le filtre `file.hasLink(this.file)` retient les notes qui ont un lien vers elle (propriétés ou texte).
+ * Rien n'est recopié dans la note : la liste se met à jour seule (dossier créé, renommé, archivé…).
+ *
+ * Réutilisable : définir une vue avec `linkedView({...})` (type de note listé, colonnes, tri), puis
+ *   - à la création d'une note : `linkedViewSection(vue)` dans son corps ;
+ *   - sur des notes existantes : `withLinkedView(texte, vue, anciensTitres)` remplace la section (ou l'ajoute à la fin).
+ * Utilisé par : fiches de personnes (DOSSIERS_LIES), fiches de juridictions (PROCEDURES_LIEES) — src/annuaire.ts.
+ * L'import REDACTES (DATAMODEL/redactes_import.js) écrit les mêmes blocs : les garder alignés.
+ */
+
+export interface LinkedViewSpec {
+  /** Titre de la section (sans « ## »). */
+  heading: string;
+  /** Nom de la vue (onglet de la base). */
+  name: string;
+  /** `type` des notes listées. */
+  type: string;
+  /** Formules Bases (nom → expression). */
+  formulas?: Record<string, string>;
+  /** Libellés des colonnes (propriété ou `formula.x` → libellé). */
+  labels?: Record<string, string>;
+  /** Colonnes, dans l'ordre. */
+  order: string[];
+  sort?: { property: string; direction: "ASC" | "DESC" }[];
+}
+
+export interface LinkedView extends LinkedViewSpec {
+  /** Bloc ```base``` complet. */
+  block: string;
+}
+
+const yamlStr = (s: string): string => (/^[\w.]+$/.test(s) ? s : JSON.stringify(s));
+
+/** Construit une vue liée (bloc ```base``` compris). (fonction pure) */
+export function linkedView(spec: LinkedViewSpec): LinkedView {
+  const l = ["```base", "filters:", "  and:", `    - 'type == "${spec.type}"'`, "    - file.hasLink(this.file)"];
+  if (spec.formulas && Object.keys(spec.formulas).length) {
+    l.push("formulas:");
+    for (const [k, v] of Object.entries(spec.formulas)) l.push(`  ${k}: ${JSON.stringify(v)}`);
+  }
+  if (spec.labels && Object.keys(spec.labels).length) {
+    l.push("properties:");
+    for (const [k, v] of Object.entries(spec.labels)) l.push(`  ${k}:`, `    displayName: ${yamlStr(v)}`);
+  }
+  l.push("views:", "  - type: table", `    name: ${yamlStr(spec.name)}`, "    order:", ...spec.order.map((o) => `      - ${o}`));
+  if (spec.sort?.length) {
+    l.push("    sort:");
+    for (const s of spec.sort) l.push(`      - property: ${s.property}`, `        direction: ${s.direction}`);
+  }
+  l.push("```");
+  return { ...spec, block: l.join("\n") };
+}
+
+/** Section complète : titre + bloc. (fonction pure) */
+export const linkedViewSection = (v: LinkedView): string => `## ${v.heading}\n${v.block}\n`;
+
+/** Lien « numéro intitulé » vers un `_Dossier.md` (formule Bases ; numéro seul si pas d'intitulé). */
+const DOSSIER_LINK = 'file.asLink(if(intitule, numero_dossier + " " + intitule, numero_dossier))';
+
+/** Dossiers qui citent la note (client, partie adverse, avocat, client associé…). Fiches de personnes. */
+export const DOSSIERS_LIES = linkedView({
+  heading: "Dossiers",
+  name: "Dossiers liés",
+  type: "dossier",
+  formulas: { dossier: DOSSIER_LINK },
+  labels: { "formula.dossier": "Dossier", matiere: "Matière", statut: "Statut", prochaine_audience: "Prochaine audience", prochaine_echeance: "Prochaine échéance" },
+  order: ["formula.dossier", "matiere", "statut", "prochaine_audience", "prochaine_echeance"],
+  sort: [{ property: "numero_dossier", direction: "DESC" }],
+});
+
+/** Procédures qui citent la note (propriété `juridiction`…). Fiches de juridictions. */
+export const PROCEDURES_LIEES = linkedView({
+  heading: "Procédures",
+  name: "Procédures liées",
+  type: "procedure",
+  formulas: { procedure: 'file.asLink(if(numero_rg, nature + " - RG " + numero_rg, nature))' },
+  labels: { "formula.procedure": "Procédure", dossier: "Dossier", chambre: "Chambre", statut: "Statut", date_saisine: "Saisine" },
+  order: ["formula.procedure", "dossier", "chambre", "statut", "date_saisine"],
+  sort: [{ property: "date_saisine", direction: "DESC" }],
+});
+
+/** Ligne d'une ancienne liste générée (« - [[…/_Dossier|…]] »), sans rien d'autre. (fonction pure) */
+export const isGeneratedListLine = (line: string): boolean => /^- \[\[[^\]|]+\/_Dossier\|[^\]]+\]\]$/.test(line.trim());
+
+/**
+ * Remplace la section de la vue (titre `## <heading>` ou l'un des `oldHeadings`) par le titre + le bloc ; l'ajoute à la
+ * fin si aucune n'existe. Déjà à jour : texte inchangé. Dans l'ancienne section, les lignes générées
+ * (`isGeneratedListLine`) disparaissent ; toute autre ligne (annotation à la main) est gardée sous le bloc.
+ * (fonction pure, testée)
+ */
+export function withLinkedView(md: string, v: LinkedView, oldHeadings: string[] = []): string {
+  const headings = [v.heading, ...oldHeadings];
+  const lines = md.split("\n");
+  const start = lines.findIndex((l) => headings.some((h) => l.trim() === `## ${h}`));
+  const section = linkedViewSection(v);
+  if (start < 0) return `${md.replace(/\s*$/, "")}\n\n${section}`;
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l));
+  if (end < 0) end = lines.length;
+  const old = lines.slice(start + 1, end);
+  // bloc déjà présent : garder ce qui suit le bloc tel quel
+  const inBlock = old.findIndex((l) => l.trim() === "```base");
+  let kept: string[];
+  if (inBlock >= 0) {
+    const close = old.findIndex((l, i) => i > inBlock && l.trim() === "```");
+    kept = close >= 0 ? old.slice(close + 1) : [];
+  } else kept = old.filter((l) => !isGeneratedListLine(l));
+  const keptText = kept.join("\n").trim();
+  const replacement = (section + (keptText ? `\n${keptText}\n` : "")).replace(/\n$/, "").split("\n");
+  const after = lines.slice(end);
+  const out = [...lines.slice(0, start), ...replacement, ...(after.length ? ["", ...after] : [])].join("\n");
+  return out.endsWith("\n") ? out : out + "\n";
+}

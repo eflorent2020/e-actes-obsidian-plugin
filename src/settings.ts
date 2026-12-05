@@ -5,7 +5,10 @@ export interface LcmSettings {
   casesFolder: string;
   officeFolder: string;
   agendaSubfolder: string;
-  delaisNote: string;
+  /** Dossier du catalogue des délais : une note par délai (calcul des échéances). */
+  delaisFolder: string;
+  /** Dossier du catalogue des actions : une note par action (valeurs proposées pour la propriété `action` des échéances). */
+  actionsFolder: string;
   rappelsFatale: number[];
   rappelsImportante: number[];
   rappelsInterne: number[];
@@ -60,7 +63,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   casesFolder: "10 Dossiers",
   officeFolder: "30 Agenda Cabinet",
   agendaSubfolder: "Agenda",
-  delaisNote: "60 Documentation/Délais.md",
+  delaisFolder: "60 Documentation/Délais",
+  actionsFolder: "60 Documentation/Actions",
   rappelsFatale: [1, 0],
   rappelsImportante: [1, 0],
   rappelsInterne: [1, 0],
@@ -98,7 +102,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
 };
 
 /** Réglages qui désignent un dossier ou un fichier du coffre (réparés / suivis lors des renommages). */
-export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisNote", "sidebarDashboard"] as const;
+export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "sidebarDashboard"] as const;
 
 /** Ne garde que les clés connues (les anciennes clés disparaissent du fichier de réglages). */
 export function knownSettings(s: Record<string, unknown>): LcmSettings {
@@ -164,7 +168,8 @@ export class LcmSettingTab extends PluginSettingTab {
     this.text("Dossier des affaires", "Un sous-dossier par affaire, contenant _Dossier.md.", s.casesFolder, (v) => (s.casesFolder = v), save);
     this.text("Agenda du cabinet", "Échéances non liées à un dossier (cotisations, formation, TVA...).", s.officeFolder, (v) => (s.officeFolder = v), save);
     this.text("Sous-dossier agenda", "Nom du sous-dossier d'agenda dans chaque affaire.", s.agendaSubfolder, (v) => (s.agendaSubfolder = v), save);
-    this.text("Catalogue des délais", "Note contenant le tableau des délais de procédure.", s.delaisNote, (v) => (s.delaisNote = v), save);
+    this.text("Catalogue des délais", "Dossier des délais de procédure (une note par délai : code, libellé, durée, unité, point de départ, criticité, fondement). Vue : le fichier .base du même nom à côté.", s.delaisFolder, (v) => (s.delaisFolder = v), save);
+    this.text("Catalogue des actions", "Dossier des actions (une note par action : code, libellé, agenda), proposées pour la propriété « action » des échéances. Vue : le fichier .base du même nom à côté.", s.actionsFolder, (v) => (s.actionsFolder = v), save);
     this.text(
       "Tableau de bord de l'agenda",
       "Fichier .base ouvert dans un onglet par l'icône Agenda du ruban, la barre d'état, la commande « Ouvrir l'agenda » et les rappels.",
@@ -273,7 +278,7 @@ export class LcmSettingTab extends PluginSettingTab {
     this.num("Attente de l'envoi (minutes)", "Durée pendant laquelle le plugin guette l'envoi après avoir ouvert le message.", s.mailWaitMinutes, (n) => (s.mailWaitMinutes = n), save);
     new Setting(containerEl)
       .setName("Ajouter l'envoi à la chronologie")
-      .setDesc("Ajoute une ligne datée dans Chronologie.md après chaque envoi.")
+      .setDesc("Ajoute une ligne datée dans Chronologie.md après chaque envoi, si le dossier en a une (dossiers importés de REDACTES).")
       .addToggle((t) =>
         t.setValue(s.chronologieAuto).onChange(async (v) => {
           s.chronologieAuto = v;

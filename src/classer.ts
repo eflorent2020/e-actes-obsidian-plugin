@@ -411,7 +411,10 @@ class ClassementModal extends Modal {
       text: `Propriété dossier = ${this.caseFolder?.split(" ")[0]}${this.procFolder ? ` ; procédure = ${this.procFolder}` : ""} ; suggestion retirée`,
     });
 
-    new Setting(el).setName("Ajouter à la chronologie").addToggle((t) => t.setValue(this.chrono).onChange((v) => (this.chrono = v)));
+    // seulement si le dossier a une Chronologie.md (dossiers importés de REDACTES ; « Nouveau dossier » n'en crée plus)
+    const hasChrono = !!this.caseFolder && this.app.vault.getAbstractFileByPath(normalizePath(`${this.plugin.settings.casesFolder}/${this.caseFolder}/Chronologie.md`)) instanceof TFile;
+    this.chrono = this.chrono && hasChrono;
+    if (hasChrono) new Setting(el).setName("Ajouter à la chronologie").addToggle((t) => t.setValue(this.chrono).onChange((v) => (this.chrono = v)));
     new Setting(el)
       .setName("Créer une échéance ensuite")
       .setDesc("Ouvre « Nouvelle échéance » sur ce dossier après le classement (ex. délai pour répondre).")

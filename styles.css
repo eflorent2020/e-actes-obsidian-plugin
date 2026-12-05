@@ -106,3 +106,26 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-diagnostic tr.is-ok td:first-child { color: var(--color-green); }
 .lcm-diagnostic tr.is-absent td:first-child { color: var(--color-red); font-weight: 600; }
 .lcm-diagnostic tr.is-na td:first-child { color: var(--text-faint); }
+
+/* Agenda.base : échéances en retard (formule « jours » → <span class=fk-retard>) */
+.fk-retard { color: var(--text-error); font-weight: 600; }
+.bases-tr:has(.fk-retard) { background-color: rgba(var(--color-red-rgb), 0.12); }
+
+/* Agenda.base : boutons natifs masqués (ui/agenda-filter-button.ts, HIDDEN_TOOLBAR_ITEMS) ; bouton « Filtre : … » */
+.fk-agenda-dashboard .bases-toolbar .bases-toolbar-group-menu,
+.fk-agenda-dashboard .bases-toolbar .bases-toolbar-filter-menu,
+.fk-agenda-dashboard .bases-toolbar .bases-toolbar-properties-menu,
+.fk-agenda-dashboard .bases-toolbar .bases-toolbar-new-item-menu { display: none; }
+
+/* Vue .base d'un catalogue (actions, délais : src/ui/folder-views.ts) : Groupe, Filtre, Propriétés et
+   « + Nouveau » masqués ; « Nouvelle action » (fk-catalog-new) à la place */
+.fk-catalog-view .bases-toolbar .bases-toolbar-group-menu,
+.fk-catalog-view .bases-toolbar .bases-toolbar-filter-menu,
+.fk-catalog-view .bases-toolbar .bases-toolbar-properties-menu,
+.fk-catalog-view .bases-toolbar .bases-toolbar-new-item-menu { display: none; }
+.fk-agenda-filter.is-filtered .text-icon-button { color: var(--text-accent); }
+
+/* Note d'un catalogue (actions, délais) : barre retour à la liste / suppression (src/ui/catalogue-note-bar.ts) */
+.fk-catalog-bar { display: flex; gap: 0.5em; justify-content: space-between; align-items: center; padding: 0.4em var(--file-margins, 1em); border-bottom: 1px solid var(--background-modifier-border); }
+.fk-catalog-bar button { display: inline-flex; gap: 0.35em; align-items: center; }
+.fk-catalog-bar button svg { width: var(--icon-s); height: var(--icon-s); }

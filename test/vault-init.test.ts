@@ -1,13 +1,16 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { renderTemplate, vaultSpec } from "../src/vault-init";
+import { delaiSeeds, renderTemplate, vaultSpec } from "../src/vault-init";
+import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
+import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 test("structure attendue : dossiers système, tableaux de bord, archives", () => {
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
   for (const p of [
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
-    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Délais.md",
+    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
+    "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "50 Juridictions.base",
     "70 Archives/Dossiers", "70 Archives/Personnes/Clients", "70 Archives/Agenda Cabinet",
   ]) assert.ok(paths.includes(p), p);
   // parents avant enfants
@@ -28,4 +31,40 @@ test("modèles : dossiers renommés dans les réglages repris dans les tableaux 
   assert.ok(!agenda.content!.includes("{{"));
   assert.ok(spec.some((i) => i.path === "Bords/Rôle.base"));
   assert.equal(renderTemplate("{{inconnu}} {{casesFolder}}", s), "{{inconnu}} 10 Affaires");
+});
+
+test("modèles : valeurs de statut reprises du vocabulaire (src/vocabulaire.ts)", () => {
+  assert.equal(renderTemplate('statut == "{{STATUT_ECHEANCE.A_FAIRE}}"', DEFAULT_SETTINGS), 'statut == "à faire"');
+  assert.equal(renderTemplate("{{STATUT_ECHEANCE.INCONNU}}", DEFAULT_SETTINGS), "{{STATUT_ECHEANCE.INCONNU}}");
+  for (const i of vaultSpec({ ...DEFAULT_SETTINGS })) if (i.content) assert.ok(!i.content.includes("{{"), i.path);
+});
+
+test("catalogue des délais : notes de départ seulement dans un dossier neuf, lisibles par le plugin", () => {
+  const spec = vaultSpec({ ...DEFAULT_SETTINGS });
+  const seeds = spec.filter((i) => i.seedOf);
+  assert.equal(seeds.length, parseDelais(delaisMd).length);
+  assert.ok(seeds.every((i) => i.seedOf === "60 Documentation/Délais" && i.path.startsWith("60 Documentation/Délais/")));
+  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf)); // dossier avant son contenu
+  // relu comme le fait le plugin (frontmatter → DelaiType)
+  const appel = delaiSeeds().find((d) => d.name === "appel")!;
+  const fm = Object.fromEntries(
+    appel.content.split("---")[1].trim().split("\n").filter((l) => /^\w+: /.test(l)).map((l) => {
+      const [k, ...r] = l.split(": ");
+      const v = r.join(": ").replace(/^"|"$/g, "");
+      return [k, /^\d+$/.test(v) ? Number(v) : v];
+    })
+  );
+  assert.deepEqual(delaiFromFrontmatter(fm, "appel"), { code: "appel", libelle: "Appel d'un jugement (droit commun)", duree: 1, unite: "mois", depart: "Signification du jugement", criticite: "fatale", fondement: "Art. 538 CPC" });
+  // fondement « À VÉRIFIER » : avertissement dans la note
+  assert.ok(delaiSeeds().find((d) => d.name === "appel-omp")!.content.includes("[!warning]"));
+});
+
+test("vues des catalogues : dossier du catalogue dans le filtre", () => {
+  const spec = vaultSpec({ ...DEFAULT_SETTINGS, peopleFolder: "Annuaire" });
+  const avocats = spec.find((i) => i.path === "Annuaire/Avocats.base")!;
+  assert.ok(avocats.content!.includes('file.inFolder("Annuaire/Avocats")'));
+  assert.ok(avocats.content!.includes('type == "personne"'));
+  assert.ok(spec.find((i) => i.path === "60 Documentation/Actions.base")!.content!.includes('file.inFolder("60 Documentation/Actions")'));
+  // les dossiers de personnes sont créés avant leur vue
+  assert.ok(spec.findIndex((i) => i.path === "Annuaire/Avocats") < spec.findIndex((i) => i.path === "Annuaire/Avocats.base"));
 });

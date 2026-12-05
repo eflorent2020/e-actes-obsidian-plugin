@@ -1,4 +1,4 @@
-import { Command } from "obsidian";
+import { Command, Notice } from "obsidian";
 import { isActive } from "../agenda";
 import { importFromOutlook } from "../import";
 import { resolveBundle, startClassement } from "../classer";
@@ -12,6 +12,8 @@ import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal } from "../procedure";
 import type FallkastenPlugin from "../main";
+import { pickAction } from "../action-picker";
+import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
 import { activeCase, activeItem, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
 /**
@@ -52,12 +54,26 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
     when("nouveau-bordereau", "Nouveau bordereau de l'acte", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
+    {
+      id: "mettre-a-jour-vues-liees",
+      name: "Mettre à jour les vues liées (dossiers des personnes, procédures des juridictions)",
+      callback: async () => {
+        const r = await updateLinkedViews(p);
+        new Notice(`Vues liées : ${r.changed} fiche(s) mise(s) à jour sur ${r.total}.`);
+      },
+    },
+    // catalogues (actions, délais, personnes, juridictions : src/catalogues.ts)
+    ...CATALOGUES.flatMap((def) => [
+      { id: def.commandIds.create, name: `${def.newLabel} (${def.title.toLowerCase()})`, callback: () => openCreate(p, def) },
+      when(def.commandIds.remove, `${def.deleteLabel} (${def.title.toLowerCase()})`, () => { const f = active(); return f && catalogueOf(p.app, p.settings, f) === def && f; }, (f) => openRemove(p, def, f)),
+    ]),
     { id: "corriger-liens", name: "Corriger les propriétés des notes", callback: () => new FixLinksModal(p).open() },
 
     // agenda
     { id: "nouvelle-echeance", name: "Nouvelle échéance", callback: () => newEcheance(p) },
     { id: "nouvelle-audience", name: "Nouvelle audience", callback: () => newAudience(p) },
     when("marquer-fait", "Marquer l'échéance comme faite / l'audience comme tenue", () => { const it = activeItem(p); return it && isActive(it) && it; }, (it) => void markDone(p, it)),
+    when("choisir-action", "Choisir l'action de l'échéance", () => { const it = activeItem(p); return it && it.kind === "echeance" && it; }, (it) => void pickAction(p, it.file)),
     when("confirmer-date", "Confirmer la date calculée", () => { const it = activeItem(p); return it && it.aVerifier && it; }, (it) => void confirmDate(p, it)),
     when("renvoyer-audience", "Renvoyer l'audience (créer la suivante)", () => { const it = activeItem(p); return it && it.kind === "audience" && isActive(it) && it; }, (it) => renvoi(p, it)),
     { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },

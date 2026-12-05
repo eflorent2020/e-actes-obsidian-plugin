@@ -5,6 +5,8 @@
  * peut avoir un vocabulaire différent selon le type de note (statut d'un dossier ≠ statut d'une échéance).
  */
 
+import { STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_PROCEDURE } from "./vocabulaire";
+
 export type FieldKind = "text" | "enum" | "date" | "link" | "list" | "number" | "checkbox";
 
 /** H = saisie humaine, P = calculée par le plugin, I = posée à l'import. */
@@ -51,7 +53,9 @@ export type NoteType =
   | "note"
   | "chronologie"
   | "facturation"
-  | "documentation";
+  | "documentation"
+  | "action"
+  | "delai";
 
 export type TypeSchema = Record<string, FieldDef>;
 
@@ -233,11 +237,12 @@ export const NATURES_ACTE = [
 export const SCHEMA: Record<NoteType, TypeSchema> = {
   dossier: {
     numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
+    intitule: h("text"), // = nom du dossier sans le numéro (« Client c. Adversaire ») ; le nom du dossier fait foi pour les liens
     client: h("link", { from: "clients", required: true }),
     partie_adverse: h("link", { from: "adverses", allowText: true }),
     avocat_adverse: h("link", { from: "avocats" }),
     matiere: h("enum", { values: MATIERES }), // liste fermée : une faute de frappe est signalée
-    statut: h("enum", { values: ["ouvert", "en attente", "sursis", "clos"], default: "ouvert", required: true }),
+    statut: h("enum", { values: Object.values(STATUT_DOSSIER), default: STATUT_DOSSIER.OUVERT, required: true }),
     prochaine_audience: p("date", { optional: false }),
     prochaine_echeance: p("date", { optional: false }), // CALCULÉ : échéance à venir la plus proche
     echeance_en_retard: p("date", { optional: false }), // CALCULÉ : échéance dépassée non faite la plus ancienne
@@ -265,7 +270,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date_saisine: h("date", { required: true }),
     acte_introductif: h("link"),
     procedure_parente: h("link"), // appel → fond, pourvoi → appel, exécution → jugement
-    statut: h("enum", { values: ["en cours", "sursis", "radiée", "jugée", "désistement", "caduque", "close"], default: "en cours", required: true }),
+    statut: h("enum", { values: Object.values(STATUT_PROCEDURE), default: STATUT_PROCEDURE.EN_COURS, required: true }),
     date_decision: h("date"),
     decision: h("link"),
     tags: TAGS,
@@ -338,12 +343,13 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     dossier: DOSSIER_LINK,
     procedure: PROCEDURE_LINK,
     nature: h("enum", { open: true, values: ["appel", "conclusions", "communication de pièces", "prescription", "relance"] }),
+    action: h("text", { optional: true }), // code d'une note du catalogue des actions (réglage actionsFolder) ; optionnelle : les anciennes échéances n'en ont pas
     date: h("date", { required: true }),
     point_de_depart: h("date"),
     fondement: h("text"),
     criticite: h("enum", { values: ["fatale", "importante", "interne"], default: "importante", required: true }),
     rappels: h("list"),
-    statut: h("enum", { values: ["à faire", "fait", "reporté", "caduc"], default: "à faire", required: true }),
+    statut: h("enum", { values: Object.values(STATUT_ECHEANCE), default: STATUT_ECHEANCE.A_FAIRE, required: true }),
     fait_le: h("date"),
     date_a_verifier: p("checkbox"),
     debut_alerte: p("date"),
@@ -360,7 +366,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     salle: h("text"),
     objet: h("enum", { open: true, values: ["plaidoirie", "AOMP", "mise en état", "délibéré", "médiation"] }),
     rappels: h("list"),
-    statut: h("enum", { values: ["à venir", "tenue", "renvoyée", "radiée"], default: "à venir", required: true }),
+    statut: h("enum", { values: Object.values(STATUT_AUDIENCE), default: STATUT_AUDIENCE.A_VENIR, required: true }),
     renvoi_au: h("date"),
     renvoi_de: h("link", { optional: true }),
     debut_alerte: p("date"),
@@ -400,9 +406,32 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   /** Facturation/ du dossier : convention d'honoraires, temps passé (autres clés libres : mode, taux_horaire, provision…). */
   facturation: {
     dossier: DOSSIER_LINK,
+    // facture créée par « Nouvelle facture » (clic droit sur Facturation/) ; facultatives : les notes REDACTES n'en ont pas
+    date: h("date", { optional: true }),
+    numero: h("text", { optional: true }),
+    objet: h("text", { optional: true }),
+    montant_ht: h("number", { optional: true }),
   },
-  /** 60 Documentation/ : catalogue des délais, barèmes… */
+  /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai) */
   documentation: {},
+  /** Catalogue des actions : une note par action dans le dossier du réglage `actionsFolder` (repris de REDACTES ACTION). */
+  action: {
+    code: h("text", { required: true }), // valeur stockée dans la propriété `action` des échéances ; unique
+    libelle: h("text"),
+    agenda: h("checkbox", { default: false }), // action d'agenda (PLANNING de REDACTES)
+    tags: TAGS,
+  },
+  /** Catalogue des délais de procédure : une note par délai dans le dossier du réglage `delaisFolder` (calcul des échéances). */
+  delai: {
+    code: h("text", { required: true }), // identifiant court, unique (ex. appel-refere) ; repris dans `nature` de l'échéance calculée
+    libelle: h("text", { required: true }),
+    duree: h("number", { required: true }),
+    unite: h("enum", { values: ["jours", "semaines", "mois", "ans"], default: "mois", required: true }),
+    depart: h("text"), // événement qui fait courir le délai (texte) ; ≠ point_de_depart (date) de l'échéance
+    criticite: h("enum", { values: ["fatale", "importante", "interne"], default: "fatale", required: true }),
+    fondement: h("text"), // article ou texte ; « À VÉRIFIER » tant qu'il n'est pas contrôlé
+    tags: TAGS,
+  },
 };
 
 /** Dossier des procédures dans une affaire. */
@@ -412,7 +441,7 @@ export const PIECES_DIR = "Pièces";
 /** Dossier des actes d'une procédure (un sous-dossier par acte). */
 export const ACTES_DIR = "Actes";
 
-/** Sous-dossiers créés pour chaque affaire (avec _Dossier.md et Chronologie.md, produits par le code). `{agenda}` = réglage. */
+/** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
 export const DOSSIER_SUBFOLDERS = ["{agenda}", PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
 
 /** Sous-dossiers d'une procédure. */
@@ -491,6 +520,17 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>, inc
     if (f.kind === "number" && !isFinite(Number(s))) add(key, "number", "nombre attendu.");
     if (f.pattern && typeof v === "string" && !f.pattern.test(s)) add(key, "pattern", `format attendu ${f.patternHint ?? f.pattern.source}.`);
   }
+  return out;
+}
+
+/**
+ * Valeurs d'une note à CRÉER complétées par les valeurs par défaut du schéma (clés vides ou absentes), comme
+ * renderFrontmatter les écrira. À utiliser avant `validate` dans les fenêtres de création ; jamais pour contrôler une
+ * note existante (une clé vide doit y rester signalée). (fonction pure, testée)
+ */
+export function withDefaults(type: NoteType, values: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...values };
+  for (const [key, f] of Object.entries(SCHEMA[type])) if (f.default !== undefined && isEmpty(out[key])) out[key] = f.default;
   return out;
 }
 

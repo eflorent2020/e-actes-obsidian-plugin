@@ -387,6 +387,9 @@ function confirmModal(app: App, text: string): Promise<boolean> {
   });
 }
 
+/** Support d'une correspondance sortante : courriel (préparé dans Outlook) ou courrier postal (imprimé, posté). */
+export type OutgoingSupport = "email" | "courrier postal";
+
 export class NewMailModal extends Modal {
   private caseFolder: string | null;
   private to: string[] = [];
@@ -396,13 +399,22 @@ export class NewMailModal extends Modal {
   private people: Person[] = [];
   private body!: HTMLElement;
 
-  constructor(private plugin: FallkastenPlugin, caseFolder: string | null) {
+  constructor(private plugin: FallkastenPlugin, caseFolder: string | null, private support: OutgoingSupport = "email") {
     super(plugin.app);
     this.caseFolder = caseFolder;
   }
 
+  private get postal(): boolean {
+    return this.support === "courrier postal";
+  }
+
+  /** « Courriel » / « Courrier » (nom de fichier et titre, AGENTS.md). */
+  private get kindLabel(): string {
+    return this.postal ? "Courrier" : "Courriel";
+  }
+
   onOpen(): void {
-    this.titleEl.setText("Nouveau courriel");
+    this.titleEl.setText(this.postal ? "Nouveau courrier sortant" : "Nouveau courriel sortant");
     this.people = listPeople(this.plugin);
     this.objet = this.defaultSubject();
     this.body = this.contentEl.createDiv({ cls: "lcm-mail" });
@@ -459,7 +471,7 @@ export class NewMailModal extends Modal {
     });
 
     this.recipients(el, "À", this.to);
-    this.recipients(el, "Cc", this.cc);
+    if (!this.postal) this.recipients(el, "Cc", this.cc);
 
     new Setting(el).setName("Objet").addText((t) => {
       t.setValue(this.objet).onChange((v) => (this.objet = v));
@@ -468,7 +480,7 @@ export class NewMailModal extends Modal {
 
     const groups = this.caseFiles();
     if (groups.some((g) => g.files.length)) {
-      el.createEl("h6", { text: "Pièces jointes" });
+      el.createEl("h6", { text: this.postal ? "Pièces jointes (annexes)" : "Pièces jointes" });
       for (const g of groups) {
         if (!g.files.length) continue;
         el.createDiv({ cls: "lcm-muted", text: g.group });
@@ -500,29 +512,29 @@ export class NewMailModal extends Modal {
     }
     s.addDropdown((d) => {
       d.addOption("", "+ fiche…");
-      for (const p of this.people) d.addOption(p.name, `${p.name} <${p.email}>`);
+      for (const p of this.people) d.addOption(p.name, this.postal || !p.email ? p.name : `${p.name} <${p.email}>`);
       d.onChange((v) => {
         if (v && !list.includes(`[[${v}]]`)) list.push(`[[${v}]]`);
         this.render();
       });
     });
     s.addText((t) => {
-      t.setPlaceholder("ou adresse@exemple.fr");
+      t.setPlaceholder(this.postal ? "ou nom du destinataire" : "ou adresse@exemple.fr");
       t.inputEl.onkeydown = (e: KeyboardEvent) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
         const v = t.getValue().trim();
-        if (isEmail(v) && !list.includes(v)) {
+        if (v && (this.postal || isEmail(v)) && !list.includes(v)) {
           list.push(v);
           this.render();
-        } else new Notice("Adresse email invalide.");
+        } else if (!this.postal) new Notice("Adresse email invalide.");
       };
     });
   }
 
   private async submit(): Promise<void> {
     if (!this.caseFolder) return void new Notice("Choisis un dossier.");
-    if (!this.to.length) return void new Notice("Ajoute au moins un destinataire (puis Entrée pour une adresse).");
+    if (!this.to.length) return void new Notice(`Ajoute au moins un destinataire (puis Entrée pour ${this.postal ? "un nom" : "une adresse"}).`);
     const objet = this.objet.trim();
     if (!objet) return void new Notice("Objet manquant.");
 
@@ -541,19 +553,19 @@ export class NewMailModal extends Modal {
       "---",
       "type: correspondance",
       `dossier: "[[${this.caseFolder}/_Dossier|${this.caseFolder.split(" ")[0]}]]"`,
-      "support: email",
+      `support: ${this.support}`,
       "sens: sortant",
-      "envoye: false",
+      ...(this.postal ? [] : ["envoye: false"]), // suivi d'envoi Outlook : courriel seulement
       "date_reception:",
       "date_envoi:",
       "de: nous",
       `a:${yamlList(this.to)}`,
-      `cc:${yamlList(this.cc)}`,
+      ...(this.postal ? [] : [`cc:${yamlList(this.cc)}`]),
       `objet: ${q(objet)}`,
       `pieces_jointes:${yamlList(attach)}`,
       "---",
       "",
-      `# Courriel à ${firstName}`,
+      `# ${this.kindLabel} à ${firstName}`,
       "",
       "## Message",
       "",
@@ -571,10 +583,15 @@ export class NewMailModal extends Modal {
     ].join("\n");
 
     const folder = `${this.plugin.settings.casesFolder}/${this.caseFolder}/Correspondance`;
-    const file = await createUniqueFile(this.app, folder, sanitizeFileName(`${todayISO()} Courriel à ${firstName}`), content);
+    const file = await createUniqueFile(this.app, folder, sanitizeFileName(`${todayISO()} ${this.kindLabel} à ${firstName}`), content);
     this.close();
     await this.app.workspace.getLeaf(false).openFile(file);
-    new Notice("Rédige le message sous « ## Message », puis lance « Préparer l'envoi dans Outlook ».", 8000);
+    new Notice(
+      this.postal
+        ? "Rédige le courrier sous « ## Message » ; à l'envoi, renseigne date_envoi (et le nom du fichier si la date change)."
+        : "Rédige le message sous « ## Message », puis lance « Préparer l'envoi dans Outlook ».",
+      8000
+    );
   }
 
   onClose(): void {

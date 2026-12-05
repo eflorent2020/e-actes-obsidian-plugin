@@ -1,6 +1,7 @@
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { LcmSettings, LcmSettingTab } from "./settings";
-import { AgendaItem, DelaiType, parseDelais } from "./agenda";
+import { ActionType, AgendaItem, DelaiType, actionFromFrontmatter, delaiFromFrontmatter, uniqueActions } from "./agenda";
+import { catalogueFiles } from "./catalogues";
 import { Anomaly } from "./checks";
 import { checkSent } from "./mail";
 import { Journal, LogLevel } from "./core/journal";
@@ -88,10 +89,18 @@ export default class FallkastenPlugin extends Plugin {
     this.sync.schedule();
   }
 
-  /** Catalogue des délais (note du réglage `delaisNote`). */
+  /** Catalogue des délais : notes `type: delai` du dossier du réglage `delaisFolder`, triées par libellé (vide si le dossier manque). */
   async loadDelais(): Promise<DelaiType[]> {
-    const f = this.app.vault.getAbstractFileByPath(normalizePath(this.settings.delaisNote));
-    return f instanceof TFile ? parseDelais(await this.app.vault.cachedRead(f)) : [];
+    const seen = new Set<string>();
+    return catalogueFiles(this.app, this.settings.delaisFolder)
+      .map((f) => delaiFromFrontmatter(this.app.metadataCache.getFileCache(f)?.frontmatter, f.basename))
+      .filter((d): d is DelaiType => !!d && !seen.has(d.code) && !!seen.add(d.code))
+      .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
+  }
+
+  /** Catalogue des actions : notes `type: action` du dossier du réglage `actionsFolder` (vide si le dossier manque). */
+  async loadActions(): Promise<ActionType[]> {
+    return uniqueActions(catalogueFiles(this.app, this.settings.actionsFolder).map((f) => actionFromFrontmatter(this.app.metadataCache.getFileCache(f)?.frontmatter, f.basename)));
   }
 
   /** Ouvre le tableau de bord d'agenda dans un onglet. */

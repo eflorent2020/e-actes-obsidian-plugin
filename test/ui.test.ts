@@ -4,6 +4,7 @@ import { casesFolderItems, reverseAlpha } from "../src/ui/case-view";
 import { parseHideRules, shouldHide, OWN_MENU_SECTION } from "../src/ui/menu-hiding";
 import { hiddenPathsCss, parseHiddenPaths } from "../src/ui/explorer-css";
 import { folderIconFor } from "../src/ui/folder-icons";
+import { folderViews, folderViewsCss } from "../src/ui/folder-views";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 const folder = (name: string) => ({ file: { name, children: [] } });
@@ -46,4 +47,25 @@ test("icônes des dossiers racine (suivent les réglages)", () => {
   assert.deepEqual(folderIconFor("99 Divers", s), { icon: "folder", label: "Divers" });
   assert.equal(folderIconFor("10 Dossiers/2026-014", s), null);
   assert.equal(folderIconFor("Sans numéro", s), null);
+});
+
+test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent les réglages", () => {
+  const pairs = (s: typeof DEFAULT_SETTINGS) => folderViews(s).map(([d, b, c]) => [d, b, c.id]);
+  assert.deepEqual(pairs({ ...DEFAULT_SETTINGS }), [
+    ["60 Documentation/Actions", "60 Documentation/Actions.base", "actions"],
+    ["60 Documentation/Délais", "60 Documentation/Délais.base", "delais"],
+    ["40 Personnes/Clients", "40 Personnes/Clients.base", "personnes-client"],
+    ["40 Personnes/Parties adverses", "40 Personnes/Parties adverses.base", "personnes-adverse"],
+    ["40 Personnes/Avocats", "40 Personnes/Avocats.base", "personnes-avocat"],
+    ["40 Personnes/Experts et intervenants", "40 Personnes/Experts et intervenants.base", "personnes-expert"],
+    ["50 Juridictions", "50 Juridictions.base", "juridictions"],
+  ]);
+  const custom = pairs({ ...DEFAULT_SETTINGS, actionsFolder: "Doc/Catalogue/", delaisFolder: "", peopleFolder: "Annuaire" });
+  assert.deepEqual(custom[0], ["Doc/Catalogue", "Doc/Catalogue.base", "actions"]);
+  assert.ok(!custom.some(([, , id]) => id === "delais"));
+  assert.deepEqual(custom[1], ["Annuaire/Clients", "Annuaire/Clients.base", "personnes-client"]);
+  const css = folderViewsCss([['Doc/"A"', 'Doc/"A".base']]);
+  assert.ok(css.includes('.nav-folder-title[data-path="Doc/\\"A\\""]) > .nav-folder-children { display: none; }'));
+  assert.ok(css.includes('.nav-file-title[data-path="Doc/\\"A\\".base"]'));
+  assert.ok(css.includes(".collapse-icon"));
 });

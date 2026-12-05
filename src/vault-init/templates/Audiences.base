@@ -9,7 +9,7 @@ views:
     name: Cette semaine
     filters:
       and:
-        - statut == "à venir"
+        - (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty())
         - note.date >= today()
         - note.date <= today() + "7d"
     order:
@@ -28,7 +28,7 @@ views:
     name: À venir
     filters:
       and:
-        - statut == "à venir"
+        - (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty())
         - note.date >= today()
     order:
       - date
@@ -46,7 +46,7 @@ views:
     name: Compte rendu manquant
     filters:
       and:
-        - statut == "à venir"
+        - (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty())
         - note.date < today()
     order:
       - date

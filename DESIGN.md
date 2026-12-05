@@ -43,6 +43,13 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
+  - `folder-views.ts` + `catalogue-note-bar.ts` : **catalogues** (`src/catalogues.ts`, générique : délais et actions dans
+    `60 Documentation/`, fiches des 4 sous-dossiers de `40 Personnes/` et de `50 Juridictions/` ; une note par élément, vue `<dossier>.base` à
+    côté du dossier ; création / suppression par les fenêtres génériques ou celles du catalogue, ex. annuaire). Explorateur : notes et
+    `.base` masqués (CSS sur `data-path`), clic sur le dossier = vue (Ctrl+clic : nouvel onglet ; sans `.base`, dossier
+    ordinaire). Vue : Groupe / Filtre / Propriétés / « + Nouveau » masqués, bouton « Nouveau … » (fenêtre construite
+    d'après le schéma). Note : barre retour à la liste / « Supprimer … ». Ajouter un catalogue : voir l'en-tête de
+    `src/catalogues.ts` ;
   - `case-view.ts` : « 10 Dossiers » trié de Z à A (`casesReverseSort`) ; dossier ouvert (celui du fichier actif, ou
     du dernier tant qu'un onglet en montre un fichier, un seul à la fois) ; œil (`showAllCases`) qui bascule seul
     (fermé dès qu'un dossier est ouvert, ouvert sinon) ; aucun dossier ouvert → « 10 Dossiers » replié ;
@@ -54,6 +61,14 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     reste affichée ;
   - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
   - `settings-section.ts` : section « Interface » des réglages.
+- **Corps des notes** : minimal, sans tableau de bord, gabarit vide ni phrase d'aide (2026-12-05) — `_Dossier.md` = synthèse
+  (`DOSSIER_BODY`), `_Procédure.md` = objet, calendrier, base des actes. Plugin et import REDACTES écrivent la même
+  chose. Anciennes notes : `src/gabarits.ts` (`stripDossierTemplate`) ne retire que ce qui est exactement du gabarit.
+- **Vues liées** (`src/vues-liees.ts`, réutilisable) : section `## …` + base intégrée filtrée par
+  `file.hasLink(this.file)` (les notes d'un type qui pointent vers la note affichée), recalculée en direct ; rien n'est
+  recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures ». Posées par le
+  corps des fiches créées, par l'import REDACTES (même texte) et, sur les notes existantes, par la commande « Mettre à
+  jour les vues liées » (`linkedViews` des catalogues, `withLinkedView` : remplace la section, garde les annotations).
 - **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
@@ -83,7 +98,9 @@ src/
                        et suivi des chemins)
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
-  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »),
+  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »), case-menu.ts (clic droit
+                       dans un dossier : un menu par zone — racine, Agenda, Correspondance, Facturation, Notes, Pièces,
+                       Procédures ; caseZoneOf + ZONE_MENUS),
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
   settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
   schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux

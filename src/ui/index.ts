@@ -4,11 +4,14 @@ import type { UiContext, UiFeature } from "./feature";
 import { MenuHiding } from "./menu-hiding";
 import { ExplorerCss } from "./explorer-css";
 import { FolderIcons } from "./folder-icons";
+import { FolderViews } from "./folder-views";
+import { CatalogueNoteBar } from "./catalogue-note-bar";
 import { CaseView } from "./case-view";
 import { ExplorerToolbar } from "./explorer-toolbar";
 import { SidebarButtons } from "./sidebar-buttons";
 import { PropertiesFold } from "./properties-fold";
 import { UiDiagnostic } from "./diagnostic";
+import { AgendaFilterButton } from "./agenda-filter-button";
 import { renderUiSettings } from "./settings-section";
 
 export { OWN_MENU_SECTION } from "./menu-hiding";
@@ -19,10 +22,13 @@ export { OWN_MENU_SECTION } from "./menu-hiding";
  *   menu-hiding.ts       entrées du clic droit masquées
  *   explorer-css.ts      boutons natifs et fichiers masqués dans l'explorateur (CSS)
  *   folder-icons.ts      icônes à la place des numéros des dossiers racine
+ *   folder-views.ts      dossiers des catalogues (actions, délais) : contenu masqué, clic = vue .base, « Nouveau … »
+ *   catalogue-note-bar.ts  note d'un catalogue : barre retour à la liste / « Supprimer … »
  *   case-view.ts         « 10 Dossiers » : tri Z→A, dossier ouvert, œil, repli
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
  *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche
  *   properties-fold.ts   propriétés repliées (Alt+P)
+ *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
  *   explorer-api.ts      SEUL accès à l'API interne de l'explorateur
  *   settings-section.ts  section « Interface » des réglages
@@ -44,10 +50,13 @@ export class UiControl implements UiContext {
       new MenuHiding(this),
       new ExplorerCss(this),
       new FolderIcons(this),
+      new FolderViews(this),
+      new CatalogueNoteBar(this),
       cases,
       new ExplorerToolbar(this, cases),
       new SidebarButtons(this, () => this.togglePause()),
       this.propertiesFold,
+      new AgendaFilterButton(this),
       new UiDiagnostic(plugin),
     ];
   }

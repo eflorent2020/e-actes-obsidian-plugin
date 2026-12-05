@@ -1,0 +1,38 @@
+filters:
+  and:
+    - type == "juridiction"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  liens: file.backlinks.length
+properties:
+  file.name:
+    displayName: Nom
+  ville:
+    displayName: Ville
+  greffe:
+    displayName: Greffe
+  adresse:
+    displayName: Adresse
+  telephone:
+    displayName: Téléphone
+  email:
+    displayName: Email
+  alias:
+    displayName: Alias (REDACTES)
+  formula.liens:
+    displayName: Notes liées
+views:
+  - type: table
+    name: Toutes les juridictions
+    order:
+      - file.name
+      - ville
+      - greffe
+      - adresse
+      - telephone
+      - email
+      - alias
+      - formula.liens
+    sort:
+      - property: file.name
+        direction: ASC

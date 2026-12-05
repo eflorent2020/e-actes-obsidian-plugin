@@ -26,7 +26,7 @@ export function folderIconFor(path: string, s: Record<string, unknown>): { icon:
     [s.officeFolder, "calendar-days"],
     [s.peopleFolder, "users"],
     [s.courtsFolder, "landmark"],
-    [dirOf(s.delaisNote), "book-open"],
+    [dirOf(s.delaisFolder), "book-open"],
     [s.archivesFolder, "archive"],
   ];
   const icon = byKey.find(([v]) => v === path)?.[1] ?? "folder";

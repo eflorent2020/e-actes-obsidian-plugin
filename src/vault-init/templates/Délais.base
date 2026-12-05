@@ -1,0 +1,66 @@
+filters:
+  and:
+    - type == "delai"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  code_lien: file.asLink(code)
+properties:
+  formula.code_lien:
+    displayName: Code
+  code:
+    displayName: Code
+  libelle:
+    displayName: Libellé
+  duree:
+    displayName: Durée
+  unite:
+    displayName: Unité
+  depart:
+    displayName: Point de départ
+  criticite:
+    displayName: Criticité
+  fondement:
+    displayName: Fondement
+views:
+  - type: table
+    name: Tous les délais
+    order:
+      - formula.code_lien
+      - libelle
+      - duree
+      - unite
+      - depart
+      - criticite
+      - fondement
+    sort:
+      - property: libelle
+        direction: ASC
+  - type: table
+    name: Délais fatals
+    filters:
+      and:
+        - criticite == "fatale"
+    order:
+      - formula.code_lien
+      - libelle
+      - duree
+      - unite
+      - depart
+      - fondement
+    sort:
+      - property: libelle
+        direction: ASC
+  - type: table
+    name: Fondement à vérifier
+    filters:
+      and:
+        - fondement.contains("VÉRIFIER")
+    order:
+      - formula.code_lien
+      - libelle
+      - duree
+      - unite
+      - fondement
+    sort:
+      - property: libelle
+        direction: ASC

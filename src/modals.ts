@@ -14,6 +14,9 @@ import {
 import { computeDeadline, DeadlineResult, formatFR, normalizeDate, nonWorkingReason, parseUnit, todayISO, Unit, weekdayFR } from "./dates";
 import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
+import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
+import { ActionSuggest } from "./action-picker";
+import type { ActionType } from "./agenda";
 
 const defaultProc = (plugin: FallkastenPlugin, caseFolder: string | null): string | null =>
   defaultProcedure(listProcedures(plugin.app, plugin.settings, caseFolder))?.folder ?? null;
@@ -49,6 +52,8 @@ export class EcheanceModal extends Modal {
   private procFolder: string | null;
   private libelle = "";
   private nature = "";
+  private action = "";
+  private actions: ActionType[] = [];
   private mode: "date" | "calcul" = "date";
   private date = "";
   private delaiCode = "";
@@ -70,7 +75,7 @@ export class EcheanceModal extends Modal {
   }
 
   async onOpen(): Promise<void> {
-    this.delais = await this.plugin.loadDelais();
+    [this.delais, this.actions] = await Promise.all([this.plugin.loadDelais(), this.plugin.loadActions()]);
     this.titleEl.setText("Nouvelle échéance");
     this.body = this.contentEl.createDiv();
     this.render();
@@ -90,9 +95,23 @@ export class EcheanceModal extends Modal {
       procedureDropdown(this.app, this.plugin.settings, ps, this.caseFolder, this.procFolder, (v) => (this.procFolder = v));
     }
 
+    new Setting(el)
+      .setName("Action")
+      .setDesc(this.actions.length ? "Code du catalogue des actions (tape un code ou un libellé)." : `Catalogue des actions introuvable (${this.plugin.settings.actionsFolder}) : saisie libre.`)
+      .addText((t) => {
+        t.setPlaceholder("ex. CCLS").setValue(this.action).onChange((v) => (this.action = v.trim()));
+        if (!this.action) window.setTimeout(() => t.inputEl.focus(), 0); // premier champ ; une fois l'action choisie, le curseur passe au libellé
+        new ActionSuggest(this.app, t.inputEl, () => this.actions, (a) => {
+          this.action = a.code;
+          if (!this.libelle.trim() && a.libelle) {
+            this.libelle = a.libelle;
+            this.render();
+          }
+        });
+      });
     new Setting(el).setName("Libellé").addText((t) => {
       t.setPlaceholder("ex. Conclusions n°2").setValue(this.libelle).onChange((v) => (this.libelle = v));
-      window.setTimeout(() => t.inputEl.focus(), 0);
+      if (this.action) window.setTimeout(() => t.inputEl.focus(), 0);
     });
 
     new Setting(el).setName("Date").addDropdown((d) =>
@@ -214,12 +233,13 @@ export class EcheanceModal extends Modal {
       `dossier: ${caseLink(this.caseFolder)}`,
       `procedure: ${procedureLink(this.caseFolder, this.procFolder)}`,
       `nature: ${this.nature ? q(this.nature) : ""}`,
+      `action: ${this.action ? q(this.action) : ""}`,
       `date: ${date}`,
       `point_de_depart: ${computed ? this.depart : ""}`,
       `fondement: ${this.fondement ? q(this.fondement) : ""}`,
       `criticite: ${this.criticite}`,
       `rappels: [${this.rappels.join(", ")}]`,
-      "statut: à faire",
+      `statut: ${STATUT_ECHEANCE.A_FAIRE}`,
       "fait_le:",
     ];
     if (computed) fm.push("date_a_verifier: true");
@@ -372,7 +392,7 @@ export class AudienceModal extends Modal {
       `salle: ${this.d.salle ? q(this.d.salle) : ""}`,
       `objet: ${q(objet)}`,
       `rappels: [${this.plugin.settings.rappelsAudience.join(", ")}]`,
-      "statut: à venir",
+      `statut: ${STATUT_AUDIENCE.A_VENIR}`,
       "renvoi_au:",
     ];
     if (this.renvoiDe) lines.push(`renvoi_de: ${q(`[[${this.renvoiDe.basename}]]`)}`);

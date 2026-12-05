@@ -3,7 +3,8 @@ import type FallkastenPlugin from "./main";
 import { caseLink, ensureFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { LcmSettings } from "./settings";
-import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate } from "./schema";
+import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
+import { STATUT_PROCEDURE } from "./vocabulaire";
 
 export interface ProcInfo {
   /** Nom du dossier de la procédure (ex. « 2026-02-20 Divorce - JAF Lyon »). */
@@ -35,7 +36,7 @@ export function listProcedures(app: App, s: LcmSettings, caseFolder: string | nu
 
 /** Procédure proposée par défaut : la plus récente « en cours », sinon la plus récente. */
 export function defaultProcedure(list: ProcInfo[]): ProcInfo | null {
-  const open = list.filter((p) => !str(p.fm.statut) || str(p.fm.statut) === "en cours");
+  const open = list.filter((p) => !str(p.fm.statut) || str(p.fm.statut) === STATUT_PROCEDURE.EN_COURS);
   return open[open.length - 1] ?? list[list.length - 1] ?? null;
 }
 
@@ -103,7 +104,6 @@ export const PROCEDURE_BODY = `
 **Calendrier / état :**
 
 ## Actes
-> Un sous-dossier par acte dans \`Actes/\` : la note de l'acte, son PDF et, s'il communique des pièces, sa note « Bordereau - … ».
 \`\`\`base
 filters:
   and:
@@ -212,8 +212,9 @@ export function procedureFields(app: App, s: LcmSettings, el: HTMLElement, value
     });
 }
 
+/** Erreurs d'une procédure à créer (valeurs par défaut du schéma comprises : statut « en cours »…). */
 export function procedureErrors(values: NewProcedureValues, caseFolder: string, proposed: boolean): string[] {
-  return validate("procedure", { ...values, dossier: caseFolder }, proposed);
+  return validate("procedure", withDefaults("procedure", { ...values, dossier: caseFolder }), proposed);
 }
 
 export class NewProcedureModal extends Modal {

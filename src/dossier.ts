@@ -1,11 +1,12 @@
 import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { caseLink, ensureFolder, sanitizeFileName } from "./agenda";
+import { ensureFolder, sanitizeFileName } from "./agenda";
 import { personBody } from "./annuaire";
 import { todayISO } from "./dates";
 import { LcmSettings } from "./settings";
-import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate } from "./schema";
+import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { NewProcedureValues, createProcedure, procedureErrors, procedureFields } from "./procedure";
+import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 
 // ---------------------------------------------------------------- dossiers sources des listes
 
@@ -136,122 +137,17 @@ export async function ensurePerson(plugin: FallkastenPlugin, spec: PersonSpec): 
 
 // ---------------------------------------------------------------- contenu des notes d'un dossier (le code fait foi, pas de modèle)
 
-/** Corps de _Dossier.md : synthèse et tableaux de bord (agenda, procédures, pièces). */
+/**
+ * Corps de _Dossier.md : la synthèse seulement (2026-12-05 : plus de tableau de bord « Prochaines étapes / Agenda /
+ * Procédures / Pièces / Chronologie » ni de gabarit vide, comme l'import REDACTES). Les anciens dossiers sont
+ * nettoyés par gabarits.ts (stripDossierTemplate).
+ */
 export const DOSSIER_BODY = `
 # Synthèse
 
 **Résumé :**
-
-**Objectifs du client :**
-
-**Points clés :**
-
-## Prochaines étapes
-- [ ]
-
-## Agenda
-\`\`\`base
-filters:
-  and:
-    - 'file.inFolder(this.file.folder + "/Agenda")'
-views:
-  - type: table
-    name: Prochaines
-    filters:
-      and:
-        - '(type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")'
-        - 'note.date >= today()'
-    order:
-      - date
-      - file.name
-      - type
-      - heure
-      - criticite
-    sort:
-      - property: date
-        direction: ASC
-  - type: table
-    name: En retard
-    filters:
-      and:
-        - 'type == "echeance"'
-        - 'statut == "à faire"'
-        - 'note.date < today()'
-    order:
-      - date
-      - file.name
-      - criticite
-    sort:
-      - property: date
-        direction: ASC
-  - type: table
-    name: Agenda du dossier
-    order:
-      - date
-      - file.name
-      - type
-      - criticite
-      - statut
-    sort:
-      - property: date
-        direction: ASC
-\`\`\`
-
-## Procédures
-Chaque procédure a son n° RG et ses actes (un sous-dossier chacun, avec leur bordereau de pièces le cas échéant).
-\`\`\`base
-filters:
-  and:
-    - 'type == "procedure"'
-    - 'file.inFolder(this.file.folder + "/Procédures")'
-views:
-  - type: table
-    name: Procédures du dossier
-    order:
-      - file.folder
-      - nature
-      - juridiction
-      - numero_rg
-      - role_client
-      - statut
-      - date_saisine
-    sort:
-      - property: date_saisine
-        direction: ASC
-\`\`\`
-
-## Pièces
-Un sous-dossier par pièce dans \`Pièces/\` : la note \`_Piece.md\` et les fichiers (PDF, images, tableurs…, conversions OCR). Une pièce n'a pas de numéro : il est donné par le bordereau de chaque acte qui la communique.
-\`\`\`base
-filters:
-  and:
-    - 'type == "piece"'
-    - 'file.inFolder(this.file.folder + "/Pièces")'
-views:
-  - type: table
-    name: Pièces du dossier
-    order:
-      - file.folder
-      - partie
-      - description
-      - date_document
-      - formats
-      - fichier_principal
-      - file.backlinks
-    sort:
-      - property: partie
-        direction: DESC
-      - property: date_document
-        direction: ASC
-\`\`\`
-
-## Chronologie
-Voir [[Chronologie]].
 `;
 
-/** Chronologie.md d'un nouveau dossier : première ligne = ouverture. */
-export const chronologieContent = (caseFolder: string, ouverture: string): string =>
-  `---\ntype: chronologie\ndossier: ${caseLink(caseFolder)}\n---\n\n# Chronologie\n\n- **${ouverture}** Ouverture du dossier.\n`;
 
 export interface NewCaseValues {
   year: string;
@@ -272,7 +168,7 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
 
   // personnes : client et avocat adverse en lien (fiche créée si absente) ; partie adverse en lien seulement si une fiche existe
   const created: string[] = [];
-  const fm: Record<string, unknown> = { ...v.values, numero_dossier: numero };
+  const fm: Record<string, unknown> = { ...v.values, numero_dossier: numero, intitule: v.intitule };
   for (const spec of [
     { key: "client", from: "clients", role: "client" },
     { key: "avocat_adverse", from: "avocats", role: "avocat" },
@@ -285,12 +181,11 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
   const adv = (v.values.partie_adverse ?? "").trim();
   fm.partie_adverse = adv && app.metadataCache.getFirstLinkpathDest(adv, "") ? asLink(adv) : adv;
 
-  // arborescence et notes produites par le code (aucun modèle)
-  const ouverture = String(fm.ouverture ?? todayISO());
+  // arborescence et note produites par le code (aucun modèle) ; pas de Chronologie.md (2026-12-05 : seuls les dossiers
+  // importés de REDACTES en ont une, avec l'historique de l'agenda ; les ajouts de lignes l'ignorent si elle manque)
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
   const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm, s.proprietesProposees)}\n${DOSSIER_BODY}`);
-  await app.vault.create(`${root}/Chronologie.md`, chronologieContent(folderName, ouverture));
   if (v.procedure) {
     const avocat = typeof fm.avocat_adverse === "string" ? fm.avocat_adverse : "";
     await createProcedure(plugin, folderName, { ...v.procedure, avocat_adverse: avocat });
@@ -438,7 +333,7 @@ export class NewCaseModal extends Modal {
     else if (takenNumbers(this.app, s, this.year).has(this.number)) errors.push(`Le numéro ${formatCaseNumber(this.year, this.number)} est déjà pris.`);
     if (!this.intitule.trim()) errors.push("Intitulé manquant.");
     const values = { ...this.v, numero_dossier: formatCaseNumber(this.year, this.number) };
-    errors.push(...validate("dossier", values, s.proprietesProposees));
+    errors.push(...validate("dossier", withDefaults("dossier", values), s.proprietesProposees));
     const withProcedure = this.proc.nature.trim() !== "";
     if (withProcedure) errors.push(...procedureErrors(this.proc, "nouveau", s.proprietesProposees));
     this.errorsEl.empty();

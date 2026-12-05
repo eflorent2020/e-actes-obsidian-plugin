@@ -2,6 +2,7 @@ import { App, Notice, normalizePath } from "obsidian";
 import type FallkastenPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
+import { vocabTokens } from "../vocabulaire";
 import agendaBase from "./templates/Agenda.base";
 import audiencesBase from "./templates/Audiences.base";
 import correspondanceBase from "./templates/Correspondance.base";
@@ -9,6 +10,9 @@ import echeancesBase from "./templates/Échéances.base";
 import proceduresBase from "./templates/Procédures.base";
 import roleBase from "./templates/Rôle.base";
 import delaisMd from "./templates/Délais.md";
+import { parseDelais } from "../agenda";
+import { CATALOGUES, catalogueBasePath, catalogueFileName, delaiBody } from "../catalogues";
+import { renderFrontmatter } from "../schema";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -27,6 +31,22 @@ export interface InitItem {
   kind: "folder" | "file";
   path: string;
   content?: string;
+  /**
+   * Contenu de départ : créé seulement si ce dossier vient d'être créé dans la même passe (coffre neuf, dossier
+   * absent). Un élément que l'utilisateur a supprimé n'est donc jamais recréé au démarrage suivant.
+   */
+  seedOf?: string;
+}
+
+/**
+ * Délais de départ (une note chacun) : lignes du tableau du modèle templates/Délais.md (catalogue d'origine, à vérifier).
+ * (fonction pure)
+ */
+export function delaiSeeds(): { name: string; content: string }[] {
+  return parseDelais(delaisMd).map((d) => {
+    const v = { code: d.code, libelle: d.libelle, duree: d.duree, unite: d.unite, depart: d.depart, criticite: d.criticite, fondement: d.fondement, tags: [] };
+    return { name: catalogueFileName(d.code), content: `${renderFrontmatter("delai", v, false)}\n\n${delaiBody(v)}` };
+  });
 }
 
 /** Tableaux de bord créés à côté de celui de l'agenda (nom de fichier → modèle). */
@@ -46,9 +66,14 @@ export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
 
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
-/** Remplace les variables `{{clé}}` d'un modèle par la valeur du réglage. (fonction pure) */
+/**
+ * Remplace les variables d'un modèle : `{{clé}}` par la valeur du réglage, `{{STATUT_ECHEANCE.A_FAIRE}}` par la
+ * valeur du vocabulaire (src/vocabulaire.ts). Une variable inconnue reste telle quelle. (fonction pure)
+ */
 export function renderTemplate(t: string, s: LcmSettings): string {
-  return t.replace(/\{\{(\w+)\}\}/g, (m, k: string) => {
+  const vocab = vocabTokens();
+  return t.replace(/\{\{([\w.]+)\}\}/g, (m, k: string) => {
+    if (k in vocab) return vocab[k];
     const v = (s as unknown as Record<string, unknown>)[k];
     return typeof v === "string" ? v : m;
   });
@@ -76,10 +101,18 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
 
   folder(s.courtsFolder);
 
-  const doc = dirOf(n(s.delaisNote)) || "60 Documentation";
+  const doc = dirOf(n(s.delaisFolder)) || "60 Documentation";
   folder(doc);
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
-  file(s.delaisNote, delaisMd);
+  // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
+  // délais de départ seulement dans un dossier neuf (les actions viennent de l'import REDACTES ou de la saisie)
+  for (const c of CATALOGUES) {
+    const dir = n(c.folder(s) || "");
+    if (!dir || dir === "/") continue;
+    folder(dir);
+    file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
+    if (c.id === "delais") for (const d of delaiSeeds()) items.push({ kind: "file", path: n(`${dir}/${d.name}.md`), content: d.content, seedOf: dir });
+  }
 
   folder(s.archivesFolder);
   for (const sub of ARCHIVE_SUBFOLDERS) folder(`${s.archivesFolder}/${sub}`);
@@ -95,8 +128,10 @@ export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ 
   const created: string[] = [];
   const failed: string[] = [];
   const exists = (p: string) => app.vault.getAbstractFileByPath(p) !== null;
+  const createdNow = new Set<string>();
   for (const it of vaultSpec(s)) {
     if (exists(it.path)) continue;
+    if (it.seedOf && !createdNow.has(it.seedOf)) continue; // contenu de départ : seulement dans un dossier neuf
     try {
       // parents manquants (chemin de réglage imbriqué) : créés au passage
       const parts = it.path.split("/");
@@ -107,7 +142,10 @@ export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ 
           created.push(parent + "/");
         }
       }
-      if (it.kind === "folder") await app.vault.createFolder(it.path);
+      if (it.kind === "folder") {
+        await app.vault.createFolder(it.path);
+        createdNow.add(it.path);
+      }
       else await app.vault.create(it.path, it.content ?? "");
       created.push(it.kind === "folder" ? it.path + "/" : it.path);
     } catch (e) {

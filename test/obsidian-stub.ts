@@ -19,6 +19,7 @@ export class Menu {}
 export class MenuItem {}
 export class MarkdownView {}
 export class AbstractInputSuggest {}
+export class SuggestModal {}
 export class TAbstractFile {}
 export class TFile extends TAbstractFile {}
 export class TFolder extends TAbstractFile {}

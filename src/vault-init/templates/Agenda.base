@@ -3,115 +3,146 @@ filters:
     - type == "echeance" || type == "audience"
     - file.inFolder("{{casesFolder}}") || file.inFolder("{{officeFolder}}")
 formulas:
-  jours: (note.date - today()).days
+  jours: 'if(note.type == "echeance" && note.date < today(), html("<span class=fk-retard>⛔ J+" + (today() - note.date).days + "</span>"), (note.date - today()).days)'
+  dossier_intitule: 'if(note.dossier, note.dossier.asFile().asLink(note.dossier.asFile().properties.numero_dossier + " " + note.dossier.asFile().properties.intitule), "")'
+  item: 'file.asLink(file.basename.replace(/^\d{4}-\d{2}-\d{2} /, ""))'
+properties:
+  formula.item:
+    displayName: Item
+  formula.dossier_intitule:
+    displayName: Dossier
+  formula.jours:
+    displayName: Jours
 views:
+  - type: table
+    name: 7 prochains jours
+    filters:
+      and:
+        - (type == "echeance" && (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())) || (type == "audience" && (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty()))
+        - (note.date >= today() && note.date <= today() + "7d") || (type == "echeance" && note.date < today())
+    order:
+      - date
+      - heure
+      - formula.jours
+      - formula.dossier_intitule
+      - formula.item
+      - criticite
+    sort:
+      - property: date
+        direction: DESC
+      - property: heure
+        direction: ASC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: Aujourd'hui
     filters:
       and:
-        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
-        - note.date >= today()
-        - note.date < today() + "1d"
+        - (type == "echeance" && (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())) || (type == "audience" && (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty()))
+        - (note.date >= today() && note.date < today() + "1d") || (type == "echeance" && note.date < today())
     order:
+      - date
       - heure
-      - file.name
-      - dossier
+      - formula.jours
+      - formula.dossier_intitule
+      - formula.item
       - criticite
     sort:
+      - property: date
+        direction: DESC
       - property: heure
         direction: ASC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: En retard
     filters:
       and:
         - type == "echeance"
-        - statut == "à faire"
+        - (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())
         - note.date < today()
     order:
       - date
       - formula.jours
-      - file.name
-      - dossier
+      - formula.dossier_intitule
+      - formula.item
       - criticite
     sort:
       - property: date
-        direction: ASC
-  - type: table
-    name: 7 prochains jours
-    filters:
-      and:
-        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
-        - note.date >= today()
-        - note.date <= today() + "7d"
-    order:
-      - date
-      - formula.jours
-      - file.name
-      - dossier
-      - heure
-      - criticite
-    sort:
-      - property: date
-        direction: ASC
+        direction: DESC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: 30 prochains jours
     filters:
       and:
-        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
-        - note.date >= today()
-        - note.date <= today() + "30d"
+        - (type == "echeance" && (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())) || (type == "audience" && (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty()))
+        - (note.date >= today() && note.date <= today() + "30d") || (type == "echeance" && note.date < today())
     order:
       - date
-      - formula.jours
-      - file.name
-      - dossier
       - heure
+      - formula.jours
+      - formula.dossier_intitule
+      - formula.item
       - criticite
     sort:
       - property: date
+        direction: DESC
+      - property: heure
         direction: ASC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: En alerte
     filters:
       and:
-        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - (type == "echeance" && (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())) || (type == "audience" && (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty()))
         - note.debut_alerte <= today()
         - note.date > today() + "7d"
     order:
       - date
       - formula.jours
-      - file.name
-      - dossier
+      - formula.dossier_intitule
+      - formula.item
       - criticite
     sort:
       - property: date
-        direction: ASC
+        direction: DESC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: Audiences sans compte rendu
     filters:
       and:
         - type == "audience"
-        - statut == "à venir"
+        - (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty())
         - note.date < today()
     order:
       - date
+      - heure
       - formula.jours
-      - file.name
-      - dossier
+      - formula.dossier_intitule
+      - formula.item
     sort:
       - property: date
+        direction: DESC
+      - property: heure
         direction: ASC
+    columnSize:
+      formula.jours: 5
   - type: table
     name: Dates à vérifier
     filters:
       and:
         - date_a_verifier == true
-        - (type == "echeance" && statut == "à faire") || (type == "audience" && statut == "à venir")
+        - (type == "echeance" && (statut == "{{STATUT_ECHEANCE.A_FAIRE}}" || statut.isEmpty())) || (type == "audience" && (statut == "{{STATUT_AUDIENCE.A_VENIR}}" || statut.isEmpty()))
     order:
       - date
       - formula.jours
-      - file.name
-      - dossier
+      - formula.dossier_intitule
+      - formula.item
     sort:
       - property: date
-        direction: ASC
+        direction: DESC
+    columnSize:
+      formula.jours: 5

@@ -1,6 +1,7 @@
 import { App, MarkdownView, Menu, Modal, Notice, apiVersion } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
+import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
 
 /**
@@ -124,6 +125,17 @@ const PROBES: Probe[] = [
       const b = box as HTMLElement;
       if (!b.matches(".metadata-container")) return ["absent", "aucun bloc .metadata-container dans une note qui a des propriétés (ou mode source)"];
       return b.querySelector(".metadata-properties-heading") ? "ok" : ["absent", "titre .metadata-properties-heading introuvable"];
+    },
+  },
+  {
+    id: "bases.toolbar",
+    feature: "Agenda : bouton « Filtre : … » et masquage des boutons Groupe / Filtre / Propriétés / + Nouveau",
+    run: () => {
+      // vue Bases ouverte quelque part ? sinon rien à vérifier
+      const bar = document.querySelector<HTMLElement>(BASES_TOOLBAR);
+      if (!bar) return document.querySelector(".bases-header") ? ["absent", "barre .bases-toolbar introuvable"] : "non vérifiable";
+      const missing = HIDDEN_TOOLBAR_ITEMS.filter((sel) => !bar.querySelector(sel));
+      return missing.length ? ["absent", `boutons introuvables (${missing.join(", ")}) : ils peuvent réapparaître`] : "ok";
     },
   },
 ];

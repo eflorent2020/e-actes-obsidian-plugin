@@ -1,6 +1,7 @@
 import { App, TFile, TFolder, normalizePath } from "obsidian";
 import { LcmSettings, parseNumberList } from "./settings";
 import { addDays, diffDays, normalizeDate, parseUnit, todayISO, Unit } from "./dates";
+import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 
 export type Kind = "echeance" | "audience";
 
@@ -43,6 +44,15 @@ export interface DelaiType {
   fondement: string;
 }
 
+/** Action du catalogue (une note `type: action` dans `60 Documentation/Actions/`, reprise de REDACTES ACTION). */
+export interface ActionType {
+  /** Valeur stockée dans la propriété `action`. */
+  code: string;
+  libelle: string;
+  /** Action d'agenda (PLANNING de REDACTES). */
+  agenda: boolean;
+}
+
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 
 /** "[[Path/Note|Alias]]" -> "Alias" (or "Note"). */
@@ -54,8 +64,8 @@ export function linkText(v: unknown): string {
 }
 
 export function isActive(item: AgendaItem): boolean {
-  if (item.kind === "echeance") return item.statut === "" || item.statut === "à faire";
-  return item.statut === "" || item.statut === "à venir";
+  if (item.kind === "echeance") return item.statut === "" || item.statut === STATUT_ECHEANCE.A_FAIRE;
+  return item.statut === "" || item.statut === STATUT_AUDIENCE.A_VENIR;
 }
 
 export function defaultRappels(s: LcmSettings, kind: Kind, criticite: string): number[] {
@@ -204,6 +214,39 @@ export function parseDelais(md: string): DelaiType[] {
     out.push({ code, libelle, duree, unite, depart, criticite: criticite || "fatale", fondement });
   }
   return out;
+}
+
+/**
+ * Action lue dans le frontmatter d'une note du catalogue (`type: action`). Code absent : nom de la note.
+ * (fonction pure)
+ */
+export function actionFromFrontmatter(fm: Record<string, unknown> | undefined, basename: string): ActionType | null {
+  if (!fm || fm.type !== "action") return null;
+  const code = str(fm.code) || basename.trim();
+  if (!code) return null;
+  return { code, libelle: str(fm.libelle), agenda: fm.agenda === true || /^(true|oui|1)$/i.test(str(fm.agenda)) };
+}
+
+/** Délai lu dans le frontmatter d'une note du catalogue (`type: delai`) ; null si incomplet. (fonction pure) */
+export function delaiFromFrontmatter(fm: Record<string, unknown> | undefined, basename: string): DelaiType | null {
+  if (!fm || fm.type !== "delai") return null;
+  const code = str(fm.code) || basename.trim();
+  const duree = typeof fm.duree === "number" ? fm.duree : parseInt(str(fm.duree), 10);
+  const unite = parseUnit(str(fm.unite));
+  if (!code || !isFinite(duree) || !unite) return null;
+  return { code, libelle: str(fm.libelle) || code, duree, unite, depart: str(fm.depart), criticite: str(fm.criticite) || "fatale", fondement: str(fm.fondement) };
+}
+
+/** Catalogue trié par code, codes en double ignorés (le premier gagne). (fonction pure) */
+export function uniqueActions(list: (ActionType | null)[]): ActionType[] {
+  const seen = new Set<string>();
+  const out: ActionType[] = [];
+  for (const a of list) {
+    if (!a || seen.has(a.code.toUpperCase())) continue;
+    seen.add(a.code.toUpperCase());
+    out.push(a);
+  }
+  return out.sort((a, b) => a.code.localeCompare(b.code, "fr"));
 }
 
 export function sanitizeFileName(s: string): string {

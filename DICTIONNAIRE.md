@@ -20,7 +20,7 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
 ```
 10 Dossiers/2026-014 Dupont c. Dupont/
   _Dossier.md                          affaire : client, parties, matière, statut (pas de RG ni de juridiction)
-  Chronologie.md  Agenda/  Correspondance/  Notes/  Facturation/
+  Agenda/  Correspondance/  Notes/  Facturation/
   Pièces/
     2018-01-25 Livret de famille/       <date du document> <Description>[ (adverse)]
       _Piece.md                         note `piece`
@@ -48,7 +48,7 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
-| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `chronologie` `facturation` `documentation` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>/<acte>.md` → `acte`, `Actes/<acte>/Bordereau - …` → `bordereau`, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
+| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `facturation` `documentation` `action` `delai` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>/<acte>.md` → `acte`, `Actes/<acte>/Bordereau - …` → `bordereau`, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`, `60 Documentation/Actions/` → `action`, `60 Documentation/Délais/` → `delai`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
 | `dossier` | `"[[AAAA-NNN Intitulé/_Dossier\|AAAA-NNN]]"` | H | Rattachement à l'affaire (vide = cabinet). |
 | `procedure` | `"[[AAAA-NNN Intitulé/Procédures/<proc>/_Procédure\|<Nature - Juridiction>]]"` | H | Rattachement à une procédure : actes et audiences (obligatoire), échéances et correspondance (si elles relèvent de la procédure). |
 | `tags` | liste | H | Classement libre, voir « Tags » en fin de fichier. |
@@ -68,6 +68,7 @@ acte               1 ── 0..1  bordereau   note `bordereau` dans le dossier d
 | `prochaine_echeance` | date | P | actuel | Échéance « à faire » la plus proche, à partir d'aujourd'hui (les retards n'y figurent plus). |
 | `echeance_en_retard` | date | P | actuel | Échéance « à faire » dépassée la plus ancienne. Les trois sont vidées si le dossier n'a pas d'agenda actif. |
 | ~~`juridiction`~~, ~~`numero_rg`~~ | | | **retiré** | Portés par chaque procédure (← `ROLE` va dans `procedure.numero_rg`). |
+| `intitule` | texte (`"Dupont c. Dupont"`, `"Said - Nationalite"`) | H | actuel | Intitulé de l'affaire = nom du dossier sans le numéro (écrit par « Nouveau dossier »). Le nom du dossier fait foi pour les liens : en cas de renommage, mettre les deux à jour. Reprise : nom du dossier, à défaut `Client c. Adversaire` ou `Client - Matière`. |
 | `numdos_legacy` | texte (`"20170371"`) | I | proposé | Clé de reprise REDACTES ; aussi vérifiée pour attribuer le prochain `NNN`. |
 | `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | proposé | Parties multiples (140 dossiers multi-clients). |
 | `avocat_charge` | initiales (`CL`, `LP`, `IRT`) | H | proposé | ← `INICOL` |
@@ -224,6 +225,7 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 |---|---|---|
 | `procedure` | lien (vide si hors procédure : relance, prescription avant action) | H |
 | `nature` | `appel` `conclusions` `communication de pièces` `prescription` `relance` … | H |
+| `action` | `code` d'une note du catalogue `60 Documentation/Actions/` (`CCLS`, `AUD`…, repris de REDACTES ACTION ; code libre accepté) ; choisi par « Nouvelle échéance » ou « Choisir l'action… » ; facultative (les anciennes échéances n'en ont pas) | H (I à la reprise) |
 | `date` / `point_de_depart` | date | H |
 | `fondement` | texte (article, décision, calendrier) | H |
 | `criticite` | `fatale` `importante` `interne` | H |
@@ -232,6 +234,30 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 | `fait_le` | date | H |
 | `date_a_verifier` | `true` | P pose / H retire |
 | `debut_alerte`, `prochain_rappel` | date | P |
+
+## `action` — `60 Documentation/Actions/`
+
+Catalogue des actions : une note par action (nom de fichier = code, sans les caractères interdits : `CCLS S/INJ` → `CCLS S-INJ.md`), reprise de REDACTES (table ACTION) par l'import. Vue et saisie : `60 Documentation/Actions.base` (Toutes les actions, Actions d'agenda, Hors agenda ; le code est un lien vers la note, pour la modifier), ouverte par un clic sur le dossier `Actions` de l'explorateur (son contenu y est masqué). Création : bouton « Nouvelle action » de la vue, commande ou clic droit sur le dossier. Suppression : bouton « Supprimer l'action » de la barre en haut de la note (aussi commande et menu ⋮ de la note), avec la liste des échéances qui l'utilisent ; elles gardent le code. Dossier : réglage « Catalogue des actions » (`actionsFolder`).
+
+| Clé | Format | Orig. |
+|---|---|---|
+| `code` | texte, unique (`CCLS`, `AUDIENCE JAF`) : la valeur écrite dans `action` des échéances ; ne pas le changer s'il est déjà utilisé | I / H |
+| `libelle` | texte affiché par le sélecteur | I / H |
+| `agenda` | case à cocher : action d'agenda (PLANNING de REDACTES) | I / H |
+
+## `delai` — `60 Documentation/Délais/`
+
+Catalogue des délais de procédure : une note par délai (nom de fichier = code), utilisé par « Nouvelle échéance » → « Calculer à partir d'un délai ». Mêmes vue et outils que le catalogue des actions (`src/catalogues.ts`) : `60 Documentation/Délais.base` (Tous les délais, Délais fatals, Fondement à vérifier), ouverte par un clic sur le dossier `Délais` ; « Nouveau délai » ; barre en haut de la note (retour à la liste, « Supprimer le délai »). Dossier : réglage « Catalogue des délais » (`delaisFolder`). Catalogue indicatif : vérifier chaque délai ; un fondement « À VÉRIFIER » n'a pas été contrôlé. Règles de calcul appliquées : art. 641 et 642 CPC, jours fériés français (option Alsace-Moselle), délais de distance (art. 643 et 644 CPC) non ajoutés ; toute date calculée porte `date_a_verifier: true`.
+
+| Clé | Format | Orig. |
+|---|---|---|
+| `code` | texte, unique (`appel`, `appel-refere`) ; recopié dans `nature` de l'échéance calculée | H |
+| `libelle` | texte (`Appel d'une ordonnance de référé`) | H |
+| `duree` | nombre > 0 | H |
+| `unite` | `jours` `semaines` `mois` `ans` | H |
+| `depart` | texte : événement qui fait courir le délai (≠ `point_de_depart`, date de l'échéance) | H |
+| `criticite` | `fatale` `importante` `interne` (reprise par l'échéance) | H |
+| `fondement` | texte (`Art. 538 CPC`, `À VÉRIFIER`) | H |
 
 ## `audience` — `Agenda/`
 
@@ -268,9 +294,17 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 | `date` | date | H |
 | `participants` | liste de liens | H |
 
-## `chronologie`
 
-Uniquement `type` (et `dossier`). Le contenu fait foi (lignes datées).
+## `facturation` — `Facturation/`
+
+Notes de facturation : factures créées par « Nouvelle facture … » (clic droit sur `Facturation/`, nom `AAAA-MM-JJ Facture [n°] - Objet.md`) et récapitulatifs repris de REDACTES. Clés facultatives (les notes REDACTES n'ont que `dossier`).
+
+| Clé | Format | Orig. |
+|---|---|---|
+| `date` | date de la facture | H |
+| `numero` | texte | H |
+| `objet` | texte | H |
+| `montant_ht` | nombre (euros) | H |
 
 ## Tags
 

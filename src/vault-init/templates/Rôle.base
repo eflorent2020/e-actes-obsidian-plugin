@@ -7,7 +7,7 @@ views:
     name: Dossiers en cours
     filters:
       and:
-        - statut != "clos"
+        - statut != "{{STATUT_DOSSIER.CLOS}}"
     order:
       - numero_dossier
       - file.folder
@@ -24,7 +24,7 @@ views:
     name: Par urgence
     filters:
       and:
-        - statut != "clos"
+        - statut != "{{STATUT_DOSSIER.CLOS}}"
         - prochaine_echeance || prochaine_audience
     order:
       - prochaine_echeance
@@ -40,7 +40,7 @@ views:
     name: Échéances en retard
     filters:
       and:
-        - statut != "clos"
+        - statut != "{{STATUT_DOSSIER.CLOS}}"
         - echeance_en_retard
     order:
       - echeance_en_retard

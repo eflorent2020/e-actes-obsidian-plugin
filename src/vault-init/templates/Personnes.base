@@ -1,0 +1,32 @@
+filters:
+  and:
+    - type == "personne"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  liens: file.backlinks.length
+properties:
+  file.name:
+    displayName: Nom
+  email:
+    displayName: Email
+  telephone:
+    displayName: Téléphone
+  cabinet:
+    displayName: Cabinet
+  adresse:
+    displayName: Adresse
+  formula.liens:
+    displayName: Notes liées
+views:
+  - type: table
+    name: Toutes les fiches
+    order:
+      - file.name
+      - email
+      - telephone
+      - cabinet
+      - adresse
+      - formula.liens
+    sort:
+      - property: file.name
+        direction: ASC

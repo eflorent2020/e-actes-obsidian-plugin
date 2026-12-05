@@ -16,16 +16,53 @@ contenu par défaut. Sur un coffre vide, toute l'arborescence est donc installé
 | `30 Agenda Cabinet` | — |
 | `40 Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `50 Juridictions` | — |
-| `60 Documentation` | `Modèles/`, `Délais.md` (catalogue des délais, à vérifier) |
+| `60 Documentation` | `Modèles/` ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `70 Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) ; dossiers vides, aucun fichier n'est jamais créé dedans |
 
-- **Rien d'existant n'est modifié** : un tableau de bord ou `Délais.md` personnalisé est conservé tel quel. Pour
-  revenir au modèle d'origine, déplacer le fichier dans `00 A classer/` puis relancer la commande ci-dessous.
+- **Rien d'existant n'est modifié** : un tableau de bord ou une vue de catalogue personnalisé est conservé tel quel. Pour
+  revenir au modèle d'origine, déplacer le fichier dans `00 A classer/` puis relancer la commande ci-dessous. Les délais
+  de départ ne sont créés que si le dossier `Délais/` n'existe pas : un délai supprimé n'est jamais recréé.
+
+### Catalogues (délais, actions, personnes, juridictions)
+
+Une note par élément dans `60 Documentation/Délais/`, `60 Documentation/Actions/` et les sous-dossiers de
+`40 Personnes/` (Clients, Parties adverses, Avocats, Experts et intervenants) et dans `50 Juridictions/`. Dans l'explorateur, ces dossiers ne
+listent pas leurs notes : **un clic sur le dossier ouvre sa vue** (tableau ; Ctrl+clic = nouvel onglet). Une fiche se
+retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
+- Dans la vue : le **code** (le **nom** pour une personne) est un lien vers la note ; bouton **« Nouveau délai »,
+  « Nouvelle action », « Nouveau client »…** (les boutons Groupe, Filtre, Propriétés et « + Nouveau » d'Obsidian sont
+  masqués). Personnes : colonnes email, téléphone, cabinet, adresse et nombre de notes liées ; juridictions : ville, greffe,
+  adresse, téléphone, email, alias REDACTES et nombre de notes liées.
+- Dans une note : barre en haut avec **retour à la liste** et **« Supprimer … »** (confirmation avec les notes
+  concernées : échéances pour un délai ou une action, notes qui citent la fiche pour une personne ou une juridiction ; corbeille d'Obsidian).
+- Aussi : Ctrl+P → « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; clic droit.
+- Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+- Une fiche de personne affiche ses **dossiers liés** (section « Dossiers »), une fiche de juridiction ses **procédures**
+  (section « Procédures ») : tableaux recalculés en direct (tout dossier qui cite la fiche, archives comprises). Ctrl+P →
+  « Mettre à jour les vues liées » les remet dans les fiches qui n'en ont pas.
 - Une notice liste ce qui a été créé (aussi écrit dans `journal.log`). Rien ne s'affiche si tout est déjà là.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
 - Les noms suivent les réglages (Paramètres → Fallkasten) : un dossier renommé n'est pas recréé
   sous l'ancien nom.
 - Plugin en pause : pas de création au démarrage (la commande reste disponible).
+
+## Clic droit dans un dossier
+
+Le menu « Fallkasten » dépend de l'endroit cliqué dans `10 Dossiers/<dossier>/` :
+
+| Où | Entrées |
+|---|---|
+| Le dossier lui-même, `_Dossier.md` | Nouvelle procédure, Nouvelle action, Nouvelle audience (si le dossier a une procédure), Nouveau courriel sortant |
+| `Agenda/` et son contenu | Nouvelle audience (si le dossier a une procédure), Nouvelle action |
+| `Correspondance/` et son contenu | Nouveau courriel sortant, Nouveau courrier sortant |
+| `Facturation/` et son contenu | Nouvelle facture |
+| `Notes/` et son contenu | Nouvelle note |
+| `Pièces/` et son contenu | — |
+| `Procédures/` et son contenu | Nouvelle procédure (et « Nouveau bordereau » sur un acte) |
+
+S'y ajoutent les entrées propres à l'élément cliqué (marquer une échéance faite, préparer l'envoi d'un courriel…).
+« Nouvelle action » crée une échéance (avec sa propriété « action ») ; le compte rendu de rendez-vous reste
+disponible par Ctrl+P → « Nouveau compte rendu de rendez-vous ».
 
 ## Claudian (plugin requis)
 
@@ -86,9 +123,67 @@ garde l'ordre choisi dans Obsidian (réglage « Dossiers en ordre alphabétique 
 
 - L'icône **Agenda** du ruban, la barre d'état et Ctrl+P → « Ouvrir l'agenda » ouvrent le tableau de bord
   `20 Tableaux de bord/Agenda.base` dans un onglet.
+- Le bouton **« Filtre : Tous ▾ »** de la barre d'outils de l'agenda montre **Tous**, **Échéances**,
+  **Audiences** ou **Agenda cabinet** (échéances de `30 Agenda Cabinet`). Le choix vaut pour **toutes les
+  vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.
+  Mêmes choix par Ctrl+P → « Agenda : afficher … ».
+- Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
+  (ils réapparaissent quand le plugin est en pause).
 - Rappels par défaut : **échéance** la veille et le jour même (`[1, 0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
   Fallkasten → Rappels.
+
+### Échéances en retard
+
+Une **échéance** est en retard quand sa `date` est passée et que son `statut` est encore `à faire` (ou vide).
+Une audience n'est jamais « en retard » : passée et toujours `à venir`, elle apparaît dans la vue
+« Audiences sans compte rendu » de `Agenda.base`, en attendant son compte rendu.
+
+Une échéance en retard est signalée à plusieurs endroits :
+
+- **Tableau de bord `Agenda.base` :** vue « En retard ». Elle apparaît aussi en tête des vues « Aujourd'hui »,
+  « 7 prochains jours » et « 30 prochains jours », ligne en rouge, avec `⛔ J+n` (jours de retard) dans la
+  colonne Jours.
+- **Barre d'état :** « N en retard ».
+- **Notice « ⛔ EN RETARD (J+n) »** une fois par jour, et à chaque commande « Vérifier les rappels ».
+- **`_Dossier.md` :** `echeance_en_retard` contient la date de l'échéance en retard la plus ancienne. La vue
+  « En retard » de la section Agenda la liste.
+
+Elle reste en retard tant que son `statut` n'a pas changé. Pour la sortir des retards, ouvre la note et mets :
+`fait` (avec `fait_le`), `reporté` (crée la note de la nouvelle échéance), ou `caduc`.
+
+### Vue « En alerte »
+
+La vue « En alerte » de `Agenda.base` montre les dates **lointaines dont l'alerte a déjà commencé** : échéances
+`à faire` et audiences `à venir` à **plus de 7 jours**, dont le premier rappel est passé. Les dates à 7 jours ou
+moins sont déjà dans « 7 prochains jours ».
+
+- Le plugin calcule le début d'alerte : `debut_alerte` = `date` moins le plus grand nombre de `rappels`.
+  Exemple : échéance au 2027-03-01 avec `rappels: [30, 7, 1]` → `debut_alerte: 2027-01-30`. Elle apparaît dans
+  « En alerte » du 2027-01-30 au 2027-02-21, puis passe dans « 7 prochains jours ».
+- Avec les rappels par défaut (`[1, 0]`, `[1]`), l'alerte commence la veille : la vue reste **vide**. Pour
+  être prévenu tôt d'une date importante (délai d'appel, prescription), mets un grand rappel dans sa note,
+  par ex. `rappels: [30, 7, 1, 0]`.
+- `debut_alerte` est recalculé par le plugin : ne le modifie pas, change `rappels`.
+
+### Dates à vérifier
+
+Quand tu crées une échéance en mode **calcul** (point de départ + délai), le plugin calcule la date (art. 641 et
+642 CPC, jours fériés français). Il **n'ajoute pas** les délais de distance. La note est créée avec
+`date_a_verifier: true` et un encadré « Date calculée automatiquement, à vérifier » qui détaille le calcul.
+Une date saisie à la main n'est pas marquée.
+
+Tant qu'elle n'est pas confirmée, la date est signalée :
+
+- vue **« Dates à vérifier »** de `Agenda.base` (échéances `à faire` et audiences `à venir` seulement) ;
+- **« · date à vérifier »** à la fin de chaque rappel ;
+- **« ⚠ Date calculée, à vérifier »** dans le rendez-vous Outlook et dans `agenda.ics`.
+
+Pour confirmer, contrôle la date (texte, calendrier de procédure, délai de distance éventuel), corrige `date` si
+besoin, puis : clic droit sur la note → **« Confirmer la date calculée »**, ou Ctrl+P → même commande.
+`date_a_verifier` passe à `false` et la note sort de la vue.
+
+C'est **toujours toi** qui confirmes : l'assistant de code ne retire jamais ce marqueur (règle 9 de `AGENTS.md`).
 
 ## Après une mise à jour d'Obsidian
 
