@@ -16,7 +16,7 @@ contenu par défaut. Sur un coffre vide, toute l'arborescence est donc installé
 | `30 Agenda Cabinet` | — |
 | `40 Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `50 Juridictions` | — |
-| `60 Documentation` | `Modèles/` ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `60 Documentation` | `Modèles/` (avec `Présentations/` et `Documents/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `70 Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) ; dossiers vides, aucun fichier n'est jamais créé dedans |
 
 - **Rien d'existant n'est modifié** : un tableau de bord ou une vue de catalogue personnalisé est conservé tel quel. Pour

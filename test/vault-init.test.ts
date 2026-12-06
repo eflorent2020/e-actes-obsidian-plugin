@@ -9,7 +9,7 @@ test("structure attendue : dossiers système, tableaux de bord, archives", () =>
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
   for (const p of [
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
-    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
+    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Documents", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
     "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "50 Juridictions.base",
     "70 Archives/Dossiers", "70 Archives/Personnes/Clients", "70 Archives/Agenda Cabinet",
   ]) assert.ok(paths.includes(p), p);

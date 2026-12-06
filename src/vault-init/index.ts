@@ -47,8 +47,8 @@ const DASHBOARDS: [string, string][] = [
   ["Correspondance.base", correspondanceBase],
 ];
 
-/** Sous-dossiers de la documentation (créés vides). */
-export const DOCUMENTATION_SUBFOLDERS = ["Modèles"];
+/** Sous-dossiers de la documentation (créés vides). Modèles contient Présentations et Documents. */
+export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Documents"];
 
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
