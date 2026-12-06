@@ -56,7 +56,7 @@ Le menu « Fallkasten » dépend de l'endroit cliqué dans `10 Dossiers/<dossier
 |---|---|
 | Le dossier lui-même, `_Dossier.md` | Nouvelle procédure, Nouvel acte, Nouvelle action, Nouvelle audience (si le dossier a une procédure), Nouveau courriel sortant |
 | `Agenda/` et son contenu | Nouvelle audience (si le dossier a une procédure), Nouvelle action |
-| `Actes/` et son contenu | Nouvel acte (procédure facultative) ; « Nouveau bordereau » sur un acte |
+| `Actes/` et son contenu | Nouvel acte (procédure facultative) ; « Communiquer des pièces » sur un acte |
 | `Correspondance/` et son contenu | Nouveau courriel sortant, Nouveau courrier sortant |
 | `Facturation/` et son contenu | Nouvelle facture |
 | `Notes/` et son contenu | Nouvelle note |
@@ -67,12 +67,18 @@ S'y ajoutent les entrées propres à l'élément cliqué (marquer une échéance
 « Nouvelle action » crée une échéance (avec sa propriété « action ») ; le compte rendu de rendez-vous reste
 disponible par Ctrl+P → « Nouveau compte rendu de rendez-vous ».
 
-**Actes et procédures.** Les actes appartiennent au **dossier** (`Actes/`, un sous-dossier par acte) ; leur propriété
-`procedure` (facultative) les rattache à une procédure — un acte peut être hors procédure (mise en demeure, convention,
-amiable…). La note `_Procédure.md` affiche ses actes dans sa section « Actes » : vue recalculée en direct, quel que soit
-leur emplacement. D'anciennes procédures dont la section « Actes » ne voit plus rien (actes déplacés) : Ctrl+P →
-« Mettre à jour les vues liées ». L'ancien emplacement `Procédures/<procédure>/Actes/` reste reconnu (contrôle,
-bordereaux, pièces jointes de courriel).
+**Actes, pièces et procédures.** Un acte est **une note** `Actes/<acte>.md` (plus de sous-dossier). Son fichier propre
+(PDF des conclusions…) est classé comme **pièce** du dossier et lié dans son bordereau. La note d'acte affiche
+« Pièces » (le tableau numéroté du bordereau, sans base) et une base « Correspondance » (les courriers/courriels
+qui lui sont rattachés). Le **bordereau** n'est plus une note séparée : c'est la liste `pieces` + le tableau numéroté du
+corps de l'acte, posés par « Communiquer des pièces … » (clic droit sur l'acte, ou Ctrl+P). Règle 3 inchangée : dans une
+procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro, une nouvelle prend le suivant.
+Une **pièce** peut servir plusieurs actes et procédures (ses liens `actes` / `procedures` sont calculés automatiquement).
+La propriété `procedure` d'un acte est **facultative** (mise en demeure, convention, amiable…). `_Procédure.md` affiche
+ses actes (« Actes ») et ses pièces (« Pièces »), recalculés en direct. Une **correspondance** peut être rattachée à un
+acte (lien `acte` facultatif, proposé à la création d'un courriel sortant), à un dossier et à une procédure (au plus un
+chacun). L'ancien format (sous-dossier `Actes/<acte>/` + note bordereau, ou `Procédures/<procédure>/Actes/`) reste
+**lu** (pas de migration) ; Ctrl+P → « Mettre à jour les vues liées » rafraîchit les sections des anciennes procédures.
 
 ## Claudian (plugin requis)
 
@@ -142,6 +148,10 @@ garde l'ordre choisi dans Obsidian (réglage « Dossiers en ordre alphabétique 
 - Rappels par défaut : **échéance** la veille et le jour même (`[1, 0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
   Fallkasten → Rappels.
+- **Rattacher des éléments à une échéance** : clic droit sur la note d'échéance (ou Ctrl+P) →
+  « Ajouter une correspondance… » / « Ajouter une pièce… ». Un sélecteur liste les correspondances / pièces du
+  dossier ; l'élément choisi est lié (propriété `echeance` sur sa note) et apparaît dans la section
+  « Correspondance » / « Pièces » de l'échéance (vue recalculée en direct, comme pour un acte).
 
 ### Échéances en retard
 
@@ -160,7 +170,7 @@ Une échéance en retard est signalée à plusieurs endroits :
   « En retard » de la section Agenda la liste.
 
 Elle reste en retard tant que son `statut` n'a pas changé. Pour la sortir des retards, ouvre la note et mets :
-`fait` (avec `fait_le`), `reporté` (crée la note de la nouvelle échéance), ou `caduc`.
+`fait` (avec `fait_le`) ou `caduc`. (Pour reporter une échéance, crée une nouvelle note d'échéance à la nouvelle date.)
 
 ### Vue « En alerte »
 

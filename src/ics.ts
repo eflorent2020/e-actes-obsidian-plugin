@@ -98,7 +98,6 @@ export function buildIcs(items: AgendaItem[], o: IcsOptions): string {
       const desc: string[] = [];
       if (it.kind === "echeance") {
         desc.push(`Criticité : ${it.criticite}`);
-        if (it.fondement) desc.push(`Fondement : ${it.fondement}`);
         if (it.aVerifier) desc.push("⚠ Date calculée, à vérifier");
       } else if (it.nature) desc.push(`Objet : ${it.nature}`);
       desc.push(`obsidian://open?vault=${encodeURIComponent(o.vaultName)}&file=${encodeURIComponent(it.file.path)}`);

@@ -22,14 +22,17 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 
 - **Schéma** : `src/schema.ts` décrit chaque type de note (clés, ordre, origine, valeurs `type.propriété`).
   Les créations (« Nouveau dossier », « Nouvelle procédure », fiches personnes) écrivent toutes les clés, vides si besoin.
-- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) ; affaire → 0..n actes (`Actes/` du dossier, un
-  sous-dossier chacun), chaque acte lié **facultativement** à une procédure (sa propriété `procedure` ; ancien
-  emplacement `Procédures/<proc>/Actes/` encore lu) ; les pièces appartiennent au dossier (un sous-dossier chacune,
-  sans numéro) ; le bordereau d'un acte (note dans son sous-dossier) liste et numérote des pièces du dossier.
-  Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts`.
+- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) ; affaire → 0..n actes (**une note** `Actes/<acte>.md`,
+  plus de sous-dossier), chaque acte lié **facultativement** à une procédure (sa propriété `procedure`) ; le fichier
+  propre de l'acte (PDF…) est une **pièce** du dossier, liée dans son bordereau. Les pièces appartiennent au dossier
+  (un sous-dossier chacune, sans numéro) et peuvent servir **plusieurs actes / procédures** (liens calculés `actes` /
+  `procedures`). Le **bordereau** est porté par la note d'acte : liste `pieces` + tableau numéroté du corps.
+  Ancien format (sous-dossier `Actes/<acte>/` + note `bordereau`, ou `Procédures/<proc>/Actes/`) : encore lu, pas de
+  migration. Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts` ; bordereau / liens : `src/bordereau.ts`.
 - **Fichiers de pièce** : `Pièces/<pièce>/` = `_Piece.md` + fichiers (PDF, images, tableurs…) + conversions déposées par
   d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui recalcule
-  `fichiers` / `formats` / `ocr` (propriétés P) ; `fichier_principal` (H) est proposé par le contrôle.
+  `fichiers` (`syncPieceFiles`) puis `actes` / `procedures` (`syncPieceActes`, d'après les bordereaux
+  des actes) — propriétés P ; `fichier_principal` (H) est proposé par le contrôle.
   Images des dossiers et de « 00 A classer » (PNG, JPEG, WebP) : clic droit ou commande « Pivoter de 90° » (horaire / antihoraire), enregistrée
   à la place de l'original (`src/image-rotate.ts`).
 - **Contrôle des propriétés** (`src/checks.ts`, à chaque synchronisation, piloté par `schema.ts` ; hors archives et
@@ -41,7 +44,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ;
+  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ; exception :
+    « Supprimer » natif toujours gardé dans « 10 Dossiers » et son contenu (`inCase`, même avec « * ») ;
   - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
@@ -63,18 +67,25 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
     chaque note affichée (DOM `.metadata-container`, clic sur son titre) ; un clic manuel tient tant que la même note
     reste affichée ;
+  - `main-file-suggest.ts` : suggestion du `fichier_principal` dans les propriétés d'une pièce (`EditorSuggest`,
+    fichiers du dossier hors `_Piece.md`) ; propriété détectée par le préfixe `fichier_principal:` (mode source) ou
+    l'attribut interne `data-property-key` de `.metadata-property` (panneau) — vérifié par diagnostic.ts / check-obsidian ;
   - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
   - `settings-section.ts` : section « Interface » des réglages.
 - **Corps des notes** : minimal, sans tableau de bord, gabarit vide ni phrase d'aide (2026-12-05) — `_Dossier.md` = synthèse
-  (`DOSSIER_BODY`), `_Procédure.md` = objet, calendrier, base des actes. Plugin et import REDACTES écrivent la même
+  (`DOSSIER_BODY`), `_Procédure.md` = objet, calendrier, bases Actes et Pièces, note `acte` = contenu (sans titre),
+  « ## Pièces » (tableau du bordereau, sans base) et base Correspondance (`ACTE_BODY`). Plugin et import REDACTES écrivent la même
   chose. Anciennes notes : `src/gabarits.ts` (`stripDossierTemplate`) ne retire que ce qui est exactement du gabarit.
 - **Vues liées** (`src/vues-liees.ts`, réutilisable) : section `## …` + base intégrée filtrée par
   `file.hasLink(this.file)` (les notes d'un type qui pointent vers la note affichée), recalculée en direct ; rien n'est
   recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures », matières →
-  « Actes » (actes types liés), `_Procédure.md` → « Actes » (les actes du dossier dont `procedure` la cite,
-  `ACTES_DE_LA_PROCEDURE`). Posées par le corps des fiches créées, par l'import REDACTES (même texte) et, sur les notes
-  existantes, par la commande « Mettre à jour les vues liées » (`linkedViews` des catalogues + `updateProcedureViews`,
-  `withLinkedView` : remplace la section, garde les annotations ; archives non touchées).
+  « Actes » (actes types liés), `_Procédure.md` → « Actes » + « Pièces », note `acte` → « Correspondance »
+  (`CORRESPONDANCE_DE_L_ACTE`) ; « Pièces » de l'acte = tableau du bordereau, **pas de base** (`withActePieces`),
+  note `echeance` → « Correspondance » + « Pièces » (`CORRESPONDANCE_DE_L_ECHEANCE` / `PIECES_DE_L_ECHEANCE`, lien retour
+  `echeance` posé sur la pièce/correspondance par « Ajouter une … »). Posées par le corps des fiches créées, par l'import REDACTES (même
+  texte) et, sur les notes existantes, par la commande « Mettre à jour les vues liées » (`linkedViews` des catalogues +
+  `updateProcedureViews`, `withLinkedView` : remplace la section, garde les annotations ; archives non touchées). Le
+  tableau numéroté du bordereau est posé dans « ## Pièces » de l'acte par `withActePieces` (« Communiquer des pièces »).
 - **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais

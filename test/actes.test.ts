@@ -78,3 +78,9 @@ test("updateProcedureViews : ancienne base locale remplacée, annotations gardé
   assert.equal(untyped.text, oldBlock);
   assert.deepEqual(await updateProcedureViews(plugin), { changed: 0, total: 1 }); // idempotent
 });
+
+test("acte = note plate : Actes/<acte>.md attendu « acte » ; ancien sous-dossier encore reconnu", () => {
+  assert.deepEqual(expectedTypes(`${D}/Actes/2026-03-12 Conclusions n°1 (nous).md`, s), ["acte"]);
+  assert.deepEqual(expectedTypes(`${D}/Actes/2026-03-12 Conclusions n°1 (nous)/2026-03-12 Conclusions n°1 (nous).md`, s), ["acte"]);
+  assert.deepEqual(expectedTypes(`${D}/Actes/2026-03-12 Conclusions n°1 (nous)/Bordereau - 2026-03-12 Conclusions n°1 (nous).md`, s), ["bordereau"]);
+});

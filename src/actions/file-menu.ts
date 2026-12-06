@@ -6,12 +6,13 @@ import { resolveBundle, resolveBundles, startClassement } from "../classer";
 import { isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
+import { MainFileModal, pieceNoteOf } from "../pieces";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewCaseModal } from "../dossier";
 import { OWN_MENU_SECTION } from "../ui";
 import type FallkastenPlugin from "../main";
-import { confirmDate, markDone, renvoi } from "./agenda-actions";
+import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-actions";
 import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
@@ -95,6 +96,10 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
     if (it.kind === "audience") add("Renvoyer l'audience…", "calendar-plus", () => renvoi(plugin, it));
   }
   if (it && it.kind === "echeance") add("Choisir l'action…", "list-checks", () => void pickAction(plugin, it.file));
+  if (it && it.kind === "echeance" && it.caseFolder) {
+    add("Ajouter une correspondance…", "mail-plus", () => addEcheanceElement(plugin, it, "correspondance"));
+    add("Ajouter une pièce…", "file-plus", () => addEcheanceElement(plugin, it, "piece"));
+  }
   if (it && it.aVerifier) add("Confirmer la date calculée", "badge-check", () => void confirmDate(plugin, it));
 
   // agenda du cabinet : échéances hors dossier (pas d'audience : une audience relève toujours d'une procédure)
@@ -114,6 +119,10 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
   if (card && file instanceof TFile && !catNote) add("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open());
 
 
+  // pièce : choisir le fichier principal (menu déroulant des fichiers de la pièce, hors _Piece.md)
+  const pieceNote = pieceNoteOf(app, file);
+  if (pieceNote) add("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open());
+
   // image d'un dossier : rotation de 90°, enregistrée
   if (file instanceof TFile && isRotatable(file, s)) {
     add("Pivoter de 90° ↻ (horaire)", "rotate-cw", () => void rotateWithNotice(plugin, file, true));
@@ -129,7 +138,7 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
 
   // acte : son bordereau (numérotation des pièces, règle 3) — entrée propre à l'élément
   const acte = acteOfPath(app, s, file.path);
-  if (acte) add("Nouveau bordereau …", "list-ordered", () => new NewBordereauModal(plugin, acte).open());
+  if (acte) add("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open());
 
   // dans un dossier d'affaire : menu de la zone cliquée (racine, Agenda, Correspondance, Facturation, Notes, Pièces,
   // Procédures), voir case-menu.ts

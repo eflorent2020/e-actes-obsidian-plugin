@@ -19,7 +19,6 @@ export function agendaItem(over: Partial<AgendaItem> & { path?: string }): Agend
     heure: "",
     juridiction: "",
     salle: "",
-    fondement: "",
     aVerifier: false,
     debutAlerte: null,
     prochainRappel: null,

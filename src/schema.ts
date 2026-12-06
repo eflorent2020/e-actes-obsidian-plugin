@@ -20,7 +20,7 @@ export interface FieldDef {
   /** Enum : true = valeurs libres acceptées en plus de la liste. */
   open?: boolean;
   /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
-  from?: "people" | "clients" | "adverses" | "avocats" | "courts";
+  from?: "people" | "clients" | "adverses" | "avocats" | "courts" | "actions";
   default?: string | number | boolean | string[] | number[];
   required?: boolean;
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
@@ -36,9 +36,13 @@ export interface FieldDef {
 /**
  * Modèle : dossier (affaire) 1 ── 0..n procédure (1 procédure = 1 n° RG, une juridiction)
  *          dossier 1 ── 0..n pièce   : Pièces/<pièce>/ = un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
- *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>/ = un sous-dossier par acte (note `acte` + PDF) ;
+ *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>.md = UNE NOTE par acte (plus de sous-dossier) ; son fichier
+ *                                      (PDF…) est une pièce du dossier, liée dans `pieces`. Ancien format Actes/<acte>/ encore lu.
  *          procédure 0..1 ── 0..n acte : la propriété `procedure` de l'acte (facultative : acte hors procédure)
- *          acte 1 ── 0..1 bordereau  : note `bordereau` dans le dossier de l'acte ; elle liste et NUMÉROTE des pièces du dossier
+ *          acte 1 ── 0..n pièce      : `pieces` (liste ordonnée) + tableau numéroté dans le corps = le bordereau, porté par l'acte.
+ *                                      Ancien format : note `bordereau` séparée dans le dossier de l'acte (encore lue).
+ *          pièce 0..n ── 0..n acte / procédure : propriétés CALCULÉES `actes` / `procedures` (une pièce sert plusieurs actes).
+ *          correspondance 0..1 ── 1 acte / dossier / procédure : liens facultatifs (`acte`, `dossier`, `procedure`).
  */
 export type NoteType =
   | "dossier"
@@ -287,13 +291,14 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date: h("date", { required: true }),
     date_communication: h("date"), // notification RPVA, signification, dépôt
     mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
+    pieces: h("list", { default: [] }), // BORDEREAU : liens vers les notes de pièce du dossier, dans l'ordre des numéros ; le tableau du corps fait foi
     tags: TAGS,
   },
   /**
-   * Bordereau de pièces d'un acte : note dans le dossier de l'acte. C'est LUI qui numérote :
-   * `pieces` = liens vers les pièces du dossier, dans l'ordre ; le tableau « N° | Pièce | Description » du corps fait foi.
-   * Dans une procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre ;
-   * une nouvelle pièce prend le suivant.
+   * Bordereau de pièces d'un acte — ANCIEN FORMAT (note séparée dans le dossier de l'acte), encore lu et contrôlé.
+   * Les nouveaux actes portent leur bordereau : propriété `pieces` + tableau numéroté dans le corps de la note `acte`.
+   * C'est le bordereau qui numérote : dans une procédure (ou, hors procédure, dans le dossier), une pièce garde son
+   * numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant.
    */
   bordereau: {
     dossier: h("link", { required: true }),
@@ -314,9 +319,10 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     description: h("text", { required: true }),
     date_document: h("date"),
     fichier_principal: h("link"), // le fichier communiqué / joint (en général le PDF) ; proposé par le contrôle
+    echeance: h("link", { optional: true }), // échéance de l'agenda à laquelle la pièce est rattachée (la note d'échéance affiche ses pièces)
     fichiers: p("list", { optional: false, default: [] }), // CALCULÉ : tous les fichiers du dossier de la pièce
-    formats: p("list", { optional: false, default: [] }), // CALCULÉ : pdf | image | tableur | texte | ocr | autre
-    ocr: p("link", { optional: false }), // CALCULÉ : résultat d'OCR (*.ocr.json) s'il existe
+    actes: p("list", { optional: false, default: [] }), // CALCULÉ : actes (note `acte`) dont le bordereau liste cette pièce — une pièce sert plusieurs actes
+    procedures: p("list", { optional: false, default: [] }), // CALCULÉ : procédures de ces actes (dédoublonnées)
     tags: TAGS,
   },
   personne: {
@@ -346,11 +352,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   echeance: {
     dossier: DOSSIER_LINK,
     procedure: PROCEDURE_LINK,
-    nature: h("enum", { open: true, values: ["appel", "conclusions", "communication de pièces", "prescription", "relance"] }),
-    action: h("text", { optional: true }), // code d'une note du catalogue des actions (réglage actionsFolder) ; optionnelle : les anciennes échéances n'en ont pas
+    action: h("link", { optional: true, from: "actions", allowText: true }), // lien vers une note du catalogue des actions (60 Documentation/Actions/) ; un code libre (hors catalogue, anciennes échéances, import REDACTES) est accepté
     date: h("date", { required: true }),
     point_de_depart: h("date"),
-    fondement: h("text"),
     criticite: h("enum", { values: ["fatale", "importante", "interne"], default: "importante", required: true }),
     rappels: h("list"),
     statut: h("enum", { values: Object.values(STATUT_ECHEANCE), default: STATUT_ECHEANCE.A_FAIRE, required: true }),
@@ -380,6 +384,8 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   correspondance: {
     dossier: DOSSIER_LINK,
     procedure: PROCEDURE_LINK, // renseignée si l'échange relève d'une procédure (greffe, confrère)
+    acte: h("link", { optional: true }), // facultatif : l'acte auquel l'échange se rattache (au plus un) ; une correspondance peut n'être liée à aucun acte. La note d'acte affiche ses correspondances
+    echeance: h("link", { optional: true }), // facultatif : l'échéance de l'agenda à laquelle l'échange se rattache (au plus un)
     support: h("enum", { values: ["email", "courrier postal"], required: true }),
     sens: h("enum", { values: ["entrant", "sortant"], required: true }),
     date_reception: h("date"),
@@ -456,7 +462,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 export const PROCEDURES_DIR = "Procédures";
 /** Dossier des pièces de l'affaire (un sous-dossier par pièce). */
 export const PIECES_DIR = "Pièces";
-/** Dossier des actes de l'affaire (un sous-dossier par acte ; procédure facultative, portée par la note). */
+/** Dossier des actes de l'affaire : une NOTE par acte (Actes/<acte>.md) ; procédure facultative, portée par la note. */
 export const ACTES_DIR = "Actes"; // <dossier>/Actes/ (ancien emplacement, encore lu : Procédures/<proc>/Actes/)
 
 /** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
@@ -486,7 +492,6 @@ export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" 
   if (["doc", "docx", "odt", "rtf", "txt"].includes(ext)) return "texte";
   return "autre";
 }
-export const FORMAT_ORDER = ["pdf", "image", "tableur", "texte", "ocr", "autre"];
 
 /** Nom de la note bordereau d'un acte. */
 export const bordereauName = (acteName: string): string => `Bordereau - ${acteName}`;
@@ -558,8 +563,13 @@ export function validate(type: NoteType, values: Record<string, unknown>, includ
 }
 
 /** Clés qui doivent figurer dans une note de ce type (même vides). `tags` reste facultatif. */
+/**
+ * Clés dont l'absence est signalée par le contrôle : non optionnelles, hors `tags` et hors propriétés CALCULÉES (P).
+ * Les propriétés P sont écrites par le plugin (synchronisation) : une pièce peut n'être liée à aucun acte/procédure
+ * (`actes`/`procedures` vides ou absents), ce n'est pas une anomalie à corriger par l'utilisateur.
+ */
 export function requiredKeys(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
-  return fieldsOf(type, includeProposed).filter(([k, f]) => !f.optional && k !== "tags");
+  return fieldsOf(type, includeProposed).filter(([k, f]) => !f.optional && f.owner !== "P" && k !== "tags");
 }
 
 /** Valeur écrite pour une clé absente : sa valeur par défaut, `[]` pour une liste, sinon vide. */

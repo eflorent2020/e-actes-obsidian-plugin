@@ -107,6 +107,46 @@ export const ACTES_LIES = linkedView({
   sort: [{ property: "code", direction: "ASC" }],
 });
 
+/** Correspondances rattachées à l'acte (propriété facultative `acte` de la correspondance). */
+export const CORRESPONDANCE_DE_L_ACTE = linkedView({
+  heading: "Correspondance",
+  name: "Correspondances de l'acte",
+  type: "correspondance",
+  labels: { date_reception: "Reçu le", date_envoi: "Envoyé le", sens: "Sens", de: "De", objet: "Objet" },
+  order: ["date_reception", "date_envoi", "sens", "de", "objet"],
+  sort: [{ property: "date_reception", direction: "DESC" }],
+});
+
+/** Pièces d'une procédure : celles liées à un acte de cette procédure (propriété calculée `procedures` de la pièce). */
+export const PIECES_DE_LA_PROCEDURE = linkedView({
+  heading: "Pièces",
+  name: "Pièces de la procédure",
+  type: "piece",
+  labels: { description: "Description", date_document: "Date du document", partie: "Partie", actes: "Actes" },
+  order: ["description", "date_document", "partie", "actes"],
+  sort: [{ property: "description", direction: "ASC" }],
+});
+
+/** Correspondances rattachées à une échéance (propriété facultative `echeance` de la correspondance). */
+export const CORRESPONDANCE_DE_L_ECHEANCE = linkedView({
+  heading: "Correspondance",
+  name: "Correspondances de l'échéance",
+  type: "correspondance",
+  labels: { date_reception: "Reçu le", date_envoi: "Envoyé le", sens: "Sens", de: "De", objet: "Objet" },
+  order: ["date_reception", "date_envoi", "sens", "de", "objet"],
+  sort: [{ property: "date_reception", direction: "DESC" }],
+});
+
+/** Pièces rattachées à une échéance (propriété facultative `echeance` de la pièce). */
+export const PIECES_DE_L_ECHEANCE = linkedView({
+  heading: "Pièces",
+  name: "Pièces de l'échéance",
+  type: "piece",
+  labels: { description: "Description", date_document: "Date du document", partie: "Partie", fichier_principal: "Fichier" },
+  order: ["description", "date_document", "partie", "fichier_principal"],
+  sort: [{ property: "date_document", direction: "ASC" }],
+});
+
 /** Ligne d'une ancienne liste générée (« - [[…/_Dossier|…]] »), sans rien d'autre. (fonction pure) */
 export const isGeneratedListLine = (line: string): boolean => /^- \[\[[^\]|]+\/_Dossier\|[^\]]+\]\]$/.test(line.trim());
 

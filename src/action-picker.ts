@@ -3,12 +3,17 @@ import type { ActionType } from "./agenda";
 import type FallkastenPlugin from "./main";
 
 /**
- * Propriété `action` des échéances : valeur = code du catalogue des actions (réglage `actionsFolder`,
+ * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (réglage `actionsFolder`,
  * `60 Documentation/Actions/`, une note par action, reprise de REDACTES ; vue `Actions.base`). Deux points d'entrée :
- * - champ « Action » de « Nouvelle échéance » (autocomplétion `ActionSuggest`) ;
+ * - champ « Action » de « Nouvelle échéance » (autocomplétion `ActionSuggest`, insère le lien) ;
  * - commande / clic droit « Choisir l'action… » sur une échéance (`ActionPickerModal`).
- * Le catalogue reste ouvert : un code absent est accepté tel quel (pas d'anomalie).
+ * Le catalogue reste ouvert : un code libre (hors catalogue, anciennes échéances) est accepté tel quel (pas d'anomalie).
  */
+
+/** Lien vers la note d'action `[[chemin|code]]`, ou le code lui-même s'il n'y a pas de note (code libre). (fonction pure) */
+export function actionLink(a: ActionType): string {
+  return a.path ? `[[${a.path}|${a.code}]]` : a.code;
+}
 
 /** Recherche sur le code et le libellé, actions d'agenda d'abord. (fonction pure) */
 export function filterActions(actions: ActionType[], query: string, limit = 100): ActionType[] {
@@ -26,7 +31,7 @@ function renderAction(a: ActionType, el: HTMLElement): void {
   if (a.libelle && a.libelle.toLowerCase() !== a.code.toLowerCase()) el.createEl("small", { text: a.libelle, cls: "lcm-muted" });
 }
 
-/** Autocomplétion d'un champ texte sur le catalogue des actions ; le champ reçoit le code. */
+/** Autocomplétion d'un champ texte sur le catalogue des actions ; le champ reçoit le lien vers la note. */
 export class ActionSuggest extends AbstractInputSuggest<ActionType> {
   constructor(app: App, private input: HTMLInputElement, private actions: () => ActionType[], private onPick: (a: ActionType) => void) {
     super(app, input);
@@ -38,7 +43,7 @@ export class ActionSuggest extends AbstractInputSuggest<ActionType> {
     renderAction(a, el);
   }
   selectSuggestion(a: ActionType): void {
-    this.input.value = a.code;
+    this.input.value = actionLink(a);
     this.input.dispatchEvent(new Event("input")); // met à jour la valeur du composant Setting
     this.onPick(a);
     this.close();
@@ -47,7 +52,7 @@ export class ActionSuggest extends AbstractInputSuggest<ActionType> {
 
 /** Fenêtre de choix d'une action (code + libellé). Entrée sans choix : le texte saisi est accepté comme code libre. */
 export class ActionPickerModal extends SuggestModal<ActionType> {
-  constructor(app: App, private actions: ActionType[], private onPick: (code: string) => void) {
+  constructor(app: App, private actions: ActionType[], private onPick: (value: string) => void) {
     super(app);
     this.setPlaceholder("Action (code ou libellé)…");
     this.setInstructions([
@@ -66,7 +71,7 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
     renderAction(a, el);
   }
   onChooseSuggestion(a: ActionType): void {
-    this.onPick(a.code);
+    this.onPick(actionLink(a));
   }
 }
 
@@ -74,9 +79,9 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
 export async function pickAction(plugin: FallkastenPlugin, file: TFile): Promise<void> {
   const actions = await plugin.loadActions();
   if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
-  new ActionPickerModal(plugin.app, actions, (code) => {
+  new ActionPickerModal(plugin.app, actions, (value) => {
     void plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-      fm.action = code;
+      fm.action = value;
     });
   }).open();
 }

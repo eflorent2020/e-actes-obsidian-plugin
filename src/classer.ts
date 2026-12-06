@@ -38,7 +38,7 @@ interface Plan {
 
 const DEST_LABELS: Record<Dest, string> = {
   pj: "Pièces jointes de la correspondance",
-  ecritures: "Acte du dossier (Actes/<acte>/)",
+  ecritures: "Acte du dossier (note Actes/<acte>.md ; son fichier devient une pièce)",
   piece: "Notre pièce (Pièces/<pièce>/ du dossier)",
   adverse: "Pièce adverse (Pièces/<pièce>/ du dossier)",
   skip: "Ne pas classer",
@@ -217,7 +217,7 @@ class ClassementModal extends Modal {
       }
       case "ecritures": {
         const n = this.acteName(p);
-        return `${n}/${n}${ext}`;
+        return `${n}.md`;
       }
       case "pj":
         return sanitizeFileName(/^\d{4}-\d{2}-\d{2}/.test(p.name) ? p.name : `${this.date} ${p.name}`) + ext;
@@ -329,7 +329,7 @@ class ClassementModal extends Modal {
     }
     el.createDiv({
       cls: "lcm-muted",
-      text: "Une pièce devient un sous-dossier de Pièces/ (sans numéro : c'est le bordereau de l'acte qui numérote). Un acte devient un sous-dossier de Actes/ dans la procédure.",
+      text: "Une pièce devient un sous-dossier de Pièces/ (sans numéro : c'est le bordereau de l'acte qui numérote). Un acte devient une note de Actes/ ; son fichier (PDF…) devient une pièce du dossier, liée au bordereau de l'acte.",
     });
 
     for (const p of this.plans) {
@@ -397,7 +397,7 @@ class ClassementModal extends Modal {
       const rel = this.destFolder(p).slice(root.length + 1);
       let extra = "";
       if (p.dest === "piece" || p.dest === "adverse") extra = " + note de la pièce (à numéroter dans le bordereau d'un acte)";
-      if (p.dest === "ecritures") extra = ` + note de l'acte (${this.procFolder ? `procédure ${this.procFolder}` : "hors procédure"})`;
+      if (p.dest === "ecritures") extra = ` + note de l'acte (${this.procFolder ? `procédure ${this.procFolder}` : "hors procédure"}) ; fichier classé en pièce du dossier`;
       ul.createEl("li", { text: `${p.file.name} → ${rel}/${this.finalName(p)}${extra}` });
     }
     ul.createEl("li", {

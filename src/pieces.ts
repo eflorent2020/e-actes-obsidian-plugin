@@ -1,17 +1,20 @@
-import { App, Modal, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
 import { todayISO } from "./dates";
-import { ACTES_DIR, FORMAT_ORDER, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, fileFormat, pieceName, renderFrontmatter } from "./schema";
+import { CORRESPONDANCE_DE_L_ACTE, linkedViewSection } from "./vues-liees";
+import { ACTES_DIR, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, fileFormat, pieceLink, pieceName, renderFrontmatter } from "./schema";
 
 /**
  * Pièces de l'affaire : Pièces/<pièce>/ contient la note `_Piece.md` et les fichiers (un ou plusieurs PDF, images,
  * tableurs, autres), plus les conversions déposées par d'autres plugins (images → PDF → `*.ocr.json`).
- * Une pièce n'a pas de numéro : c'est le bordereau d'un acte qui la numérote.
- * Actes du dossier : <dossier>/Actes/<acte>/ contient la note `acte` (même nom), son PDF et éventuellement son bordereau ;
- * la procédure de l'acte (facultative) est sa propriété `procedure`.
+ * Une pièce n'a pas de numéro : c'est le bordereau de l'acte (liste `pieces` + tableau) qui la numérote ; une pièce
+ * peut servir plusieurs actes et procédures (propriétés calculées `actes` / `procedures`).
+ * Actes du dossier : <dossier>/Actes/<acte>.md = UNE NOTE (plus de sous-dossier). Son fichier (PDF…) est une pièce du
+ * dossier, liée dans `pieces`. La note affiche deux bases : pièces liées et correspondances liées. Procédure facultative
+ * (propriété `procedure`). Ancien format Actes/<acte>/ (note + PDF + bordereau) encore lu.
  */
 
 export const piecesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${PIECES_DIR}`);
@@ -45,16 +48,24 @@ export function mainFileCandidate(files: TFile[]): TFile | null {
   return files.find((f) => fileFormat(f.name) === "pdf") ?? files.find((f) => fileFormat(f.name) !== "ocr") ?? null;
 }
 
-/** Propriétés calculées d'une pièce d'après le contenu de son dossier. */
-export function computedPieceProps(files: TFile[]): { fichiers: string[]; formats: string[]; ocr: string | null } {
-  const formats = new Set(files.map((f) => fileFormat(f.name)));
-  const ocr = files.find((f) => fileFormat(f.name) === "ocr");
-  return { fichiers: files.map(fileLink), formats: FORMAT_ORDER.filter((x) => formats.has(x as never)), ocr: ocr ? fileLink(ocr) : null };
+/** Fichiers d'une pièce sélectionnables comme fichier principal : tous les fichiers du dossier, sauf la note `_Piece.md`. */
+export function pieceFileChoices(app: App, pieceNote: TFile): TFile[] {
+  const dir = pieceNote.parent;
+  if (!(dir instanceof TFolder)) return [];
+  return dir.children
+    .filter((c): c is TFile => c instanceof TFile && c.name !== PIECE_NOTE)
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
+/** Propriétés calculées d'une pièce d'après le contenu de son dossier : la liste des fichiers. */
+export function computedPieceProps(files: TFile[]): { fichiers: string[] } {
+  return { fichiers: files.map(fileLink) };
 }
 
 /**
- * Met à jour `fichiers`, `formats` et `ocr` de chaque `_Piece.md` (propriétés calculées), uniquement si elles changent.
- * Appelé à chaque synchronisation : un fichier déposé par un plugin de conversion apparaît ainsi dans la note.
+ * Met à jour `fichiers` de chaque `_Piece.md` (propriété calculée), uniquement si elle change ; retire les anciennes
+ * propriétés calculées `formats` / `ocr` (supprimées du modèle). Appelé à chaque synchronisation : un fichier déposé
+ * par un plugin de conversion apparaît ainsi dans la note.
  */
 export async function syncPieceFiles(plugin: FallkastenPlugin): Promise<void> {
   const { app, settings: s } = plugin;
@@ -67,9 +78,13 @@ export async function syncPieceFiles(plugin: FallkastenPlugin): Promise<void> {
       if (!(note instanceof TFile)) continue;
       const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
       const want = computedPieceProps(pieceFilesOf(app, dir.path));
-      const same = (k: keyof typeof want) => JSON.stringify(fm[k] ?? (k === "ocr" ? null : [])) === JSON.stringify(want[k]);
-      if (same("fichiers") && same("formats") && same("ocr")) continue;
-      await app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => Object.assign(f, want));
+      const stale = "formats" in fm || "ocr" in fm;
+      if (!stale && JSON.stringify(fm.fichiers ?? []) === JSON.stringify(want.fichiers)) continue;
+      await app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => {
+        Object.assign(f, want);
+        delete f.formats;
+        delete f.ocr;
+      });
     }
   }
 }
@@ -101,16 +116,26 @@ export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, 
   );
   return app.vault.create(
     `${folder}/${PIECE_NOTE}`,
-    `${fm}\n\n# ${name}\n\n**Observations :**\n\n> Fichiers de la pièce dans ce dossier (PDF, images, tableurs…) ; les conversions (images → PDF → \`*.ocr.json\`) y sont déposées par d'autres plugins. « fichiers », « formats » et « ocr » sont mis à jour automatiquement. Le numéro de la pièce figure dans le bordereau de chaque acte qui la communique.\n`
+    `${fm}\n\n# ${name}\n\n**Observations :**\n\n> Fichiers de la pièce dans ce dossier (PDF, images, tableurs…) ; les conversions (images → PDF → \`*.ocr.json\`) y sont déposées par d'autres plugins. « fichiers » est mis à jour automatiquement. Le numéro de la pièce figure dans le bordereau de chaque acte qui la communique.\n`
   );
 }
 
 /** Dossier des actes d'une affaire : <dossier>/Actes. */
 export const actesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}`);
 
+/** Corps d'une note d'acte (le code fait foi) : pas de titre (le nom de la note suffit), un emplacement pour le contenu,
+ * « ## Pièces » (tableau du bordereau, posé par « Communiquer des pièces ») et la base des correspondances liées. */
+export const ACTE_BODY = `
+ajouter le contenu de l'acte ici
+
+## Pièces
+
+${linkedViewSection(CORRESPONDANCE_DE_L_ACTE)}`;
+
 /**
- * Crée <dossier>/Actes/<acte>/ et la note de l'acte (procédure facultative) ; y déplace `file` s'il est fourni.
- * Renvoie la note de l'acte.
+ * Crée la note d'acte <dossier>/Actes/<acte>.md (procédure facultative). Si `file` est fourni, il devient une PIÈCE du
+ * dossier (Pièces/), liée dans le bordereau de l'acte (`pieces`). Renvoie la note de l'acte. Ancien format (sous-dossier
+ * Actes/<acte>/) : s'il existe déjà, il est réutilisé tel quel (pas de migration).
  */
 export async function createActe(
   plugin: FallkastenPlugin,
@@ -121,9 +146,11 @@ export async function createActe(
 ): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(a.name);
-  const folder = `${actesRoot(s, caseFolder)}/${name}`;
-  let note = app.vault.getAbstractFileByPath(`${folder}/${name}.md`);
-  await ensureFolder(app, folder);
+  const root = actesRoot(s, caseFolder);
+  const flatPath = normalizePath(`${root}/${name}.md`);
+  let note = app.vault.getAbstractFileByPath(flatPath);
+  if (!(note instanceof TFile)) note = app.vault.getAbstractFileByPath(`${root}/${name}/${name}.md`); // ancien format
+  await ensureFolder(app, root);
   if (!(note instanceof TFile)) {
     const fm = renderFrontmatter(
       "acte",
@@ -134,15 +161,20 @@ export async function createActe(
         partie: a.partie,
         date: a.date,
         numero: a.numero,
+        pieces: [],
       },
       s.proprietesProposees
     );
-    note = await app.vault.create(`${folder}/${name}.md`, `${fm}\n\n# ${name}\n\n**Résumé :**\n\n**Demandes (dispositif) :**\n`);
+    note = await app.vault.create(flatPath, `${fm}\n${ACTE_BODY}`);
   }
   if (file) {
-    let target = normalizePath(`${folder}/${name}${file.extension ? `.${file.extension}` : ""}`);
-    for (let i = 2; app.vault.getAbstractFileByPath(target); i++) target = normalizePath(`${folder}/${name} (${i}).${file.extension}`);
-    await app.fileManager.renameFile(file, target);
+    // le fichier de l'acte (PDF…) est une pièce du dossier, référencée dans le bordereau de l'acte
+    const pieceNote = await createPiece(plugin, caseFolder, { partie: a.partie === "adverse" ? "adverse" : "nous", description: name }, file);
+    const link = pieceLink(caseFolder, pieceNote.parent?.name ?? "");
+    await app.fileManager.processFrontMatter(note as TFile, (fm: Record<string, unknown>) => {
+      const list = Array.isArray(fm.pieces) ? (fm.pieces as string[]) : [];
+      if (!list.includes(link)) fm.pieces = [...list, link];
+    });
   }
   return note as TFile;
 }
@@ -153,7 +185,7 @@ export function acteName(date: string, nature: string, partie: string, numero?: 
   return sanitizeFileName(`${date} ${n.charAt(0).toUpperCase()}${n.slice(1)}${numero ? ` n°${numero}` : ""} (${partie})`);
 }
 
-/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : un sous-dossier d'acte avec sa note ; procédure facultative. */
+/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : une note d'acte (plus de sous-dossier) ; procédure facultative. */
 export class NewActeModal extends Modal {
   private date = todayISO();
   private nature = "";
@@ -201,10 +233,79 @@ export class NewActeModal extends Modal {
     const numero = this.numero.trim() ? Number(this.numero) : undefined;
     if (numero !== undefined && !(Number.isInteger(numero) && numero > 0)) return void this.errorsEl.createDiv({ text: "⚠ Numéro invalide." });
     const name = acteName(this.date, this.nature, this.partie, numero);
-    if (this.app.vault.getAbstractFileByPath(`${actesRoot(this.plugin.settings, this.caseFolder)}/${name}`)) return void this.errorsEl.createDiv({ text: `⚠ L'acte « ${name} » existe déjà.` });
+    const root = actesRoot(this.plugin.settings, this.caseFolder);
+    if (this.app.vault.getAbstractFileByPath(`${root}/${name}.md`) || this.app.vault.getAbstractFileByPath(`${root}/${name}`))
+      return void this.errorsEl.createDiv({ text: `⚠ L'acte « ${name} » existe déjà.` });
     const note = await createActe(this.plugin, this.caseFolder, this.procFolder, { name, nature: this.nature, partie: this.partie, date: this.date, numero });
     this.close();
     await this.app.workspace.getLeaf(false).openFile(note);
+    this.plugin.scheduleSync();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/** Note `_Piece.md` d'une pièce cliquée : la note elle-même, son dossier, ou n'importe quel fichier du dossier de la pièce. */
+export function pieceNoteOf(app: App, file: TAbstractFile): TFile | null {
+  let note: TAbstractFile | null = null;
+  if (file instanceof TFolder) note = app.vault.getAbstractFileByPath(normalizePath(`${file.path}/${PIECE_NOTE}`));
+  else if (file instanceof TFile) {
+    if (file.name === PIECE_NOTE) note = file;
+    else note = app.vault.getAbstractFileByPath(normalizePath(`${file.parent?.path ?? ""}/${PIECE_NOTE}`));
+  }
+  if (!(note instanceof TFile)) return null;
+  return app.metadataCache.getFileCache(note)?.frontmatter?.type === "piece" ? note : null;
+}
+
+/**
+ * « Choisir le fichier principal… » d'une pièce : menu déroulant de tous les fichiers du dossier de la pièce
+ * (hors `_Piece.md`) ; écrit `fichier_principal` (lien) sur la note. Le fichier communiqué / joint, en général le PDF.
+ */
+export class MainFileModal extends Modal {
+  private choice = "";
+
+  constructor(private plugin: FallkastenPlugin, private note: TFile) {
+    super(plugin.app);
+    const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+    const cur = String(fm.fichier_principal ?? "");
+    const files = this.files();
+    this.choice = files.find((f) => cur.includes(f.path))?.path ?? mainFileCandidate(files)?.path ?? "";
+  }
+
+  /** Tous les fichiers du dossier de la pièce, sauf la note `_Piece.md`. */
+  private files(): TFile[] {
+    return pieceFileChoices(this.plugin.app, this.note);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(`Fichier principal — ${this.note.parent?.name ?? ""}`);
+    const el = this.contentEl;
+    const files = this.files();
+    if (!files.length) {
+      el.createDiv({ cls: "lcm-muted", text: "Aucun fichier dans cette pièce (hors _Piece.md)." });
+      return;
+    }
+    new Setting(el)
+      .setName("Fichier principal")
+      .setDesc("Le fichier communiqué / joint (en général le PDF).")
+      .addDropdown((d) => {
+        d.addOption("", "— aucun —");
+        for (const f of files) d.addOption(f.path, f.name);
+        d.setValue(this.choice).onChange((v) => (this.choice = v));
+      });
+    new Setting(el).addButton((b) => b.setButtonText("Enregistrer").setCta().onClick(() => void this.submit()));
+  }
+
+  private async submit(): Promise<void> {
+    const f = this.choice ? this.app.vault.getAbstractFileByPath(this.choice) : null;
+    const link = f instanceof TFile ? `[[${f.path}|${f.name}]]` : "";
+    await this.app.fileManager.processFrontMatter(this.note, (fm: Record<string, unknown>) => {
+      fm.fichier_principal = link;
+    });
+    this.close();
+    new Notice(`Fichier principal : ${f instanceof TFile ? f.name : "aucun"}.`);
     this.plugin.scheduleSync();
   }
 

@@ -14,7 +14,7 @@ import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type FallkastenPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
-import { activeCase, activeItem, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
+import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
 /**
  * Commandes de la palette (Ctrl+P), par thème. Les identifiants (`id`) ne doivent pas changer : les raccourcis
@@ -52,7 +52,7 @@ export function registerCommands(plugin: FallkastenPlugin): void {
       },
     },
     { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
-    when("nouveau-bordereau", "Nouveau bordereau de l'acte", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
+    when("nouveau-bordereau", "Communiquer des pièces (bordereau de l'acte)", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
@@ -75,6 +75,8 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     { id: "nouvelle-audience", name: "Nouvelle audience", callback: () => newAudience(p) },
     when("marquer-fait", "Marquer l'échéance comme faite / l'audience comme tenue", () => { const it = activeItem(p); return it && isActive(it) && it; }, (it) => void markDone(p, it)),
     when("choisir-action", "Choisir l'action de l'échéance", () => { const it = activeItem(p); return it && it.kind === "echeance" && it; }, (it) => void pickAction(p, it.file)),
+    when("ajouter-correspondance-echeance", "Ajouter une correspondance à l'échéance", () => { const it = activeItem(p); return it && it.kind === "echeance" && !!it.caseFolder && it; }, (it) => addEcheanceElement(p, it, "correspondance")),
+    when("ajouter-piece-echeance", "Ajouter une pièce à l'échéance", () => { const it = activeItem(p); return it && it.kind === "echeance" && !!it.caseFolder && it; }, (it) => addEcheanceElement(p, it, "piece")),
     when("confirmer-date", "Confirmer la date calculée", () => { const it = activeItem(p); return it && it.aVerifier && it; }, (it) => void confirmDate(p, it)),
     when("renvoyer-audience", "Renvoyer l'audience (créer la suivante)", () => { const it = activeItem(p); return it && it.kind === "audience" && isActive(it) && it; }, (it) => renvoi(p, it)),
     { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },

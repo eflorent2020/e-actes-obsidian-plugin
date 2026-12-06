@@ -64,7 +64,6 @@ export function buildOutlookEvents(items: AgendaItem[], o: OutlookEventOptions, 
     if (!o.anonymize) {
       if (it.kind === "echeance") {
         body.push(`Criticité : ${it.criticite}`);
-        if (it.fondement) body.push(`Fondement : ${it.fondement}`);
         if (it.aVerifier) body.push("⚠ Date calculée, à vérifier");
       } else if (it.nature) body.push(`Objet : ${it.nature}`);
       body.push(`obsidian://open?vault=${encodeURIComponent(o.vaultName)}&file=${encodeURIComponent(it.file.path)}`);

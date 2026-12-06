@@ -3,6 +3,7 @@ import { AgendaItem, caseAgendaDates, caseOfPath, collectItems, inFolder, isActi
 import { normalizeDate, todayISO } from "../dates";
 import { Anomaly, checkLinks, removeBanners, renderBanners } from "../checks";
 import { syncPieceFiles } from "../pieces";
+import { syncPieceActes } from "../bordereau";
 import { syncOutlookCalendar } from "../outlook-calendar";
 import type FallkastenPlugin from "../main";
 import { dueReminders, showReminders } from "./reminders";
@@ -16,7 +17,7 @@ import { IcsExport } from "./ics-export";
  * de 1,5 s, et par un intervalle (`checkIntervalMinutes`). Une passe :
  *   1. lit l'agenda (`collectItems`) et contrôle les propriétés (`checkLinks`) ;
  *   2. écrit les propriétés calculées : debut_alerte / prochain_rappel (notes d'agenda), prochaine_audience /
- *      prochaine_echeance / echeance_en_retard (_Dossier.md), fichiers / formats / ocr (pièces) ;
+ *      prochaine_echeance / echeance_en_retard (_Dossier.md), fichiers (pièces) ;
  *   3. affiche les rappels dus, met à jour la barre d'état et les bandeaux ;
  *   4. exporte agenda.ics et synchronise le calendrier Outlook.
  * En pause : rien, sauf l'indicateur de la barre d'état.
@@ -46,7 +47,7 @@ export class SyncEngine {
       caseOfPath(path, p.settings) !== null || [p.settings.officeFolder, p.settings.peopleFolder, p.settings.courtsFolder].some((f) => inFolder(path, f));
     p.registerEvent(p.app.metadataCache.on("changed", (f) => relevant(f.path) && this.schedule()));
     p.registerEvent(p.app.vault.on("delete", (f) => relevant(f.path) && this.schedule()));
-    // fichier déposé (ex. conversion image → PDF → OCR dans une pièce) : met à jour fichiers / formats / ocr
+    // fichier déposé (ex. conversion image → PDF → OCR dans une pièce) : met à jour fichiers
     p.app.workspace.onLayoutReady(() => p.registerEvent(p.app.vault.on("create", (f) => relevant(f.path) && this.schedule())));
     p.registerEvent(
       p.app.vault.on("rename", (f, old) => {
@@ -88,6 +89,7 @@ export class SyncEngine {
       await this.writeAgendaDerived();
       await this.writeCaseDates();
       await syncPieceFiles(p);
+      await syncPieceActes(p);
       await this.reminders(manual);
       this.updateStatus();
       renderBanners(p);

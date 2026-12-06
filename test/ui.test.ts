@@ -71,3 +71,21 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
   assert.ok(css.includes('.nav-file-title[data-path="Doc/\\"A\\".base"]'));
   assert.ok(css.includes(".collapse-icon"));
 });
+
+import { isNativeDelete } from "../src/ui/menu-hiding";
+
+test("clic droit : « Supprimer » natif restauré dans 10 Dossiers, même avec la règle « * »", () => {
+  assert.ok(isNativeDelete("Supprimer") && isNativeDelete("supprimer ") && isNativeDelete("Delete"));
+  assert.ok(!isNativeDelete("Supprimer la matière …") && !isNativeDelete("Renommer"));
+  const all = parseHideRules("*");
+  // dans un dossier d'affaire : Supprimer gardé, le reste masqué
+  assert.ok(!shouldHide("Supprimer", "danger", all, true, true));
+  assert.ok(!shouldHide("Delete", "danger", all, true, true));
+  assert.ok(shouldHide("Renommer", "action", all, true, true));
+  // hors dossier d'affaire : « * » masque tout, y compris Supprimer
+  assert.ok(shouldHide("Supprimer", "danger", all, true, false));
+  // règle explicite « Supprimer » : gardée dans un dossier, masquée ailleurs
+  const explicit = parseHideRules("Supprimer");
+  assert.ok(!shouldHide("Supprimer", "danger", explicit, true, true));
+  assert.ok(shouldHide("Supprimer", "danger", explicit, true, false));
+});

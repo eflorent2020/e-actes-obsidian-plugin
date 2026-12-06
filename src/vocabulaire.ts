@@ -29,7 +29,6 @@ export const STATUT_PROCEDURE = {
 export const STATUT_ECHEANCE = {
   A_FAIRE: "à faire",
   FAIT: "fait",
-  REPORTE: "reporté",
   CADUC: "caduc",
 } as const;
 

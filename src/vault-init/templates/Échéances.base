@@ -16,7 +16,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:
@@ -33,7 +33,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:
@@ -51,7 +51,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:
@@ -69,7 +69,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:
@@ -85,7 +85,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:
@@ -98,7 +98,7 @@ views:
       - formula.jours_restants
       - dossier
       - file.name
-      - nature
+      - action
       - criticite
       - statut
     sort:

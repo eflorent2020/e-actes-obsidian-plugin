@@ -128,6 +128,24 @@ const PROBES: Probe[] = [
     },
   },
   {
+    id: "properties.property-key",
+    feature: "Suggestion du fichier principal dans les propriétés d'une pièce",
+    run: (app) => {
+      let box: HTMLElement | null = null;
+      app.workspace.iterateAllLeaves((l) => {
+        if (box || !(l.view instanceof MarkdownView) || !l.view.file) return;
+        const st = l.view.getState() as { mode?: string; source?: boolean };
+        if (st.mode === "source" && st.source) return; // mode source : pas de panneau Propriétés
+        const fm = app.metadataCache.getFileCache(l.view.file)?.frontmatter;
+        if (!fm || !Object.keys(fm).length) return;
+        box = l.view.containerEl.querySelector<HTMLElement>(".metadata-container");
+      });
+      if (!box) return "non vérifiable"; // aucune note à propriétés ouverte (ou mode source)
+      const b = box as HTMLElement;
+      return b.querySelector(".metadata-property[data-property-key]") ? "ok" : ["absent", "attribut data-property-key introuvable sur .metadata-property"];
+    },
+  },
+  {
     id: "bases.toolbar",
     feature: "Agenda : bouton « Filtre : … » et masquage des boutons Groupe / Filtre / Propriétés / + Nouveau",
     run: () => {

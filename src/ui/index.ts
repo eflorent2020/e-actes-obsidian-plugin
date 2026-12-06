@@ -10,6 +10,7 @@ import { CaseView } from "./case-view";
 import { ExplorerToolbar } from "./explorer-toolbar";
 import { SidebarButtons } from "./sidebar-buttons";
 import { PropertiesFold } from "./properties-fold";
+import { MainFileSuggest } from "./main-file-suggest";
 import { UiDiagnostic } from "./diagnostic";
 import { AgendaFilterButton } from "./agenda-filter-button";
 import { renderUiSettings } from "./settings-section";
@@ -28,6 +29,7 @@ export { OWN_MENU_SECTION } from "./menu-hiding";
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
  *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche
  *   properties-fold.ts   propriétés repliées (Alt+P)
+ *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
  *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
  *   explorer-api.ts      SEUL accès à l'API interne de l'explorateur
@@ -56,6 +58,7 @@ export class UiControl implements UiContext {
       new ExplorerToolbar(this, cases),
       new SidebarButtons(this, () => this.togglePause()),
       this.propertiesFold,
+      new MainFileSuggest(this),
       new AgendaFilterButton(this),
       new UiDiagnostic(plugin),
     ];

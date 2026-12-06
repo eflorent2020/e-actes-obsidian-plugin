@@ -1,8 +1,10 @@
-import { Notice } from "obsidian";
+import { App, Notice, SuggestModal, TFile, TFolder, normalizePath } from "obsidian";
 import { AgendaItem, caseOfPath, collectItems } from "../agenda";
 import { formatFR, todayISO } from "../dates";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { procFolderFromLink, procOfPath } from "../procedure";
+import { casePieces } from "../bordereau";
+import { CORRESPONDANCE_DE_L_ECHEANCE, PIECES_DE_L_ECHEANCE, withLinkedView } from "../vues-liees";
 import type FallkastenPlugin from "../main";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "../vocabulaire";
 
@@ -77,4 +79,77 @@ export function renvoi(plugin: FallkastenPlugin, it: AgendaItem): void {
       });
     }
   ).open();
+}
+
+// --------------------------------------------------------------------------- rattacher une pièce / correspondance à une échéance
+
+interface EcheanceCandidate {
+  label: string;
+  sub: string;
+  file: TFile;
+}
+
+/** Sélecteur d'un élément existant du dossier à lier à l'échéance. */
+class EcheanceLinkPicker extends SuggestModal<EcheanceCandidate> {
+  constructor(app: App, private candidates: EcheanceCandidate[], placeholder: string, private onPick: (f: TFile) => Promise<void>) {
+    super(app);
+    this.setPlaceholder(placeholder);
+    this.setInstructions([
+      { command: "↑↓", purpose: "naviguer" },
+      { command: "↵", purpose: "lier" },
+      { command: "échap", purpose: "annuler" },
+    ]);
+  }
+  getSuggestions(query: string): EcheanceCandidate[] {
+    const q = query.toLowerCase().trim();
+    return this.candidates.filter((c) => !q || c.label.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q));
+  }
+  renderSuggestion(c: EcheanceCandidate, el: HTMLElement): void {
+    el.createDiv({ text: c.label });
+    if (c.sub) el.createEl("small", { text: c.sub, cls: "lcm-muted" });
+  }
+  onChooseSuggestion(c: EcheanceCandidate): void {
+    void this.onPick(c.file);
+  }
+}
+
+/** Correspondances du dossier (notes `type: correspondance` de Correspondance/). */
+function correspondanceCandidates(app: App, casesFolder: string, caseFolder: string): EcheanceCandidate[] {
+  const dir = app.vault.getAbstractFileByPath(normalizePath(`${casesFolder}/${caseFolder}/Correspondance`));
+  if (!(dir instanceof TFolder)) return [];
+  const out: EcheanceCandidate[] = [];
+  for (const c of dir.children) {
+    if (!(c instanceof TFile) || c.extension !== "md") continue;
+    const fm = app.metadataCache.getFileCache(c)?.frontmatter;
+    if (fm?.type !== "correspondance") continue;
+    out.push({ label: c.basename, sub: String(fm.objet ?? ""), file: c });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, "fr"));
+}
+
+/**
+ * « Ajouter une correspondance / une pièce » à une échéance : choisit un élément existant du dossier, pose le lien
+ * retour (`echeance`) sur sa note, et garantit la section (base) correspondante dans la note d'échéance.
+ */
+export function addEcheanceElement(plugin: FallkastenPlugin, it: AgendaItem, kind: "correspondance" | "piece"): void {
+  const { app, settings: s } = plugin;
+  if (!it.caseFolder) {
+    new Notice("Échéance hors dossier : aucune pièce/correspondance de dossier à lier.");
+    return;
+  }
+  const candidates = kind === "piece" ? casePieces(app, s, it.caseFolder).map((p) => ({ label: p.folder, sub: p.description, file: p.note })) : correspondanceCandidates(app, s.casesFolder, it.caseFolder);
+  if (!candidates.length) {
+    new Notice(kind === "piece" ? "Aucune pièce dans ce dossier (classe d'abord un fichier dans Pièces/)." : "Aucune correspondance dans ce dossier.");
+    return;
+  }
+  const view = kind === "piece" ? PIECES_DE_L_ECHEANCE : CORRESPONDANCE_DE_L_ECHEANCE;
+  new EcheanceLinkPicker(app, candidates, kind === "piece" ? "Pièce à lier à l'échéance…" : "Correspondance à lier à l'échéance…", async (file) => {
+    const link = `[[${it.file.path}|${it.file.basename}]]`;
+    await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      fm.echeance = link;
+    });
+    await app.vault.process(it.file, (text) => withLinkedView(text, view));
+    new Notice(`« ${file.basename} » lié à l'échéance.`);
+    plugin.scheduleSync();
+  }).open();
 }

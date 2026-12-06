@@ -100,7 +100,12 @@ export default class FallkastenPlugin extends Plugin {
 
   /** Catalogue des actions : notes `type: action` du dossier du réglage `actionsFolder` (vide si le dossier manque). */
   async loadActions(): Promise<ActionType[]> {
-    return uniqueActions(catalogueFiles(this.app, this.settings.actionsFolder).map((f) => actionFromFrontmatter(this.app.metadataCache.getFileCache(f)?.frontmatter, f.basename)));
+    return uniqueActions(
+      catalogueFiles(this.app, this.settings.actionsFolder).map((f) => {
+        const a = actionFromFrontmatter(this.app.metadataCache.getFileCache(f)?.frontmatter, f.basename);
+        return a ? { ...a, path: f.path } : null;
+      })
+    );
   }
 
   /** Ouvre le tableau de bord d'agenda dans un onglet. */

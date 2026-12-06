@@ -16,6 +16,7 @@ import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { ActionSuggest } from "./action-picker";
+import { CORRESPONDANCE_DE_L_ECHEANCE, PIECES_DE_L_ECHEANCE, linkedViewSection } from "./vues-liees";
 import type { ActionType } from "./agenda";
 
 const defaultProc = (plugin: FallkastenPlugin, caseFolder: string | null): string | null =>
@@ -51,7 +52,6 @@ export class EcheanceModal extends Modal {
   private caseFolder: string | null;
   private procFolder: string | null;
   private libelle = "";
-  private nature = "";
   private action = "";
   private actions: ActionType[] = [];
   private mode: "date" | "calcul" = "date";
@@ -62,7 +62,6 @@ export class EcheanceModal extends Modal {
   private depart = todayISO();
   private criticite = "importante";
   private rappels: number[];
-  private fondement = "";
   private delais: DelaiType[] = [];
   private result: DeadlineResult | null = null;
   private body!: HTMLElement;
@@ -97,12 +96,12 @@ export class EcheanceModal extends Modal {
 
     new Setting(el)
       .setName("Action")
-      .setDesc(this.actions.length ? "Code du catalogue des actions (tape un code ou un libellé)." : `Catalogue des actions introuvable (${this.plugin.settings.actionsFolder}) : saisie libre.`)
+      .setDesc(this.actions.length ? "Lien vers une action du catalogue (tape un code ou un libellé)." : `Catalogue des actions introuvable (${this.plugin.settings.actionsFolder}) : saisie libre.`)
       .addText((t) => {
         t.setPlaceholder("ex. CCLS").setValue(this.action).onChange((v) => (this.action = v.trim()));
         if (!this.action) window.setTimeout(() => t.inputEl.focus(), 0); // premier champ ; une fois l'action choisie, le curseur passe au libellé
         new ActionSuggest(this.app, t.inputEl, () => this.actions, (a) => {
-          this.action = a.code;
+          // le lien est posé dans le champ par l'autocomplétion (événement input) ; on ne fait que compléter le libellé
           if (!this.libelle.trim() && a.libelle) {
             this.libelle = a.libelle;
             this.render();
@@ -150,8 +149,6 @@ export class EcheanceModal extends Modal {
             this.unite = x.unite;
             this.criticite = CRITICITES.includes(x.criticite) ? x.criticite : "fatale";
             this.rappels = defaultRappels(this.plugin.settings, "echeance", this.criticite);
-            this.fondement = x.fondement;
-            this.nature = this.nature || x.code;
             if (!this.libelle) this.libelle = x.libelle;
           }
           this.render();
@@ -186,9 +183,6 @@ export class EcheanceModal extends Modal {
       el.createDiv({ cls: "lcm-calc", attr: { id: "lcm-calc" } });
       this.recompute();
     }
-
-    new Setting(el).setName("Nature").setDesc("ex. appel, conclusions, communication de pièces").addText((t) => t.setValue(this.nature).onChange((v) => (this.nature = v)));
-    new Setting(el).setName("Fondement").addText((t) => t.setValue(this.fondement).onChange((v) => (this.fondement = v)));
 
     let rappelsInput: HTMLInputElement | null = null;
     new Setting(el).setName("Criticité").addDropdown((d) => {
@@ -232,18 +226,17 @@ export class EcheanceModal extends Modal {
       "type: echeance",
       `dossier: ${caseLink(this.caseFolder)}`,
       `procedure: ${procedureLink(this.caseFolder, this.procFolder)}`,
-      `nature: ${this.nature ? q(this.nature) : ""}`,
       `action: ${this.action ? q(this.action) : ""}`,
       `date: ${date}`,
       `point_de_depart: ${computed ? this.depart : ""}`,
-      `fondement: ${this.fondement ? q(this.fondement) : ""}`,
       `criticite: ${this.criticite}`,
       `rappels: [${this.rappels.join(", ")}]`,
       `statut: ${STATUT_ECHEANCE.A_FAIRE}`,
       "fait_le:",
     ];
     if (computed) fm.push("date_a_verifier: true");
-    fm.push("---", "", `# ${this.libelle.trim()}`, "");
+    // pas de titre : le nom de la note (« <date> Échéance - <libellé> ») suffit ; on garde la section Notes
+    fm.push("---", "");
     if (computed && this.result) {
       fm.push(
         "> [!warning] Date calculée automatiquement, à vérifier",
@@ -253,6 +246,7 @@ export class EcheanceModal extends Modal {
       );
     }
     fm.push("## Notes", "");
+    fm.push(linkedViewSection(CORRESPONDANCE_DE_L_ECHEANCE), linkedViewSection(PIECES_DE_L_ECHEANCE));
 
     const base = sanitizeFileName(`${date} Échéance - ${this.libelle}`);
     const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.caseFolder), base, fm.join("\n"));

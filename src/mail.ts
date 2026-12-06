@@ -3,6 +3,7 @@ import type FallkastenPlugin from "./main";
 import { caseOfPath, createUniqueFile, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { formatFR, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
+import { acteSources } from "./bordereau";
 
 // ------------------------------------------------------------------ helpers
 
@@ -392,6 +393,7 @@ export type OutgoingSupport = "email" | "courrier postal";
 
 export class NewMailModal extends Modal {
   private caseFolder: string | null;
+  private acte: string | null = null;
   private to: string[] = [];
   private cc: string[] = [];
   private objet = "";
@@ -434,7 +436,7 @@ export class NewMailModal extends Modal {
     return `${title}${rg ? ` - RG ${rg}` : ""} - `;
   }
 
-  /** Fichiers joignables : pièces du dossier (un sous-dossier chacune), actes des procédures (un sous-dossier chacun), pièces jointes. */
+  /** Fichiers joignables : pièces du dossier (un sous-dossier chacune), actes (anciens sous-dossiers), pièces jointes. */
   private caseFiles(): { group: string; files: TFile[] }[] {
     if (!this.caseFolder) return [];
     const s = this.plugin.settings;
@@ -466,11 +468,21 @@ export class NewMailModal extends Modal {
       for (const c of listCases(this.app, this.plugin.settings)) d.addOption(c.folder, c.folder);
       d.setValue(this.caseFolder ?? "").onChange((v) => {
         this.caseFolder = v || null;
+        this.acte = null;
         this.objet = this.defaultSubject();
         this.selected.clear();
         this.render();
       });
     });
+
+    if (this.caseFolder) {
+      const actes = acteSources(this.app, this.plugin.settings, this.caseFolder);
+      new Setting(el).setName("Acte").setDesc("Facultatif : l'acte auquel ce courriel se rattache (il apparaîtra dans la note d'acte).").addDropdown((d) => {
+        d.addOption("", "— aucun —");
+        for (const a of actes) d.addOption(a.acteNote.path, a.acteName);
+        d.setValue(this.acte ?? "").onChange((v) => (this.acte = v || null));
+      });
+    }
 
     this.recipients(el, "À", this.to);
     if (!this.postal) this.recipients(el, "Cc", this.cc);
@@ -555,6 +567,7 @@ export class NewMailModal extends Modal {
       "---",
       "type: correspondance",
       `dossier: "[[${this.caseFolder}/_Dossier|${this.caseFolder.split(" ")[0]}]]"`,
+      ...(this.acte ? [`acte: "[[${this.acte}|${this.acte.split("/").pop()?.replace(/\.md$/, "")}]]"`] : []),
       `support: ${this.support}`,
       "sens: sortant",
       ...(this.postal ? [] : ["envoye: false"]), // suivi d'envoi Outlook : courriel seulement

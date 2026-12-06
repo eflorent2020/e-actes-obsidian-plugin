@@ -12,6 +12,7 @@ export interface AgendaItem {
   titre: string;
   statut: string;
   criticite: string;
+  /** Objet de l'événement (agenda, ICS, Outlook) : libellé de l'action (échéance) ou `objet` (audience). */
   nature: string;
   rappels: number[];
   /** Case folder name (e.g. "2026-014 Dupont c. Dupont"), or null for office items. */
@@ -22,7 +23,6 @@ export interface AgendaItem {
   heure: string;
   juridiction: string;
   salle: string;
-  fondement: string;
   aVerifier: boolean;
   debutAlerte: string | null;
   prochainRappel: string | null;
@@ -51,6 +51,8 @@ export interface ActionType {
   libelle: string;
   /** Action d'agenda (PLANNING de REDACTES). */
   agenda: boolean;
+  /** Chemin de la note du catalogue (pour construire le lien `action`) ; absent pour un code libre. */
+  path?: string;
 }
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -150,7 +152,7 @@ export function collectItems(app: App, s: LcmSettings): AgendaItem[] {
       titre: titleFromName(file.basename),
       statut: str(fm.statut),
       criticite,
-      nature: str(fm.nature) || str(fm.objet),
+      nature: linkText(fm.action) || str(fm.objet),
       rappels,
       caseFolder,
       caseLabel: caseFolder ?? "Cabinet",
@@ -158,7 +160,6 @@ export function collectItems(app: App, s: LcmSettings): AgendaItem[] {
       heure: str(fm.heure),
       juridiction: linkText(fm.juridiction),
       salle: str(fm.salle),
-      fondement: str(fm.fondement),
       aVerifier: fm.date_a_verifier === true || str(fm.date_a_verifier) === "true",
       debutAlerte,
       prochainRappel,

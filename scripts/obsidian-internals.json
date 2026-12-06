@@ -7,6 +7,11 @@
       "where": "src/ui/explorer-api.ts wrapFolderSort (utilisé par ui/case-view.ts)"
     },
     {
+      "needle": "data-property-key",
+      "feature": "Suggestion du fichier principal dans les propriétés d'une pièce",
+      "where": "src/ui/main-file-suggest.ts editedPropertyKey / onTrigger (attribut de .metadata-property, via editor.cm.dom)"
+    },
+    {
       "needle": "requestSort",
       "feature": "Retri de l'explorateur après un changement",
       "where": "src/ui/explorer-api.ts requestSort"

@@ -49,8 +49,11 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
       if (parts[2] === ACTES_DIR && parts.length === 5) return base === parts[3] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null;
       return null;
     }
-    // Actes/<acte>/<acte>.md = acte ; Actes/<acte>/Bordereau - <acte>.md = bordereau ; autres notes (OCR…) libres
-    if (parts[0] === ACTES_DIR) return parts.length === 3 ? (base === parts[1] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null) : null;
+    // Actes/<acte>.md = acte (note plate) ; ancien format Actes/<acte>/<acte>.md = acte, Bordereau - <acte>.md = bordereau
+    if (parts[0] === ACTES_DIR) {
+      if (parts.length === 2) return ["acte"];
+      return parts.length === 3 ? (base === parts[1] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null) : null;
+    }
     // Pièces/<pièce>/_Piece.md = pièce ; autres notes du sous-dossier (OCR en markdown…) libres
     if (parts[0] === PIECES_DIR) return parts.length === 3 && name === PIECE_NOTE ? ["piece"] : null;
     if (parts[0] === s.agendaSubfolder) return / Audience - /.test(` ${name}`) ? ["audience"] : / Échéance - /.test(` ${name}`) ? ["echeance"] : ["echeance", "audience"];
@@ -201,23 +204,38 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
         out.push({ file: f, key: "fichier_principal", message: `« fichier_principal » ne désigne pas un fichier de ce dossier (${str(fm.fichier_principal)}).`, choices });
     }
   }
+  // pièce / correspondance : leur échéance liée (facultative) est une note de type « echeance »
+  if ((type === "piece" || type === "correspondance") && !empty(fm.echeance)) {
+    const tE = resolve(fm.echeance);
+    if (!tE) out.push({ file: f, key: "echeance", caseFolder, message: `« echeance » ne mène à aucune note (${str(fm.echeance)}).` });
+    else if (typeOf(tE) !== "echeance") out.push({ file: f, key: "echeance", caseFolder, message: `« echeance » pointe vers une note qui n'est pas une échéance (${tE.basename}).` });
+  }
   if (NO_PROCEDURE.has(type)) return out;
 
-  // bordereau : son acte (même sous-dossier) et ses pièces (pièces du même dossier)
+  // bordereau (ancien format) : son acte = la note du même nom que le dossier de l'acte
   if (type === "bordereau") {
-    // l'acte du bordereau = la note du même nom que le dossier de l'acte : Actes/<acte>/<acte>.md
     const dir = f.path.slice(0, f.path.lastIndexOf("/"));
     const acteName = dir.slice(dir.lastIndexOf("/") + 1);
     const acteNote = app.vault.getAbstractFileByPath(`${dir}/${acteName}.md`);
     const tA = resolve(fm.acte);
     if (acteNote instanceof TFile && tA?.path !== acteNote.path)
       out.push({ file: f, key: "acte", caseFolder, message: `« acte » doit être l'acte de ce dossier (${acteName}).`, fix: { acte: `[[${acteName}]]` } });
+  }
+  // acte (note plate) et bordereau : leur liste `pieces` ne référence que des pièces de ce dossier
+  if (type === "acte" || type === "bordereau") {
     const piecesRootPath = `${casesRoot}/${caseFolder}/${PIECES_DIR}/`;
     const bad = (Array.isArray(fm.pieces) ? fm.pieces : []).filter((v) => {
       const t = resolve(v);
       return !t || typeOf(t) !== "piece" || !t.path.startsWith(piecesRootPath);
     });
     if (bad.length) out.push({ file: f, key: "pieces", message: `« pieces » : ${bad.length} entrée(s) ne mènent pas à une pièce de ce dossier (${bad.map(str).join(", ")}).` });
+  }
+  // correspondance : son acte (facultatif) est un acte du même dossier
+  if (type === "correspondance" && !empty(fm.acte)) {
+    const tA = resolve(fm.acte);
+    if (!tA) out.push({ file: f, key: "acte", caseFolder, message: `« acte » ne mène à aucune note (${str(fm.acte)}).` });
+    else if (typeOf(tA) !== "acte") out.push({ file: f, key: "acte", caseFolder, message: `« acte » pointe vers une note qui n'est pas un acte (${tA.basename}).` });
+    else if (caseOfPath(tA.path, s) !== caseFolder) out.push({ file: f, key: "acte", caseFolder, message: "« acte » pointe vers un acte d'un autre dossier." });
   }
   const expectedProc = inProc ? `${procRoot(s, caseFolder, inProc.procFolder)}/_Procédure.md` : null;
   const P: Anomaly = { file: f, key: "procedure", caseFolder, message: "" };

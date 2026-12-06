@@ -1,6 +1,6 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { ACTES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
+import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { LcmSettings } from "./settings";
@@ -105,7 +105,8 @@ export const PROCEDURE_BODY = `
 
 **Calendrier / état :**
 
-${linkedViewSection(ACTES_DE_LA_PROCEDURE)}`;
+${linkedViewSection(ACTES_DE_LA_PROCEDURE)}
+${linkedViewSection(PIECES_DE_LA_PROCEDURE)}`;
 
 export interface NewProcedureValues {
   nature: string;
@@ -161,7 +162,7 @@ export async function updateProcedureViews(plugin: FallkastenPlugin): Promise<{ 
     if (app.metadataCache.getFileCache(f)?.frontmatter?.type !== "procedure") continue;
     total++;
     await app.vault.process(f, (text) => {
-      const next = withLinkedView(text, ACTES_DE_LA_PROCEDURE);
+      const next = withLinkedView(withLinkedView(text, ACTES_DE_LA_PROCEDURE), PIECES_DE_LA_PROCEDURE);
       if (next !== text) changed++;
       return next;
     });
