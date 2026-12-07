@@ -3,6 +3,7 @@ import type FallkastenPlugin from "./main";
 import { ensureFolder, sanitizeFileName } from "./agenda";
 import { personBody } from "./annuaire";
 import { todayISO } from "./dates";
+import { appLocale } from "./locale";
 import { LcmSettings } from "./settings";
 import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { NewProcedureValues, createProcedure, procedureErrors, procedureFields } from "./procedure";
@@ -39,7 +40,7 @@ export function notesIn(app: App, folder: string): string[] {
     }
   };
   walk(root);
-  return out.sort((a, b) => a.localeCompare(b, "fr"));
+  return out.sort((a, b) => a.localeCompare(b, appLocale()));
 }
 
 /** Autocomplétion d'un champ texte sur une liste de noms (fiches personnes, juridictions…). */

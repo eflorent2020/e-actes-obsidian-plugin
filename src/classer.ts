@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
-import { formatFR, normalizeDate } from "./dates";
+import { formatDate, normalizeDate } from "./dates";
 import { asList, insertChronologieLine } from "./mail";
 import { EcheanceModal } from "./modals";
 import { defaultProcedure, listProcedures, procedureDropdown, procedureLink } from "./procedure";
@@ -38,7 +38,7 @@ interface Plan {
 
 const DEST_LABELS: Record<Dest, string> = {
   pj: "Pièces jointes de la correspondance",
-  ecritures: "Acte du dossier (note Actes/<acte>.md ; son fichier devient une pièce)",
+  ecritures: "Acte du dossier (dossier Actes/<acte>/ : _Acte.md, Bordereau des pièces.md, Correspondances.md + le fichier)",
   piece: "Notre pièce (Pièces/<pièce>/ du dossier)",
   adverse: "Pièce adverse (Pièces/<pièce>/ du dossier)",
   skip: "Ne pas classer",
@@ -217,7 +217,7 @@ class ClassementModal extends Modal {
       }
       case "ecritures": {
         const n = this.acteName(p);
-        return `${n}.md`;
+        return `${n}/${n}${ext}`; // le fichier de l'acte, rangé dans le dossier Actes/<acte>/ (avec _Acte.md, Bordereau des pièces.md, Correspondances.md)
       }
       case "pj":
         return sanitizeFileName(/^\d{4}-\d{2}-\d{2}/.test(p.name) ? p.name : `${this.date} ${p.name}`) + ext;
@@ -250,7 +250,7 @@ class ClassementModal extends Modal {
     el.empty();
     const prefix = this.total > 1 ? `Courriel ${this.index}/${this.total} : ` : "";
     this.titleEl.setText(`${prefix}Classer dans un dossier (étape ${this.step}/3)`);
-    el.createDiv({ cls: "lcm-muted", text: `${this.b.note.basename} · ${formatFR(this.date)} · ${String(this.fm.objet ?? "")}` });
+    el.createDiv({ cls: "lcm-muted", text: `${this.b.note.basename} · ${formatDate(this.date)} · ${String(this.fm.objet ?? "")}` });
 
     if (this.step === 1) this.renderStep1(el);
     else if (this.step === 2) await this.renderStep2(el);
@@ -329,7 +329,7 @@ class ClassementModal extends Modal {
     }
     el.createDiv({
       cls: "lcm-muted",
-      text: "Une pièce devient un sous-dossier de Pièces/ (sans numéro : c'est le bordereau de l'acte qui numérote). Un acte devient une note de Actes/ ; son fichier (PDF…) devient une pièce du dossier, liée au bordereau de l'acte.",
+      text: "Une pièce devient un sous-dossier de Pièces/ (sans numéro : c'est le bordereau de l'acte qui numérote). Un acte devient une note de Actes/ ; son fichier (PDF…) est rangé dans Actes/ à côté de la note (même nom). Le fichier de l'acte n'est pas une pièce : le bordereau ne numérote que les pièces de Pièces/.",
     });
 
     for (const p of this.plans) {
@@ -397,7 +397,7 @@ class ClassementModal extends Modal {
       const rel = this.destFolder(p).slice(root.length + 1);
       let extra = "";
       if (p.dest === "piece" || p.dest === "adverse") extra = " + note de la pièce (à numéroter dans le bordereau d'un acte)";
-      if (p.dest === "ecritures") extra = ` + note de l'acte (${this.procFolder ? `procédure ${this.procFolder}` : "hors procédure"}) ; fichier classé en pièce du dossier`;
+      if (p.dest === "ecritures") extra = ` + _Acte.md, Bordereau des pièces.md (vide), Correspondances.md (${this.procFolder ? `procédure ${this.procFolder}` : "hors procédure"}) ; fichier rangé dans le dossier (pas une pièce)`;
       ul.createEl("li", { text: `${p.file.name} → ${rel}/${this.finalName(p)}${extra}` });
     }
     ul.createEl("li", {
@@ -447,7 +447,7 @@ class ClassementModal extends Modal {
           // une pièce = un sous-dossier de Pièces/ avec sa note (sans numéro)
           await createPiece(this.plugin, caseFolder, { partie: p.dest === "adverse" ? "adverse" : "nous", description: p.desc.trim() }, p.file);
         } else if (p.dest === "ecritures") {
-          // un acte = un sous-dossier de <dossier>/Actes/ avec sa note ; procédure (facultative) = celle choisie à l'étape 1
+          // un acte = une note de <dossier>/Actes/ + son fichier rangé à côté (même nom) ; procédure (facultative) = celle choisie à l'étape 1
           await createActe(this.plugin, caseFolder, this.procFolder, { name: this.acteName(p), nature: guessNature(p.name), partie: p.partie, date: this.date }, p.file);
         } else {
           await app.fileManager.renameFile(p.file, await this.uniquePath(this.destFolder(p), this.finalName(p)));

@@ -5,7 +5,7 @@ import { normalizeDate } from "./dates";
 import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
 import { LcmSettings } from "./settings";
 import { NewProcedureModal, listProcedures, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
-import { ACTES_DIR, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, requiredKeys } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 
 /**
@@ -42,17 +42,18 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
     const rel = parts.join("/");
     if (rel === "_Dossier.md") return ["dossier"];
     if (rel === "Chronologie.md") return ["chronologie"];
-    const base = name.replace(/\.md$/, "");
     if (parts[0] === PROCEDURES_DIR) {
       if (parts.length === 3 && name === "_Procédure.md") return ["procedure"];
-      // ancien emplacement des actes (Procédures/<proc>/Actes/<acte>/), encore reconnu
-      if (parts[2] === ACTES_DIR && parts.length === 5) return base === parts[3] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null;
       return null;
     }
-    // Actes/<acte>.md = acte (note plate) ; ancien format Actes/<acte>/<acte>.md = acte, Bordereau - <acte>.md = bordereau
+    // Actes/<acte>/ : _Acte.md (acte), Bordereau des pièces.md (bordereau), Correspondances.md (libre)
     if (parts[0] === ACTES_DIR) {
-      if (parts.length === 2) return ["acte"];
-      return parts.length === 3 ? (base === parts[1] ? ["acte"] : base.startsWith("Bordereau - ") ? ["bordereau"] : null) : null;
+      if (parts.length === 3) {
+        if (name === ACTE_NOTE) return ["acte"];
+        if (name === BORDEREAU_NOTE) return ["bordereau"];
+        if (name === CORRESPONDANCE_NOTE) return null;
+      }
+      return null;
     }
     // Pièces/<pièce>/_Piece.md = pièce ; autres notes du sous-dossier (OCR en markdown…) libres
     if (parts[0] === PIECES_DIR) return parts.length === 3 && name === PIECE_NOTE ? ["piece"] : null;
@@ -212,17 +213,19 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
   }
   if (NO_PROCEDURE.has(type)) return out;
 
-  // bordereau (ancien format) : son acte = la note du même nom que le dossier de l'acte
+  // bordereau : son acte = la note _Acte.md du même dossier d'acte
   if (type === "bordereau") {
     const dir = f.path.slice(0, f.path.lastIndexOf("/"));
-    const acteName = dir.slice(dir.lastIndexOf("/") + 1);
-    const acteNote = app.vault.getAbstractFileByPath(`${dir}/${acteName}.md`);
+    const folderName = dir.slice(dir.lastIndexOf("/") + 1);
+    const acteNote = app.vault.getAbstractFileByPath(`${dir}/${ACTE_NOTE}`);
     const tA = resolve(fm.acte);
-    if (acteNote instanceof TFile && tA?.path !== acteNote.path)
-      out.push({ file: f, key: "acte", caseFolder, message: `« acte » doit être l'acte de ce dossier (${acteName}).`, fix: { acte: `[[${acteName}]]` } });
+    const fix = acteNote instanceof TFile ? { acte: `[[${acteNote.path}|${folderName}]]` } : undefined;
+    if (!tA) out.push({ file: f, key: "acte", caseFolder, message: `« acte » ne mène à aucune note (${str(fm.acte)}).`, fix });
+    else if (typeOf(tA) !== "acte") out.push({ file: f, key: "acte", caseFolder, message: `« acte » pointe vers une note qui n'est pas un acte (${tA.basename}).` });
+    else if (acteNote instanceof TFile && tA.path !== acteNote.path) out.push({ file: f, key: "acte", caseFolder, message: `« acte » doit être l'acte de ce dossier (${folderName}).`, fix });
   }
-  // acte (note plate) et bordereau : leur liste `pieces` ne référence que des pièces de ce dossier
-  if (type === "acte" || type === "bordereau") {
+  // bordereau : la liste `pieces` ne référence que des pièces de ce dossier
+  if (type === "bordereau") {
     const piecesRootPath = `${casesRoot}/${caseFolder}/${PIECES_DIR}/`;
     const bad = (Array.isArray(fm.pieces) ? fm.pieces : []).filter((v) => {
       const t = resolve(v);
@@ -260,8 +263,8 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
   const proposed = s.proprietesProposees;
   const schema = SCHEMA[type];
 
-  // clés absentes : une seule correction par note
-  const missing = requiredKeys(type, proposed).filter(([k]) => !(k in fm) && !taken.has(k));
+  // clés absentes : une seule correction par note (une clé à requiredWhen n'est exigée que si sa condition est remplie)
+  const missing = requiredKeys(type, proposed).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm));
   if (missing.length)
     out.push({ file: f, key: "cles", message: `Propriétés absentes : ${missing.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(missing.map(([k, d]) => [k, emptyValue(d)])) });
 
@@ -424,9 +427,10 @@ export function removeBanners(plugin: FallkastenPlugin): void {
 
 // ---------------------------------------------------------------- correction en masse
 
-/** Liste toutes les anomalies du coffre ; corrige d'un clic celles qui ont une correction sûre. */
+/** Liste les anomalies du coffre (ou d'un dossier si `caseFolder` est fourni) ; corrige d'un clic celles qui ont une
+ * correction sûre. Le clic droit « Corriger les propriétés… » passe le dossier courant pour ne traiter que lui. */
 export class FixLinksModal extends Modal {
-  constructor(private plugin: FallkastenPlugin) {
+  constructor(private plugin: FallkastenPlugin, private caseFolder: string | null = null) {
     super(plugin.app);
   }
 
@@ -437,12 +441,14 @@ export class FixLinksModal extends Modal {
   private render(): void {
     const el = this.contentEl;
     el.empty();
-    this.titleEl.setText("Propriétés des notes");
-    const list = checkLinks(this.app, this.plugin.settings);
+    const s = this.plugin.settings;
+    this.titleEl.setText(this.caseFolder ? `Propriétés des notes — ${this.caseFolder}` : "Propriétés des notes");
+    const all = checkLinks(this.app, s);
+    const list = this.caseFolder ? all.filter((a) => caseOfPath(a.file.path, s) === this.caseFolder) : all;
     const fixable = list.filter((a) => a.fix);
     const manual = list.filter((a) => !a.fix);
     if (!list.length) {
-      el.createEl("p", { text: "✔ Aucune anomalie : toutes les notes respectent le schéma." });
+      el.createEl("p", { text: this.caseFolder ? "✔ Aucune anomalie dans ce dossier : toutes les notes respectent le schéma." : "✔ Aucune anomalie : toutes les notes respectent le schéma." });
       new Setting(el).addButton((b) => b.setButtonText("Fermer").onClick(() => this.close()));
       return;
     }

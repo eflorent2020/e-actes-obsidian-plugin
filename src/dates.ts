@@ -1,5 +1,7 @@
 // Date helpers working on "YYYY-MM-DD" strings (calendar dates, no time zone).
 
+import { appLocale } from "./locale";
+
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 function toISO(d: Date): string {
@@ -40,15 +42,29 @@ export function diffDays(a: string, b: string): number {
   return Math.round((da.getTime() - db.getTime()) / 86400000);
 }
 
-export function formatFR(iso: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+/** Date courte selon la locale (« 15/11/1959 » en fr) ; entrée invalide telle quelle. (fonction pure, testée) */
+export function formatDate(iso: string, locale: string = appLocale()): string {
+  const d = fromISO(iso);
+  return d ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(d) : iso;
 }
 
-const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-export function weekdayFR(iso: string): string {
+/**
+ * Date en toutes lettres selon la locale (« 15 novembre 1959 » en fr, « November 15, 1959 » en en-US) ;
+ * « 1er » pour le premier du mois en français ; entrée invalide telle quelle. (fonction pure, testée)
+ */
+export function formatDateLong(iso: string, locale: string = appLocale()): string {
   const d = fromISO(iso);
-  return d ? WEEKDAYS[d.getUTCDay()] : "";
+  if (!d) return iso;
+  const fmt = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  if (locale.toLowerCase().startsWith("fr") && d.getUTCDate() === 1)
+    return fmt.formatToParts(d).map((p) => (p.type === "day" ? "1er" : p.value)).join("");
+  return fmt.format(d);
+}
+
+/** Nom du jour selon la locale (« lundi » en fr) ; entrée invalide → "". (fonction pure, testée) */
+export function weekdayName(iso: string, locale: string = appLocale()): string {
+  const d = fromISO(iso);
+  return d ? new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(d) : "";
 }
 
 /** Easter Sunday (anonymous Gregorian algorithm). */
@@ -143,14 +159,14 @@ export function computeDeadline(start: string, n: number, unit: Unit, alsaceMose
   else if (unit === "mois") brut = addMonths641(start, n);
   else brut = addMonths641(start, 12 * n);
 
-  const parts = [`Départ le ${formatFR(start)} + ${n} ${unit} (art. 641 CPC) → ${weekdayFR(brut)} ${formatFR(brut)}`];
+  const parts = [`Départ le ${formatDate(start)} + ${n} ${unit} (art. 641 CPC) → ${weekdayName(brut)} ${formatDate(brut)}`];
   let final = brut;
   let reason = nonWorkingReason(final, alsaceMoselle);
   while (reason) {
-    parts.push(`${formatFR(final)} : ${reason}`);
+    parts.push(`${formatDate(final)} : ${reason}`);
     final = addDays(final, 1);
     reason = nonWorkingReason(final, alsaceMoselle);
   }
-  if (final !== brut) parts.push(`prorogé au ${weekdayFR(final)} ${formatFR(final)} (art. 642 CPC)`);
+  if (final !== brut) parts.push(`prorogé au ${weekdayName(final)} ${formatDate(final)} (art. 642 CPC)`);
   return { brut, final, explication: parts.join(" ; ") };
 }

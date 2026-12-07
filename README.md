@@ -15,7 +15,7 @@ reminders, calendar) up to date.
 
 > The user interface and the in-depth documentation are in **French**.
 
-Requires the **Claudian** plugin.
+Requires the **Claudian** and **Templater** plugins.
 
 ## Features
 
@@ -30,6 +30,8 @@ Requires the **Claudian** plugin.
   sends from Outlook (the plugin never sends anything itself).
 - **Property checks** – every note is checked against a schema; problems are shown in a banner with one-click
   fixes.
+- **Document templates** – a wand button in a filing's header (`_Acte.md`) applies a template from the models
+  folder: the body is replaced (properties kept), with `{{prenom}}`/`{{nom}}` filled from the case's client record.
 - **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
   created if missing; nothing existing is ever modified.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,

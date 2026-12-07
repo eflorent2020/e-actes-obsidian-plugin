@@ -13,6 +13,8 @@ import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
+import { DependencyManager } from "./dependencies";
+import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 
 /**
  * Plugin « Fallkasten » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -30,10 +32,14 @@ export default class FallkastenPlugin extends Plugin {
   ui = new UiControl(this);
   /** Dossiers système du coffre (src/vault-init/). */
   vaultInit = new VaultInit(this);
-  /** Dépendance au plugin Claudian (src/claudian.ts). */
+  /** Panneau du plugin Claudian, dépendance de Fallkasten (src/claudian.ts). */
   claudian = new Claudian(this);
+  /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
+  dependencies = new DependencyManager(this);
 
   async onload(): Promise<void> {
+    // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
+    setAppLocale(detectObsidianLocale());
     this.journal = new Journal(this.app.vault.adapter, this.manifest.dir ?? "");
     this.store = new Store(this, this.journal);
     await this.store.load();
@@ -51,8 +57,9 @@ export default class FallkastenPlugin extends Plugin {
       await this.store.healPaths();
       // dossiers système manquants (après la réparation des chemins : un dossier renommé n'est pas recréé)
       if (!this.ui.paused) await this.vaultInit.run(false);
-      // dépendance Claudian : avertit s'il manque, l'active s'il est désactivé
-      await this.claudian.ensure();
+      // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
+      // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
+      await this.dependencies.ensure();
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);
@@ -95,7 +102,7 @@ export default class FallkastenPlugin extends Plugin {
     return catalogueFiles(this.app, this.settings.delaisFolder)
       .map((f) => delaiFromFrontmatter(this.app.metadataCache.getFileCache(f)?.frontmatter, f.basename))
       .filter((d): d is DelaiType => !!d && !seen.has(d.code) && !!seen.add(d.code))
-      .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
+      .sort((a, b) => a.libelle.localeCompare(b.libelle, appLocale()));
   }
 
   /** Catalogue des actions : notes `type: action` du dossier du réglage `actionsFolder` (vide si le dossier manque). */

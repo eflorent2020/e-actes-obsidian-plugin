@@ -1,5 +1,5 @@
 import { Menu, MenuItem, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import { collectItems, inFolder, isActive } from "../agenda";
+import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
 import { EcheanceModal } from "../modals";
 import { importFromOutlook } from "../import";
 import { resolveBundle, resolveBundles, startClassement } from "../classer";
@@ -9,6 +9,7 @@ import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { MainFileModal, pieceNoteOf } from "../pieces";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
+import { NewModeleModal } from "../modeles";
 import { NewCaseModal } from "../dossier";
 import { OWN_MENU_SECTION } from "../ui";
 import type FallkastenPlugin from "../main";
@@ -132,9 +133,15 @@ function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile
   // « 10 Dossiers » lui-même : créer un dossier (même action que le bouton + de la barre de l'explorateur, ui/explorer-toolbar.ts)
   if (file instanceof TFolder && file.path === normalizePath(s.casesFolder))
     add("Créer un nouveau dossier …", "folder-plus", () => new NewCaseModal(plugin).open());
-  // « 10 Dossiers » ou son contenu
-  if (inFolder(file.path, s.casesFolder) && plugin.anomalies.length)
-    add(`Corriger les propriétés (${plugin.anomalies.length}) …`, "list-checks", () => new FixLinksModal(plugin).open());
+  // dossier des modèles d'actes (réglage modelesFolder) : créer un modèle (nom + nature, note vide ouverte)
+  if (file instanceof TFolder && file.path === normalizePath(s.modelesFolder))
+    add("Nouveau modèle d'acte …", "file-plus", () => new NewModeleModal(plugin).open());
+  // dossier courant : « Corriger les propriétés… » ne compte et ne corrige que les anomalies de ce dossier
+  const caseFolder = caseOfPath(file.path, s);
+  if (caseFolder) {
+    const count = plugin.anomalies.filter((a) => caseOfPath(a.file.path, s) === caseFolder).length;
+    if (count) add(`Corriger les propriétés (${count}) …`, "list-checks", () => new FixLinksModal(plugin, caseFolder).open());
+  }
 
   // acte : son bordereau (numérotation des pièces, règle 3) — entrée propre à l'élément
   const acte = acteOfPath(app, s, file.path);

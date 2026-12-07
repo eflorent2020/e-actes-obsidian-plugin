@@ -4,17 +4,18 @@ import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
 import { todayISO } from "./dates";
-import { CORRESPONDANCE_DE_L_ACTE, linkedViewSection } from "./vues-liees";
-import { ACTES_DIR, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, fileFormat, pieceLink, pieceName, renderFrontmatter } from "./schema";
+import { appLocale } from "./locale";
+import { correspondanceDeLActe } from "./vues-liees";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, acteLink, fileFormat, pieceName, renderFrontmatter } from "./schema";
 
 /**
  * Pièces de l'affaire : Pièces/<pièce>/ contient la note `_Piece.md` et les fichiers (un ou plusieurs PDF, images,
  * tableurs, autres), plus les conversions déposées par d'autres plugins (images → PDF → `*.ocr.json`).
  * Une pièce n'a pas de numéro : c'est le bordereau de l'acte (liste `pieces` + tableau) qui la numérote ; une pièce
  * peut servir plusieurs actes et procédures (propriétés calculées `actes` / `procedures`).
- * Actes du dossier : <dossier>/Actes/<acte>.md = UNE NOTE (plus de sous-dossier). Son fichier (PDF…) est une pièce du
- * dossier, liée dans `pieces`. La note affiche deux bases : pièces liées et correspondances liées. Procédure facultative
- * (propriété `procedure`). Ancien format Actes/<acte>/ (note + PDF + bordereau) encore lu.
+ * Actes du dossier : <dossier>/Actes/<acte>/ = UN DOSSIER par acte : _Acte.md (propriétés + contenu), Bordereau des
+ * pièces.md (bordereau, créé vide), Correspondances.md (base), et le fichier propre (PDF…, même nom que le dossier ;
+ * pas une pièce). Procédure facultative (propriété `procedure` de _Acte.md).
  */
 
 export const piecesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${PIECES_DIR}`);
@@ -40,7 +41,7 @@ const fileLink = (f: TFile): string => `[[${f.path}|${f.name}]]`;
 export function pieceFilesOf(app: App, pieceFolderPath: string): TFile[] {
   const folder = app.vault.getAbstractFileByPath(normalizePath(pieceFolderPath));
   if (!(folder instanceof TFolder)) return [];
-  return folder.children.filter((c): c is TFile => c instanceof TFile && c.extension !== "md").sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  return folder.children.filter((c): c is TFile => c instanceof TFile && c.extension !== "md").sort((a, b) => a.name.localeCompare(b.name, appLocale()));
 }
 
 /** Fichier proposé comme fichier principal : le premier PDF, sinon le premier fichier qui n'est pas un résultat d'OCR. */
@@ -54,7 +55,7 @@ export function pieceFileChoices(app: App, pieceNote: TFile): TFile[] {
   if (!(dir instanceof TFolder)) return [];
   return dir.children
     .filter((c): c is TFile => c instanceof TFile && c.name !== PIECE_NOTE)
-    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    .sort((a, b) => a.name.localeCompare(b.name, appLocale()));
 }
 
 /** Propriétés calculées d'une pièce d'après le contenu de son dossier : la liste des fichiers. */
@@ -123,19 +124,19 @@ export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, 
 /** Dossier des actes d'une affaire : <dossier>/Actes. */
 export const actesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}`);
 
-/** Corps d'une note d'acte (le code fait foi) : pas de titre (le nom de la note suffit), un emplacement pour le contenu,
- * « ## Pièces » (tableau du bordereau, posé par « Communiquer des pièces ») et la base des correspondances liées. */
+/** Corps de _Acte.md : pas de titre (le nom du dossier suffit), un emplacement pour le contenu. Le bordereau et la
+ * base des correspondances sont des notes séparées du dossier d'acte (Bordereau des pièces.md, Correspondances.md). */
 export const ACTE_BODY = `
 ajouter le contenu de l'acte ici
-
-## Pièces
-
-${linkedViewSection(CORRESPONDANCE_DE_L_ACTE)}`;
+`;
 
 /**
- * Crée la note d'acte <dossier>/Actes/<acte>.md (procédure facultative). Si `file` est fourni, il devient une PIÈCE du
- * dossier (Pièces/), liée dans le bordereau de l'acte (`pieces`). Renvoie la note de l'acte. Ancien format (sous-dossier
- * Actes/<acte>/) : s'il existe déjà, il est réutilisé tel quel (pas de migration).
+ * Crée le DOSSIER d'acte <dossier>/Actes/<acte>/ (procédure facultative) avec :
+ *  - _Acte.md (type acte : propriétés + contenu, sans pieces) ;
+ *  - Bordereau des pièces.md (type bordereau : pieces + tableau, créé VIDE) ;
+ *  - Correspondances.md (note libre : base des correspondances pointant vers _Acte.md).
+ * Si `file` est fourni, il est rangé dans le dossier sous <acte>.<ext> (fichier propre, PAS une pièce).
+ * Renvoie la note _Acte.md. Dossier déjà existant : réutilisé (notes manquantes créées).
  */
 export async function createActe(
   plugin: FallkastenPlugin,
@@ -146,37 +147,45 @@ export async function createActe(
 ): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(a.name);
-  const root = actesRoot(s, caseFolder);
-  const flatPath = normalizePath(`${root}/${name}.md`);
-  let note = app.vault.getAbstractFileByPath(flatPath);
-  if (!(note instanceof TFile)) note = app.vault.getAbstractFileByPath(`${root}/${name}/${name}.md`); // ancien format
-  await ensureFolder(app, root);
+  const folder = normalizePath(`${actesRoot(s, caseFolder)}/${name}`);
+  await ensureFolder(app, folder);
+  const dossier = caseLink(caseFolder).replace(/^"|"$/g, "");
+  const procedure = procedureLink(caseFolder, procFolder).replace(/^"|"$/g, "");
+
+  // 1. _Acte.md
+  const actePath = `${folder}/${ACTE_NOTE}`;
+  let note = app.vault.getAbstractFileByPath(actePath);
   if (!(note instanceof TFile)) {
-    const fm = renderFrontmatter(
-      "acte",
-      {
-        dossier: caseLink(caseFolder).replace(/^"|"$/g, ""),
-        procedure: procedureLink(caseFolder, procFolder).replace(/^"|"$/g, ""),
-        nature: a.nature,
-        partie: a.partie,
-        date: a.date,
-        numero: a.numero,
-        pieces: [],
-      },
-      s.proprietesProposees
-    );
-    note = await app.vault.create(flatPath, `${fm}\n${ACTE_BODY}`);
+    const fm = renderFrontmatter("acte", { dossier, procedure, nature: a.nature, partie: a.partie, date: a.date, numero: a.numero }, s.proprietesProposees);
+    note = await app.vault.create(actePath, `${fm}\n${ACTE_BODY}`);
   }
+  const noteFile = note as TFile;
+
+  // 2. Bordereau des pièces.md (vide), créé automatiquement
+  const bordPath = `${folder}/${BORDEREAU_NOTE}`;
+  if (!(app.vault.getAbstractFileByPath(bordPath) instanceof TFile)) {
+    const fm = renderFrontmatter("bordereau", { dossier, procedure, acte: acteLink(caseFolder, name).replace(/^"|"$/g, ""), date_communication: a.date, pieces: [] }, s.proprietesProposees);
+    await app.vault.create(bordPath, `${fm}\n\n## Pièces\n\n`);
+  }
+
+  // 3. Correspondances.md (base ciblant _Acte.md, pas this.file). Pas de titre « ## Correspondance » : Obsidian
+  // affiche déjà le nom de la note ; on ne pose que le bloc base.
+  const corrPath = `${folder}/${CORRESPONDANCE_NOTE}`;
+  if (!(app.vault.getAbstractFileByPath(corrPath) instanceof TFile)) {
+    const acteNotePath = normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}/${name}/_Acte`);
+    await app.vault.create(corrPath, `\n${correspondanceDeLActe(acteNotePath).block}\n`);
+  }
+
+  // 4. fichier propre de l'acte (PDF…), rangé dans le dossier ; pas une pièce
   if (file) {
-    // le fichier de l'acte (PDF…) est une pièce du dossier, référencée dans le bordereau de l'acte
-    const pieceNote = await createPiece(plugin, caseFolder, { partie: a.partie === "adverse" ? "adverse" : "nous", description: name }, file);
-    const link = pieceLink(caseFolder, pieceNote.parent?.name ?? "");
-    await app.fileManager.processFrontMatter(note as TFile, (fm: Record<string, unknown>) => {
-      const list = Array.isArray(fm.pieces) ? (fm.pieces as string[]) : [];
-      if (!list.includes(link)) fm.pieces = [...list, link];
-    });
+    const ext = file.extension ? `.${file.extension}` : "";
+    let target = normalizePath(`${folder}/${name}${ext}`);
+    for (let i = 2; app.vault.getAbstractFileByPath(target); i++) target = normalizePath(`${folder}/${name} (${i})${ext}`);
+    if (file.path !== target) await app.fileManager.renameFile(file, target);
+    const link = `Fichier de l'acte : [[${file.path}|${file.name}]]`;
+    await app.vault.process(noteFile, (text) => (text.includes(`[[${file.path}|`) || text.includes(`[[${file.path}]]`) ? text : `${text.replace(/\s*$/, "")}\n\n${link}\n`));
   }
-  return note as TFile;
+  return noteFile;
 }
 
 /** Nom d'un acte : « AAAA-MM-JJ <Nature> [n°N] (<partie>) » (AGENTS.md, nommage des actes). (fonction pure, testée) */
@@ -185,7 +194,7 @@ export function acteName(date: string, nature: string, partie: string, numero?: 
   return sanitizeFileName(`${date} ${n.charAt(0).toUpperCase()}${n.slice(1)}${numero ? ` n°${numero}` : ""} (${partie})`);
 }
 
-/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : une note d'acte (plus de sous-dossier) ; procédure facultative. */
+/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : un dossier d'acte (_Acte.md + Bordereau des pièces.md + Correspondances.md) ; procédure facultative. */
 export class NewActeModal extends Modal {
   private date = todayISO();
   private nature = "";

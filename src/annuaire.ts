@@ -199,6 +199,14 @@ export class NewPersonModal extends FormModal {
       d.setValue(this.folder).onChange((f) => (this.folder = f));
       folderDrop = d;
     });
+    new Setting(el)
+      .setName("Civilité")
+      .setDesc("Obligatoire pour un client ou une partie adverse (liste fermée).")
+      .addDropdown((d) => {
+        d.addOption("", "(vide)");
+        for (const c of SCHEMA.personne.civilite.values ?? []) d.addOption(c, c);
+        d.setValue(this.values.civilite ?? "").onChange((c) => (this.values.civilite = c));
+      });
     this.text(el, "email", "Email", "Utilisée par « Nouveau courriel » et l'import Outlook");
     this.text(el, "telephone", "Téléphone");
     this.text(el, "adresse", "Adresse");

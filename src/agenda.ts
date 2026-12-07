@@ -1,6 +1,7 @@
 import { App, TFile, TFolder, normalizePath } from "obsidian";
 import { LcmSettings, parseNumberList } from "./settings";
 import { addDays, diffDays, normalizeDate, parseUnit, todayISO, Unit } from "./dates";
+import { appLocale } from "./locale";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 
 export type Kind = "echeance" | "audience";
@@ -247,7 +248,7 @@ export function uniqueActions(list: (ActionType | null)[]): ActionType[] {
     seen.add(a.code.toUpperCase());
     out.push(a);
   }
-  return out.sort((a, b) => a.code.localeCompare(b.code, "fr"));
+  return out.sort((a, b) => a.code.localeCompare(b.code, appLocale()));
 }
 
 export function sanitizeFileName(s: string): string {

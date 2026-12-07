@@ -97,7 +97,9 @@ const mailEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
 export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
   racine: (c) => [procedureEntry(c), acteEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c)],
   agenda: (c) => [...audienceEntry(c), actionEntry(c)],
-  actes: (c) => [acteEntry(c)],
+  // « Nouvel acte » seulement sur le dossier Actes/ lui-même ; un acte précis (dossier ou sous-élément) a son
+  // entrée propre « Communiquer des pièces… » (file-menu.ts via acteOfPath), pas de création.
+  actes: (c) => (normalizePath(c.path) === normalizePath(`${c.plugin.settings.casesFolder}/${c.caseFolder}/${ACTES_DIR}`) ? [acteEntry(c)] : []),
   correspondance: (c) => [
     mailEntry(c),
     { title: "Nouveau courrier sortant …", icon: "mail", run: () => new NewMailModal(c.plugin, c.caseFolder, "courrier postal").open() },

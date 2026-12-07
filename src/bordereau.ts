@@ -1,15 +1,16 @@
-import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { caseLink, listCases } from "./agenda";
+import { listCases } from "./agenda";
 import { LcmSettings } from "./settings";
 import { linkPathOf } from "./checks";
-import { procFolderFromLink, procOfPath, procRoot, procedureLink } from "./procedure";
+import { appLocale } from "./locale";
+import { procFolderFromLink, procedureLink } from "./procedure";
 import { actesRoot, piecesRoot } from "./pieces";
-import { ACTES_DIR, PIECE_NOTE, bordereauName, pieceLink, renderFrontmatter } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, PIECE_NOTE, pieceLink } from "./schema";
 
 /**
- * Bordereau d'un acte : la liste ORDONNÉE `pieces` + le tableau numéroté du corps de la note d'acte (nouveau format,
- * note plate Actes/<acte>.md). Ancien format : note « Bordereau - <acte>.md » dans le sous-dossier de l'acte — encore lu.
+ * Bordereau d'un acte : seulement le tableau numéroté du corps de la note d'acte (+ liste ORDONNÉE `pieces`, son
+ * miroir), posé par « Communiquer des pièces… ».
  * Règle 3 : dans une procédure (et pour un même côté : nos actes / ceux de l'adversaire), une pièce déjà communiquée
  * garde son numéro ; une nouvelle pièce prend le suivant ; un numéro n'est jamais réutilisé. La procédure d'un acte est
  * sa propriété `procedure` ; les actes hors procédure du dossier ont leur propre suite.
@@ -21,79 +22,67 @@ export interface ActeRef {
   /** Procédure de l'acte (propriété `procedure`), null si l'acte est hors procédure. */
   procFolder: string | null;
   acteName: string;
+  /** Note d'acte _Acte.md du dossier d'acte. */
   acteNote: TFile;
   /** nous | adverse | juridiction | tiers (propriété `partie` de l'acte) */
   partie: string;
-  /** Dossier de l'acte (ancien format Actes/<acte>/), ou null si l'acte est une note plate. */
-  legacyFolder: string | null;
+  /** Dossier de l'acte : Actes/<acte>/. */
+  folder: string;
+  /** Note « Bordereau des pièces.md » du dossier d'acte (null seulement si elle est absente). */
+  bordereauNote: TFile | null;
 }
 
+/** Note qui porte le bordereau (liste `pieces` + tableau) : la note Bordereau des pièces.md du dossier d'acte. */
+export const bordereauTarget = (ref: ActeRef): TFile => ref.bordereauNote ?? ref.acteNote;
+
 /**
- * Dossier « Actes » qui contient ce chemin et l'affaire : <dossier>/Actes (ou l'ancien Procédures/<proc>/Actes), ou null.
- * (fonction pure, testée)
+ * Dossier « Actes » qui contient ce chemin et l'affaire : <dossier>/Actes, ou null. (fonction pure, testée)
  */
-export function actesFolderOf(path: string, s: LcmSettings): { caseFolder: string; root: string; legacyProc: string | null } | null {
+export function actesFolderOf(path: string, s: LcmSettings): { caseFolder: string; root: string } | null {
   const cases = normalizePath(s.casesFolder);
   if (!path.startsWith(cases + "/")) return null;
   const parts = path.slice(cases.length + 1).split("/");
-  if (parts[1] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0]), legacyProc: null };
-  const inProc = procOfPath(path, s);
-  if (inProc && parts[3] === ACTES_DIR) return { caseFolder: inProc.caseFolder, root: `${procRoot(s, inProc.caseFolder, inProc.procFolder)}/${ACTES_DIR}`, legacyProc: inProc.procFolder };
+  if (parts[1] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0]) };
   return null;
 }
 
-/** L'acte qui contient ce chemin : note plate Actes/<acte>.md, ou ancien sous-dossier Actes/<acte>/… , ou null. */
+/** Construit un ActeRef depuis la note d'acte _Acte.md (null si son type n'est pas « acte ») ; retrouve la note
+  * bordereau du dossier. Partagé par acteOfPath et acteSources pour garantir la cohérence. */
+function acteRefFromNote(app: App, note: TFile, folder: string, acteName: string, caseFolder: string): ActeRef | null {
+  const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+  if (fm.type !== "acte") return null;
+  const bord = app.vault.getAbstractFileByPath(`${folder}/${BORDEREAU_NOTE}`);
+  return {
+    caseFolder,
+    procFolder: procFolderFromLink(fm.procedure),
+    acteName, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous",
+    folder, bordereauNote: bord instanceof TFile ? bord : null,
+  };
+}
+
+/** L'acte qui contient ce chemin : dossier Actes/<acte>/ (lui-même ou un sous-élément : _Acte.md, Bordereau des
+  * pièces.md, Correspondances.md, fichier propre), ou null. */
 export function acteOfPath(app: App, s: LcmSettings, path: string): ActeRef | null {
   const where = actesFolderOf(path, s);
   if (!where) return null;
   const rest = path.slice(where.root.length + 1).split("/");
   if (!rest[0]) return null;
-  const flat = rest.length === 1 && rest[0].endsWith(".md");
-  const acteName = rest[0].replace(/\.md$/, "");
-  const legacyFolder = flat ? null : `${where.root}/${acteName}`;
-  const note = app.vault.getAbstractFileByPath(flat ? `${where.root}/${rest[0]}` : `${legacyFolder}/${acteName}.md`);
-  if (!(note instanceof TFile)) return null;
-  const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-  if (fm.type !== "acte") return null;
-  const procFolder = procFolderFromLink(fm.procedure) ?? where.legacyProc;
-  return { caseFolder: where.caseFolder, procFolder, acteName, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous", legacyFolder };
+  const folder = `${where.root}/${rest[0]}`;
+  const acteNote = app.vault.getAbstractFileByPath(`${folder}/${ACTE_NOTE}`);
+  return acteNote instanceof TFile ? acteRefFromNote(app, acteNote, folder, rest[0], where.caseFolder) : null;
 }
 
-/** Tous les actes d'une affaire : notes plates Actes/<acte>.md + anciens sous-dossiers (Actes/<acte>/, Procédures/<proc>/Actes/<acte>/). */
+/** Tous les actes d'une affaire : les dossiers Actes/<acte>/ contenant _Acte.md. */
 export function acteSources(app: App, s: LcmSettings, caseFolder: string): ActeRef[] {
   const out: ActeRef[] = [];
-  const push = (note: TFile, legacyFolder: string | null, fallbackProc: string | null) => {
-    const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-    if (fm.type !== "acte") return;
-    out.push({ caseFolder, procFolder: procFolderFromLink(fm.procedure) ?? fallbackProc, acteName: note.basename, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous", legacyFolder });
-  };
-  const scanDir = (dir: TFolder, fallbackProc: string | null) => {
-    for (const c of dir.children) {
-      if (c instanceof TFile && c.extension === "md") push(c, null, fallbackProc);
-      else if (c instanceof TFolder) {
-        const note = app.vault.getAbstractFileByPath(`${c.path}/${c.name}.md`);
-        if (note instanceof TFile) push(note, c.path, fallbackProc);
-      }
-    }
-  };
   const root = app.vault.getAbstractFileByPath(actesRoot(s, caseFolder));
-  if (root instanceof TFolder) scanDir(root, null);
-  const procs = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/Procédures`));
-  if (procs instanceof TFolder) for (const p of procs.children) if (p instanceof TFolder) {
-    const af = app.vault.getAbstractFileByPath(`${p.path}/${ACTES_DIR}`);
-    if (af instanceof TFolder) scanDir(af, p.name);
-  }
-  return out;
-}
-
-/** Lignes de bordereau d'un ancien dossier d'acte (notes « Bordereau - … »). */
-async function legacyBordereauRows(app: App, folder: string): Promise<{ num: number; target: string }[]> {
-  const dir = app.vault.getAbstractFileByPath(folder);
-  if (!(dir instanceof TFolder)) return [];
-  const out: { num: number; target: string }[] = [];
-  for (const f of dir.children) {
-    if (!(f instanceof TFile) || !f.basename.startsWith("Bordereau - ")) continue;
-    out.push(...parseBordereauRows(await app.vault.cachedRead(f)));
+  if (!(root instanceof TFolder)) return out;
+  for (const c of root.children) {
+    if (!(c instanceof TFolder)) continue;
+    const note = app.vault.getAbstractFileByPath(`${c.path}/${ACTE_NOTE}`);
+    if (!(note instanceof TFile)) continue;
+    const ref = acteRefFromNote(app, note, c.path, c.name, caseFolder);
+    if (ref) out.push(ref);
   }
   return out;
 }
@@ -125,17 +114,18 @@ export function proposeNumbers(existing: Map<string, number>, selected: string[]
 
 /**
  * Numéros déjà attribués aux actes de la même procédure (même propriété `procedure` ; hors procédure : les autres actes
- * hors procédure du dossier) et du même côté : chemin de la note de pièce → numéro. Nouveau format : tableau du corps de
- * la note d'acte ; ancien format : notes bordereau du sous-dossier.
+ * hors procédure du dossier) et du même côté : chemin de la note de pièce → numéro. Source : le tableau de la note
+ * Bordereau des pièces.md du dossier d'acte.
  */
 export async function existingNumbers(app: App, s: LcmSettings, acte: ActeRef): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   const sameSide = (p: string) => (acte.partie === "adverse" ? p === "adverse" : p !== "adverse");
   for (const src of acteSources(app, s, acte.caseFolder)) {
     if (src.procFolder !== acte.procFolder || !sameSide(src.partie)) continue;
-    const rows = src.legacyFolder ? await legacyBordereauRows(app, src.legacyFolder) : parseBordereauRows(await app.vault.cachedRead(src.acteNote));
+    const target = bordereauTarget(src);
+    const rows = parseBordereauRows(await app.vault.cachedRead(target));
     for (const row of rows) {
-      const t = app.metadataCache.getFirstLinkpathDest(row.target, src.acteNote.path);
+      const t = app.metadataCache.getFirstLinkpathDest(row.target, target.path);
       if (t && !map.has(t.path)) map.set(t.path, row.num);
     }
   }
@@ -161,27 +151,7 @@ export function casePieces(app: App, s: LcmSettings, caseFolder: string): PieceI
     const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
     out.push({ note, folder: dir.name, description: String(fm.description ?? dir.name), partie: String(fm.partie ?? "nous") });
   }
-  return out.sort((a, b) => a.folder.localeCompare(b.folder, "fr"));
-}
-
-/** Contenu de la note bordereau. */
-export function bordereauContent(acte: ActeRef, date: string, rows: { num: number; piece: PieceInfo }[], proposed: boolean): string {
-  const width = rows.some((r) => r.num > 99) ? 3 : 2;
-  const fm = renderFrontmatter(
-    "bordereau",
-    {
-      dossier: caseLink(acte.caseFolder).replace(/^"|"$/g, ""),
-      procedure: procedureLink(acte.caseFolder, acte.procFolder).replace(/^"|"$/g, ""), // vide si hors procédure
-      acte: `[[${acte.acteName}]]`,
-      date_communication: date,
-      pieces: rows.map((r) => pieceLink(acte.caseFolder, r.piece.folder)),
-    },
-    proposed
-  );
-  const table = rows
-    .map((r) => `| ${String(r.num).padStart(width, "0")} | ${pieceLink(acte.caseFolder, r.piece.folder).replace("|", "\\|")} | ${r.piece.description.replace(/\|/g, "-")} |`)
-    .join("\n");
-  return `${fm}\n\n# ${bordereauName(acte.acteName)}\n\n> Pièces communiquées avec [[${acte.acteName}]]. **Le numéro appartient au bordereau** : dans la procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre et une nouvelle pièce prend le suivant.\n\n| N° | Pièce | Description |\n|----|-------|-------------|\n${table}\n`;
+  return out.sort((a, b) => a.folder.localeCompare(b.folder, appLocale()));
 }
 
 /** Tableau numéroté du bordereau (corps de la note d'acte). Vide si aucune pièce. (fonction pure, testée) */
@@ -232,22 +202,9 @@ export function aggregatePieceLinks(entries: { acte: string; procedure: string |
   return out;
 }
 
-/** Liens `pieces` des notes bordereau d'un ancien dossier d'acte. */
-async function legacyPieces(app: App, folder: string): Promise<string[]> {
-  const dir = app.vault.getAbstractFileByPath(folder);
-  if (!(dir instanceof TFolder)) return [];
-  const out: string[] = [];
-  for (const f of dir.children) {
-    if (!(f instanceof TFile) || !f.basename.startsWith("Bordereau - ")) continue;
-    const p = app.metadataCache.getFileCache(f)?.frontmatter?.pieces;
-    if (Array.isArray(p)) out.push(...p.map(String));
-  }
-  return out;
-}
-
 /**
  * Propriétés CALCULÉES `actes` / `procedures` de chaque pièce : les actes dont le bordereau (liste `pieces` de la note
- * d'acte, ou notes bordereau de l'ancien format) la référencent, et les procédures de ces actes. Réécrites si changement.
+ * d'acte) la référencent, et les procédures de ces actes. Réécrites si changement.
  */
 export async function syncPieceActes(plugin: FallkastenPlugin): Promise<void> {
   const { app, settings: s } = plugin;
@@ -255,10 +212,12 @@ export async function syncPieceActes(plugin: FallkastenPlugin): Promise<void> {
   for (const c of listCases(app, s)) {
     for (const src of acteSources(app, s, c.folder)) {
       const procLink = src.procFolder ? procedureLink(c.folder, src.procFolder).replace(/^"|"$/g, "") : null;
-      const raw = src.legacyFolder ? await legacyPieces(app, src.legacyFolder) : ((p) => (Array.isArray(p) ? p.map(String) : []))(app.metadataCache.getFileCache(src.acteNote)?.frontmatter?.pieces);
+      const target = bordereauTarget(src);
+      const fmPieces = app.metadataCache.getFileCache(target)?.frontmatter?.pieces;
+      const raw = Array.isArray(fmPieces) ? fmPieces.map(String) : [];
       const pieces: string[] = [];
       for (const pl of raw) {
-        const t = app.metadataCache.getFirstLinkpathDest(linkPathOf(pl) ?? pl, src.acteNote.path);
+        const t = app.metadataCache.getFirstLinkpathDest(linkPathOf(pl) ?? pl, target.path);
         if (t) pieces.push(t.path);
       }
       entries.push({ acte: `[[${src.acteNote.path}|${src.acteName}]]`, procedure: procLink, pieces });
@@ -295,33 +254,18 @@ export class NewBordereauModal extends Modal {
   }
 
   async onOpen(): Promise<void> {
-    if (this.acte.legacyFolder) {
-      // ancien format : un bordereau par acte (note séparée) ; s'il existe, on l'ouvre
-      const already = this.app.vault.getAbstractFileByPath(`${this.acte.legacyFolder}/${bordereauName(this.acte.acteName)}.md`);
-      if (already instanceof TFile) {
-        this.close();
-        new Notice("Cet acte a déjà un bordereau : il est ouvert.");
-        await this.app.workspace.getLeaf(false).openFile(already);
-        return;
-      }
-    }
     this.existing = await existingNumbers(this.app, this.plugin.settings, this.acte);
     this.pieces = casePieces(this.app, this.plugin.settings, this.acte.caseFolder);
-    if (!this.acte.legacyFolder) {
-      // note plate : pré-cocher les pièces déjà au bordereau de cet acte (liste `pieces`) — le bordereau est cumulatif.
-      // Verrouillées si déjà numérotées dans le tableau ; sinon (ex. fichier de l'acte récemment classé en pièce) un numéro sera proposé.
-      const nums = new Map<string, number>();
-      for (const row of parseBordereauRows(await this.app.vault.cachedRead(this.acte.acteNote))) {
-        const t = this.app.metadataCache.getFirstLinkpathDest(row.target, this.acte.acteNote.path);
-        if (t) nums.set(t.path, row.num);
-      }
-      const fm = this.app.metadataCache.getFileCache(this.acte.acteNote)?.frontmatter ?? {};
-      for (const pl of Array.isArray(fm.pieces) ? fm.pieces : []) {
-        const t = this.app.metadataCache.getFirstLinkpathDest(linkPathOf(pl) ?? String(pl), this.acte.acteNote.path);
-        if (!t) continue;
-        const num = nums.get(t.path);
-        this.chosen.set(t.path, { checked: true, num: num ?? 0, locked: num !== undefined });
-      }
+    // Pré-cocher les pièces déjà au bordereau de cet acte (liste `pieces`) — le bordereau est cumulatif.
+    // Verrouillées si déjà numérotées (règle 3) ; sinon un numéro sera proposé.
+    const target = bordereauTarget(this.acte);
+    const fm = this.app.metadataCache.getFileCache(target)?.frontmatter ?? {};
+    const own = Array.isArray(fm.pieces) ? fm.pieces.map(String) : [];
+    for (const pl of own) {
+      const t = this.app.metadataCache.getFirstLinkpathDest(linkPathOf(pl) ?? pl, target.path);
+      if (!t) continue;
+      const num = this.existing.get(t.path);
+      this.chosen.set(t.path, { checked: true, num: num ?? 0, locked: num !== undefined });
     }
     this.renumber();
     this.render();
@@ -381,7 +325,7 @@ export class NewBordereauModal extends Modal {
         });
     }
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
-    new Setting(el).addButton((b) => b.setButtonText(this.acte.legacyFolder ? "Créer le bordereau" : "Enregistrer le bordereau").setCta().onClick(() => void this.submit()));
+    new Setting(el).addButton((b) => b.setButtonText("Enregistrer le bordereau").setCta().onClick(() => void this.submit()));
   }
 
   private async submit(): Promise<void> {
@@ -407,24 +351,16 @@ export class NewBordereauModal extends Modal {
     const fm = this.app.metadataCache.getFileCache(this.acte.acteNote)?.frontmatter ?? {};
     const date = String(fm.date_communication ?? "").trim() || String(fm.date ?? "").trim();
     try {
-      if (this.acte.legacyFolder) {
-        // ancien format : note bordereau séparée dans le dossier de l'acte
-        const path = normalizePath(`${this.acte.legacyFolder}/${bordereauName(this.acte.acteName)}.md`);
-        const note = await this.app.vault.create(path, bordereauContent(this.acte, date, rows, this.plugin.settings.proprietesProposees));
-        this.close();
-        await this.app.workspace.getLeaf(false).openFile(note);
-      } else {
-        // note plate : le bordereau est la liste `pieces` + le tableau du corps de la note d'acte
-        const note = this.acte.acteNote;
-        const links = rows.map((r) => pieceLink(this.acte.caseFolder, r.piece.folder));
-        await this.app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => {
-          f.pieces = links;
-          if (date) f.date_communication = date;
-        });
-        await this.app.vault.process(note, (text) => withActePieces(text, this.acte.caseFolder, rows));
-        this.close();
-        await this.app.workspace.getLeaf(false).openFile(note);
-      }
+      // le bordereau (liste `pieces` + tableau) est écrit dans la note Bordereau des pièces.md du dossier d'acte
+      const note = bordereauTarget(this.acte);
+      const links = rows.map((r) => pieceLink(this.acte.caseFolder, r.piece.folder));
+      await this.app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => {
+        f.pieces = links;
+        if (date) f.date_communication = date;
+      });
+      await this.app.vault.process(note, (text) => withActePieces(text, this.acte.caseFolder, rows));
+      this.close();
+      await this.app.workspace.getLeaf(false).openFile(note);
       this.plugin.scheduleSync();
     } catch (e) {
       this.errorsEl.createDiv({ text: `⚠ ${(e as Error).message}` });

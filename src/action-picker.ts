@@ -1,5 +1,6 @@
 import { AbstractInputSuggest, App, Notice, SuggestModal, TFile } from "obsidian";
 import type { ActionType } from "./agenda";
+import { appLocale } from "./locale";
 import type FallkastenPlugin from "./main";
 
 /**
@@ -22,7 +23,7 @@ export function filterActions(actions: ActionType[], query: string, limit = 100)
   const starts = (a: ActionType) => (q && a.code.toLowerCase().startsWith(q) ? 0 : 1);
   return actions
     .filter(hit)
-    .sort((a, b) => starts(a) - starts(b) || Number(b.agenda) - Number(a.agenda) || a.code.localeCompare(b.code, "fr"))
+    .sort((a, b) => starts(a) - starts(b) || Number(b.agenda) - Number(a.agenda) || a.code.localeCompare(b.code, appLocale()))
     .slice(0, limit);
 }
 

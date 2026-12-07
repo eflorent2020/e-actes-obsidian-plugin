@@ -1,5 +1,6 @@
 import { normalizePath } from "obsidian";
 import { caseOfPath } from "../agenda";
+import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
 import { ExplorerItem, ExplorerView, collapseFolders, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
 
@@ -21,7 +22,7 @@ export function reverseAlpha<T extends ExplorerItem>(items: T[]): T[] {
   return [...items].sort((a, b) => {
     const fa = isFolder(a), fb = isFolder(b);
     if (fa !== fb) return fa ? -1 : 1;
-    return (b.file?.name ?? "").localeCompare(a.file?.name ?? "", "fr", { numeric: true, sensitivity: "base" });
+    return (b.file?.name ?? "").localeCompare(a.file?.name ?? "", appLocale(), { numeric: true, sensitivity: "base" });
   });
 }
 

@@ -19,6 +19,8 @@ export interface LinkedViewSpec {
   name: string;
   /** `type` des notes listées (un ou plusieurs). */
   type: string | string[];
+  /** Cible explicite du filtre `file.hasLink` (chemin de note) ; sinon `this.file` (la note qui contient la base). */
+  target?: string;
   /** Formules Bases (nom → expression). */
   formulas?: Record<string, string>;
   /** Libellés des colonnes (propriété ou `formula.x` → libellé). */
@@ -38,7 +40,8 @@ const yamlStr = (s: string): string => (/^[\w.]+$/.test(s) ? s : JSON.stringify(
 /** Construit une vue liée (bloc ```base``` compris). (fonction pure) */
 export function linkedView(spec: LinkedViewSpec): LinkedView {
   const types = Array.isArray(spec.type) ? spec.type : [spec.type];
-  const l = ["```base", "filters:", "  and:", `    - '${types.map((t) => `type == "${t}"`).join(" || ")}'`, "    - file.hasLink(this.file)"];
+  const linkFilter = spec.target ? `file.hasLink("[[${spec.target}]]")` : "file.hasLink(this.file)";
+  const l = ["```base", "filters:", "  and:", `    - '${types.map((t) => `type == "${t}"`).join(" || ")}'`, `    - ${linkFilter}`];
   if (spec.formulas && Object.keys(spec.formulas).length) {
     l.push("formulas:");
     for (const [k, v] of Object.entries(spec.formulas)) l.push(`  ${k}: ${JSON.stringify(v)}`);
@@ -85,13 +88,13 @@ export const PROCEDURES_LIEES = linkedView({
 });
 
 /**
- * Actes (et bordereaux) d'une procédure : parmi tous les actes du dossier (`<dossier>/Actes/`), ceux dont la propriété
+ * Actes d'une procédure : parmi tous les actes du dossier (`<dossier>/Actes/`), ceux dont la propriété
  * `procedure` pointe vers la procédure affichée. Section « Actes » de _Procédure.md (indépendante de l'emplacement).
  */
 export const ACTES_DE_LA_PROCEDURE = linkedView({
   heading: "Actes",
   name: "Actes de la procédure",
-  type: ["acte", "bordereau"],
+  type: ["acte"],
   order: ["date", "file.name", "type", "nature", "partie", "date_communication", "pieces"],
   sort: [{ property: "date", direction: "ASC" }],
 });
@@ -108,14 +111,17 @@ export const ACTES_LIES = linkedView({
 });
 
 /** Correspondances rattachées à l'acte (propriété facultative `acte` de la correspondance). */
-export const CORRESPONDANCE_DE_L_ACTE = linkedView({
+const CORRESPONDANCE_ACTE_SPEC: LinkedViewSpec = {
   heading: "Correspondance",
   name: "Correspondances de l'acte",
   type: "correspondance",
   labels: { date_reception: "Reçu le", date_envoi: "Envoyé le", sens: "Sens", de: "De", objet: "Objet" },
   order: ["date_reception", "date_envoi", "sens", "de", "objet"],
   sort: [{ property: "date_reception", direction: "DESC" }],
-});
+};
+
+/** Base des correspondances d'un acte, pour la note Correspondances.md du dossier d'acte : cible _Acte.md (et non this.file). */
+export const correspondanceDeLActe = (acteNotePath: string): LinkedView => linkedView({ ...CORRESPONDANCE_ACTE_SPEC, target: acteNotePath });
 
 /** Pièces d'une procédure : celles liées à un acte de cette procédure (propriété calculée `procedures` de la pièce). */
 export const PIECES_DE_LA_PROCEDURE = linkedView({

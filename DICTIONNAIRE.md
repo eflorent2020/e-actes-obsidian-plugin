@@ -13,9 +13,9 @@ Clé de jointure : toujours une propriété stable (`numero_dossier`, `id_redact
 ```
 dossier (affaire)  1 ── 0..n  procédure   une procédure = une saisine = un n° RG, une juridiction
 dossier            1 ── 0..n  pièce       un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
-dossier            1 ── 0..n  acte        UNE NOTE par acte : `Actes/<acte>.md` (plus de sous-dossier) ; son fichier est une pièce
-acte               0..1 ── 1  procédure   liaison FACULTATIVE : propriété `procedure` de l'acte (vide = acte hors procédure)
-acte               1 ── 0..n  pièce       BORDEREAU : liste `pieces` (ordonnée) + tableau numéroté du corps de la note d'acte
+dossier            1 ── 0..n  acte        UN DOSSIER par acte : `Actes/<acte>/` = _Acte.md (propriétés + contenu) + Bordereau des pièces.md + Correspondances.md + fichier propre (PDF…)
+acte               0..1 ── 1  procédure   liaison FACULTATIVE : propriété `procedure` de _Acte.md (vide = acte hors procédure)
+acte               1 ── 0..n  pièce       BORDEREAU : note `Bordereau des pièces.md` du dossier d'acte = liste `pieces` (ordonnée) + tableau numéroté « ## Pièces », posé par « Communiquer des pièces… » (créé vide)
 pièce              0..n ── 0..n acte/procédure   liens CALCULÉS `actes` / `procedures` (une pièce sert plusieurs actes)
 correspondance     0..1 ── 1  acte/dossier/procédure   liens facultatifs `acte`, `dossier`, `procedure` (au plus un chacun)
 ```
@@ -24,11 +24,15 @@ correspondance     0..1 ── 1  acte/dossier/procédure   liens facultatifs `a
 10 Dossiers/2026-014 Dupont c. Dupont/
   _Dossier.md                          affaire : client, parties, matière, statut (pas de RG ni de juridiction)
   Agenda/  Correspondance/  Notes/  Facturation/
-  Actes/                               actes du dossier : UNE NOTE par acte ; procédure facultative (propriété `procedure`)
-    2026-03-12 Conclusions n°1 (nous).md   note `acte` : contenu (sans titre), « ## Pièces » (tableau du bordereau), « ## Correspondance » (base)
+  Actes/                               actes du dossier : UN DOSSIER par acte ; procédure facultative (propriété `procedure` de _Acte.md)
+    2026-03-12 Conclusions n°1 (nous)/
+      _Acte.md                         note `acte` : propriétés (sans `pieces`) + contenu (sans titre), lien vers le fichier propre
+      Bordereau des pièces.md          note `bordereau` : `pieces` + tableau « ## Pièces » (créé vide, rempli par « Communiquer des pièces… »)
+      Correspondances.md                note libre : base des correspondances pointant vers _Acte.md
+      2026-03-12 Conclusions n°1 (nous).pdf  fichier propre (même nom que le dossier ; pas une pièce, non numéroté)
   Pièces/
     2018-01-25 Livret de famille/       <date du document> <Description>[ (adverse)]
-      _Piece.md                         note `piece` (le PDF de l'acte est aussi une pièce, liée dans son bordereau)
+      _Piece.md                         note `piece`
       2018-01-25 Livret de famille.pdf  un ou plusieurs fichiers (PDF, images, tableurs, autres)
       scan.ocr.json …                   conversions déposées par d'autres plugins
   Procédures/
@@ -36,22 +40,21 @@ correspondance     0..1 ── 1  acte/dossier/procédure   liens facultatifs `a
       _Procédure.md                    RG, juridiction, rôle du client… ; « ## Actes » et « ## Pièces » = vues liées
 ```
 
-Ancien format des actes (encore lu, pas de migration) : sous-dossier `Actes/<acte>/` (note + PDF + note `bordereau`),
-ou `Procédures/<proc>/Actes/<acte>/`. Les nouveaux actes sont des notes plates `Actes/<acte>.md`.
+Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Correspondances.md + fichier propre).
 
 **Pièces et bordereaux**
 - Une pièce appartient au **dossier** (pas à une procédure) et **n'a pas de numéro**. Elle peut servir **plusieurs actes et procédures** (liens calculés `actes` / `procedures`).
-- Le **bordereau** est porté par la note d'acte : propriété `pieces` (liens vers les notes de pièce, dans l'ordre) + tableau `N° | Pièce | Description` du corps, **qui fait foi**. (« Communiquer des pièces … » sur l'acte.) Ancien format : note `bordereau` séparée.
+- Un **bordereau** est construit pour un acte : c'est la note **`Bordereau des pièces.md`** du dossier d'acte, créée **vide** automatiquement à la création de l'acte. Elle porte la propriété `pieces` (liens vers les notes de pièce, dans l'ordre) + le tableau « ## Pièces » `N° | Pièce | Description` **qui fait foi**. « Communiquer des pièces … » (clic droit sur l'acte, son dossier ou son fichier, ou Ctrl+P) écrit la liste `pieces` + le tableau dans cette note.
 - Dans une procédure (ou, pour les actes hors procédure, dans le dossier), une pièce garde son numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant. Un numéro communiqué est définitif.
 - Pièce adverse : sous-dossier « … (adverse) » ; son numéro est celui du bordereau adverse, repris dans le bordereau de l'acte adverse.
-- Le fichier propre d'un acte (PDF des conclusions…) est classé comme **pièce** du dossier et lié dans le bordereau de l'acte.
-- Chemins : `…/Actes/<acte>.md` (note plate) ; sous Windows, rester sous 260 caractères (noms courts).
+- Le fichier propre d'un acte (PDF des conclusions, jugement…) est rangé dans le **dossier d'acte `Actes/<acte>/`** (même nom que le dossier). Ce n'est **pas une pièce** : il n'est pas numéroté au bordereau (le bordereau ne liste que les pièces de `Pièces/`).
+- Chemins : `…/Actes/<acte>/_Acte.md` ; sous Windows, rester sous 260 caractères (noms courts).
 
 ## Communes à toutes les notes
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
-| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `facturation` `documentation` `action` `delai` `matiere` `type_acte` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>.md` → `acte`, ancien `Actes/<acte>/<acte>.md` → `acte` / `Bordereau - …` → `bordereau`, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`, `60 Documentation/Actions/` → `action`, `60 Documentation/Délais/` → `delai`, `60 Documentation/Matières/` → `matiere`, `60 Documentation/Actes/` → `type_acte`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
+| `type` | `dossier` `procedure` `acte` `bordereau` `piece` `personne` `juridiction` `echeance` `audience` `correspondance` `note` `facturation` `documentation` `action` `delai` `matiere` `type_acte` | H | Discriminant lu par les `.base` et le plugin. Obligatoire, et cohérent avec l'emplacement (`Agenda/` → `echeance`/`audience`, `Actes/<acte>/_Acte.md` → `acte`, `Actes/<acte>/Bordereau des pièces.md` → `bordereau`, `Actes/<acte>/Correspondances.md` → libre, `Pièces/<pièce>/_Piece.md` → `piece`, `Correspondance/` → `correspondance`, `Notes/` → `note`, `Facturation/` → `facturation`, `40 Personnes/` → `personne`, `50 Juridictions/` → `juridiction`, `60 Documentation/Actions/` → `action`, `60 Documentation/Délais/` → `delai`, `60 Documentation/Matières/` → `matiere`, `60 Documentation/Actes/` → `type_acte`) : un type absent ou inconnu fait sortir la note de l'agenda et des tableaux de bord. |
 | `dossier` | `"[[AAAA-NNN Intitulé/_Dossier\|AAAA-NNN]]"` | H | Rattachement à l'affaire (vide = cabinet). |
 | `procedure` | `"[[AAAA-NNN Intitulé/Procédures/<proc>/_Procédure\|<Nature - Juridiction>]]"` | H | Rattachement à une procédure : audiences (obligatoire), actes, échéances et correspondance (facultatif : si elles relèvent de la procédure). |
 | `tags` | liste | H | Classement libre, voir « Tags » en fin de fichier. |
@@ -148,13 +151,15 @@ Corps : objet, calendrier, `## Actes` (**vue liée** : les actes du dossier dont
 | `pénal` | n° de parquet / d'instruction | Plainte, constitution de partie civile, audience correctionnelle. |
 | `procédure participative`, `médiation` | aucune juridiction | Pas de RG avant une éventuelle homologation. |
 
-## `acte` — `Actes/<acte>.md` (une note, dans le dossier)
+## `acte` — `Actes/<acte>/_Acte.md` (un dossier par acte)
 
-Une **note** par acte, nommée `AAAA-MM-JJ <Nature> n°<N> (<partie>)` (plus de sous-dossier). L'acte appartient au
-**dossier** ; sa liaison à une procédure est **facultative** (propriété `procedure`). Son fichier propre (PDF des
-conclusions, jugement…) est classé comme **pièce** du dossier et lié dans `pieces`. La note affiche « ## Pièces »
-(le tableau numéroté du bordereau, **sans base**) et une base « ## Correspondance » (courriers/courriels liés).
-Ancien format `Actes/<acte>/` (note + PDF + bordereau) ou `Procédures/<proc>/Actes/<acte>/` : encore lu, pas de migration.
+Un **dossier** par acte, nommé `AAAA-MM-JJ <Nature> n°<N> (<partie>)`, contenant **`_Acte.md`** (la note d'acte),
+**`Bordereau des pièces.md`** (le bordereau, voir ci-dessous), **`Correspondances.md`** (la base des correspondances)
+et le **fichier propre** (PDF des conclusions, jugement…, même nom que le dossier ; pas une pièce, non numéroté).
+L'acte appartient au **dossier** ; sa liaison à une procédure est **facultative** (propriété `procedure` de `_Acte.md`).
+`_Acte.md` porte les propriétés de l'acte (**sans `pieces`**, qui est sur le bordereau) et le contenu ; un lien
+« Fichier de l'acte » pointe vers le fichier propre. Pas de section « ## Pièces » ni « ## Correspondance » dans `_Acte.md`
+(elles sont des notes séparées du dossier).
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
@@ -166,24 +171,24 @@ Ancien format `Actes/<acte>/` (note + PDF + bordereau) ou `Procédures/<proc>/Ac
 | `date` | date | H | Date de l'acte. Obligatoire. |
 | `date_communication` | date | H | Notification RPVA, signification, dépôt. |
 | `mode_communication` | `RPVA` `signification` `LRAR` `remise au greffe` `courriel` `audience` (ouverte) | H | |
-| `pieces` | liste de liens vers des notes de pièce **du dossier** | H | **Le bordereau** : dans l'ordre des numéros ; le tableau `N° \| Pièce \| Description` du corps fait foi. Posée par « Communiquer des pièces … ». |
 
-Corps : pas de titre (le nom de la note suffit) ; un emplacement « ajouter le contenu de l'acte ici », puis « ## Pièces » (tableau numéroté du bordereau, sans base) et « ## Correspondance » (base).
+Corps : pas de titre (le nom du dossier suffit) ; un emplacement « ajouter le contenu de l'acte ici », puis le lien « Fichier de l'acte ».
 
-## `bordereau` — `Actes/<acte>/Bordereau - <acte>.md` (ANCIEN format)
+## `bordereau` — `Actes/<acte>/Bordereau des pièces.md`
 
-Note séparée de l'ancien format (sous-dossier d'acte). Encore lue et contrôlée ; les nouveaux actes portent leur
-bordereau dans la note `acte` (propriété `pieces` + tableau). Mêmes clés :
+Note du dossier d'acte, **créée vide automatiquement** à la création de l'acte. C'est le **bordereau** : la liste
+`pieces` (liens vers les notes de pièce, dans l'ordre des numéros) + le tableau « ## Pièces » `N° | Pièce | Description`
+**qui fait foi**, posés par « Communiquer des pièces … ». Le lien `acte` pointe vers `_Acte.md` du même dossier.
 
 | Clé | Format | Orig. | Rôle |
 |---|---|---|---|
 | `dossier` | lien | H | Obligatoire. |
 | `procedure` | lien | H | Celle de l'acte (vide si l'acte est hors procédure : la numérotation continue alors dans le dossier). |
-| `acte` | lien | H | L'acte du même sous-dossier (corrigé automatiquement sinon). |
-| `date_communication` | date | H | |
-| `pieces` | liste de liens vers des notes de pièce **du dossier** | H | Dans l'ordre des numéros ; chaque lien doit mener à une pièce de ce dossier. |
+| `acte` | lien | H | `_Acte.md` du même dossier d'acte (corrigé automatiquement sinon). |
+| `date_communication` | date | H | Notification RPVA, signification, dépôt. |
+| `pieces` | liste de liens vers des notes de pièce **du dossier** | H | Dans l'ordre des numéros ; le tableau `N° \| Pièce \| Description` du corps fait foi. Posée par « Communiquer des pièces … ». |
 
-Corps : tableau `| N° | Pièce | Description |` — **les numéros sont ici et seulement ici**.
+Corps : « ## Pièces » + tableau `| N° | Pièce | Description |` — **les numéros sont ici et seulement ici**. Dans un tableau, échappe la barre du lien : `[[…/_Piece\|2018-01-25 Livret de famille]]`.
 
 ## `piece` — `Pièces/<pièce>/_Piece.md`
 
@@ -219,6 +224,16 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 | Clé | Format | Orig. | Statut | Rôle |
 |---|---|---|---|---|
 | `role` | `client` `adverse` `avocat` `expert` `notaire` `commissaire de justice` `médiateur` `assureur` `organisme` | H | actuel | Catégorie habituelle (le rôle **dans une procédure** se lit dans `_Procédure.md` / `_Dossier.md`). |
+| `civilite` | `Monsieur` `Madame` (liste fermée) | H | actuel | **Obligatoire pour `client`/`adverse`/`partie adverse`.** Civilité de la personne ; variable `{{civilite}}` des modèles d'actes. |
+| `prenom`, `nom` | texte | H | actuel | **Obligatoires pour `client`/`adverse`/`partie adverse`.** Identité de la personne. |
+| `nom_naissance` | texte | H | actuel | Nom de naissance (si différent du nom d'usage). |
+| `domicile_adresse_ligne1`, `domicile_code_postal`, `domicile_ville` | texte | H | actuel | **Obligatoires pour `client`/`adverse`/`partie adverse`.** Adresse du domicile (ligne 1, code postal, ville). |
+| `domicile_pays` | texte | H | actuel | Pays du domicile. |
+| `nationalite` | texte | H | actuel | **Obligatoire pour `client`/`adverse`/`partie adverse`.** |
+| `date_naissance` | date | H | actuel | **Obligatoire pour `client`/`adverse`/`partie adverse`.** Format AAAA-MM-JJ. |
+| `naissance_ville` | texte | H | actuel | **Obligatoire pour `client`/`adverse`/`partie adverse`.** Ville de naissance. |
+| `naissance_departement`, `naissance_pays` | texte | H | actuel | Département / pays de naissance. |
+| `profession` | texte | H | actuel | Profession. |
 | `email` | adresse | H | actuel | Lue par « Nouveau courriel » et l'import Outlook. ← `MAILCTCT` pour les clients |
 | `telephone`, `adresse` | texte | H | actuel | |
 | `cabinet` | texte ou lien | H | actuel | Avocats et intervenants. |

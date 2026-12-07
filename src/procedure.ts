@@ -3,6 +3,7 @@ import type FallkastenPlugin from "./main";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
+import { appLocale } from "./locale";
 import { LcmSettings } from "./settings";
 import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { STATUT_PROCEDURE } from "./vocabulaire";
@@ -250,7 +251,7 @@ export class NewProcedureModal extends Modal {
     const courts = (app.vault.getAbstractFileByPath(normalizePath(s.courtsFolder)) as TFolder | null)?.children
       .filter((c): c is TFile => c instanceof TFile && c.extension === "md")
       .map((c) => c.basename)
-      .sort((a, b) => a.localeCompare(b, "fr")) ?? [];
+      .sort((a, b) => a.localeCompare(b, appLocale())) ?? [];
     procedureFields(app, s, el, this.values, courts);
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
     new Setting(el).addButton((b) => b.setButtonText("Créer la procédure").setCta().onClick(() => void this.submit()));

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { computeDeadline, holidays, nonWorkingReason, parseUnit } from "../src/dates";
+import { computeDeadline, formatDate, formatDateLong, holidays, nonWorkingReason, parseUnit, weekdayName } from "../src/dates";
+import { setAppLocale } from "../src/locale";
 
 // Calcul des délais (art. 641 et 642 CPC) : une erreur ici peut faire manquer un délai fatal.
 
@@ -65,4 +66,32 @@ test("entrées invalides", () => {
   assert.equal(parseUnit("Semaines"), "semaines");
   assert.equal(parseUnit("années"), "ans");
   assert.equal(parseUnit("heures"), null);
+});
+
+test("formatDateLong : date en toutes lettres, « 1er » pour le premier du mois, entrée invalide telle quelle", () => {
+  assert.equal(formatDateLong("1959-11-15"), "15 novembre 1959");
+  assert.equal(formatDateLong("1959-11-01"), "1er novembre 1959");
+  assert.equal(formatDateLong("2024-02-29"), "29 février 2024");
+  assert.equal(formatDateLong("2026-02-29"), "2026-02-29"); // date inexistante
+  assert.equal(formatDateLong("15/11/1959"), "15/11/1959");
+  assert.equal(formatDateLong(""), "");
+});
+
+test("formatDate / weekdayName : format court et nom du jour selon la locale (fr par défaut)", () => {
+  assert.equal(formatDate("1959-11-15"), "15/11/1959");
+  assert.equal(weekdayName("1959-11-15"), "dimanche");
+  assert.equal(formatDate("pas une date"), "pas une date");
+  assert.equal(weekdayName(""), "");
+});
+
+test("locale explicite ou courante : le format suit la langue ; « 1er » réservé au français", () => {
+  assert.equal(formatDate("1959-11-15", "en-US"), "11/15/1959");
+  assert.equal(formatDateLong("1959-11-15", "en-US"), "November 15, 1959");
+  assert.equal(formatDateLong("1959-11-01", "en-US"), "November 1, 1959");
+  assert.equal(weekdayName("1959-11-15", "en-US"), "Sunday");
+  setAppLocale("en-US");
+  assert.equal(formatDate("1959-11-15"), "11/15/1959");
+  assert.equal(formatDateLong("1959-11-15"), "November 15, 1959");
+  setAppLocale("fr");
+  assert.equal(formatDate("1959-11-15"), "15/11/1959");
 });

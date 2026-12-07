@@ -1,7 +1,7 @@
 import { App, FileSystemAdapter, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { caseOfPath, createUniqueFile, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
-import { formatFR, todayISO } from "./dates";
+import { formatDate, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
 import { acteSources } from "./bordereau";
 
@@ -284,7 +284,7 @@ async function markSent(plugin: FallkastenPlugin, file: TFile, res: ScriptResult
   }
 
   if (plugin.settings.chronologieAuto) await addToChronologie(plugin, current, sentDate);
-  new Notice(`✉ Courriel envoyé le ${formatFR(sentDate)} : ${current.basename}${msgName ? " (copie .msg enregistrée)" : ""}`, 8000);
+  new Notice(`✉ Courriel envoyé le ${formatDate(sentDate)} : ${current.basename}${msgName ? " (copie .msg enregistrée)" : ""}`, 8000);
 }
 
 async function addToChronologie(plugin: FallkastenPlugin, file: TFile, date: string): Promise<void> {
@@ -436,7 +436,7 @@ export class NewMailModal extends Modal {
     return `${title}${rg ? ` - RG ${rg}` : ""} - `;
   }
 
-  /** Fichiers joignables : pièces du dossier (un sous-dossier chacune), actes (anciens sous-dossiers), pièces jointes. */
+  /** Fichiers joignables : pièces du dossier (un sous-dossier chacune), actes (un dossier par acte), pièces jointes. */
   private caseFiles(): { group: string; files: TFile[] }[] {
     if (!this.caseFolder) return [];
     const s = this.plugin.settings;
@@ -453,8 +453,6 @@ export class NewMailModal extends Modal {
     };
     const groups: { group: string; files: TFile[] }[] = [{ group: "Pièces du dossier", files: filesIn(`${root}/Pièces`, true) }];
     groups.push({ group: "Actes du dossier", files: filesIn(`${root}/Actes`, true) });
-    // ancien emplacement des actes (Procédures/<proc>/Actes/)
-    for (const p of listProcedures(this.app, s, this.caseFolder)) groups.push({ group: `${procedureLabel(p)} · Actes`, files: filesIn(`${p.path}/Actes`, true) });
     groups.push({ group: "Correspondance/pièces jointes", files: filesIn(`${root}/Correspondance/pièces jointes`, false) });
     return groups;
   }

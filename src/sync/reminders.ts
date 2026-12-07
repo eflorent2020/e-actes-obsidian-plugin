@@ -1,6 +1,6 @@
 import { Notice, TFile } from "obsidian";
 import { AgendaItem, isActive } from "../agenda";
-import { diffDays, formatFR } from "../dates";
+import { diffDays, formatDate } from "../dates";
 import type FallkastenPlugin from "../main";
 
 /** Rappel à afficher. */
@@ -35,7 +35,7 @@ export function dueReminders(
   for (const it of items) {
     if (!it.date || !isActive(it)) continue;
     const n = diffDays(it.date, today);
-    const label = `${it.caseLabel} · ${it.titre} (${formatFR(it.date)}${it.heure ? " " + it.heure : ""})`;
+    const label = `${it.caseLabel} · ${it.titre} (${formatDate(it.date)}${it.heure ? " " + it.heure : ""})`;
     const fatal = it.kind === "echeance" && it.criticite === "fatale";
 
     if (n < 0) {

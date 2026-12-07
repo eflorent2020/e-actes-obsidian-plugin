@@ -23,6 +23,8 @@ export interface FieldDef {
   from?: "people" | "clients" | "adverses" | "avocats" | "courts" | "actions";
   default?: string | number | boolean | string[] | number[];
   required?: boolean;
+  /** Obligatoire seulement si une autre clé a l'une de ces valeurs (ex. identité d'une personne : client/adverse). */
+  requiredWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
   /** Non encore validée dans AGENTS.md : écrite seulement si le réglage « propriétés proposées » est actif. */
@@ -36,11 +38,11 @@ export interface FieldDef {
 /**
  * Modèle : dossier (affaire) 1 ── 0..n procédure (1 procédure = 1 n° RG, une juridiction)
  *          dossier 1 ── 0..n pièce   : Pièces/<pièce>/ = un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
- *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>.md = UNE NOTE par acte (plus de sous-dossier) ; son fichier
- *                                      (PDF…) est une pièce du dossier, liée dans `pieces`. Ancien format Actes/<acte>/ encore lu.
+ *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>/ = UN DOSSIER par acte : _Acte.md (propriétés + contenu),
+ *                                      Bordereau des pièces.md (bordereau), Correspondances.md (base), fichier propre (PDF…).
  *          procédure 0..1 ── 0..n acte : la propriété `procedure` de l'acte (facultative : acte hors procédure)
- *          acte 1 ── 0..n pièce      : `pieces` (liste ordonnée) + tableau numéroté dans le corps = le bordereau, porté par l'acte.
- *                                      Ancien format : note `bordereau` séparée dans le dossier de l'acte (encore lue).
+ *          acte 1 ── 0..n pièce      : BORDEREAU = `pieces` (liste ordonnée) + tableau numéroté « ## Pièces » de la note
+ *                                      Bordereau des pièces.md, posé par « Communiquer des pièces… » (créé vide).
  *          pièce 0..n ── 0..n acte / procédure : propriétés CALCULÉES `actes` / `procedures` (une pièce sert plusieurs actes).
  *          correspondance 0..1 ── 1 acte / dossier / procédure : liens facultatifs (`acte`, `dossier`, `procedure`).
  */
@@ -73,6 +75,9 @@ const imp = (kind: FieldKind, extra: Partial<FieldDef> = {}): FieldDef => ({ kin
 const DOSSIER_LINK = h("link");
 const PROCEDURE_LINK = h("link");
 const TAGS = h("list", { default: [] });
+
+/** Identité d'une personne : exigée seulement pour les parties au dossier (client / adverse / partie adverse). */
+const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = { key: "role", values: ["client", "adverse", "partie adverse"] };
 
 /**
  * Matières (domaine du dossier), liste FERMÉE. Les 13 premières valeurs sont celles d'origine (ne pas les renommer :
@@ -291,23 +296,22 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date: h("date", { required: true }),
     date_communication: h("date"), // notification RPVA, signification, dépôt
     mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
-    pieces: h("list", { default: [] }), // BORDEREAU : liens vers les notes de pièce du dossier, dans l'ordre des numéros ; le tableau du corps fait foi
     tags: TAGS,
   },
   /**
-   * Bordereau de pièces d'un acte — ANCIEN FORMAT (note séparée dans le dossier de l'acte), encore lu et contrôlé.
-   * Les nouveaux actes portent leur bordereau : propriété `pieces` + tableau numéroté dans le corps de la note `acte`.
-   * C'est le bordereau qui numérote : dans une procédure (ou, hors procédure, dans le dossier), une pièce garde son
-   * numéro d'un bordereau à l'autre ; une nouvelle pièce prend le suivant.
+   * Bordereau de pièces d'un acte — note « Bordereau des pièces.md » dans le dossier d'acte (Actes/<acte>/).
+   * Porte la liste `pieces` (ordonnée) + le tableau numéroté « ## Pièces » du corps, posés par « Communiquer des pièces… ».
+   * Créé VIDE automatiquement à la création de l'acte. C'est le bordereau qui numérote (règle 3).
    */
   bordereau: {
     dossier: h("link", { required: true }),
     procedure: h("link"), // celle de l'acte (vide si l'acte est hors procédure)
-    acte: h("link", { required: true }), // l'acte du même dossier
+    acte: h("link", { required: true }), // lien vers _Acte.md du même dossier
     date_communication: h("date"),
-    pieces: h("list", { default: [] }), // liens vers les notes de pièce (Pièces/<pièce>/<pièce>.md), dans l'ordre des numéros
+    pieces: h("list", { default: [] }), // liens vers les notes de pièce du dossier, dans l'ordre des numéros ; le tableau du corps fait foi
     tags: TAGS,
   },
+
   /**
    * Pièce : note `_Piece.md` dans son sous-dossier Pièces/<pièce>/, à côté de ses fichiers (un ou plusieurs PDF, images,
    * tableurs, autres) et des conversions produites par d'autres plugins (images → PDF → OCR JSON).
@@ -330,6 +334,20 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
       open: true,
       values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme"],
     }),
+    civilite: h("enum", { values: ["Monsieur", "Madame"], required: true, requiredWhen: IDENTITE_PERSONNE }),
+    prenom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    nom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    nom_naissance: h("text"),
+    domicile_adresse_ligne1: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    domicile_code_postal: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    domicile_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    domicile_pays: h("text"),
+    nationalite: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    date_naissance: h("date", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    naissance_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
+    naissance_departement: h("text"),
+    naissance_pays: h("text"),
+    profession: h("text"),
     email: h("text"),
     telephone: h("text"),
     adresse: h("text"),
@@ -462,8 +480,13 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 export const PROCEDURES_DIR = "Procédures";
 /** Dossier des pièces de l'affaire (un sous-dossier par pièce). */
 export const PIECES_DIR = "Pièces";
-/** Dossier des actes de l'affaire : une NOTE par acte (Actes/<acte>.md) ; procédure facultative, portée par la note. */
-export const ACTES_DIR = "Actes"; // <dossier>/Actes/ (ancien emplacement, encore lu : Procédures/<proc>/Actes/)
+/** Dossier des actes de l'affaire : un DOSSIER par acte (Actes/<acte>/) ; procédure facultative, portée par _Acte.md. */
+export const ACTES_DIR = "Actes"; // <dossier>/Actes/ : un dossier par acte
+
+/** Notes du dossier d'acte (Actes/<acte>/), au nom fixe (comme _Dossier.md, _Procédure.md, _Piece.md). */
+export const ACTE_NOTE = "_Acte.md"; // propriétés de l'acte + contenu (sans pieces, sans ## Pièces ni ## Correspondance)
+export const BORDEREAU_NOTE = "Bordereau des pièces.md"; // type bordereau : pieces + tableau numéroté (créé vide)
+export const CORRESPONDANCE_NOTE = "Correspondances.md"; // note libre : base des correspondances pointant vers _Acte.md (pas de titre : le nom de la note suffit)
 
 /** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
 export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
@@ -481,6 +504,9 @@ export const PIECE_NOTE = "_Piece.md";
 /** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<pièce>]] ». */
 export const pieceLink = (caseFolder: string, pieceFolder: string): string => `[[${caseFolder}/${PIECES_DIR}/${pieceFolder}/_Piece|${pieceFolder}]]`;
 
+/** Lien vers la note d'acte _Acte.md (sans guillemets) : « [[<dossier>/Actes/<acte>/_Acte|<acte>]] ». */
+export const acteLink = (caseFolder: string, acteFolder: string): string => `[[${caseFolder}/${ACTES_DIR}/${acteFolder}/_Acte|${acteFolder}]]`;
+
 /** Catégorie d'un fichier de pièce d'après son nom ; les conversions OCR sont nommées « *.ocr.json ». */
 export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" | "ocr" | "autre" {
   const n = name.toLowerCase();
@@ -492,9 +518,6 @@ export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" 
   if (["doc", "docx", "odt", "rtf", "txt"].includes(ext)) return "texte";
   return "autre";
 }
-
-/** Nom de la note bordereau d'un acte. */
-export const bordereauName = (acteName: string): string => `Bordereau - ${acteName}`;
 
 /** Champs effectifs d'un type, dans l'ordre d'écriture. */
 export function fieldsOf(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
@@ -525,6 +548,10 @@ export interface FieldIssue {
  * utilisé par les fenêtres de saisie (`validate`) et par le contrôle des notes existantes (`checks.ts`).
  * Les propriétés calculées par le plugin (`P`) ne sont pas contrôlées.
  */
+/** La condition requiredWhen d'un champ est-elle satisfaite (champ exigé dans ce contexte) ? */
+export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
+  !f.requiredWhen || f.requiredWhen.values.includes(String(values[f.requiredWhen.key] ?? "").trim());
+
 export function fieldIssues(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): FieldIssue[] {
   const out: FieldIssue[] = [];
   const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
@@ -532,7 +559,7 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>, inc
     if (f.owner === "P") continue;
     const v = values[key];
     if (isEmpty(v)) {
-      if (f.required && f.owner === "H") add(key, "required", "valeur obligatoire.");
+      if (f.required && f.owner === "H" && meetsRequiredWhen(f, values)) add(key, "required", "valeur obligatoire.");
       continue;
     }
     if (Array.isArray(v)) continue; // listes : pas de contrôle de valeur

@@ -1,6 +1,7 @@
 import { App, Notice, SuggestModal, TFile, TFolder, normalizePath } from "obsidian";
 import { AgendaItem, caseOfPath, collectItems } from "../agenda";
-import { formatFR, todayISO } from "../dates";
+import { formatDate, todayISO } from "../dates";
+import { appLocale } from "../locale";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { procFolderFromLink, procOfPath } from "../procedure";
 import { casePieces } from "../bordereau";
@@ -55,7 +56,7 @@ export async function confirmDate(plugin: FallkastenPlugin, it: AgendaItem): Pro
   await plugin.app.fileManager.processFrontMatter(it.file, (f: Record<string, unknown>) => {
     f.date_a_verifier = false;
   });
-  new Notice(`Date confirmée : ${formatFR(it.date ?? "")}`);
+  new Notice(`Date confirmée : ${formatDate(it.date ?? "")}`);
   plugin.scheduleSync();
 }
 
@@ -124,7 +125,7 @@ function correspondanceCandidates(app: App, casesFolder: string, caseFolder: str
     if (fm?.type !== "correspondance") continue;
     out.push({ label: c.basename, sub: String(fm.objet ?? ""), file: c });
   }
-  return out.sort((a, b) => a.label.localeCompare(b.label, "fr"));
+  return out.sort((a, b) => a.label.localeCompare(b.label, appLocale()));
 }
 
 /**

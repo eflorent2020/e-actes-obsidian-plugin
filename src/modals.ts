@@ -11,7 +11,7 @@ import {
   q,
   sanitizeFileName,
 } from "./agenda";
-import { computeDeadline, DeadlineResult, formatFR, normalizeDate, nonWorkingReason, parseUnit, todayISO, Unit, weekdayFR } from "./dates";
+import { computeDeadline, DeadlineResult, formatDate, normalizeDate, nonWorkingReason, parseUnit, todayISO, Unit, weekdayName } from "./dates";
 import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
@@ -130,7 +130,7 @@ export class EcheanceModal extends Modal {
       const showWarn = () => {
         warn.empty();
         const r = this.date ? nonWorkingReason(this.date, this.plugin.settings.alsaceMoselle) : null;
-        if (r) warn.setText(`⚠ Le ${formatFR(this.date)} est un ${r}.`);
+        if (r) warn.setText(`⚠ Le ${formatDate(this.date)} est un ${r}.`);
       };
       dateInput(ds, this.date, (v) => {
         this.date = v;
@@ -210,7 +210,7 @@ export class EcheanceModal extends Modal {
       box.setText("Renseigne une durée et un point de départ.");
       return;
     }
-    box.createEl("div", { text: `→ ${weekdayFR(this.result.final)} ${formatFR(this.result.final)}`, cls: "lcm-calc-date" });
+    box.createEl("div", { text: `→ ${weekdayName(this.result.final)} ${formatDate(this.result.final)}`, cls: "lcm-calc-date" });
     box.createEl("div", { text: this.result.explication });
     box.createEl("div", { text: "Délais de distance non inclus. La note sera créée avec « date à vérifier ».", cls: "lcm-muted" });
   }

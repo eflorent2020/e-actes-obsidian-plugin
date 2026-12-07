@@ -18,3 +18,27 @@ test("valeurs par défaut : complètent les clés vides, ne remplacent pas une s
   // contrôle d'une note existante : sans withDefaults, un statut vide reste signalé
   assert.ok(validate("procedure", { ...proc, dossier: "x" }, false).some((e) => e.includes("statut")));
 });
+
+test("personne : identité obligatoire pour client/adverse seulement, facultative pour les autres rôles", () => {
+  const requis = ["civilite", "prenom", "nom", "domicile_adresse_ligne1", "domicile_code_postal", "domicile_ville", "nationalite", "date_naissance", "naissance_ville"];
+  const facultatifs = ["nom_naissance", "domicile_pays", "naissance_departement", "naissance_pays", "profession"];
+  // client / adverse / partie adverse, fiche vide → tous les obligatoires signalés, aucun facultatif
+  for (const role of ["client", "adverse", "partie adverse"]) {
+    const errs = validate("personne", { role }, false);
+    for (const k of requis) assert.ok(errs.some((e) => e.includes(`personne.${k}`)), `${k} doit être obligatoire pour ${role}`);
+    for (const k of facultatifs) assert.ok(!errs.some((e) => e.includes(`personne.${k}`)), `${k} ne doit pas être obligatoire`);
+  }
+  // autres rôles (avocat, notaire…) → identité non obligatoire
+  for (const role of ["avocat", "notaire", "expert"]) {
+    const errs = validate("personne", { role }, false);
+    for (const k of requis) assert.ok(!errs.some((e) => e.includes(`personne.${k}`)), `${k} non obligatoire pour ${role}`);
+  }
+  // fiche client remplie → plus d'erreur sur les obligatoires
+  const plein = { role: "client", civilite: "Monsieur", prenom: "Jean", nom: "Dupont", domicile_adresse_ligne1: "1 rue X", domicile_code_postal: "69006", domicile_ville: "Lyon", nationalite: "française", date_naissance: "1980-01-01", naissance_ville: "Lyon" };
+  const errs2 = validate("personne", plein, false);
+  for (const k of requis) assert.ok(!errs2.some((e) => e.includes(`personne.${k}`)), `${k} rempli ne doit plus être signalé`);
+  // date de naissance au mauvais format → signalée
+  assert.ok(validate("personne", { ...plein, date_naissance: "01/01/1980" }, false).some((e) => e.includes("personne.date_naissance")));
+  // civilité hors liste fermée → signalée
+  assert.ok(validate("personne", { ...plein, civilite: "Maître" }, false).some((e) => e.includes("personne.civilite")));
+});
