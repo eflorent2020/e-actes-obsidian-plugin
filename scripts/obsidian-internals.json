@@ -180,6 +180,11 @@
       "needle": "selfEl",
       "feature": "Recherche d'un dossier : défilement de l'explorateur jusqu'à l'affaire (facultatif : sans lui, l'affaire est dépliée sans défiler)",
       "where": "src/ui/explorer-api.ts expandFolder"
+    },
+    {
+      "needle": "metadataTypeManager",
+      "feature": "Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés",
+      "where": "src/core/obsidian-internals.ts propertyType / setPropertyType (utilisé par src/vault-init/index.ts ensurePropertyTypes) ; src/ui/diagnostic.ts"
     }
   ]
 }

@@ -76,8 +76,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `acte-header.ts` : outils de l'en-tête des notes d'acte, dans l'ordre [Word] [PDF] [baguette] (export, `src/export/` ;
     modèles d'actes, `src/modeles.ts`) — une seule fonction car `addAction` ajoute à gauche : ordre stable ;
   - `person-picker-buttons.ts` : `_Dossier.md`, bouton sur les lignes client / partie_adverse / avocat_adverse /
-    clients_associes / autres_adverses / tiers / avocat_charge, et mode_honoraires (liste du réglage « Modes
-    d'honoraires », champ `valuesSetting` du schéma, contrôlé par checks.ts) du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
+    clients_associes / autres_adverses / tiers / avocat_charge, et matiere (catalogue des matières, champ
+    `valuesCatalogue`) / mode_honoraires (réglage « Modes d'honoraires », champ `valuesSetting`) — listes contrôlées
+    par checks.ts (`proposedValues`, catalogues.ts) — du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
     commandes « Dossier : choisir … ») ; observateur limité au bloc Propriétés (redessiné par Obsidian) ;
   - `acte-folder-click.ts` : clic sur un dossier d'acte de l'explorateur → `_Acte.md` ouvert et dossier déplié
     (Ctrl+clic : nouvel onglet ; la flèche replie / déplie comme d'habitude) ;
@@ -103,6 +104,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
   fichiers dans `src/vault-init/templates/` (loader esbuild « text »), avec `{{casesFolder}}` / `{{officeFolder}}`.
+  Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés (`ensurePropertyTypes`, à chaque
+  démarrage, API interne `metadataTypeManager`).
   Réglages d'Obsidian dont le plugin dépend (`VAULT_CONFIG` : « Détecter tous les types de fichiers », pour voir les
   `.docx` exportés et les `.msg`) : appliqués **une fois par coffre** au démarrage (`vaultConfigApplied` dans data.json :
   désactivé ensuite par l'utilisateur, il n'est pas réimposé) et **à chaque** commande ; API interne

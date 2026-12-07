@@ -1,7 +1,7 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
-import { getVaultConfig, hasElectronRemote, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasVaultConfig } from "../core/obsidian-internals";
+import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
@@ -119,6 +119,11 @@ const PROBES: Probe[] = [
     id: "electron.remote",
     feature: "Export PDF en rendu simplifié (sans Word ni LibreOffice) : impression par Electron",
     run: () => (Platform.isDesktopApp ? (hasElectronRemote() ? "ok" : "absent") : "non vérifiable"),
+  },
+  {
+    id: "metadataTypeManager",
+    feature: "Type « nombre » des propriétés numériques (montant_forfait, taux_horaire…) dans le panneau Propriétés",
+    run: (app) => (hasPropertyTypes(app) ? "ok" : "absent"),
   },
   {
     id: "vault.config",

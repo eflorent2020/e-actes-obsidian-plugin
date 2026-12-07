@@ -5,7 +5,7 @@ import { validate, withDefaults } from "../src/schema";
 
 const proc = { nature: "divorce", juridiction: "", numero_rg: "", date_saisine: "2026-12-05", role_client: "", chambre: "" };
 
-test("nouvelle procédure (et première procédure de « Nouveau dossier ») : statut par défaut, pas d'erreur", () => {
+test("nouvelle procédure : statut par défaut, pas d'erreur", () => {
   // bug : « procedure.statut : valeur obligatoire » alors que statut prend « en cours » à la création
   assert.deepEqual(procedureErrors(proc, "2026-001 Test"), []);
   assert.ok(procedureErrors({ ...proc, nature: "" }, "2026-001 Test").some((e) => e.includes("nature")));

@@ -64,7 +64,6 @@ import { fakeVault } from "./helpers";
 test("modes d'honoraires : une valeur par ligne, lignes vides et doublons ignorés ; valeur par défaut", () => {
   assert.deepEqual(settingLines(" Horaire \n\nForfait\nHoraire\r\nAide Juridictionnelle\n"), ["Horaire", "Forfait", "Aide Juridictionnelle"]);
   assert.deepEqual(settingLines(DEFAULT_SETTINGS.modesHonoraires), ["Horaire", "Forfait", "Aide Juridictionnelle"]);
-  assert.deepEqual(DOSSIER_VALUE_PICKERS.map((v) => v.key), ["mode_honoraires"]);
   assert.equal(SCHEMA.dossier.mode_honoraires.valuesSetting, "modesHonoraires");
   assert.equal(SCHEMA.dossier.montant_forfait.kind, "number");
 });
@@ -78,4 +77,86 @@ test("contrôle : mode_honoraires hors de la liste des réglages signalé, avec 
     assert.equal(a.length, flagged ? 1 : 0, mode);
     if (flagged) assert.deepEqual(a[0].choices?.map((c) => c.value), ["Horaire", "Forfait", "Aide Juridictionnelle"]);
   }
+});
+
+test("montant_forfait : obligatoire seulement au forfait (casse ignorée) ; ordre des propriétés du dossier", () => {
+  const D = "10 Dossiers/2026-014 Dupont c. Dupont";
+  const issues = (fm: Record<string, unknown>) => {
+    const { app } = fakeVault({ [`${D}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-014", ...fm } } });
+    return checkLinks(app, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "montant_forfait" || (a.key === "cles" && a.message.includes("montant_forfait")));
+  };
+  assert.equal(issues({ mode_honoraires: "Forfait", montant_forfait: null }).length, 1, "forfait sans montant");
+  assert.equal(issues({ mode_honoraires: "forfait", montant_forfait: "" }).length, 1, "casse ignorée");
+  assert.equal(issues({ mode_honoraires: "Forfait" }).length, 1, "clé absente au forfait : signalée");
+  assert.equal(issues({ mode_honoraires: "Forfait", montant_forfait: 2000 }).length, 0);
+  assert.equal(issues({ mode_honoraires: "Horaire" }).length, 0, "autre mode : ni obligatoire ni exigée");
+  assert.deepEqual(
+    Object.keys(SCHEMA.dossier).slice(0, 4),
+    ["numero_dossier", "matiere", "statut", "intitule"],
+    "matière et statut sous le numéro"
+  );
+  assert.deepEqual(
+    Object.keys(SCHEMA.dossier).slice(4, 11),
+    ["avocat_charge", "client", "clients_associes", "partie_adverse", "avocat_adverse", "autres_adverses", "tiers"],
+    "personnes regroupées : avocat en charge, client, partie adverse, avocat adverse, autres adverses, tiers"
+  );
+  const keys = Object.keys(SCHEMA.dossier);
+  assert.equal(keys.indexOf("montant_forfait"), keys.indexOf("mode_honoraires") + 1, "montant_forfait à côté du mode");
+  assert.equal(keys[keys.length - 1], "cote_archive", "cote_archive en dernier");
+});
+
+test("aj_numero : obligatoire seulement à l'aide juridictionnelle (casse ignorée)", () => {
+  const D = "10 Dossiers/2026-014 Dupont c. Dupont";
+  const issues = (fm: Record<string, unknown>) => {
+    const { app } = fakeVault({ [`${D}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-014", ...fm } } });
+    return checkLinks(app, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "aj_numero" || (a.key === "cles" && a.message.includes("aj_numero")));
+  };
+  assert.equal(issues({ mode_honoraires: "Aide Juridictionnelle", aj_numero: "" }).length, 1, "AJ sans numéro");
+  assert.equal(issues({ mode_honoraires: "aide juridictionnelle" }).length, 1, "clé absente, casse ignorée");
+  assert.equal(issues({ mode_honoraires: "Aide Juridictionnelle", aj_numero: "2026/001234" }).length, 0);
+  assert.equal(issues({ mode_honoraires: "Forfait", montant_forfait: 2000 }).length, 0, "autre mode : ni obligatoire ni exigée");
+});
+
+test("taux_horaire : obligatoire seulement à l'heure (casse ignorée)", () => {
+  const D = "10 Dossiers/2026-014 Dupont c. Dupont";
+  const issues = (fm: Record<string, unknown>) => {
+    const { app } = fakeVault({ [`${D}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-014", ...fm } } });
+    return checkLinks(app, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "taux_horaire" || (a.key === "cles" && a.message.includes("taux_horaire")));
+  };
+  assert.equal(issues({ mode_honoraires: "Horaire", taux_horaire: null }).length, 1, "horaire sans taux");
+  assert.equal(issues({ mode_honoraires: "horaire" }).length, 1, "clé absente, casse ignorée");
+  assert.equal(issues({ mode_honoraires: "Horaire", taux_horaire: 200 }).length, 0);
+  assert.equal(issues({ mode_honoraires: "Forfait", montant_forfait: 2000 }).length, 0, "autre mode : ni obligatoire ni exigé");
+});
+
+// ---------------------------------------------------------------- matière : catalogue ; propriétés numériques
+
+import { numberProperties, numberTypesToSet } from "../src/vault-init";
+
+test("matiere : prise dans le catalogue des matières (code ou nom de la note) ; hors catalogue → signalée avec les codes en choix", () => {
+  const D = "10 Dossiers/2026-014 Dupont c. Dupont";
+  const cat = {
+    "60 Documentation/Matières/divorce.md": { fm: { type: "matiere", code: "divorce" } },
+    "60 Documentation/Matières/garde.md": { fm: { type: "matiere" } }, // sans code : le nom de la note
+  };
+  const issues = (matiere: string) => {
+    const { app } = fakeVault({ ...cat, [`${D}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-014", matiere } } });
+    return checkLinks(app, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "matiere");
+  };
+  assert.equal(issues("divorce").length, 0);
+  assert.equal(issues("garde").length, 0);
+  assert.equal(issues("").length, 0, "vide : pas d'anomalie de valeur");
+  const bad = issues("divorse");
+  assert.equal(bad.length, 1);
+  assert.match(bad[0].message, /n'est pas dans le catalogue/);
+  assert.deepEqual(bad[0].choices?.map((c) => c.value), ["divorce", "garde"]);
+  assert.equal(SCHEMA.dossier.matiere.valuesCatalogue, "matieres");
+  assert.equal(SCHEMA.dossier.matiere.values, undefined, "plus de liste figée dans le schéma");
+  assert.deepEqual(DOSSIER_VALUE_PICKERS.map((v) => v.key), ["matiere", "mode_honoraires"]);
+});
+
+test("propriétés numériques du schéma : type « nombre » dans Obsidian, seulement celles qui ne l'ont pas", () => {
+  assert.deepEqual(numberProperties(), ["duree", "montant_forfait", "montant_ht", "numero", "taux_horaire"]);
+  const current: Record<string, string> = { duree: "number", numero: "text" };
+  assert.deepEqual(numberTypesToSet((k) => current[k]), ["montant_forfait", "montant_ht", "numero", "taux_horaire"]);
 });

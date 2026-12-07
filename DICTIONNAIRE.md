@@ -67,7 +67,7 @@ Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Co
 | `client` | lien | H | actuel | Client principal. ← `DOSPART` rôle 1 |
 | `partie_adverse` | lien ou texte | H | actuel | Adversaire principal. ← rôle 2 |
 | `avocat_adverse` | lien | H | actuel | Avocat adverse habituel ; une procédure peut en avoir un autre. ← `P2CLEUNIK2` / `AVOPERS` |
-| `matiere` | **liste fermée** (`MATIERES` dans `schema.ts`, ci-dessous) | H | actuel | ← `TYPAFF` |
+| `matiere` | **code d'une note du catalogue des matières** (`60 Documentation/Matières`) | H | actuel | Une valeur hors catalogue est signalée (le bandeau propose les codes). Choix : bouton (liste) de la ligne dans le panneau Propriétés, commande « Dossier : choisir la matière… », liste de « Nouveau dossier ». ← `TYPAFF` |
 | `statut` | `ouvert` `en attente` `sursis` `clos` | H | actuel | ← `CLOTURE` |
 | `ouverture` | date | H | actuel | ← `DTCREE` |
 | `prochaine_audience` | date | P | actuel | Audience « à venir » la plus proche, à partir d'aujourd'hui (`Agenda/`). |
@@ -79,11 +79,11 @@ Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Co
 | `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | actuel | Parties multiples (140 dossiers multi-clients). Vides : `[]`. Choisis dans l'annuaire (bouton de la ligne dans le panneau Propriétés, ou commande « Dossier : choisir … ») : Clients, Parties adverses, Experts et intervenants. |
 | `avocat_charge` | lien (`"[[Me Martin]]"`) | H | actuel | Avocat du cabinet en charge : fiche de `40 Personnes/Avocats`, choisie comme ci-dessus ; « Nouveau dossier » y met l'avocat du réglage « Avocat par défaut ». ← `INICOL` (initiales, à faire correspondre à une fiche) |
 | `mode_honoraires` | valeur de la liste du réglage « Modes d'honoraires » (par défaut `Horaire`, `Forfait`, `Aide Juridictionnelle`) | H | actuel | Mode d'honoraires (anciennement `honoraires`) ; une valeur hors de la liste est signalée. Choix : bouton de la ligne dans le panneau Propriétés ou commande « Dossier : choisir le mode d'honoraires… ». ← `AJUR` (texte libre dans REDACTES) |
-| `taux_horaire` / `montant_forfait` | nombre (€ HT) | H | actuel | Taux horaire (honoraires au temps passé) / montant du forfait. ← `AJUR` (« 200 ht », « FO 2000 HT ») |
-| `aj_numero` | texte | H | actuel | N° de décision d'aide juridictionnelle. ← `BUFDOS` |
+| `taux_horaire` / `montant_forfait` | nombre (€ HT ; type « nombre » dans Obsidian) | H | actuel | Taux horaire (honoraires au temps passé), **obligatoire si `mode_honoraires` = Horaire** / montant du forfait, **obligatoire si `mode_honoraires` = Forfait** (casse ignorée). ← `AJUR` (« 200 ht », « FO 2000 HT ») |
+| `aj_numero` | texte | H | actuel | N° de décision d'aide juridictionnelle, **obligatoire si `mode_honoraires` = Aide Juridictionnelle** (casse ignorée). ← `BUFDOS` |
 | `cote_archive` | texte | H | actuel | Cote d'archive (dossiers clos repris). ← `COTARCH` |
 
-**Matières** (liste fermée ; une valeur hors liste est signalée et le bandeau propose la liste) :
+**Matières de départ** (`MATIERES` de `schema.ts` : amorce du catalogue des matières dans un coffre neuf ; ensuite, c'est le catalogue qui fait foi) :
 
 | Domaine | Valeurs |
 |---|---|
@@ -293,7 +293,7 @@ Catalogue des délais de procédure : une note par délai (nom de fichier = code
 
 ## `matiere` — `60 Documentation/Matières/`
 
-Catalogue des matières : une note par matière (nom de fichier = code), amorcé avec la liste `MATIERES` de `schema.ts` (59 valeurs). Même vue et mêmes outils que les autres catalogues (`src/catalogues.ts`) : `60 Documentation/Matières.base` (code, libellé, famille, nombre d'actes liés), ouverte par un clic sur le dossier ; « Nouvelle matière » ; barre en haut de la note (retour à la liste, « Supprimer la matière »). Chaque note affiche en direct, dans sa section « Actes », les actes types qui la citent (vue liée `ACTES_LIES`). Dossier : `60 Documentation/Matières` (`matieresFolder`, emplacement fixe, src/arborescence.ts). La valeur `matiere` d'un dossier reste contrôlée par la liste `MATIERES` du schéma : une matière ajoutée au catalogue doit aussi y être ajoutée.
+Catalogue des matières : une note par matière (nom de fichier = code), amorcé avec la liste `MATIERES` de `schema.ts` (59 valeurs). Même vue et mêmes outils que les autres catalogues (`src/catalogues.ts`) : `60 Documentation/Matières.base` (code, libellé, famille, nombre d'actes liés), ouverte par un clic sur le dossier ; « Nouvelle matière » ; barre en haut de la note (retour à la liste, « Supprimer la matière »). Chaque note affiche en direct, dans sa section « Actes », les actes types qui la citent (vue liée `ACTES_LIES`). Dossier : `60 Documentation/Matières` (`matieresFolder`, emplacement fixe, src/arborescence.ts). La valeur `matiere` d'un dossier est contrôlée par ce catalogue : une matière ajoutée au catalogue est aussitôt proposée et acceptée.
 
 | Clé | Format | Orig. |
 |---|---|---|

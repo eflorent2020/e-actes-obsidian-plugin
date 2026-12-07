@@ -65,6 +65,25 @@ export function setVaultConfig(app: App, key: string, value: unknown): void {
 }
 export const hasVaultConfig = (app: App): boolean => isFn(configVault(app).getConfig) && isFn(configVault(app).setConfig);
 
+// ---------------------------------------------------------------- types des propriétés (app.metadataTypeManager)
+
+type TypeManager = { getAssignedWidget?: (key: string) => string | null | undefined; setType?: (key: string, type: string) => void };
+const typeManager = (app: App) => (app as unknown as { metadataTypeManager?: TypeManager }).metadataTypeManager;
+
+/** Type d'une propriété dans le panneau Propriétés d'Obsidian (« number », « date »…), ou undefined si non assigné. */
+export function propertyType(app: App, key: string): string | undefined {
+  const tm = typeManager(app);
+  return isFn(tm?.getAssignedWidget) ? tm!.getAssignedWidget!(key) ?? undefined : undefined;
+}
+
+/** Assigne le type d'une propriété (enregistré par Obsidian dans .obsidian/types.json). Lève si l'API manque. */
+export function setPropertyType(app: App, key: string, type: string): void {
+  const tm = typeManager(app);
+  if (!isFn(tm?.setType)) throw new Error("API d'Obsidian indisponible (metadataTypeManager.setType)");
+  tm!.setType!(key, type);
+}
+export const hasPropertyTypes = (app: App): boolean => isFn(typeManager(app)?.getAssignedWidget) && isFn(typeManager(app)?.setType);
+
 // ---------------------------------------------------------------- Electron (window.electron.remote)
 
 export interface PdfWindow {

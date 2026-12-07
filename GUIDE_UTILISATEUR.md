@@ -172,10 +172,16 @@ rubrique correspondante de `40 Personnes` :
 | tiers | Experts et intervenants | plusieurs |
 | avocat_charge | Avocats | une seule fiche |
 
+**matiere** a un bouton (liste) qui propose les matières du catalogue (`60 Documentation/Matières`, la même liste que
+dans « Nouveau dossier ») ; une matière hors catalogue est signalée. Ajouter une matière au catalogue la rend aussitôt
+disponible.
+
 **mode_honoraires** a le même bouton (liste) : il propose les valeurs du réglage **Modes d'honoraires** (Paramètres →
 Fallkasten → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
-Une valeur saisie à la main hors de la liste est signalée par le contrôle des propriétés. À côté : **taux_horaire** et
-**montant_forfait** (nombres, € HT).
+Une valeur saisie à la main hors de la liste est signalée par le contrôle des propriétés. Les montants (montant_forfait,
+taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin le déclare à Obsidian au démarrage. À côté : **montant_forfait**
+(nombre, € HT, obligatoire quand le mode est « Forfait »), **taux_horaire** (nombre, € HT, obligatoire quand le mode est « Horaire ») et **aj_numero**
+(n° de décision d'aide juridictionnelle, obligatoire quand le mode est « Aide Juridictionnelle »).
 
 **Avocat par défaut** (Paramètres → Fallkasten → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.

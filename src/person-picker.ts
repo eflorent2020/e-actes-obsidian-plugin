@@ -5,7 +5,7 @@ import { NewPersonModal } from "./annuaire";
 import { notesIn, sourceFolder } from "./dossier";
 import { appLocale } from "./locale";
 import { SCHEMA, type FieldDef } from "./schema";
-import { settingLines } from "./settings";
+import { proposedValues } from "./catalogues";
 
 /**
  * Choix de personnes pour les propriétés de `_Dossier.md` qui renvoient à l'annuaire : client, partie adverse,
@@ -170,9 +170,15 @@ export function openPersonPicker(plugin: FallkastenPlugin, note: TFile, key: str
 export interface ValuePicker {
   key: string;
   label: string;
+  /** Fin du nom de la commande « Dossier : choisir … ». */
+  command: string;
 }
 
-export const DOSSIER_VALUE_PICKERS: ValuePicker[] = [{ key: "mode_honoraires", label: "Mode d'honoraires" }];
+/** Propriétés choisies dans une liste : du catalogue (matière) ou d'un réglage (mode d'honoraires). */
+export const DOSSIER_VALUE_PICKERS: ValuePicker[] = [
+  { key: "matiere", label: "Matière", command: "la matière…" },
+  { key: "mode_honoraires", label: "Mode d'honoraires", command: "le mode d'honoraires…" },
+];
 
 const NONE = "(aucun)";
 
@@ -195,12 +201,12 @@ class ValuePickerModal extends SuggestModal<string> {
   }
 }
 
-/** Ouvre le choix d'une valeur (liste du réglage du champ) pour une propriété de `_Dossier.md`. */
+/** Ouvre le choix d'une valeur (catalogue ou liste d'un réglage) pour une propriété de `_Dossier.md`. */
 export function openValuePicker(plugin: FallkastenPlugin, note: TFile, key: string): void {
-  const setting = SCHEMA.dossier[key]?.valuesSetting;
-  if (!setting) return;
-  const values = settingLines(plugin.settings[setting]);
-  if (!values.length) return void new Notice("Liste vide : complète-la dans les réglages du plugin (Dossiers).");
+  const field = SCHEMA.dossier[key];
+  const values = field ? proposedValues(plugin.app, plugin.settings, field) : null;
+  if (!values) return;
+  if (!values.length) return void new Notice(field.valuesCatalogue ? "Catalogue vide : ajoute des notes dans le dossier du catalogue." : "Liste vide : complète-la dans les réglages du plugin (Dossiers).");
   new ValuePickerModal(plugin.app, values, (v) => {
     void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
       fm[key] = v;

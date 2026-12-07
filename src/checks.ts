@@ -3,7 +3,8 @@ import type FallkastenPlugin from "./main";
 import { caseLink, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
 import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
-import { LcmSettings, settingLines } from "./settings";
+import { LcmSettings } from "./settings";
+import { proposedValues } from "./catalogues";
 import { NewProcedureModal, listProcedures, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
 import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
@@ -337,13 +338,14 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
     out.push(a);
   }
 
-  // valeurs proposées par un réglage (ex. mode_honoraires) : une valeur hors de la liste est signalée
+  // valeurs proposées par un réglage (mode_honoraires) ou un catalogue (matiere) : une valeur hors de la liste est signalée
   for (const [k, d] of fieldsOf(type)) {
-    if (!d.valuesSetting || taken.has(k) || empty(fm[k])) continue;
-    const list = settingLines(s[d.valuesSetting]);
+    if (taken.has(k) || empty(fm[k])) continue;
+    const list = proposedValues(app, s, d);
     const v = str(fm[k]);
-    if (list.length && !list.includes(v))
-      out.push({ file: f, key: k, message: `« ${k} » : « ${v} » n'est pas dans la liste des réglages (${list.join(", ")}).`, choices: list.map((x) => ({ value: x, label: x })) });
+    if (!list || !list.length || list.includes(v)) continue;
+    const where = d.valuesCatalogue ? "le catalogue" : "la liste des réglages";
+    out.push({ file: f, key: k, message: `« ${k} » : « ${v} » n'est pas dans ${where}${list.length <= 8 ? ` (${list.join(", ")})` : ""}.`, choices: list.map((x) => ({ value: x, label: x })) });
   }
 
   // liens : cassés, vers le mauvais dossier source, ou texte au lieu d'un lien

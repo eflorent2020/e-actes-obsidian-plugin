@@ -6,8 +6,8 @@ import { todayISO } from "./dates";
 import { appLocale } from "./locale";
 import { LcmSettings } from "./settings";
 import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
-import { NewProcedureValues, createProcedure, procedureErrors, procedureFields } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
+import { catalogueCodes } from "./catalogues";
 
 // ---------------------------------------------------------------- dossiers sources des listes
 
@@ -156,8 +156,6 @@ export interface NewCaseValues {
   number: number;
   intitule: string;
   values: Record<string, string>;
-  /** Première procédure (facultative : une affaire peut n'avoir aucune procédure). */
-  procedure?: NewProcedureValues | null;
 }
 
 /** Crée l'arborescence du dossier et renvoie la note _Dossier.md. */
@@ -201,10 +199,6 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
   const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm)}\n${DOSSIER_BODY}`);
-  if (v.procedure) {
-    const avocat = typeof fm.avocat_adverse === "string" ? fm.avocat_adverse : "";
-    await createProcedure(plugin, folderName, { ...v.procedure, avocat_adverse: avocat });
-  }
   if (created.length) new Notice(`Fiche(s) créée(s) : ${created.join(", ")}. Complète leurs propriétés (email, adresse…).`);
   return note;
 }
@@ -218,7 +212,6 @@ export class NewCaseModal extends Modal {
   private intitule = "";
   private intituleTouched = false;
   private v: Record<string, string> = {};
-  private proc: NewProcedureValues = { nature: "", juridiction: "", numero_rg: "", date_saisine: todayISO(), role_client: "", chambre: "" };
   private intituleInput: HTMLInputElement | null = null;
   private numberInput: HTMLInputElement | null = null;
   private errorsEl!: HTMLElement;
@@ -286,18 +279,12 @@ export class NewCaseModal extends Modal {
         });
       });
 
-    this.enumField(el, "matiere", "Matière", SCHEMA.dossier.matiere.values ?? []);
+    this.enumField(el, "matiere", "Matière", catalogueCodes(this.app, s.matieresFolder));
     this.enumField(el, "statut", "Statut", SCHEMA.dossier.statut.values ?? []);
     new Setting(el).setName("Ouverture").addText((t) => {
       t.inputEl.type = "date";
       t.setValue(this.v.ouverture).onChange((x) => (this.v.ouverture = x));
     });
-
-    new Setting(el)
-      .setName("Première procédure (facultatif)")
-      .setDesc("Laisser la nature vide pour une affaire sans procédure (conseil, amiable). Le n° RG appartient à la procédure ; d'autres procédures s'ajoutent avec « Nouvelle procédure ».")
-      .setHeading();
-    procedureFields(this.app, s, el, this.proc, notesIn(this.app, sourceFolder(s, "courts")));
 
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
     new Setting(el).addButton((b) => b.setButtonText("Créer le dossier").setCta().onClick(() => void this.submit()));
@@ -349,8 +336,6 @@ export class NewCaseModal extends Modal {
     if (!this.intitule.trim()) errors.push("Intitulé manquant.");
     const values = { ...this.v, numero_dossier: formatCaseNumber(this.year, this.number) };
     errors.push(...validate("dossier", withDefaults("dossier", values)));
-    const withProcedure = this.proc.nature.trim() !== "";
-    if (withProcedure) errors.push(...procedureErrors(this.proc, "nouveau"));
     this.errorsEl.empty();
     if (errors.length) {
       for (const e of errors) this.errorsEl.createDiv({ text: `⚠ ${e}` });
@@ -362,7 +347,6 @@ export class NewCaseModal extends Modal {
         number: this.number,
         intitule: this.intitule.trim(),
         values: this.v,
-        procedure: withProcedure ? this.proc : null,
       });
       this.close();
       await this.app.workspace.getLeaf(false).openFile(note);

@@ -66,7 +66,7 @@ export function registerCommands(plugin: FallkastenPlugin): void {
       when(`dossier-choisir-${pk.key}`, `Dossier : choisir ${pk.label.toLowerCase()}…`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openPersonPicker(p, note, pk.key))
     ),
     ...DOSSIER_VALUE_PICKERS.map((vp) =>
-      when(`dossier-choisir-${vp.key}`, `Dossier : choisir le ${vp.label.toLowerCase()}…`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
+      when(`dossier-choisir-${vp.key}`, `Dossier : choisir ${vp.command}`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
     ),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {

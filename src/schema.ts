@@ -22,6 +22,9 @@ export interface FieldDef {
   /** Valeurs proposées lues dans un réglage (une par ligne), pas dans le schéma : contrôlées par checks.ts, choisies par
    * src/person-picker.ts (ex. mode_honoraires ← réglage « Modes d'honoraires »). */
   valuesSetting?: "modesHonoraires";
+  /** Valeurs proposées : codes des notes d'un catalogue (ex. matiere ← 60 Documentation/Matières) ; contrôlées par
+   * checks.ts, choisies par src/person-picker.ts et la fenêtre « Nouveau dossier ». */
+  valuesCatalogue?: "matieres";
   /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
   from?: "people" | "clients" | "adverses" | "avocats" | "intervenants" | "courts" | "actions";
   default?: string | number | boolean | string[] | number[];
@@ -250,27 +253,28 @@ export const NATURES_ACTE = [
 export const SCHEMA: Record<NoteType, TypeSchema> = {
   dossier: {
     numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
+    matiere: h("enum", { valuesCatalogue: "matieres" }), // code d'une note du catalogue des matières (60 Documentation/Matières)
+    statut: h("enum", { values: Object.values(STATUT_DOSSIER), default: STATUT_DOSSIER.OUVERT, required: true }),
     intitule: h("text"), // = nom du dossier sans le numéro (« Client c. Adversaire ») ; le nom du dossier fait foi pour les liens
+    // personnes : choisies dans l'annuaire (src/person-picker.ts : bouton du panneau Propriétés, commandes « Dossier : choisir … »)
+    avocat_charge: h("link", { from: "avocats" }), // lien vers la fiche de l'avocat du cabinet en charge (40 Personnes/Avocats)
     client: h("link", { from: "clients", required: true }),
+    clients_associes: h("list", { from: "clients", default: [] }), // liens vers les autres clients (dossier à plusieurs clients)
     partie_adverse: h("link", { from: "adverses", allowText: true }),
     avocat_adverse: h("link", { from: "avocats" }),
-    matiere: h("enum", { values: MATIERES }), // liste fermée : une faute de frappe est signalée
-    statut: h("enum", { values: Object.values(STATUT_DOSSIER), default: STATUT_DOSSIER.OUVERT, required: true }),
+    autres_adverses: h("list", { from: "adverses", default: [] }), // liens vers les autres parties adverses
+    tiers: h("list", { from: "intervenants", default: [] }), // liens vers les autres intervenants (experts, notaires…)
     prochaine_audience: p("date", { optional: false }),
     prochaine_echeance: p("date", { optional: false }), // CALCULÉ : échéance à venir la plus proche
     echeance_en_retard: p("date", { optional: false }), // CALCULÉ : échéance dépassée non faite la plus ancienne
     ouverture: h("date", { required: true }),
-    // choisis dans l'annuaire (src/person-picker.ts : bouton du panneau Propriétés, commandes « Dossier : choisir … »)
-    clients_associes: h("list", { from: "clients", default: [] }), // liens vers les autres clients (dossier à plusieurs clients)
-    autres_adverses: h("list", { from: "adverses", default: [] }), // liens vers les autres parties adverses
-    tiers: h("list", { from: "intervenants", default: [] }), // liens vers les autres intervenants (experts, notaires…)
-    avocat_charge: h("link", { from: "avocats" }), // lien vers la fiche de l'avocat du cabinet en charge (40 Personnes/Avocats)
+    // honoraires
     mode_honoraires: h("enum", { open: true, valuesSetting: "modesHonoraires" }), // liste du réglage « Modes d'honoraires »
-    taux_horaire: h("number"), // € HT
-    montant_forfait: h("number"), // € HT (honoraires au forfait)
-    aj_numero: h("text"), // n° de décision d'aide juridictionnelle
-    cote_archive: h("text"), // cote d'archive (dossiers clos repris)
+    montant_forfait: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["forfait"] } }), // € HT, obligatoire au forfait
+    taux_horaire: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["horaire"] } }), // € HT, obligatoire à l'heure
+    aj_numero: h("text", { required: true, requiredWhen: { key: "mode_honoraires", values: ["aide juridictionnelle"] } }), // n° de décision d'AJ, obligatoire à l'aide juridictionnelle
     tags: TAGS,
+    cote_archive: h("text"), // cote d'archive (dossiers clos repris) ; en dernier
   },
   procedure: {
     dossier: h("link", { required: true }),
@@ -550,8 +554,9 @@ export interface FieldIssue {
  * Les propriétés calculées par le plugin (`P`) ne sont pas contrôlées.
  */
 /** La condition requiredWhen d'un champ est-elle satisfaite (champ exigé dans ce contexte) ? */
+/** Condition `requiredWhen` remplie (comparaison sans tenir compte de la casse : « Forfait » = « forfait »). (testée) */
 export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
-  !f.requiredWhen || f.requiredWhen.values.includes(String(values[f.requiredWhen.key] ?? "").trim());
+  !f.requiredWhen || f.requiredWhen.values.map((v) => v.toLowerCase()).includes(String(values[f.requiredWhen.key] ?? "").trim().toLowerCase());
 
 export function fieldIssues(type: NoteType, values: Record<string, unknown>): FieldIssue[] {
   const out: FieldIssue[] = [];

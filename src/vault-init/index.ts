@@ -10,8 +10,9 @@ import echeancesBase from "./templates/Échéances.base";
 import proceduresBase from "./templates/Procédures.base";
 import roleBase from "./templates/Rôle.base";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
-import { getVaultConfig, hasVaultConfig, setVaultConfig } from "../core/obsidian-internals";
+import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
+import { SCHEMA } from "../schema";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -160,6 +161,37 @@ export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApp
   return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
 }
 
+/** Propriétés numériques du schéma (tous types de notes), à déclarer « nombre » dans Obsidian. (fonction pure, testée) */
+export function numberProperties(): string[] {
+  const keys = new Set<string>();
+  for (const fields of Object.values(SCHEMA)) for (const [k, f] of Object.entries(fields)) if (f.kind === "number") keys.add(k);
+  return [...keys].sort();
+}
+
+/** Propriétés dont le type Obsidian n'est pas encore « number ». (fonction pure, testée) */
+export function numberTypesToSet(current: (key: string) => string | undefined): string[] {
+  return numberProperties().filter((k) => current(k) !== "number");
+}
+
+/**
+ * Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés d'Obsidian (saisie numérique,
+ * tri) : appliqué à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
+ */
+export function ensurePropertyTypes(app: App): { changed: string[]; failed: string[] } {
+  if (!hasPropertyTypes(app)) return { changed: [], failed: ["types des propriétés (API d'Obsidian indisponible)"] };
+  const changed: string[] = [];
+  const failed: string[] = [];
+  for (const k of numberTypesToSet((key) => propertyType(app, key))) {
+    try {
+      setPropertyType(app, k, "number");
+      changed.push(k);
+    } catch (e) {
+      failed.push(`${k} (${(e as Error).message})`);
+    }
+  }
+  return { changed, failed };
+}
+
 /** Crée les éléments absents. Renvoie les chemins créés et les échecs (jamais d'exception). */
 export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ created: string[]; failed: string[] }> {
   const created: string[] = [];
@@ -212,6 +244,9 @@ export class VaultInit {
     const config = ensureVaultConfig(p.app, p.state, verbose);
     if (config.settingsDirty) await p.saveSettings();
     failed.push(...config.failed);
+    const types = ensurePropertyTypes(p.app);
+    failed.push(...types.failed);
+    if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);
     if (config.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${config.changed.join(" ; ")}`);
     if (failed.length) await p.log("warn", "structure", `non créé : ${failed.join(" ; ")}`);

@@ -1,8 +1,8 @@
 import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import type { LcmSettings } from "./settings";
+import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
-import { NoteType, SCHEMA, renderFrontmatter } from "./schema";
+import { FieldDef, NoteType, SCHEMA, renderFrontmatter } from "./schema";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, PEOPLE_FOLDERS } from "./annuaire";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
@@ -308,6 +308,19 @@ export function catalogueFileName(code: string): string {
 export function catalogueFiles(app: App, folder: string): TFile[] {
   const dir = normalizePath(folder);
   return dir ? app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(dir + "/")) : [];
+}
+
+/** Codes d'un catalogue : propriété `code` de chaque note, à défaut son nom ; sans doublon, triés. */
+export function catalogueCodes(app: App, folder: string): string[] {
+  const codes = catalogueFiles(app, folder).map((f) => String(app.metadataCache.getFileCache(f)?.frontmatter?.code ?? "").trim() || f.basename);
+  return [...new Set(codes)].sort((a, b) => a.localeCompare(b));
+}
+
+/** Valeurs proposées d'un champ (liste d'un réglage ou codes d'un catalogue), ou null s'il n'en a pas. */
+export function proposedValues(app: App, s: LcmSettings, d: FieldDef): string[] | null {
+  if (d.valuesSetting) return settingLines(s[d.valuesSetting]);
+  if (d.valuesCatalogue === "matieres") return catalogueCodes(app, s.matieresFolder);
+  return null;
 }
 
 /** Catalogue dont cette note est un élément (dossier + `type`), ou null. */
