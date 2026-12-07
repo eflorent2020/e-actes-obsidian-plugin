@@ -11,6 +11,7 @@ import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { acteNoteOf, NewModeleModal, openActeWizard } from "../modeles";
 import { exportActe } from "../export";
+import { DOSSIER_PERSON_PICKERS, caseNoteOf, openPersonPicker } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
@@ -60,6 +61,10 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     when("appliquer-modele", "Appliquer un modèle à l'acte (remplace le corps)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => openActeWizard(p, f)),
     when("exporter-acte-docx", "Exporter l'acte en Word (.docx)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "docx")),
     when("exporter-acte-pdf", "Exporter l'acte en PDF", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "pdf")),
+    // _Dossier.md : personnes choisies dans l'annuaire (aussi bouton du panneau Propriétés, ui/person-picker-buttons.ts)
+    ...DOSSIER_PERSON_PICKERS.map((pk) =>
+      when(`dossier-choisir-${pk.key}`, `Dossier : choisir ${pk.label.toLowerCase()}…`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openPersonPicker(p, note, pk.key))
+    ),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",

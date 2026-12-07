@@ -1,4 +1,4 @@
-import { Debouncer, debounce } from "obsidian";
+import { Debouncer, Notice, debounce } from "obsidian";
 import { AgendaItem, caseAgendaDates, caseOfPath, collectItems, inFolder, isActive, listCases } from "../agenda";
 import { normalizeDate, todayISO } from "../dates";
 import { Anomaly, checkLinks, removeBanners, renderBanners } from "../checks";
@@ -9,6 +9,7 @@ import type FallkastenPlugin from "../main";
 import { dueReminders, showReminders } from "./reminders";
 import { StatusBar } from "./status-bar";
 import { IcsExport } from "./ics-export";
+import { systemPathMoved } from "../arborescence";
 
 /**
  * Synchronisation : le coffre est la source de vérité, le plugin en recalcule les dérivés.
@@ -51,8 +52,13 @@ export class SyncEngine {
     p.app.workspace.onLayoutReady(() => p.registerEvent(p.app.vault.on("create", (f) => relevant(f.path) && this.schedule())));
     p.registerEvent(
       p.app.vault.on("rename", (f, old) => {
-        const retargeted = p.store.retarget(old, f.path);
-        if (retargeted || relevant(f.path) || relevant(old)) this.schedule();
+        // emplacements du coffre fixes (src/arborescence.ts) : un dossier système renommé n'est pas suivi
+        const moved = systemPathMoved(old);
+        if (moved) {
+          new Notice(`⚠ Fallkasten : « ${old} » a été renommé ou déplacé en « ${f.path} ». Le plugin attend « ${moved} » (emplacement fixe) : remets-le en place.`, 0);
+          void p.log("warn", "arborescence", `${old} → ${f.path} (attendu : ${moved})`);
+        }
+        if (relevant(f.path) || relevant(old)) this.schedule();
       })
     );
     // bandeau de correction affiché dans la note ouverte

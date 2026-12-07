@@ -19,6 +19,8 @@ export function sourceFolder(s: LcmSettings, from: NonNullable<FieldDef["from"]>
       return normalizePath(`${s.peopleFolder}/Parties adverses`);
     case "avocats":
       return normalizePath(`${s.peopleFolder}/Avocats`);
+    case "intervenants":
+      return normalizePath(`${s.peopleFolder}/Experts et intervenants`);
     case "courts":
       return normalizePath(s.courtsFolder);
     case "actions":
@@ -66,7 +68,10 @@ export class NameSuggest extends AbstractInputSuggest<string> {
 
 const CASE_RE = /^(\d{4})-(\d{3,4})(?:\s|$)/;
 
-/** Numéros déjà pris pour une année : 10 Dossiers, 70 Archives/Dossiers/<toute année>, propriétés des _Dossier, réservations. */
+/**
+ * Numéros déjà pris pour une année : dossiers de 10 Dossiers, dossiers archivés (70 Archives, toute année),
+ * propriétés `numero_dossier` et `numdos_legacy` (ancien numéro REDACTES) des notes _Dossier. (testée)
+ */
 export function takenNumbers(app: App, s: LcmSettings, year: string): Set<number> {
   const taken = new Set<number>();
   const add = (y: string, n: number) => y === year && n > 0 && taken.add(n);
@@ -94,15 +99,10 @@ export function takenNumbers(app: App, s: LcmSettings, year: string): Set<number
     const legacy = /^(\d{4})(\d{4})$/.exec(String(fm.numdos_legacy ?? "").trim());
     if (legacy) add(legacy[1], parseInt(legacy[2], 10));
   }
-  // réservations « AAAA-NNN » : tous les numéros jusqu'à NNN sont pris (ex. numérotation REDACTES non reprise)
-  for (const r of s.numerosReserves.split(/[,; ]+/)) {
-    const m = /^(\d{4})-(\d{1,4})$/.exec(r.trim());
-    if (m && m[1] === year) for (let i = 1; i <= parseInt(m[2], 10); i++) taken.add(i);
-  }
   return taken;
 }
 
-/** Numéro proposé pour un nouveau dossier : plus grand numéro pris de l'année + 1 (1 si aucun). (fonction pure) */
+/** Numéro proposé pour un nouveau dossier : plus grand numéro pris de l'année + 1 (1 si aucun) ; jamais un numéro pris. (fonction pure, testée) */
 export function nextNumber(taken: Set<number>): number {
   let max = 0;
   for (const n of taken) if (n > max) max = n;
@@ -163,6 +163,17 @@ export interface NewCaseValues {
 }
 
 /** Crée l'arborescence du dossier et renvoie la note _Dossier.md. */
+/**
+ * `avocat_charge` d'un nouveau dossier : valeur déjà saisie, sinon l'avocat par défaut (réglage) en lien si sa fiche
+ * existe, sinon vide. (fonction pure, testée)
+ */
+export function defaultAvocatCharge(current: unknown, defaultName: string, exists: (name: string) => boolean): string {
+  const cur = typeof current === "string" ? current.trim() : "";
+  if (cur) return cur;
+  const name = defaultName.trim();
+  return name && exists(name) ? asLink(name) : "";
+}
+
 export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Promise<TFile> {
   const { app, settings: s } = plugin;
   const numero = formatCaseNumber(v.year, v.number);
@@ -184,6 +195,8 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
   }
   const adv = (v.values.partie_adverse ?? "").trim();
   fm.partie_adverse = adv && app.metadataCache.getFirstLinkpathDest(adv, "") ? asLink(adv) : adv;
+  // avocat du cabinet en charge : réglage « Avocat par défaut », si sa fiche existe toujours
+  fm.avocat_charge = defaultAvocatCharge(fm.avocat_charge, s.avocatParDefaut, (n) => !!app.metadataCache.getFirstLinkpathDest(n, ""));
 
   // arborescence et note produites par le code (aucun modèle) ; pas de Chronologie.md (2026-12-05 : seuls les dossiers
   // importés de REDACTES en ont une, avec l'historique de l'agenda ; les ajouts de lignes l'ignorent si elle manque)
@@ -240,7 +253,7 @@ export class NewCaseModal extends Modal {
 
     new Setting(el)
       .setName("Numéro")
-      .setDesc("Numéro suivant : plus grand numéro de l'année + 1 (10 Dossiers, Archives, numéros réservés).")
+      .setDesc("Numéro suivant : plus grand numéro de l'année + 1 (10 Dossiers et Archives) ; un numéro déjà pris est refusé.")
       .addText((t) => {
         t.inputEl.size = 6;
         t.setValue(this.year).onChange((x) => {

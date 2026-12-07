@@ -129,3 +129,10 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .fk-catalog-bar { display: flex; gap: 0.5em; justify-content: space-between; align-items: center; padding: 0.4em var(--file-margins, 1em); border-bottom: 1px solid var(--background-modifier-border); }
 .fk-catalog-bar button { display: inline-flex; gap: 0.35em; align-items: center; }
 .fk-catalog-bar button svg { width: var(--icon-s); height: var(--icon-s); }
+
+/* _Dossier.md : choix dans l'annuaire (src/person-picker.ts, ui/person-picker-buttons.ts) */
+.fk-person-pick { align-self: center; margin-left: 4px; flex: 0 0 auto; }
+.fk-picker-search { width: 100%; margin-bottom: 8px; }
+.fk-picker-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.fk-picker-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.fk-picker-row:hover { background: var(--background-modifier-hover); }

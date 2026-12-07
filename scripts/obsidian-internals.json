@@ -9,7 +9,7 @@
     {
       "needle": "data-property-key",
       "feature": "Suggestion du fichier principal dans les propriétés d'une pièce",
-      "where": "src/ui/main-file-suggest.ts editedPropertyKey / onTrigger (attribut de .metadata-property, via editor.cm.dom)"
+      "where": "src/ui/main-file-suggest.ts editedPropertyKey / onTrigger (attribut de .metadata-property, via editor.cm.dom) ; src/ui/person-picker-buttons.ts (boutons de choix des propriétés de _Dossier.md)"
     },
     {
       "needle": "requestSort",
@@ -24,7 +24,7 @@
     {
       "needle": "setCollapsed",
       "feature": "Repli de 10 Dossiers quand aucun dossier n'est ouvert",
-      "where": "src/ui/explorer-api.ts collapseFolders"
+      "where": "src/ui/explorer-api.ts collapseFolders, expandFolder (recherche d'un dossier : affaire dépliée, ui/explorer-toolbar.ts)"
     },
     {
       "needle": "nav-header",
@@ -175,6 +175,11 @@
       "needle": "@electron/remote",
       "feature": "Export PDF en rendu simplifié (sans Word ni LibreOffice) : window.electron.remote.BrowserWindow + printToPDF",
       "where": "src/core/obsidian-internals.ts electronRemote (utilisé par src/export/pdf-electron.ts, src/export/pdf.ts)"
+    },
+    {
+      "needle": "selfEl",
+      "feature": "Recherche d'un dossier : défilement de l'explorateur jusqu'à l'affaire (facultatif : sans lui, l'affaire est dépliée sans défiler)",
+      "where": "src/ui/explorer-api.ts expandFolder"
     }
   ]
 }

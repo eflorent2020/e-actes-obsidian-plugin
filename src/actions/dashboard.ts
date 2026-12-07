@@ -1,7 +1,7 @@
 import { App, Notice, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
 import { leafFile } from "../core/obsidian-internals";
 
-/** Tableau de bord d'agenda (fichier .base du réglage `sidebarDashboard`). */
+/** Tableau de bord d'agenda (fichier .base du dossier `sidebarDashboard` (src/arborescence.ts)). */
 
 const shownFile = leafFile;
 
@@ -9,7 +9,7 @@ const shownFile = leafFile;
 export async function openDashboard(app: App, dashboardPath: string): Promise<void> {
   const { workspace, vault } = app;
   const file = vault.getAbstractFileByPath(normalizePath(dashboardPath));
-  if (!(file instanceof TFile)) return void new Notice(`Tableau de bord introuvable : ${dashboardPath} (réglage « Tableau de bord de l'agenda »).`);
+  if (!(file instanceof TFile)) return void new Notice(`Tableau de bord introuvable : ${dashboardPath} (emplacement fixe, src/arborescence.ts).`);
   let leaf: WorkspaceLeaf | null = null;
   workspace.iterateAllLeaves((l) => {
     if (!leaf && shownFile(l)?.path === file.path && l.getRoot() === workspace.rootSplit) leaf = l;

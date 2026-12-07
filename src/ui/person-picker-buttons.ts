@@ -1,0 +1,83 @@
+import { MarkdownView, setIcon } from "obsidian";
+import { DOSSIER_PERSON_PICKERS, openPersonPicker } from "../person-picker";
+import { caseOfPath } from "../agenda";
+import type { UiContext, UiFeature } from "./feature";
+
+/**
+ * Bouton de choix sur les lignes « clients_associes », « autres_adverses », « tiers », « avocat_charge » du panneau
+ * Propriétés d'un `_Dossier.md` : ouvre la fenêtre de choix dans la rubrique de l'annuaire (src/person-picker.ts).
+ *
+ * Repère : attribut interne `data-property-key` de `.metadata-property` (déjà utilisé et vérifié par diagnostic.ts,
+ * scripts/obsidian-internals.json ; absent → pas de bouton, les commandes « Dossier : choisir … » restent).
+ * Obsidian redessine le panneau à chaque modification : un observateur limité au bloc Propriétés remet les boutons.
+ * Retirés en pause.
+ */
+
+const BTN = "fk-person-pick";
+
+export class PersonPickerButtons implements UiFeature {
+  private observers = new Map<HTMLElement, MutationObserver>();
+
+  constructor(private ctx: UiContext) {}
+
+  register(): void {
+    const p = this.ctx.plugin;
+    const later = () => window.setTimeout(() => this.apply(), 50);
+    p.registerEvent(p.app.workspace.on("file-open", later));
+    p.registerEvent(p.app.workspace.on("layout-change", later));
+    p.registerEvent(p.app.metadataCache.on("changed", (f) => f.name === "_Dossier.md" && later()));
+  }
+
+  apply(): void {
+    const p = this.ctx.plugin;
+    const seen = new Set<HTMLElement>();
+    p.app.workspace.iterateAllLeaves((leaf) => {
+      if (!(leaf.view instanceof MarkdownView)) return;
+      const view = leaf.view;
+      const file = view.file;
+      const box = view.containerEl.querySelector<HTMLElement>(".metadata-container");
+      const eligible = this.ctx.active && !!file && file.name === "_Dossier.md" && caseOfPath(file.path, p.settings) !== null;
+      if (!box || !eligible) {
+        view.containerEl.querySelectorAll(`.${BTN}`).forEach((b) => b.remove());
+        return;
+      }
+      seen.add(box);
+      this.decorate(view, box);
+      if (!this.observers.has(box)) {
+        const obs = new MutationObserver(() => this.decorate(view, box));
+        obs.observe(box, { childList: true, subtree: true });
+        this.observers.set(box, obs);
+      }
+    });
+    // blocs Propriétés qui ne sont plus affichés (onglet fermé, autre note) : observateur arrêté
+    for (const [box, obs] of this.observers) {
+      if (!seen.has(box)) {
+        obs.disconnect();
+        this.observers.delete(box);
+      }
+    }
+  }
+
+  /** Pose les boutons manquants (idempotent : l'ajout d'un bouton ne relance rien). */
+  private decorate(view: MarkdownView, box: HTMLElement): void {
+    const file = view.file;
+    if (!file || file.name !== "_Dossier.md" || !this.ctx.active) return;
+    for (const picker of DOSSIER_PERSON_PICKERS) {
+      const row = box.querySelector<HTMLElement>(`.metadata-property[data-property-key="${picker.key}"]`);
+      if (!row || row.querySelector(`.${BTN}`)) continue;
+      const btn = row.createDiv({ cls: `${BTN} clickable-icon`, attr: { "aria-label": `Choisir : ${picker.label}` } });
+      setIcon(btn, picker.multiple ? "users" : "user");
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (view.file) openPersonPicker(this.ctx.plugin, view.file, picker.key);
+      });
+    }
+  }
+
+  dispose(): void {
+    for (const obs of this.observers.values()) obs.disconnect();
+    this.observers.clear();
+    document.querySelectorAll(`.${BTN}`).forEach((b) => b.remove());
+  }
+}

@@ -42,3 +42,19 @@ test("personne : identité obligatoire pour client/adverse seulement, facultativ
   // civilité hors liste fermée → signalée
   assert.ok(validate("personne", { ...plein, civilite: "Maître" }, false).some((e) => e.includes("personne.civilite")));
 });
+
+// ---------------------------------------------------------------- propriétés validées le 2026-12-07 (anciennement « proposées »)
+
+import { fieldsOf, renderFrontmatter } from "../src/schema";
+
+test("propriétés validées : écrites dans les nouvelles notes même sans « Propriétés proposées »", () => {
+  const keys = (t: Parameters<typeof fieldsOf>[0]) => fieldsOf(t, false).map(([k]) => k);
+  for (const k of ["clients_associes", "autres_adverses", "tiers", "avocat_charge", "mode_honoraires", "taux_horaire", "aj_numero", "cote_archive"]) assert.ok(keys("dossier").includes(k), k);
+  for (const k of ["nature", "barreau", "formule_politesse"]) assert.ok(keys("personne").includes(k), k);
+  assert.ok(keys("juridiction").includes("alias"));
+  assert.ok(!keys("dossier").includes("honoraires"), "renommée mode_honoraires");
+  assert.ok(!keys("dossier").includes("numdos_legacy") && !keys("personne").includes("id_redactes"), "clés de reprise REDACTES : toujours proposées");
+  const fm = renderFrontmatter("dossier", { numero_dossier: "2026-047" }, false);
+  assert.match(fm, /\nclients_associes: \[\]\n/);
+  assert.match(fm, /\nmode_honoraires: *\n/);
+});

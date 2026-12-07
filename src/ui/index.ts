@@ -12,6 +12,8 @@ import { SidebarButtons } from "./sidebar-buttons";
 import { PropertiesFold } from "./properties-fold";
 import { MainFileSuggest } from "./main-file-suggest";
 import { ActeHeader } from "./acte-header";
+import { ActeFolderClick } from "./acte-folder-click";
+import { PersonPickerButtons } from "./person-picker-buttons";
 import { UiDiagnostic } from "./diagnostic";
 import { AgendaFilterButton } from "./agenda-filter-button";
 import { renderUiSettings } from "./settings-section";
@@ -32,6 +34,8 @@ export { OWN_MENU_SECTION } from "./menu-hiding";
  *   properties-fold.ts   propriétés repliées (Alt+P)
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
  *   acte-header.ts       en-tête des notes d'acte : export Word / PDF (src/export/) et « baguette » (src/modeles.ts)
+ *   acte-folder-click.ts  clic sur un dossier d'acte : ouvre _Acte.md et déplie le dossier
+ *   person-picker-buttons.ts  _Dossier.md : bouton de choix dans l'annuaire (clients associés, tiers…)
  *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
  *   explorer-api.ts      SEUL accès à l'API interne de l'explorateur
@@ -62,6 +66,8 @@ export class UiControl implements UiContext {
       this.propertiesFold,
       new MainFileSuggest(this),
       new ActeHeader(this),
+      new ActeFolderClick(this),
+      new PersonPickerButtons(this),
       new AgendaFilterButton(this),
       new UiDiagnostic(plugin),
     ];

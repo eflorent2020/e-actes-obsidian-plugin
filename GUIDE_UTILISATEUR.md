@@ -47,8 +47,9 @@ retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
 - L'initialisation active aussi le réglage d'Obsidian **« Détecter tous les types de fichiers »** (Paramètres → Fichiers et
   liens) : les fichiers Word (`.docx`, modèles et exports), Outlook (`.msg`) et autres sont visibles dans l'explorateur.
   Au démarrage, c'est fait une seule fois par coffre : si vous le désactivez ensuite, il n'est réactivé que par la commande.
-- Les noms suivent les réglages (Paramètres → Fallkasten) : un dossier renommé n'est pas recréé
-  sous l'ancien nom.
+- Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
+  dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
+  Obsidian, une notice le signale : remettez-le en place, sinon le plugin le recréera vide au démarrage suivant.
 - Plugin en pause : pas de création au démarrage (la commande reste disponible).
 
 ## Clic droit dans un dossier
@@ -118,8 +119,8 @@ Pour générer un acte à partir d'un modèle du cabinet :
 
 1. Ouvrez la note d'acte `_Acte.md` : un outil **baguette magique** apparaît en haut à droite de la note, à côté du
    bouton « Éditer ». Commande équivalente : « Appliquer un modèle à l'acte (remplace le corps) ».
-2. Cliquez : la fenêtre liste les modèles du dossier **Modèles d'actes** (réglage, par défaut
-   `60 Documentation/Modèles/Actes/`). Choisissez-en un.
+2. Cliquez : la fenêtre liste les modèles du dossier **Modèles d'actes**
+   (`60 Documentation/Modèles/Actes/`). Choisissez-en un.
 3. Confirmez (« Remplacer le corps ») : le **corps de l'acte est remplacé** par le texte du modèle ; les
    **propriétés de la note sont conservées**. Le contenu précédent du corps est perdu : vérifiez avant de confirmer.
 
@@ -155,14 +156,39 @@ dans l'acte). La note est créée vide (`type: documentation`, `tags: []`) dans 
 Le frontmatter du modèle n'est pas copié dans l'acte. Le rendu est fait directement par le plugin ; Templater
 servira aux modèles avancés (prévu).
 
+## Personnes d'un dossier : choix dans l'annuaire
+
+Dans `_Dossier.md`, les propriétés **clients_associes**, **autres_adverses**, **tiers** et **avocat_charge** ont un
+petit bouton (silhouettes) au bout de leur ligne, dans le panneau Propriétés. Il ouvre la liste des fiches de la
+rubrique correspondante de `40 Personnes` :
+
+| Propriété | Rubrique | Choix |
+|---|---|---|
+| clients_associes | Clients (sans le client principal) | plusieurs |
+| autres_adverses | Parties adverses (sans la partie adverse principale) | plusieurs |
+| tiers | Experts et intervenants | plusieurs |
+| avocat_charge | Avocats | une seule fiche |
+
+**Avocat par défaut** (Paramètres → Fallkasten → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
+dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
+
+Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
+(rouvrez ensuite la liste pour la choisir). Mêmes choix par les commandes « Dossier : choisir … » (Ctrl+P), depuis
+n'importe quelle note du dossier — utile si la ligne de la propriété n'existe pas encore dans la note.
+
+## Ouvrir un acte depuis l'explorateur
+
+Un clic sur le dossier d'un acte (`Actes/<acte>/`) ouvre sa note `_Acte.md` et déplie le dossier (bordereau,
+correspondances, fichier de l'acte). Ctrl+clic : la note s'ouvre dans un nouvel onglet. La petite flèche à gauche du
+dossier garde son rôle habituel : replier ou déplier sans rien ouvrir.
+
 ## Exporter un acte en Word ou en PDF
 
 Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
 **Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
 « Exporter l'acte en PDF ».
 
-1. Cliquez : la fenêtre liste les **modèles Word du cabinet** (`60 Documentation/Modèles/Présentations/`, réglage
-   « Modèles Word (export) »). Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une
+1. Cliquez : la fenêtre liste les **modèles Word du cabinet** (`60 Documentation/Modèles/Présentations/`). Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une
    mise en page simple (A4, Times 12, sans en-tête du cabinet).
 2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
    s'affiche (« Annuler » par défaut).
@@ -216,7 +242,8 @@ La barre au-dessus de l'explorateur contient, avant « Révéler automatiquement
 
 - **+** (coloré) : **Nouveau dossier** (ouvre le formulaire de création ; aussi par Ctrl+P → « Nouveau dossier »).
 - **Rechercher un dossier…** : taper une partie du numéro, de l'intitulé, du client ou de la partie adverse,
-  puis choisir : la fiche `_Dossier.md` du dossier s'ouvre.
+  puis choisir (ou Entrée) : la fiche `_Dossier.md` du dossier s'ouvre, et l'explorateur de gauche s'ouvre sur le
+  dossier, déplié.
 - **Œil** : affichage de `10 Dossiers`.
   - œil ouvert : tous les dossiers sont listés ;
   - œil barré : seul le **dossier ouvert** est listé (celui de la note affichée ; un seul à la fois).

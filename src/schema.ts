@@ -20,7 +20,7 @@ export interface FieldDef {
   /** Enum : true = valeurs libres acceptées en plus de la liste. */
   open?: boolean;
   /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
-  from?: "people" | "clients" | "adverses" | "avocats" | "courts" | "actions";
+  from?: "people" | "clients" | "adverses" | "avocats" | "intervenants" | "courts" | "actions";
   default?: string | number | boolean | string[] | number[];
   required?: boolean;
   /** Obligatoire seulement si une autre clé a l'une de ces valeurs (ex. identité d'une personne : client/adverse). */
@@ -260,14 +260,15 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     echeance_en_retard: p("date", { optional: false }), // CALCULÉ : échéance dépassée non faite la plus ancienne
     ouverture: h("date", { required: true }),
     numdos_legacy: imp("text", { proposed: true, optional: false }),
-    clients_associes: h("list", { proposed: true, default: [] }),
-    autres_adverses: h("list", { proposed: true, default: [] }),
-    tiers: h("list", { proposed: true, default: [] }),
-    avocat_charge: h("text", { proposed: true }),
-    honoraires: h("enum", { proposed: true, values: ["horaire", "forfait", "aj"] }),
-    taux_horaire: h("number", { proposed: true }),
-    aj_numero: h("text", { proposed: true }),
-    cote_archive: imp("text", { proposed: true }),
+    // choisis dans l'annuaire (src/person-picker.ts : bouton du panneau Propriétés, commandes « Dossier : choisir … »)
+    clients_associes: h("list", { from: "clients", default: [] }), // liens vers les autres clients (dossier à plusieurs clients)
+    autres_adverses: h("list", { from: "adverses", default: [] }), // liens vers les autres parties adverses
+    tiers: h("list", { from: "intervenants", default: [] }), // liens vers les autres intervenants (experts, notaires…)
+    avocat_charge: h("link", { from: "avocats" }), // lien vers la fiche de l'avocat du cabinet en charge (40 Personnes/Avocats)
+    mode_honoraires: h("enum", { values: ["horaire", "forfait", "aj"] }),
+    taux_horaire: h("number"), // € HT
+    aj_numero: h("text"), // n° de décision d'aide juridictionnelle
+    cote_archive: h("text"), // cote d'archive (dossiers clos repris)
     tags: TAGS,
   },
   procedure: {
@@ -353,9 +354,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     adresse: h("text"),
     cabinet: h("text"),
     id_redactes: imp("text", { proposed: true }),
-    nature: h("enum", { proposed: true, values: ["physique", "morale"] }),
-    barreau: h("text", { proposed: true }),
-    formule_politesse: h("text", { proposed: true }),
+    nature: h("enum", { values: ["physique", "morale"] }),
+    barreau: h("text"), // avocats
+    formule_politesse: h("text"), // avocats
     tags: TAGS,
   },
   juridiction: {
@@ -364,7 +365,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     greffe: h("text"),
     telephone: h("text"),
     email: h("text"),
-    alias: imp("list", { proposed: true }),
+    alias: h("list", { default: [] }), // autres libellés de la juridiction (ex. « TGI LYON JAF », « JAF »)
     tags: TAGS,
   },
   echeance: {
@@ -442,28 +443,28 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   },
   /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai) */
   documentation: {},
-  /** Catalogue des actions : une note par action dans le dossier du réglage `actionsFolder` (repris de REDACTES ACTION). */
+  /** Catalogue des actions : une note par action dans le dossier du dossier `actionsFolder` (src/arborescence.ts) (repris de REDACTES ACTION). */
   action: {
     code: h("text", { required: true }), // valeur stockée dans la propriété `action` des échéances ; unique
     libelle: h("text"),
     agenda: h("checkbox", { default: false }), // action d'agenda (PLANNING de REDACTES)
     tags: TAGS,
   },
-  /** Catalogue des matières : une note par matière dans le dossier du réglage `matieresFolder` (amorcé avec MATIERES). */
+  /** Catalogue des matières : une note par matière dans le dossier du dossier `matieresFolder` (src/arborescence.ts) (amorcé avec MATIERES). */
   matiere: {
     code: h("text", { required: true }), // valeur de `matiere` d'un dossier (ex. « divorce »)
     libelle: h("text"),
     famille: h("text"), // regroupement (Famille et personnes, Immobilier…)
     tags: TAGS,
   },
-  /** Catalogue des actes types : une note par acte dans le dossier du réglage `actesFolder`, liée à ses matières. */
+  /** Catalogue des actes types : une note par acte dans le dossier du dossier `actesFolder` (src/arborescence.ts), liée à ses matières. */
   type_acte: {
     code: h("text", { required: true }), // nom de l'acte (ex. « Assignation en divorce ») ; ≠ note `acte` (acte déposé)
     description: h("text"),
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,
   },
-  /** Catalogue des délais de procédure : une note par délai dans le dossier du réglage `delaisFolder` (calcul des échéances). */
+  /** Catalogue des délais de procédure : une note par délai dans le dossier du dossier `delaisFolder` (src/arborescence.ts) (calcul des échéances). */
   delai: {
     code: h("text", { required: true }), // identifiant court, unique (ex. appel-refere) ; repris dans `nature` de l'échéance calculée
     libelle: h("text", { required: true }),

@@ -1,33 +1,31 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, healPaths, knownSettings, parseNumberList, retargetPaths } from "../src/settings";
+import { DEFAULT_SETTINGS, knownSettings, parseNumberList, persistedSettings } from "../src/settings";
+import { ARBORESCENCE, systemPathMoved } from "../src/arborescence";
 import { migrateSettings } from "../src/core/store";
 
-test("réparation d'un chemin introuvable vers la valeur par défaut existante", () => {
-  const s = { ...DEFAULT_SETTINGS, casesFolder: "Ancien" };
-  const changes = healPaths(s, (p) => p === "10 Dossiers");
-  assert.equal(s.casesFolder, "10 Dossiers");
-  assert.equal(changes.length, 1);
-});
-
-test("pas de réparation si la valeur par défaut n'existe pas non plus (coffre vide)", () => {
-  const s = { ...DEFAULT_SETTINGS, casesFolder: "Ancien" };
-  assert.deepEqual(healPaths(s, () => false), []);
-  assert.equal(s.casesFolder, "Ancien");
-});
-
-test("renommage d'un dossier suivi par les réglages", () => {
-  const s = { ...DEFAULT_SETTINGS };
-  const keys = retargetPaths(s, "20 Tableaux de bord", "20 Bords");
-  assert.deepEqual(keys, ["sidebarDashboard"]);
-  assert.equal(s.sidebarDashboard, "20 Bords/Agenda.base");
-});
-
 test("réglages : clés inconnues retirées, clés manquantes complétées", () => {
-  const s = knownSettings({ casesFolder: "X", vieilleCle: 1 }) as unknown as Record<string, unknown>;
-  assert.equal(s.casesFolder, "X");
+  const s = knownSettings({ icsPath: "x.ics", vieilleCle: 1 }) as unknown as Record<string, unknown>;
+  assert.equal(s.icsPath, "x.ics");
   assert.ok(!("vieilleCle" in s));
-  assert.equal(s.inboxFolder, DEFAULT_SETTINGS.inboxFolder);
+  assert.equal(s.mailMaxMb, DEFAULT_SETTINGS.mailMaxMb);
+});
+
+test("emplacements du coffre : toujours ceux d'ARBORESCENCE, jamais lus ni enregistrés dans data.json", () => {
+  const s = knownSettings({ casesFolder: "Ancien", inboxFolder: "Autre" });
+  assert.equal(s.casesFolder, ARBORESCENCE.casesFolder, "ancienne valeur de data.json ignorée");
+  assert.equal(s.inboxFolder, ARBORESCENCE.inboxFolder);
+  const saved = persistedSettings(s);
+  for (const k of Object.keys(ARBORESCENCE)) assert.ok(!(k in saved), k);
+  assert.equal(saved.icsPath, DEFAULT_SETTINGS.icsPath);
+});
+
+test("arborescence : renommage ou déplacement d'un dossier système repéré (lui-même ou un parent)", () => {
+  assert.equal(systemPathMoved("10 Dossiers"), "10 Dossiers");
+  assert.equal(systemPathMoved("60 Documentation"), "60 Documentation/Délais", "parent de catalogues");
+  assert.equal(systemPathMoved("20 Tableaux de bord"), "20 Tableaux de bord/Agenda.base");
+  assert.equal(systemPathMoved("10 Dossiers/2026-014 Dupont c. Dupont"), null, "une affaire n'est pas un dossier système");
+  assert.equal(systemPathMoved("Agenda"), null, "nom relatif du sous-dossier d'agenda : ignoré");
 });
 
 test("liste de nombres (rappels)", () => {

@@ -20,7 +20,7 @@ import type { PluginState } from "../core/store";
  * d'existant n'est jamais modifié, déplacé ni écrasé. Sur un coffre vide, le plugin installe donc l'arborescence
  * complète ; sur un coffre existant, il ne rajoute que ce qui manque.
  *
- * Les chemins viennent des réglages (un dossier renommé est suivi). Les modèles sont de vrais fichiers dans
+ * Les chemins viennent de src/arborescence.ts (emplacements fixes). Les modèles sont de vrais fichiers dans
  * `templates/` (embarqués dans main.js) ; `{{casesFolder}}` et `{{officeFolder}}` y sont remplacés par les réglages.
  * « 70 Archives » : le dossier et ses sous-dossiers vides (Agenda Cabinet, Dossiers, Personnes/<catégories>) ;
  * jamais de fichier dedans (règle 2 d'AGENTS.md).

@@ -39,7 +39,7 @@ export interface CatalogueDef {
   id: string;
   /** `type` des notes du catalogue (schema.ts). */
   type: NoteType;
-  /** Dossier (réglage). */
+  /** Dossier du catalogue (emplacement fixe, src/arborescence.ts). */
   folder: (s: LcmSettings) => string;
   /** « Catalogue des actions » : bouton de retour, notices. */
   title: string;

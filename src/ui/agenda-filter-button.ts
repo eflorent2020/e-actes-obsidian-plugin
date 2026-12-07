@@ -4,7 +4,7 @@ import { FILTRE_AGENDA, FILTRE_AGENDA_LABELS, FiltreAgenda, currentFilter, withF
 import { leafFile } from "../core/obsidian-internals";
 
 /**
- * Bouton « Filtre : Tous ▾ » dans la barre d'outils du tableau de bord d'agenda (réglage `sidebarDashboard`),
+ * Bouton « Filtre : Tous ▾ » dans la barre d'outils du tableau de bord d'agenda (`sidebarDashboard`, src/arborescence.ts),
  * et commandes Ctrl+P équivalentes. Le choix réécrit les filtres généraux du .base (agenda-filter.ts).
  *
  * Dans ce tableau de bord seulement, les boutons natifs « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
@@ -112,7 +112,7 @@ export class AgendaFilterButton implements UiFeature {
   /** Réécrit les filtres généraux du .base avec le filtre choisi. */
   async choose(key: FiltreAgenda): Promise<void> {
     const f = this.file();
-    if (!f) return void new Notice(`Tableau de bord introuvable : ${this.path()} (réglage « Tableau de bord de l'agenda »).`);
+    if (!f) return void new Notice(`Tableau de bord introuvable : ${this.path()} (emplacement fixe, src/arborescence.ts).`);
     const office = this.ctx.plugin.settings.officeFolder;
     await this.ctx.plugin.app.vault.process(f, (text) => stringifyYaml(withFilter(parseYaml(text) ?? {}, key, office)));
     new Notice(`Agenda : ${FILTRE_AGENDA_LABELS[key]}`);

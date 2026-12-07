@@ -1,5 +1,5 @@
 import { Notice, Plugin, normalizePath } from "obsidian";
-import { DEFAULT_SETTINGS, LcmSettings, healPaths, knownSettings, retargetPaths } from "../settings";
+import { DEFAULT_SETTINGS, LcmSettings, knownSettings, persistedSettings } from "../settings";
 import type { Journal } from "./journal";
 
 /**
@@ -18,7 +18,8 @@ export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportT
 
 /** Contenu de data.json. */
 interface PluginData {
-  settings: LcmSettings;
+  /** Sans les emplacements du coffre (src/arborescence.ts). */
+  settings: Partial<LcmSettings>;
   /** Rappels déjà affichés : clé → date d'affichage (AAAA-MM-JJ). */
   notified: Record<string, string>;
   state: PluginState;
@@ -69,28 +70,10 @@ export class Store {
     migrateSettings(this.settings);
   }
 
-  /** Enregistre réglages (seulement les clés connues), rappels déjà affichés et état. */
+  /** Enregistre réglages (clés connues, sans les emplacements du coffre), rappels déjà affichés et état. */
   async save(): Promise<void> {
-    const data: PluginData = { settings: knownSettings(this.settings as unknown as Record<string, unknown>), notified: this.notified, state: this.state };
+    const data = { settings: persistedSettings(this.settings), notified: this.notified, state: this.state };
     await this.plugin.saveData(data);
   }
 
-  /** Répare les réglages de chemin qui ne mènent plus nulle part (dossier renommé, anciens réglages réécrits). */
-  async healPaths(): Promise<void> {
-    const vault = this.plugin.app.vault;
-    const changes = healPaths(this.settings, (p) => vault.getAbstractFileByPath(normalizePath(p)) !== null);
-    if (!changes.length) return;
-    await this.save();
-    await this.journal.log("warn", "réglages", `chemins réparés : ${changes.join(" ; ")}`);
-    new Notice(`Fallkasten : réglages réparés (dossier ou fichier introuvable) :\n${changes.join("\n")}`, 12000);
-  }
-
-  /** Un dossier / fichier cité par un réglage est renommé dans Obsidian : le réglage suit. Renvoie true si modifié. */
-  retarget(oldPath: string, newPath: string): boolean {
-    const keys = retargetPaths(this.settings, oldPath, newPath);
-    if (!keys.length) return false;
-    void this.save();
-    new Notice(`Fallkasten : réglage(s) mis à jour après renommage (${keys.join(", ")}) : ${oldPath} → ${newPath}`, 8000);
-    return true;
-  }
 }

@@ -98,3 +98,27 @@ test("menu : « * » garde les entrées usuelles (FR / EN) partout ; une règle 
   assert.ok(shouldHide("Supprimer", "danger", all), "hors dossier d'affaire : Supprimer reste masqué");
   assert.ok(shouldHide("Copier le chemin", "action", parseHideRules("*\nCopier le chemin")), "nommée explicitement : masquée");
 });
+
+import { expandFolder, foldersToExpand } from "../src/ui/explorer-api";
+
+test("recherche d'un dossier : ancêtres puis dossier dépliés, sans animation ; API absente → false", () => {
+  assert.deepEqual(foldersToExpand("10 Dossiers/2026-014 Dupont c. Dupont"), ["10 Dossiers", "10 Dossiers/2026-014 Dupont c. Dupont"]);
+  const calls: string[] = [];
+  const item = (path: string, collapsed: boolean) => ({ collapsed, setCollapsed: (c: boolean, anim: boolean) => calls.push(`${path}:${c}:${anim}`) });
+  const view = { fileItems: { "10 Dossiers": item("10 Dossiers", true), "10 Dossiers/A": item("10 Dossiers/A", true), "10 Dossiers/B": item("10 Dossiers/B", true) } };
+  assert.equal(expandFolder(view, "10 Dossiers/A"), true);
+  assert.deepEqual(calls, ["10 Dossiers:false:false", "10 Dossiers/A:false:false"], "B reste replié");
+  assert.equal(expandFolder({}, "10 Dossiers/A"), false);
+});
+
+import { acteNoteOfFolder } from "../src/ui/acte-folder-click";
+import { DEFAULT_SETTINGS as DS } from "../src/settings";
+
+test("clic sur un dossier d'acte : sa note _Acte.md ; autres dossiers : rien", () => {
+  const D = "10 Dossiers/2025-022 Briche - Divorce";
+  assert.equal(acteNoteOfFolder(`${D}/Actes/2026-12-06 Requête n°2 (nous)`, DS), `${D}/Actes/2026-12-06 Requête n°2 (nous)/_Acte.md`);
+  assert.equal(acteNoteOfFolder(`${D}/Actes`, DS), null, "le dossier Actes lui-même");
+  assert.equal(acteNoteOfFolder(`${D}/Actes/x/sous-dossier`, DS), null);
+  assert.equal(acteNoteOfFolder(`${D}/Pièces/2018 Livret`, DS), null);
+  assert.equal(acteNoteOfFolder("Ailleurs/2025-022/Actes/x", DS), null);
+});

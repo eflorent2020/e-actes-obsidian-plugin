@@ -1,10 +1,10 @@
-import { AbstractInputSuggest, prepareFuzzySearch, setIcon } from "obsidian";
+import { AbstractInputSuggest, TFile, prepareFuzzySearch, setIcon } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { CaseInfo, linkText, listCases } from "../agenda";
 import { NewCaseModal } from "../dossier";
 import type { UiContext, UiFeature } from "./feature";
 import type { CaseView } from "./case-view";
-import { EXPAND_ALL_LABEL, REVEAL_LABEL, explorerToolbar, toolbarButton } from "./explorer-api";
+import { EXPAND_ALL_LABEL, REVEAL_LABEL, expandFolder, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
 
 /**
  * Barre au-dessus de l'explorateur, avant « Révéler automatiquement le fichier actuel » :
@@ -108,6 +108,26 @@ class CaseSuggest extends AbstractInputSuggest<CaseHit> {
     this.input.value = "";
     this.close();
     this.input.blur();
-    if (h.c.caseNote) void this.plugin.app.workspace.getLeaf(false).openFile(h.c.caseNote);
+    if (h.c.caseNote) void this.openCase(h.c.caseNote);
+  }
+
+  /**
+   * Ouvre _Dossier.md, puis montre l'affaire dans l'explorateur : volet de gauche ouvert, explorateur au premier
+   * plan, « 10 Dossiers » et le dossier de l'affaire dépliés. Le dépliage attend la fin du retri de l'explorateur
+   * (dossier ouvert seul affiché, ui/case-view.ts).
+   */
+  private async openCase(note: TFile): Promise<void> {
+    const ws = this.plugin.app.workspace;
+    await ws.getLeaf(false).openFile(note);
+    const explorer = ws.getLeavesOfType("file-explorer")[0];
+    if (!explorer) return;
+    ws.leftSplit.expand();
+    await ws.revealLeaf(explorer);
+    const folder = note.parent?.path;
+    if (!folder) return;
+    window.setTimeout(() => {
+      const view = explorerView(this.plugin.app);
+      if (view) expandFolder(view, folder);
+    }, 50);
   }
 }

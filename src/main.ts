@@ -57,8 +57,7 @@ export default class FallkastenPlugin extends Plugin {
     registerFileMenus(this);
 
     this.app.workspace.onLayoutReady(async () => {
-      await this.store.healPaths();
-      // dossiers système manquants (après la réparation des chemins : un dossier renommé n'est pas recréé)
+      // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await this.vaultInit.run(false);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
@@ -99,7 +98,7 @@ export default class FallkastenPlugin extends Plugin {
     this.sync.schedule();
   }
 
-  /** Catalogue des délais : notes `type: delai` du dossier du réglage `delaisFolder`, triées par libellé (vide si le dossier manque). */
+  /** Catalogue des délais : notes `type: delai` du dossier `delaisFolder` (src/arborescence.ts), triées par libellé (vide si le dossier manque). */
   async loadDelais(): Promise<DelaiType[]> {
     const seen = new Set<string>();
     return catalogueFiles(this.app, this.settings.delaisFolder)
@@ -108,7 +107,7 @@ export default class FallkastenPlugin extends Plugin {
       .sort((a, b) => a.libelle.localeCompare(b.libelle, appLocale()));
   }
 
-  /** Catalogue des actions : notes `type: action` du dossier du réglage `actionsFolder` (vide si le dossier manque). */
+  /** Catalogue des actions : notes `type: action` du dossier `actionsFolder` (src/arborescence.ts) (vide si le dossier manque). */
   async loadActions(): Promise<ActionType[]> {
     return uniqueActions(
       catalogueFiles(this.app, this.settings.actionsFolder).map((f) => {

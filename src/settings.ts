@@ -1,22 +1,13 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
+import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 
-export interface LcmSettings {
-  casesFolder: string;
-  officeFolder: string;
-  agendaSubfolder: string;
-  /** Dossier du catalogue des délais : une note par délai (calcul des échéances). */
-  delaisFolder: string;
-  /** Dossier du catalogue des matières (une note par matière). */
-  matieresFolder: string;
-  /** Dossier du catalogue des actes types (une note par acte, liée à ses matières). */
-  actesFolder: string;
-  /** Dossier du catalogue des actions : une note par action (valeurs proposées pour la propriété `action` des échéances). */
-  actionsFolder: string;
-  /** Dossier des modèles d'actes : notes appliquées au corps d'un acte (assistant « baguette », src/modeles.ts). */
-  modelesFolder: string;
-  /** Dossier des modèles Word du cabinet (papier à en-tête, pied de page), proposés à l'export des actes (src/export/). */
-  presentationsFolder: string;
+/**
+ * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
+ * ils sont fixes, dans src/arborescence.ts ; LcmSettings les inclut (toujours égaux à ARBORESCENCE) pour que le code
+ * les lise au même endroit (`settings.casesFolder`…).
+ */
+export interface LcmSettings extends Arborescence {
   /** Chemin de LibreOffice pour l'export PDF hors Windows (vide = détection). */
   sofficePath: string;
   rappelsFatale: number[];
@@ -29,22 +20,16 @@ export interface LcmSettings {
   icsAnonymize: boolean;
   hearingDurationMinutes: number;
   alsaceMoselle: boolean;
-  peopleFolder: string;
   outlookScript: string;
   mailMaxMb: number;
   mailWaitMinutes: number;
   chronologieAuto: boolean;
-  inboxFolder: string;
-  /** Tableau de bord d'agenda (.base) ouvert dans un onglet par l'icône du ruban, la barre d'état, la commande et les rappels. */
-  sidebarDashboard: string;
   importFolder: string;
   importDoneSubfolder: string;
-  courtsFolder: string;
-  archivesFolder: string;
-  /** « AAAA-NNN » séparés par des virgules : numéros 1..NNN de l'année considérés comme pris. */
-  numerosReserves: string;
   /** Écrire aussi les propriétés « proposées » du schéma (non encore validées dans AGENTS.md). */
   proprietesProposees: boolean;
+  /** Fiche de 40 Personnes/Avocats proposée comme `avocat_charge` des nouveaux dossiers (nom de la fiche ; vide = aucune). */
+  avocatParDefaut: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
   paused: boolean;
   /** Entrées du clic droit à masquer, une par ligne : libellé exact ou « section:nom » (voir ui/menu-hiding.ts). */
@@ -68,15 +53,7 @@ export interface LcmSettings {
 }
 
 export const DEFAULT_SETTINGS: LcmSettings = {
-  casesFolder: "10 Dossiers",
-  officeFolder: "30 Agenda Cabinet",
-  agendaSubfolder: "Agenda",
-  delaisFolder: "60 Documentation/Délais",
-  matieresFolder: "60 Documentation/Matières",
-  actesFolder: "60 Documentation/Actes",
-  actionsFolder: "60 Documentation/Actions",
-  modelesFolder: "60 Documentation/Modèles/Actes",
-  presentationsFolder: "60 Documentation/Modèles/Présentations",
+  ...ARBORESCENCE,
   sofficePath: "",
   rappelsFatale: [1, 0],
   rappelsImportante: [1, 0],
@@ -88,19 +65,14 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   icsAnonymize: false,
   hearingDurationMinutes: 60,
   alsaceMoselle: false,
-  peopleFolder: "40 Personnes",
   outlookScript: "", // vide = script fourni avec le plugin (scripts/windows/outlook-envoi.ps1)
   mailMaxMb: 20,
   mailWaitMinutes: 30,
   chronologieAuto: true,
-  inboxFolder: "00 A classer",
-  sidebarDashboard: "20 Tableaux de bord/Agenda.base",
   importFolder: "EXPORT",
   importDoneSubfolder: "Importés",
-  courtsFolder: "50 Juridictions",
-  archivesFolder: "70 Archives",
-  numerosReserves: "",
   proprietesProposees: false,
+  avocatParDefaut: "",
   paused: false,
   menuHidden: "",
   hideNavButtons: false,
@@ -113,45 +85,22 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookCalendarName: "Fallkasten",
 };
 
-/** Réglages qui désignent un dossier ou un fichier du coffre (réparés / suivis lors des renommages). */
-export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "matieresFolder", "actesFolder", "modelesFolder", "presentationsFolder", "sidebarDashboard"] as const;
-
-/** Ne garde que les clés connues (les anciennes clés disparaissent du fichier de réglages). */
+/**
+ * Réglages lus dans data.json : clés connues seulement (les anciennes disparaissent), valeurs par défaut pour les
+ * clés absentes ; emplacements du coffre toujours ceux d'ARBORESCENCE, même si data.json en contient d'autres
+ * (version antérieure, où c'étaient des réglages). (fonction pure, testée)
+ */
 export function knownSettings(s: Record<string, unknown>): LcmSettings {
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(DEFAULT_SETTINGS)) out[k] = k in s ? s[k] : (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[k];
-  return out as unknown as LcmSettings;
+  return { ...(out as unknown as LcmSettings), ...ARBORESCENCE };
 }
 
-/**
- * Répare les réglages de chemin qui ne mènent plus nulle part alors que l'emplacement par défaut existe
- * (ex. dossier renommé hors d'Obsidian, ou anciens réglages réécrits par une version non rechargée).
- * Renvoie la liste des changements « clé : ancien → nouveau ». (fonction pure vis-à-vis du coffre : `exists` injecté)
- */
-export function healPaths(s: LcmSettings, exists: (path: string) => boolean): string[] {
-  const changes: string[] = [];
-  for (const k of PATH_KEYS) {
-    const cur = String(s[k] ?? "").trim();
-    const def = DEFAULT_SETTINGS[k];
-    if (cur && cur !== def && !exists(cur) && exists(def)) {
-      changes.push(`${k} : ${cur} → ${def}`);
-      (s as unknown as Record<string, string>)[k] = def;
-    }
-  }
-  return changes;
-}
-
-/** Fait suivre aux réglages de chemin le renommage d'un dossier ou d'un fichier. Renvoie les clés modifiées. */
-export function retargetPaths(s: LcmSettings, oldPath: string, newPath: string): string[] {
-  const changed: string[] = [];
-  for (const k of PATH_KEYS) {
-    const cur = String(s[k] ?? "");
-    if (cur === oldPath || cur.startsWith(oldPath + "/")) {
-      (s as unknown as Record<string, string>)[k] = newPath + cur.slice(oldPath.length);
-      changed.push(k);
-    }
-  }
-  return changed;
+/** Réglages à enregistrer dans data.json : sans les emplacements du coffre (fixes). (fonction pure, testée) */
+export function persistedSettings(s: LcmSettings): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...knownSettings(s as unknown as Record<string, unknown>) };
+  for (const k of ARBORESCENCE_KEYS) delete out[k];
+  return out;
 }
 
 export function parseNumberList(s: string): number[] {
@@ -177,41 +126,36 @@ export class LcmSettingTab extends PluginSettingTab {
     };
 
     new Setting(containerEl).setName("Dossiers").setHeading();
-    this.text("Dossier des affaires", "Un sous-dossier par affaire, contenant _Dossier.md.", s.casesFolder, (v) => (s.casesFolder = v), save);
-    this.text("Agenda du cabinet", "Échéances non liées à un dossier (cotisations, formation, TVA...).", s.officeFolder, (v) => (s.officeFolder = v), save);
-    this.text("Sous-dossier agenda", "Nom du sous-dossier d'agenda dans chaque affaire.", s.agendaSubfolder, (v) => (s.agendaSubfolder = v), save);
-    this.text("Catalogue des délais", "Dossier des délais de procédure (une note par délai : code, libellé, durée, unité, point de départ, criticité, fondement). Vue : le fichier .base du même nom à côté.", s.delaisFolder, (v) => (s.delaisFolder = v), save);
-    this.text("Catalogue des matières", "Dossier des matières (une note par matière : code, libellé, famille), avec les actes liés à chacune.", s.matieresFolder, (v) => (s.matieresFolder = v), save);
-    this.text("Catalogue des actes", "Dossier des actes types (une note par acte : nom, description, matières liées).", s.actesFolder, (v) => (s.actesFolder = v), save);
-    this.text("Modèles d'actes", "Dossier des modèles appliqués au corps d'un acte par l'outil « baguette » (en-tête de _Acte.md) ou la commande « Appliquer un modèle à l'acte ».", s.modelesFolder, (v) => (s.modelesFolder = v), save);
-    this.text("Modèles Word (export)", "Dossier des modèles Word du cabinet (.docx / .dotx : papier à en-tête, pied de page, styles), proposés à l'export d'un acte en Word ou en PDF (icônes de l'en-tête de _Acte.md).", s.presentationsFolder, (v) => (s.presentationsFolder = v), save);
-    this.text("LibreOffice (export PDF)", "Hors Windows, le PDF est produit par LibreOffice. Vide = détection automatique ; sinon le chemin complet de « soffice ».", s.sofficePath, (v) => (s.sofficePath = v), save);
-    this.text("Catalogue des actions", "Dossier des actions (une note par action : code, libellé, agenda), proposées pour la propriété « action » des échéances. Vue : le fichier .base du même nom à côté.", s.actionsFolder, (v) => (s.actionsFolder = v), save);
-    this.text(
-      "Tableau de bord de l'agenda",
-      "Fichier .base ouvert dans un onglet par l'icône Agenda du ruban, la barre d'état, la commande « Ouvrir l'agenda » et les rappels.",
-      s.sidebarDashboard,
-      (v) => (s.sidebarDashboard = v),
-      save
-    );
-    this.text("Juridictions", "Notes de juridiction proposées dans « Nouveau dossier ».", s.courtsFolder, (v) => (s.courtsFolder = v), save);
-    this.text("Archives", "Lu (jamais modifié) pour ne pas réutiliser un numéro de dossier archivé.", s.archivesFolder, (v) => (s.archivesFolder = v), save);
-    this.text(
-      "Numéros réservés",
-      "Ex. « 2026-045 » : les numéros 2026-001 à 2026-045 sont considérés comme pris (numérotation REDACTES non reprise). Plusieurs années séparées par des virgules.",
-      s.numerosReserves,
-      (v) => (s.numerosReserves = v),
-      save
-    );
+    new Setting(containerEl)
+      .setName("Avocat par défaut")
+      .setDesc("Avocat du cabinet en charge (« avocat_charge ») des nouveaux dossiers, choisi parmi les fiches de 40 Personnes/Avocats. Modifiable ensuite dans chaque dossier.")
+      .addDropdown((d) => {
+        const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
+        const names = this.app.vault
+          .getMarkdownFiles()
+          .filter((f) => f.path.startsWith(dir))
+          .map((f) => f.basename)
+          .sort((a, b) => a.localeCompare(b));
+        d.addOption("", "(aucun)");
+        for (const n of names) d.addOption(n, n);
+        if (s.avocatParDefaut && !names.includes(s.avocatParDefaut)) d.addOption(s.avocatParDefaut, `${s.avocatParDefaut} (fiche introuvable)`);
+        d.setValue(s.avocatParDefaut).onChange(async (v) => {
+          s.avocatParDefaut = v;
+          await save();
+        });
+      });
     new Setting(containerEl)
       .setName("Propriétés proposées")
-      .setDesc("Ajoute aux nouvelles notes les propriétés du schéma non encore validées dans AGENTS.md (numdos_legacy, clients_associes, honoraires…).")
+      .setDesc("Ajoute aux nouvelles notes les propriétés du schéma non encore validées dans AGENTS.md (numdos_legacy, id_redactes : clés de reprise REDACTES).")
       .addToggle((t) =>
         t.setValue(s.proprietesProposees).onChange(async (v) => {
           s.proprietesProposees = v;
           await save();
         })
       );
+
+    new Setting(containerEl).setName("Export des actes").setHeading();
+    this.text("LibreOffice (export PDF)", "Utilisé pour le PDF quand Microsoft Word n'est pas disponible. Vide = détection automatique ; sinon le chemin complet de « soffice ».", s.sofficePath, (v) => (s.sofficePath = v), save);
 
     new Setting(containerEl).setName("Rappels par défaut (jours avant)").setHeading();
     this.list("Échéance fatale", s.rappelsFatale, (v) => (s.rappelsFatale = v), save);
@@ -283,7 +227,6 @@ export class LcmSettingTab extends PluginSettingTab {
       cls: "setting-item-description",
       text: "Le plugin prépare le message dans Outlook classique (compte par défaut). L'envoi se fait toujours en cliquant sur Envoyer dans Outlook.",
     });
-    this.text("Dossier des fiches personnes", "Les adresses email sont lues dans la propriété « email » des fiches.", s.peopleFolder, (v) => (s.peopleFolder = v), save);
     this.text(
       "Script Outlook",
       "Script PowerShell qui pilote Outlook. Laisser vide pour celui fourni avec le plugin (scripts/windows/outlook-envoi.ps1) ; sinon, chemin dans le coffre.",
@@ -325,7 +268,6 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl).setName("Import depuis Outlook").setHeading();
     this.text("Dossier Outlook à importer", "Nom du dossier Outlook dont le contenu est importé (cherché dans tous les comptes).", s.importFolder, (v) => (s.importFolder = v), save);
     this.text("Sous-dossier « importés »", "Les messages importés y sont déplacés, à l'intérieur du dossier ci-dessus. Rien n'est supprimé.", s.importDoneSubfolder, (v) => (s.importDoneSubfolder = v), save);
-    this.text("Dossier « À classer »", "Dossier où sont créés les courriels importés et où l'on dépose ce qui reste à classer.", s.inboxFolder, (v) => (s.inboxFolder = v), save);
   }
 
   private num(name: string, desc: string, value: number, set: (n: number) => void, save: () => Promise<void>): void {

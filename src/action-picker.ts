@@ -4,7 +4,7 @@ import { appLocale } from "./locale";
 import type FallkastenPlugin from "./main";
 
 /**
- * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (réglage `actionsFolder`,
+ * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (`actionsFolder`, src/arborescence.ts,
  * `60 Documentation/Actions/`, une note par action, reprise de REDACTES ; vue `Actions.base`). Deux points d'entrée :
  * - champ « Action » de « Nouvelle échéance » (autocomplétion `ActionSuggest`, insère le lien) ;
  * - commande / clic droit « Choisir l'action… » sur une échéance (`ActionPickerModal`).

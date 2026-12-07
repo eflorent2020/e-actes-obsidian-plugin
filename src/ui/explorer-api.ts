@@ -10,7 +10,7 @@ import { App } from "obsidian";
 
 /** Élément de la liste triée d'un dossier (dossier si `file.children` est un tableau). */
 export type ExplorerItem = { file?: { name?: string; path?: string; children?: unknown } };
-type ExplorerFolderItem = { collapsed?: boolean; setCollapsed?: (collapsed: boolean, animate?: boolean) => unknown };
+type ExplorerFolderItem = { collapsed?: boolean; setCollapsed?: (collapsed: boolean, animate?: boolean) => unknown; selfEl?: HTMLElement };
 export type ExplorerView = {
   containerEl?: HTMLElement;
   fileItems?: Record<string, ExplorerFolderItem>;
@@ -76,6 +76,35 @@ export function wrapFolderSort(view: ExplorerView, transform: (folderPath: strin
   return () => {
     view.getSortedFolderItems = orig;
   };
+}
+
+/** Dossiers à déplier pour montrer `folderPath` : chaque ancêtre puis le dossier lui-même. (fonction pure, testée) */
+export function foldersToExpand(folderPath: string): string[] {
+  const parts = folderPath.split("/").filter(Boolean);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+/**
+ * Déplie un dossier de l'explorateur et ses ancêtres, puis le fait défiler jusqu'à lui (sans animation).
+ * Renvoie false si l'API manque ou si le dossier n'est pas (encore) dans l'explorateur.
+ */
+export function expandFolder(view: ExplorerView, folderPath: string): boolean {
+  const items = view.fileItems ?? {};
+  let ok = true;
+  for (const path of foldersToExpand(folderPath)) {
+    const item = items[path];
+    if (typeof item?.setCollapsed !== "function") {
+      ok = false;
+      continue;
+    }
+    try {
+      if (item.collapsed) item.setCollapsed(false, false);
+    } catch {
+      ok = false;
+    }
+  }
+  items[folderPath]?.selfEl?.scrollIntoView?.({ block: "nearest" });
+  return ok;
 }
 
 /** Replie les dossiers de l'explorateur dont le chemin vérifie `match`. */

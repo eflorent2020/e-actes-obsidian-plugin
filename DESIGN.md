@@ -65,7 +65,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     (fermé dès qu'un dossier est ouvert, ouvert sinon) ; aucun dossier ouvert → « 10 Dossiers » replié ;
   - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (aussi
     « Créer un nouveau dossier » au clic droit sur « 10 Dossiers », file-menu.ts), recherche approchée (nom, client,
-    partie adverse → `_Dossier.md`), œil ;
+    partie adverse → `_Dossier.md`, puis volet de gauche ouvert et affaire dépliée : `expandFolder`), œil ;
   - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ;
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
     chaque note affichée (DOM `.metadata-container`, clic sur son titre) ; un clic manuel tient tant que la même note
@@ -75,6 +75,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     l'attribut interne `data-property-key` de `.metadata-property` (panneau) — vérifié par diagnostic.ts / check-obsidian ;
   - `acte-header.ts` : outils de l'en-tête des notes d'acte, dans l'ordre [Word] [PDF] [baguette] (export, `src/export/` ;
     modèles d'actes, `src/modeles.ts`) — une seule fonction car `addAction` ajoute à gauche : ordre stable ;
+  - `person-picker-buttons.ts` : `_Dossier.md`, bouton sur les lignes clients_associes / autres_adverses / tiers /
+    avocat_charge du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
+    commandes « Dossier : choisir … ») ; observateur limité au bloc Propriétés (redessiné par Obsidian) ;
+  - `acte-folder-click.ts` : clic sur un dossier d'acte de l'explorateur → `_Acte.md` ouvert et dossier déplié
+    (Ctrl+clic : nouvel onglet ; la flèche replie / déplie comme d'habitude) ;
   - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
   - `settings-section.ts` : section « Interface » des réglages.
 - **Corps des notes** : minimal, sans tableau de bord, gabarit vide ni phrase d'aide (2026-12-05) — `_Dossier.md` = synthèse
@@ -93,7 +98,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   tableau numéroté du bordereau est posé dans « ## Pièces » de la note `Bordereau des pièces.md` par `withActePieces`
   (« Communiquer des pièces »). `existingNumbers` et `syncPieceActes` lisent la note bordereau du dossier d'acte
   (`bordereauTarget` = `Bordereau des pièces.md`).
-- **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
+- **Structure du coffre** (`src/vault-init/`, isolé ; emplacements fixes : `src/arborescence.ts`) : au démarrage et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
   fichiers dans `src/vault-init/templates/` (loader esbuild « text »), avec `{{casesFolder}}` / `{{officeFolder}}`.
@@ -115,7 +120,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   réservé aux modèles avancés (prévu).
 - **Modèles d'actes** (`src/modeles.ts` ; outil `ui/acte-header.ts`) : outil « baguette » (wand-2) dans l'en-tête
   de `_Acte.md`, à côté d'« Éditer » (commande « Appliquer un modèle à l'acte ») : choix d'une note du dossier du
-  réglage `modelesFolder` (`60 Documentation/Modèles/Actes/`), confirmation, puis **remplacement du corps** de
+  dossier `modelesFolder` (`60 Documentation/Modèles/Actes/`), confirmation, puis **remplacement du corps** de
   l'acte (frontmatter conservé verbatim). Le corps du modèle = sa note sans frontmatter ; variables d'identité
   (`identityValues` : civilité, prénom, nom, `ne_le` accord né/née, date de naissance en toutes lettres selon la
   langue (`formatDateLong`), ville et région de naissance — département sinon pays, nationalité, profession,
@@ -126,7 +131,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   note vide `type: documentation` ouverte).
 - **Export des actes en Word / PDF** (`src/export/`) : icônes Word et PDF de
   l'en-tête de `_Acte.md` (commandes « Exporter l'acte en Word / en PDF »). Choix du **modèle Word du cabinet** à chaque
-  export (`.docx` / `.dotx` du réglage `presentationsFolder` = `60 Documentation/Modèles/Présentations/`, dernier
+  export (`.docx` / `.dotx` du dossier `presentationsFolder` = `60 Documentation/Modèles/Présentations/`, dernier
   utilisé en tête, « Sans modèle » = modèle intégré `default-template.ts`). Chaîne : `prepare.ts` (frontmatter, lien
   « Fichier de l'acte », `%%…%%` retirés ; ligne de seuls espaces → paragraphe vide ; variables `{{…}}` restantes →
   confirmation) → `MarkdownRenderer.render` → `walk.ts` (DOM → représentation intermédiaire `model.ts` ; premier titre
@@ -161,8 +166,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 
 | Terme | Ce que c'est | Où | Code |
 |---|---|---|---|
-| **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (réglage `modelesFolder`) | `src/modeles.ts`, `ui/acte-header.ts` |
-| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (réglage `presentationsFolder`) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
+| **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (`modelesFolder`, src/arborescence.ts) | `src/modeles.ts`, `ui/acte-header.ts` |
+| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
 | **Gabarit** (corps de note) | Texte de départ des notes créées par le plugin (`DOSSIER_BODY`, `ACTE_BODY`…) ; anciens gabarits retirés des vieilles notes | dans le code | `src/gabarits.ts`, `src/pieces.ts`, `src/dossier.ts`… |
 | **Templater** | Plugin tiers (dépendance), réservé aux modèles avancés (prévu) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
 
@@ -177,7 +182,7 @@ src/
                        (settings, items, anomalies, log, scheduleSync, saveSettings, loadDelais, activateView)
   core/                journal.ts (journal.log), store.ts (data.json : réglages + rappels affichés + état mémorisé —
                        `state` : dernier modèle Word, réglages d'Obsidian appliqués, signature du diagnostic —,
-                       réparation et suivi des chemins), obsidian-internals.ts (API interne d'Obsidian), process.ts
+                       sans les emplacements du coffre), obsidian-internals.ts (API interne d'Obsidian), process.ts
                        (programmes externes), paths.ts (chemins sur le disque)
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
@@ -185,7 +190,8 @@ src/
                        dans un dossier : un menu par zone — racine, Actes, Agenda, Correspondance, Facturation, Notes,
                        Pièces, Procédures ; caseZoneOf + ZONE_MENUS),
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
-  settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
+  settings.ts          réglages (valeurs par défaut, onglet des réglages)
+  arborescence.ts      emplacements fixes des dossiers système du coffre (dictionnaire isolé, comme AGENTS.md)
   schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux
   agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; calendar-events.ts : événements communs,
                        mis en forme par ics.ts (agenda.ics) et outlook-calendar.ts (calendrier Outlook)

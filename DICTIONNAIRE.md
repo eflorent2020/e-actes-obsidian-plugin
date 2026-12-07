@@ -76,11 +76,11 @@ Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Co
 | ~~`juridiction`~~, ~~`numero_rg`~~ | | | **retiré** | Portés par chaque procédure (← `ROLE` va dans `procedure.numero_rg`). |
 | `intitule` | texte (`"Dupont c. Dupont"`, `"Said - Nationalite"`) | H | actuel | Intitulé de l'affaire = nom du dossier sans le numéro (écrit par « Nouveau dossier »). Le nom du dossier fait foi pour les liens : en cas de renommage, mettre les deux à jour. Reprise : nom du dossier, à défaut `Client c. Adversaire` ou `Client - Matière`. |
 | `numdos_legacy` | texte (`"20170371"`) | I | proposé | Clé de reprise REDACTES ; aussi vérifiée pour attribuer le prochain `NNN`. |
-| `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | proposé | Parties multiples (140 dossiers multi-clients). |
-| `avocat_charge` | initiales (`CL`, `LP`, `IRT`) | H | proposé | ← `INICOL` |
-| `honoraires` / `taux_horaire` | `horaire` `forfait` `aj` / nombre (€ HT) | H | proposé | ← `AJUR` / `ZONELIBRE` |
-| `aj_numero` | texte | H | proposé | N° de décision d'aide juridictionnelle. ← `BUFDOS` |
-| `cote_archive` | texte | I | proposé | Dossiers clos repris. ← `COTARCH` |
+| `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | actuel | Parties multiples (140 dossiers multi-clients). Vides : `[]`. Choisis dans l'annuaire (bouton de la ligne dans le panneau Propriétés, ou commande « Dossier : choisir … ») : Clients, Parties adverses, Experts et intervenants. |
+| `avocat_charge` | lien (`"[[Me Martin]]"`) | H | actuel | Avocat du cabinet en charge : fiche de `40 Personnes/Avocats`, choisie comme ci-dessus ; « Nouveau dossier » y met l'avocat du réglage « Avocat par défaut ». ← `INICOL` (initiales, à faire correspondre à une fiche) |
+| `mode_honoraires` / `taux_horaire` | `horaire` `forfait` `aj` / nombre (€ HT) | H | actuel | Mode d'honoraires (anciennement `honoraires`) et taux horaire. ← `AJUR` / `ZONELIBRE` |
+| `aj_numero` | texte | H | actuel | N° de décision d'aide juridictionnelle. ← `BUFDOS` |
+| `cote_archive` | texte | H | actuel | Cote d'archive (dossiers clos repris). ← `COTARCH` |
 
 **Matières** (liste fermée ; une valeur hors liste est signalée et le bandeau propose la liste) :
 
@@ -238,15 +238,15 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 | `telephone`, `adresse` | texte | H | actuel | |
 | `cabinet` | texte ou lien | H | actuel | Avocats et intervenants. |
 | `id_redactes` | texte (`"FRADIN OLIVIER"`) | I | proposé | Clé stable = `NOMCOURTPE`. |
-| `nature` | `physique` `morale` | H | proposé | |
-| `barreau`, `formule_politesse` | texte | H | proposé | Avocats. ← `BAROAVOPE`, `AVOPERS` |
+| `nature` | `physique` `morale` | H | actuel | Personne physique ou morale. |
+| `barreau`, `formule_politesse` | texte | H | actuel | Avocats. ← `BAROAVOPE`, `AVOPERS` |
 
 ## `juridiction` — `50 Juridictions/`
 
 | Clé | Format | Orig. | Statut |
 |---|---|---|---|
 | `ville`, `adresse`, `greffe`, `telephone`, `email` | texte | H | actuel |
-| `alias` | liste (`TGI LYON JAF`, `JAF`) | I | proposé — libellés REDACTES rattachés à cette note |
+| `alias` | liste (`TGI LYON JAF`, `JAF`) | H | actuel — autres libellés de la juridiction (dont ceux de REDACTES) ; vide : `[]` |
 
 ## `echeance` — `Agenda/` ou `30 Agenda Cabinet/`
 
@@ -268,7 +268,7 @@ dossier, pose le lien retour `echeance` sur sa note et garantit la section dans 
 
 ## `action` — `60 Documentation/Actions/`
 
-Catalogue des actions : une note par action (nom de fichier = code, sans les caractères interdits : `CCLS S/INJ` → `CCLS S-INJ.md`), reprise de REDACTES (table ACTION) par l'import. Vue et saisie : `60 Documentation/Actions.base` (Toutes les actions, Actions d'agenda, Hors agenda ; le code est un lien vers la note, pour la modifier), ouverte par un clic sur le dossier `Actions` de l'explorateur (son contenu y est masqué). Création : bouton « Nouvelle action » de la vue, commande ou clic droit sur le dossier. Suppression : bouton « Supprimer l'action » de la barre en haut de la note (aussi commande et menu ⋮ de la note), avec la liste des échéances qui l'utilisent ; elles gardent le code. Dossier : réglage « Catalogue des actions » (`actionsFolder`).
+Catalogue des actions : une note par action (nom de fichier = code, sans les caractères interdits : `CCLS S/INJ` → `CCLS S-INJ.md`), reprise de REDACTES (table ACTION) par l'import. Vue et saisie : `60 Documentation/Actions.base` (Toutes les actions, Actions d'agenda, Hors agenda ; le code est un lien vers la note, pour la modifier), ouverte par un clic sur le dossier `Actions` de l'explorateur (son contenu y est masqué). Création : bouton « Nouvelle action » de la vue, commande ou clic droit sur le dossier. Suppression : bouton « Supprimer l'action » de la barre en haut de la note (aussi commande et menu ⋮ de la note), avec la liste des échéances qui l'utilisent ; elles gardent le code. Dossier : `60 Documentation/Actions` (`actionsFolder`, emplacement fixe, src/arborescence.ts).
 
 | Clé | Format | Orig. |
 |---|---|---|
@@ -278,7 +278,7 @@ Catalogue des actions : une note par action (nom de fichier = code, sans les car
 
 ## `delai` — `60 Documentation/Délais/`
 
-Catalogue des délais de procédure : une note par délai (nom de fichier = code), utilisé par « Nouvelle échéance » → « Calculer à partir d'un délai ». Mêmes vue et outils que le catalogue des actions (`src/catalogues.ts`) : `60 Documentation/Délais.base` (Tous les délais, Délais fatals, Fondement à vérifier), ouverte par un clic sur le dossier `Délais` ; « Nouveau délai » ; barre en haut de la note (retour à la liste, « Supprimer le délai »). Dossier : réglage « Catalogue des délais » (`delaisFolder`). Catalogue indicatif : vérifier chaque délai ; un fondement « À VÉRIFIER » n'a pas été contrôlé. Règles de calcul appliquées : art. 641 et 642 CPC, jours fériés français (option Alsace-Moselle), délais de distance (art. 643 et 644 CPC) non ajoutés ; toute date calculée porte `date_a_verifier: true`.
+Catalogue des délais de procédure : une note par délai (nom de fichier = code), utilisé par « Nouvelle échéance » → « Calculer à partir d'un délai ». Mêmes vue et outils que le catalogue des actions (`src/catalogues.ts`) : `60 Documentation/Délais.base` (Tous les délais, Délais fatals, Fondement à vérifier), ouverte par un clic sur le dossier `Délais` ; « Nouveau délai » ; barre en haut de la note (retour à la liste, « Supprimer le délai »). Dossier : `60 Documentation/Délais` (`delaisFolder`, emplacement fixe, src/arborescence.ts). Catalogue indicatif : vérifier chaque délai ; un fondement « À VÉRIFIER » n'a pas été contrôlé. Règles de calcul appliquées : art. 641 et 642 CPC, jours fériés français (option Alsace-Moselle), délais de distance (art. 643 et 644 CPC) non ajoutés ; toute date calculée porte `date_a_verifier: true`.
 
 | Clé | Format | Orig. |
 |---|---|---|
@@ -292,7 +292,7 @@ Catalogue des délais de procédure : une note par délai (nom de fichier = code
 
 ## `matiere` — `60 Documentation/Matières/`
 
-Catalogue des matières : une note par matière (nom de fichier = code), amorcé avec la liste `MATIERES` de `schema.ts` (59 valeurs). Même vue et mêmes outils que les autres catalogues (`src/catalogues.ts`) : `60 Documentation/Matières.base` (code, libellé, famille, nombre d'actes liés), ouverte par un clic sur le dossier ; « Nouvelle matière » ; barre en haut de la note (retour à la liste, « Supprimer la matière »). Chaque note affiche en direct, dans sa section « Actes », les actes types qui la citent (vue liée `ACTES_LIES`). Dossier : réglage « Catalogue des matières » (`matieresFolder`). La valeur `matiere` d'un dossier reste contrôlée par la liste `MATIERES` du schéma : une matière ajoutée au catalogue doit aussi y être ajoutée.
+Catalogue des matières : une note par matière (nom de fichier = code), amorcé avec la liste `MATIERES` de `schema.ts` (59 valeurs). Même vue et mêmes outils que les autres catalogues (`src/catalogues.ts`) : `60 Documentation/Matières.base` (code, libellé, famille, nombre d'actes liés), ouverte par un clic sur le dossier ; « Nouvelle matière » ; barre en haut de la note (retour à la liste, « Supprimer la matière »). Chaque note affiche en direct, dans sa section « Actes », les actes types qui la citent (vue liée `ACTES_LIES`). Dossier : `60 Documentation/Matières` (`matieresFolder`, emplacement fixe, src/arborescence.ts). La valeur `matiere` d'un dossier reste contrôlée par la liste `MATIERES` du schéma : une matière ajoutée au catalogue doit aussi y être ajoutée.
 
 | Clé | Format | Orig. |
 |---|---|---|
@@ -302,7 +302,7 @@ Catalogue des matières : une note par matière (nom de fichier = code), amorcé
 
 ## `type_acte` — `60 Documentation/Actes/`
 
-Catalogue des actes types (à ne pas confondre avec la note `acte`, acte déposé dans une procédure) : une note par acte (nom de fichier = nom de l'acte), liée à ses matières. Vue `60 Documentation/Actes.base` (acte, matières, description) ; « Nouvel acte » (les matières se saisissent par leurs codes, séparés par des virgules) ; barre en haut de la note. Dossier : réglage « Catalogue des actes » (`actesFolder`).
+Catalogue des actes types (à ne pas confondre avec la note `acte`, acte déposé dans une procédure) : une note par acte (nom de fichier = nom de l'acte), liée à ses matières. Vue `60 Documentation/Actes.base` (acte, matières, description) ; « Nouvel acte » (les matières se saisissent par leurs codes, séparés par des virgules) ; barre en haut de la note. Dossier : `60 Documentation/Actes` (`actesFolder`, emplacement fixe, src/arborescence.ts).
 
 | Clé | Format | Orig. |
 |---|---|---|

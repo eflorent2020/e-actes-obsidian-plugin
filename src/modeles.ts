@@ -11,7 +11,7 @@ import type { LcmSettings } from "./settings";
 /**
  * Modèles d'actes : génération d'actes à partir des modèles du cabinet.
  *
- * Un modèle est une note du dossier du réglage `modelesFolder` (`60 Documentation/Modèles/Actes/` par défaut) :
+ * Un modèle est une note du dossier `modelesFolder` (src/arborescence.ts) (`60 Documentation/Modèles/Actes/` par défaut) :
  * son corps (sans frontmatter) est le texte du document, avec des variables d'identité résolues depuis les fiches
  * du dossier : client (`client` de `_Dossier.md`) et partie adverse (`partie_adverse`, mêmes variables préfixées
  * `adverse_`). Voir identityValues pour la liste (civilité, nom, naissance en toutes lettres, domicile…).
@@ -109,7 +109,7 @@ export function withPrefix(values: Record<string, string>, prefix: string): Reco
 
 // ---------------------------------------------------------------- accès au coffre
 
-/** Modèles d'actes : notes du dossier du réglage `modelesFolder`, triées par nom. */
+/** Modèles d'actes : notes du dossier `modelesFolder` (src/arborescence.ts), triées par nom. */
 export function listModeles(app: App, s: LcmSettings): TFile[] {
   const folder = normalizePath(s.modelesFolder);
   return app.vault
