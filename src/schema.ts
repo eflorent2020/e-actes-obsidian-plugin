@@ -27,8 +27,6 @@ export interface FieldDef {
   requiredWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
-  /** Non encore validée dans AGENTS.md : écrite seulement si le réglage « propriétés proposées » est actif. */
-  proposed?: boolean;
   pattern?: RegExp;
   patternHint?: string;
   /** Lien : un texte simple est aussi accepté (ex. partie adverse sans fiche, `nous`, adresse email). */
@@ -259,7 +257,6 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     prochaine_echeance: p("date", { optional: false }), // CALCULÉ : échéance à venir la plus proche
     echeance_en_retard: p("date", { optional: false }), // CALCULÉ : échéance dépassée non faite la plus ancienne
     ouverture: h("date", { required: true }),
-    numdos_legacy: imp("text", { proposed: true, optional: false }),
     // choisis dans l'annuaire (src/person-picker.ts : bouton du panneau Propriétés, commandes « Dossier : choisir … »)
     clients_associes: h("list", { from: "clients", default: [] }), // liens vers les autres clients (dossier à plusieurs clients)
     autres_adverses: h("list", { from: "adverses", default: [] }), // liens vers les autres parties adverses
@@ -353,7 +350,6 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     telephone: h("text"),
     adresse: h("text"),
     cabinet: h("text"),
-    id_redactes: imp("text", { proposed: true }),
     nature: h("enum", { values: ["physique", "morale"] }),
     barreau: h("text"), // avocats
     formule_politesse: h("text"), // avocats
@@ -521,8 +517,8 @@ export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" 
 }
 
 /** Champs effectifs d'un type, dans l'ordre d'écriture. */
-export function fieldsOf(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
-  return Object.entries(SCHEMA[type]).filter(([, f]) => includeProposed || !f.proposed);
+export function fieldsOf(type: NoteType): [string, FieldDef][] {
+  return Object.entries(SCHEMA[type]);
 }
 
 /** Libellé « type.propriété » d'un champ. */
@@ -553,10 +549,10 @@ export interface FieldIssue {
 export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
   !f.requiredWhen || f.requiredWhen.values.includes(String(values[f.requiredWhen.key] ?? "").trim());
 
-export function fieldIssues(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): FieldIssue[] {
+export function fieldIssues(type: NoteType, values: Record<string, unknown>): FieldIssue[] {
   const out: FieldIssue[] = [];
   const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
-  for (const [key, f] of fieldsOf(type, includeProposed)) {
+  for (const [key, f] of fieldsOf(type)) {
     if (f.owner === "P") continue;
     const v = values[key];
     if (isEmpty(v)) {
@@ -586,8 +582,8 @@ export function withDefaults(type: NoteType, values: Record<string, unknown>): R
 }
 
 /** Erreurs de validation (messages en français) pour un jeu de valeurs. */
-export function validate(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): string[] {
-  return fieldIssues(type, values, includeProposed).map((i) => i.message);
+export function validate(type: NoteType, values: Record<string, unknown>): string[] {
+  return fieldIssues(type, values).map((i) => i.message);
 }
 
 /** Clés qui doivent figurer dans une note de ce type (même vides). `tags` reste facultatif. */
@@ -596,8 +592,8 @@ export function validate(type: NoteType, values: Record<string, unknown>, includ
  * Les propriétés P sont écrites par le plugin (synchronisation) : une pièce peut n'être liée à aucun acte/procédure
  * (`actes`/`procedures` vides ou absents), ce n'est pas une anomalie à corriger par l'utilisateur.
  */
-export function requiredKeys(type: NoteType, includeProposed: boolean): [string, FieldDef][] {
-  return fieldsOf(type, includeProposed).filter(([k, f]) => !f.optional && f.owner !== "P" && k !== "tags");
+export function requiredKeys(type: NoteType): [string, FieldDef][] {
+  return fieldsOf(type).filter(([k, f]) => !f.optional && f.owner !== "P" && k !== "tags");
 }
 
 /** Valeur écrite pour une clé absente : sa valeur par défaut, `[]` pour une liste, sinon vide. */
@@ -630,7 +626,7 @@ export const asLink = (name: string): string => (/^\[\[.*\]\]$/.test(name.trim()
  * Bloc frontmatter complet (avec les `---`) : toutes les clés du schéma, dans l'ordre, vides si besoin.
  * Les clés `optional` sans valeur sont omises ; les clés hors schéma présentes dans `values` sont ajoutées à la fin.
  */
-export function renderFrontmatter(type: NoteType, values: Record<string, unknown>, includeProposed: boolean): string {
+export function renderFrontmatter(type: NoteType, values: Record<string, unknown>): string {
   const lines = ["---", `type: ${type}`];
   const emit = (key: string, v: unknown, kind: FieldKind) => {
     if (Array.isArray(v)) {
@@ -644,7 +640,7 @@ export function renderFrontmatter(type: NoteType, values: Record<string, unknown
     else lines.push(`${key}: ${scalar(v, kind)}`);
   };
   const known = new Set<string>(["type"]);
-  for (const [key, f] of fieldsOf(type, includeProposed)) {
+  for (const [key, f] of fieldsOf(type)) {
     known.add(key);
     const v = values[key] !== undefined ? values[key] : f.default;
     if (f.optional && isEmpty(v)) continue;

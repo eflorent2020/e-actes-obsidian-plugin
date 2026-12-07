@@ -54,9 +54,7 @@ export class NewInvoiceModal extends Modal {
     if (montant !== undefined && !isFinite(montant)) return void this.errorsEl.createDiv({ text: "⚠ Montant invalide." });
     const fm = renderFrontmatter(
       "facturation",
-      { dossier: caseLink(this.caseFolder).replace(/^"|"$/g, ""), date: this.date, numero: this.numero.trim(), objet: this.objet.trim(), montant_ht: montant },
-      s.proprietesProposees
-    );
+      { dossier: caseLink(this.caseFolder).replace(/^"|"$/g, ""), date: this.date, numero: this.numero.trim(), objet: this.objet.trim(), montant_ht: montant });
     const name = invoiceFileName(this.date, this.objet, this.numero);
     const note = await createUniqueFile(app, normalizePath(`${s.casesFolder}/${this.caseFolder}/Facturation`), name, `${fm}\n\n# ${name.slice(11)}\n`);
     this.close();

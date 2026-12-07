@@ -316,16 +316,15 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
 /** `taken` : clés déjà signalées par le contrôle d'emplacement (pas de doublon). */
 function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unknown>, type: NoteType, taken: Set<string>): Anomaly[] {
   const out: Anomaly[] = [];
-  const proposed = s.proprietesProposees;
   const schema = SCHEMA[type];
 
   // clés absentes : une seule correction par note (une clé à requiredWhen n'est exigée que si sa condition est remplie)
-  const missing = requiredKeys(type, proposed).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm));
+  const missing = requiredKeys(type).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm));
   if (missing.length)
     out.push({ file: f, key: "cles", message: `Propriétés absentes : ${missing.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(missing.map(([k, d]) => [k, emptyValue(d)])) });
 
   // valeurs : obligatoire, liste fermée, date, nombre, format
-  for (const i of fieldIssues(type, fm, proposed)) {
+  for (const i of fieldIssues(type, fm)) {
     if (taken.has(i.key) || !(i.key in fm)) continue; // clé absente : déjà signalée ci-dessus
     const d = schema[i.key];
     const a: Anomaly = { file: f, key: i.key, message: i.message };
@@ -339,7 +338,7 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
   }
 
   // liens : cassés, vers le mauvais dossier source, ou texte au lieu d'un lien
-  for (const [k, d] of fieldsOf(type, proposed)) {
+  for (const [k, d] of fieldsOf(type)) {
     if (d.kind !== "link" || d.owner === "P" || k === "dossier" || k === "procedure" || taken.has(k) || empty(fm[k])) continue;
     const folder = d.from ? sourceFolder(s, d.from === "adverses" ? "people" : d.from) : null;
     const suggest = d.from ? { from: d.from, allowText: !!d.allowText } : undefined;

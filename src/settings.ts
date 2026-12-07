@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
+import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 
@@ -26,8 +26,6 @@ export interface LcmSettings extends Arborescence {
   chronologieAuto: boolean;
   importFolder: string;
   importDoneSubfolder: string;
-  /** Écrire aussi les propriétés « proposées » du schéma (non encore validées dans AGENTS.md). */
-  proprietesProposees: boolean;
   /** Fiche de 40 Personnes/Avocats proposée comme `avocat_charge` des nouveaux dossiers (nom de la fiche ; vide = aucune). */
   avocatParDefaut: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
@@ -71,7 +69,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   chronologieAuto: true,
   importFolder: "EXPORT",
   importDoneSubfolder: "Importés",
-  proprietesProposees: false,
   avocatParDefaut: "",
   paused: false,
   menuHidden: "",
@@ -111,6 +108,34 @@ export function parseNumberList(s: string): number[] {
     .sort((a, b) => b - a);
 }
 
+/** Fiches de 40 Personnes/Avocats (noms), triées. */
+function avocatNames(app: App, s: LcmSettings): string[] {
+  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
+  return app.vault
+    .getMarkdownFiles()
+    .filter((f) => f.path.startsWith(dir))
+    .map((f) => f.basename)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** Recherche dans les fiches d'avocats (champ « Avocat par défaut »). */
+class AvocatSuggest extends AbstractInputSuggest<string> {
+  constructor(app: App, input: HTMLInputElement, private names: () => string[], private onPick: (name: string) => void) {
+    super(app, input);
+  }
+  getSuggestions(query: string): string[] {
+    const q = query.toLowerCase().trim();
+    return this.names().filter((n) => !q || n.toLowerCase().includes(q)).slice(0, 50);
+  }
+  renderSuggestion(name: string, el: HTMLElement): void {
+    el.setText(name);
+  }
+  selectSuggestion(name: string): void {
+    this.onPick(name);
+    this.close();
+  }
+}
+
 export class LcmSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: FallkastenPlugin) {
     super(app, plugin);
@@ -128,31 +153,19 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Dossiers").setHeading();
     new Setting(containerEl)
       .setName("Avocat par défaut")
-      .setDesc("Avocat du cabinet en charge (« avocat_charge ») des nouveaux dossiers, choisi parmi les fiches de 40 Personnes/Avocats. Modifiable ensuite dans chaque dossier.")
-      .addDropdown((d) => {
-        const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
-        const names = this.app.vault
-          .getMarkdownFiles()
-          .filter((f) => f.path.startsWith(dir))
-          .map((f) => f.basename)
-          .sort((a, b) => a.localeCompare(b));
-        d.addOption("", "(aucun)");
-        for (const n of names) d.addOption(n, n);
-        if (s.avocatParDefaut && !names.includes(s.avocatParDefaut)) d.addOption(s.avocatParDefaut, `${s.avocatParDefaut} (fiche introuvable)`);
-        d.setValue(s.avocatParDefaut).onChange(async (v) => {
-          s.avocatParDefaut = v;
+      .setDesc("Avocat du cabinet en charge (« avocat_charge ») des nouveaux dossiers.")
+      .addText((t) => {
+        t.setPlaceholder("Rechercher un avocat…").setValue(s.avocatParDefaut);
+        const pick = async (v: string) => {
+          s.avocatParDefaut = v.trim();
           await save();
+        };
+        new AvocatSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
+          t.setValue(n);
+          void pick(n);
         });
+        t.onChange((v) => void pick(v));
       });
-    new Setting(containerEl)
-      .setName("Propriétés proposées")
-      .setDesc("Ajoute aux nouvelles notes les propriétés du schéma non encore validées dans AGENTS.md (numdos_legacy, id_redactes : clés de reprise REDACTES).")
-      .addToggle((t) =>
-        t.setValue(s.proprietesProposees).onChange(async (v) => {
-          s.proprietesProposees = v;
-          await save();
-        })
-      );
 
     new Setting(containerEl).setName("Export des actes").setHeading();
     this.text("LibreOffice (export PDF)", "Utilisé pour le PDF quand Microsoft Word n'est pas disponible. Vide = détection automatique ; sinon le chemin complet de « soffice ».", s.sofficePath, (v) => (s.sofficePath = v), save);

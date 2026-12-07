@@ -54,7 +54,7 @@ export async function createPerson(plugin: FallkastenPlugin, v: { name: string; 
   if (app.metadataCache.getFirstLinkpathDest(name, "")) throw new Error(`Une note « ${name} » existe déjà.`);
   const folder = normalizePath(`${s.peopleFolder}/${v.folder ?? folderForRole(v.role)}`);
   await ensureFolder(app, folder);
-  const fm = renderFrontmatter("personne", { ...(v.values ?? {}), role: v.role }, s.proprietesProposees);
+  const fm = renderFrontmatter("personne", { ...(v.values ?? {}), role: v.role });
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
 }
 
@@ -66,7 +66,7 @@ export async function createCourt(plugin: FallkastenPlugin, v: { name: string; v
   if (app.metadataCache.getFirstLinkpathDest(name, "")) throw new Error(`Une note « ${name} » existe déjà.`);
   const folder = normalizePath(s.courtsFolder);
   await ensureFolder(app, folder);
-  const fm = renderFrontmatter("juridiction", v.values ?? {}, s.proprietesProposees);
+  const fm = renderFrontmatter("juridiction", v.values ?? {});
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${courtBody(name)}`);
 }
 

@@ -1,12 +1,12 @@
 # Dictionnaire des propriétés (frontmatter)
 
 Référence des clés YAML attendues par type de note. Version exécutable : `src/schema.ts` (à garder
-alignée). `AGENTS.md` du coffre reste la règle ; les lignes **proposé** ne s'appliquent qu'après validation
-et mise à jour de `AGENTS.md`.
+alignée). `AGENTS.md` du coffre reste la règle. Une clé n'entre dans le schéma qu'une fois validée dans `AGENTS.md`
+(plus de propriétés « proposées » : retirées le 2026-12-07).
 
 **Origine** — `H` saisie humaine · `P` calculée/écrite par le plugin (ne pas modifier) · `I` posée à l'import (Outlook ou REDACTES).
 **Formats** — dates `AAAA-MM-JJ` · liens entre guillemets `"[[Note]]"` · listes YAML.
-Clé de jointure : toujours une propriété stable (`numero_dossier`, `id_redactes`), jamais un chemin de fichier.
+Clé de jointure : toujours une propriété stable (`numero_dossier`), jamais un chemin de fichier.
 
 ## Modèle
 
@@ -75,7 +75,7 @@ Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Co
 | `echeance_en_retard` | date | P | actuel | Échéance « à faire » dépassée la plus ancienne. Les trois sont vidées si le dossier n'a pas d'agenda actif. |
 | ~~`juridiction`~~, ~~`numero_rg`~~ | | | **retiré** | Portés par chaque procédure (← `ROLE` va dans `procedure.numero_rg`). |
 | `intitule` | texte (`"Dupont c. Dupont"`, `"Said - Nationalite"`) | H | actuel | Intitulé de l'affaire = nom du dossier sans le numéro (écrit par « Nouveau dossier »). Le nom du dossier fait foi pour les liens : en cas de renommage, mettre les deux à jour. Reprise : nom du dossier, à défaut `Client c. Adversaire` ou `Client - Matière`. |
-| `numdos_legacy` | texte (`"20170371"`) | I | proposé | Clé de reprise REDACTES ; aussi vérifiée pour attribuer le prochain `NNN`. |
+| ~~`numdos_legacy`~~ | texte (`"20170371"`) | I | **retiré du schéma** | Ancien numéro REDACTES : la valeur reste dans les notes importées mais n'est plus écrite, contrôlée ni lue (toujours égale à `numero_dossier`). |
 | `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | actuel | Parties multiples (140 dossiers multi-clients). Vides : `[]`. Choisis dans l'annuaire (bouton de la ligne dans le panneau Propriétés, ou commande « Dossier : choisir … ») : Clients, Parties adverses, Experts et intervenants. |
 | `avocat_charge` | lien (`"[[Me Martin]]"`) | H | actuel | Avocat du cabinet en charge : fiche de `40 Personnes/Avocats`, choisie comme ci-dessus ; « Nouveau dossier » y met l'avocat du réglage « Avocat par défaut ». ← `INICOL` (initiales, à faire correspondre à une fiche) |
 | `mode_honoraires` / `taux_horaire` | `horaire` `forfait` `aj` / nombre (€ HT) | H | actuel | Mode d'honoraires (anciennement `honoraires`) et taux horaire. ← `AJUR` / `ZONELIBRE` |
@@ -237,7 +237,7 @@ Les échanges par courriel ou courrier restent des notes `correspondance` (envoi
 | `email` | adresse | H | actuel | Lue par « Nouveau courriel » et l'import Outlook. ← `MAILCTCT` pour les clients |
 | `telephone`, `adresse` | texte | H | actuel | |
 | `cabinet` | texte ou lien | H | actuel | Avocats et intervenants. |
-| `id_redactes` | texte (`"FRADIN OLIVIER"`) | I | proposé | Clé stable = `NOMCOURTPE`. |
+| ~~`id_redactes`~~ | texte (`"FRADIN OLIVIER"`) | I | **retiré du schéma** | Ancienne clé REDACTES (`NOMCOURTPE`) : la valeur reste dans les fiches importées mais n'est plus écrite ni contrôlée. |
 | `nature` | `physique` `morale` | H | actuel | Personne physique ou morale. |
 | `barreau`, `formule_politesse` | texte | H | actuel | Avocats. ← `BAROAVOPE`, `AVOPERS` |
 

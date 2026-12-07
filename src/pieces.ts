@@ -112,9 +112,7 @@ export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, 
       date_document: p.date_document ?? "",
       fichier_principal: main ? fileLink(main) : "",
       ...computedPieceProps(files),
-    },
-    s.proprietesProposees
-  );
+    });
   return app.vault.create(
     `${folder}/${PIECE_NOTE}`,
     `${fm}\n\n# ${name}\n\n**Observations :**\n\n> Fichiers de la pièce dans ce dossier (PDF, images, tableurs…) ; les conversions (images → PDF → \`*.ocr.json\`) y sont déposées par d'autres plugins. « fichiers » est mis à jour automatiquement. Le numéro de la pièce figure dans le bordereau de chaque acte qui la communique.\n`
@@ -156,7 +154,7 @@ export async function createActe(
   const actePath = `${folder}/${ACTE_NOTE}`;
   let note = app.vault.getAbstractFileByPath(actePath);
   if (!(note instanceof TFile)) {
-    const fm = renderFrontmatter("acte", { dossier, procedure, nature: a.nature, partie: a.partie, date: a.date, numero: a.numero }, s.proprietesProposees);
+    const fm = renderFrontmatter("acte", { dossier, procedure, nature: a.nature, partie: a.partie, date: a.date, numero: a.numero });
     note = await app.vault.create(actePath, `${fm}\n${ACTE_BODY}`);
   }
   const noteFile = note as TFile;
@@ -164,7 +162,7 @@ export async function createActe(
   // 2. Bordereau des pièces.md (vide), créé automatiquement
   const bordPath = `${folder}/${BORDEREAU_NOTE}`;
   if (!(app.vault.getAbstractFileByPath(bordPath) instanceof TFile)) {
-    const fm = renderFrontmatter("bordereau", { dossier, procedure, acte: acteLink(caseFolder, name).replace(/^"|"$/g, ""), date_communication: a.date, pieces: [] }, s.proprietesProposees);
+    const fm = renderFrontmatter("bordereau", { dossier, procedure, acte: acteLink(caseFolder, name).replace(/^"|"$/g, ""), date_communication: a.date, pieces: [] });
     await app.vault.create(bordPath, `${fm}\n\n## Pièces\n\n`);
   }
 

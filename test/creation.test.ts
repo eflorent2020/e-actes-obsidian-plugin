@@ -7,8 +7,8 @@ const proc = { nature: "divorce", juridiction: "", numero_rg: "", date_saisine: 
 
 test("nouvelle procédure (et première procédure de « Nouveau dossier ») : statut par défaut, pas d'erreur", () => {
   // bug : « procedure.statut : valeur obligatoire » alors que statut prend « en cours » à la création
-  assert.deepEqual(procedureErrors(proc, "2026-001 Test", false), []);
-  assert.ok(procedureErrors({ ...proc, nature: "" }, "2026-001 Test", false).some((e) => e.includes("nature")));
+  assert.deepEqual(procedureErrors(proc, "2026-001 Test"), []);
+  assert.ok(procedureErrors({ ...proc, nature: "" }, "2026-001 Test").some((e) => e.includes("nature")));
 });
 
 test("valeurs par défaut : complètent les clés vides, ne remplacent pas une saisie", () => {
@@ -16,7 +16,7 @@ test("valeurs par défaut : complètent les clés vides, ne remplacent pas une s
   assert.equal(withDefaults("procedure", { statut: "" }).statut, "en cours");
   assert.equal(withDefaults("procedure", { statut: "jugée" }).statut, "jugée");
   // contrôle d'une note existante : sans withDefaults, un statut vide reste signalé
-  assert.ok(validate("procedure", { ...proc, dossier: "x" }, false).some((e) => e.includes("statut")));
+  assert.ok(validate("procedure", { ...proc, dossier: "x" }).some((e) => e.includes("statut")));
 });
 
 test("personne : identité obligatoire pour client/adverse seulement, facultative pour les autres rôles", () => {
@@ -24,37 +24,37 @@ test("personne : identité obligatoire pour client/adverse seulement, facultativ
   const facultatifs = ["nom_naissance", "domicile_pays", "naissance_departement", "naissance_pays", "profession"];
   // client / adverse / partie adverse, fiche vide → tous les obligatoires signalés, aucun facultatif
   for (const role of ["client", "adverse", "partie adverse"]) {
-    const errs = validate("personne", { role }, false);
+    const errs = validate("personne", { role });
     for (const k of requis) assert.ok(errs.some((e) => e.includes(`personne.${k}`)), `${k} doit être obligatoire pour ${role}`);
     for (const k of facultatifs) assert.ok(!errs.some((e) => e.includes(`personne.${k}`)), `${k} ne doit pas être obligatoire`);
   }
   // autres rôles (avocat, notaire…) → identité non obligatoire
   for (const role of ["avocat", "notaire", "expert"]) {
-    const errs = validate("personne", { role }, false);
+    const errs = validate("personne", { role });
     for (const k of requis) assert.ok(!errs.some((e) => e.includes(`personne.${k}`)), `${k} non obligatoire pour ${role}`);
   }
   // fiche client remplie → plus d'erreur sur les obligatoires
   const plein = { role: "client", civilite: "Monsieur", prenom: "Jean", nom: "Dupont", domicile_adresse_ligne1: "1 rue X", domicile_code_postal: "69006", domicile_ville: "Lyon", nationalite: "française", date_naissance: "1980-01-01", naissance_ville: "Lyon" };
-  const errs2 = validate("personne", plein, false);
+  const errs2 = validate("personne", plein);
   for (const k of requis) assert.ok(!errs2.some((e) => e.includes(`personne.${k}`)), `${k} rempli ne doit plus être signalé`);
   // date de naissance au mauvais format → signalée
-  assert.ok(validate("personne", { ...plein, date_naissance: "01/01/1980" }, false).some((e) => e.includes("personne.date_naissance")));
+  assert.ok(validate("personne", { ...plein, date_naissance: "01/01/1980" }).some((e) => e.includes("personne.date_naissance")));
   // civilité hors liste fermée → signalée
-  assert.ok(validate("personne", { ...plein, civilite: "Maître" }, false).some((e) => e.includes("personne.civilite")));
+  assert.ok(validate("personne", { ...plein, civilite: "Maître" }).some((e) => e.includes("personne.civilite")));
 });
 
 // ---------------------------------------------------------------- propriétés validées le 2026-12-07 (anciennement « proposées »)
 
 import { fieldsOf, renderFrontmatter } from "../src/schema";
 
-test("propriétés validées : écrites dans les nouvelles notes même sans « Propriétés proposées »", () => {
-  const keys = (t: Parameters<typeof fieldsOf>[0]) => fieldsOf(t, false).map(([k]) => k);
+test("propriétés validées : écrites dans les nouvelles notes", () => {
+  const keys = (t: Parameters<typeof fieldsOf>[0]) => fieldsOf(t).map(([k]) => k);
   for (const k of ["clients_associes", "autres_adverses", "tiers", "avocat_charge", "mode_honoraires", "taux_horaire", "aj_numero", "cote_archive"]) assert.ok(keys("dossier").includes(k), k);
   for (const k of ["nature", "barreau", "formule_politesse"]) assert.ok(keys("personne").includes(k), k);
   assert.ok(keys("juridiction").includes("alias"));
   assert.ok(!keys("dossier").includes("honoraires"), "renommée mode_honoraires");
-  assert.ok(!keys("dossier").includes("numdos_legacy") && !keys("personne").includes("id_redactes"), "clés de reprise REDACTES : toujours proposées");
-  const fm = renderFrontmatter("dossier", { numero_dossier: "2026-047" }, false);
+  assert.ok(!keys("dossier").includes("numdos_legacy") && !keys("personne").includes("id_redactes"), "anciennes propriétés proposées : retirées du schéma");
+  const fm = renderFrontmatter("dossier", { numero_dossier: "2026-047" });
   assert.match(fm, /\nclients_associes: \[\]\n/);
   assert.match(fm, /\nmode_honoraires: *\n/);
 });

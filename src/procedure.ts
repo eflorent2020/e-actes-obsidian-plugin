@@ -142,7 +142,7 @@ export async function createProcedure(plugin: FallkastenPlugin, caseFolder: stri
   };
   // corps défini dans le code (PROCEDURE_BODY), aucun modèle
   const title = `${folderName.replace(/^\d{4}-\d{2}-\d{2}\s+/, "")}`;
-  const content = `${renderFrontmatter("procedure", values, s.proprietesProposees)}\n${PROCEDURE_BODY.replace(/\{\{title\}\}/g, title)}`;
+  const content = `${renderFrontmatter("procedure", values)}\n${PROCEDURE_BODY.replace(/\{\{title\}\}/g, title)}`;
   await ensureFolder(app, root);
   for (const sub of PROCEDURE_SUBFOLDERS) await ensureFolder(app, `${root}/${sub}`);
   return app.vault.create(`${root}/_Procédure.md`, content);
@@ -220,8 +220,8 @@ export function procedureFields(app: App, s: LcmSettings, el: HTMLElement, value
 }
 
 /** Erreurs d'une procédure à créer (valeurs par défaut du schéma comprises : statut « en cours »…). */
-export function procedureErrors(values: NewProcedureValues, caseFolder: string, proposed: boolean): string[] {
-  return validate("procedure", withDefaults("procedure", { ...values, dossier: caseFolder }), proposed);
+export function procedureErrors(values: NewProcedureValues, caseFolder: string): string[] {
+  return validate("procedure", withDefaults("procedure", { ...values, dossier: caseFolder }));
 }
 
 export class NewProcedureModal extends Modal {
@@ -260,7 +260,7 @@ export class NewProcedureModal extends Modal {
   private async submit(): Promise<void> {
     const s = this.plugin.settings;
     this.errorsEl.empty();
-    const errors = this.caseFolder ? procedureErrors(this.values, this.caseFolder, s.proprietesProposees) : ["Choisis un dossier."];
+    const errors = this.caseFolder ? procedureErrors(this.values, this.caseFolder) : ["Choisis un dossier."];
     if (errors.length) {
       for (const e of errors) this.errorsEl.createDiv({ text: `⚠ ${e}` });
       return;

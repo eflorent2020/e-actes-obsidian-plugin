@@ -70,7 +70,7 @@ const CASE_RE = /^(\d{4})-(\d{3,4})(?:\s|$)/;
 
 /**
  * Numéros déjà pris pour une année : dossiers de 10 Dossiers, dossiers archivés (70 Archives, toute année),
- * propriétés `numero_dossier` et `numdos_legacy` (ancien numéro REDACTES) des notes _Dossier. (testée)
+ * propriété `numero_dossier` des notes _Dossier. (testée)
  */
 export function takenNumbers(app: App, s: LcmSettings, year: string): Set<number> {
   const taken = new Set<number>();
@@ -96,8 +96,6 @@ export function takenNumbers(app: App, s: LcmSettings, year: string): Set<number
     if (fm?.type !== "dossier") continue;
     const m = CASE_RE.exec(String(fm.numero_dossier ?? ""));
     if (m) add(m[1], parseInt(m[2], 10));
-    const legacy = /^(\d{4})(\d{4})$/.exec(String(fm.numdos_legacy ?? "").trim());
-    if (legacy) add(legacy[1], parseInt(legacy[2], 10));
   }
   return taken;
 }
@@ -133,7 +131,7 @@ export async function ensurePerson(plugin: FallkastenPlugin, spec: PersonSpec): 
   const { app, settings: s } = plugin;
   if (app.metadataCache.getFirstLinkpathDest(spec.name, "")) return { created: false };
   const folder = sourceFolder(s, spec.from);
-  const content = `${renderFrontmatter("personne", { role: spec.role }, s.proprietesProposees)}\n${personBody(spec.name)}`;
+  const content = `${renderFrontmatter("personne", { role: spec.role })}\n${personBody(spec.name)}`;
   await ensureFolder(app, folder);
   await app.vault.create(normalizePath(`${folder}/${sanitizeFileName(spec.name)}.md`), content);
   return { created: true };
@@ -202,7 +200,7 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
   // importés de REDACTES en ont une, avec l'historique de l'agenda ; les ajouts de lignes l'ignorent si elle manque)
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
-  const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm, s.proprietesProposees)}\n${DOSSIER_BODY}`);
+  const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm)}\n${DOSSIER_BODY}`);
   if (v.procedure) {
     const avocat = typeof fm.avocat_adverse === "string" ? fm.avocat_adverse : "";
     await createProcedure(plugin, folderName, { ...v.procedure, avocat_adverse: avocat });
@@ -350,9 +348,9 @@ export class NewCaseModal extends Modal {
     else if (takenNumbers(this.app, s, this.year).has(this.number)) errors.push(`Le numéro ${formatCaseNumber(this.year, this.number)} est déjà pris.`);
     if (!this.intitule.trim()) errors.push("Intitulé manquant.");
     const values = { ...this.v, numero_dossier: formatCaseNumber(this.year, this.number) };
-    errors.push(...validate("dossier", withDefaults("dossier", values), s.proprietesProposees));
+    errors.push(...validate("dossier", withDefaults("dossier", values)));
     const withProcedure = this.proc.nature.trim() !== "";
-    if (withProcedure) errors.push(...procedureErrors(this.proc, "nouveau", s.proprietesProposees));
+    if (withProcedure) errors.push(...procedureErrors(this.proc, "nouveau"));
     this.errorsEl.empty();
     if (errors.length) {
       for (const e of errors) this.errorsEl.createDiv({ text: `⚠ ${e}` });

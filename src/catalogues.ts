@@ -96,7 +96,7 @@ export function parseCatalogueLinks(text: string, folder: string, codes: string[
 }
 
 /** Note de départ d'un catalogue (frontmatter du schéma + corps). */
-const seedNote = (type: NoteType, values: Record<string, unknown>, body: string) => `${renderFrontmatter(type, { ...values, tags: [] }, false)}\n\n${body}`;
+const seedNote = (type: NoteType, values: Record<string, unknown>, body: string) => `${renderFrontmatter(type, { ...values, tags: [] })}\n\n${body}`;
 
 /** Délais de départ : lignes du tableau du modèle templates/Délais.md (catalogue d'origine, à vérifier). (fonction pure) */
 export function delaiSeeds(): { name: string; content: string }[] {
@@ -409,7 +409,7 @@ export class NewCatalogueItemModal extends Modal {
     try {
       await ensureFolder(this.app, dir);
       const values = { ...this.values, ...linked, code, tags: [] };
-      await this.app.vault.create(path, `${renderFrontmatter(this.def.type, values, false)}\n\n${this.def.body?.(values) ?? ""}`);
+      await this.app.vault.create(path, `${renderFrontmatter(this.def.type, values)}\n\n${this.def.body?.(values) ?? ""}`);
       await this.plugin.log("info", "catalogue", `${this.def.id} : créé ${path}`);
       new Notice(`${this.def.title} : « ${code} » créé.`);
       this.close();

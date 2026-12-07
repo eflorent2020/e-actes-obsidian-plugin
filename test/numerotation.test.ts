@@ -5,8 +5,8 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { fakeVault } from "./helpers";
 
 // Numérotation des nouveaux dossiers (src/dossier.ts) : plus grand numéro pris de l'année + 1, sans doublon.
-// Numéros pris : dossiers de 10 Dossiers, dossiers archivés (toute profondeur jusqu'à 3 niveaux), numero_dossier et
-// numdos_legacy des _Dossier.md. Aucune réservation : un numéro n'est pris que s'il est utilisé.
+// Numéros pris : dossiers de 10 Dossiers, dossiers archivés (toute profondeur jusqu'à 3 niveaux), numero_dossier des
+// _Dossier.md. Aucune réservation ; l'ancien numéro REDACTES (numdos_legacy) n'est plus lu.
 
 const s = { ...DEFAULT_SETTINGS };
 
@@ -19,24 +19,24 @@ const { app } = fakeVault({
   // archives : 70 Archives/Dossiers/<année>/<dossier> et l'ancien 70 Archives/<année>/<dossier>
   "70 Archives/Dossiers/2027/2026-031 Clos c. Clos/_Dossier.md": { fm: { type: "dossier", numero_dossier: "2026-031" } },
   "70 Archives/2026/2026-007 Vieux c. Vieux/_Dossier.md": { fm: { type: "dossier" } },
-  // ancien numéro REDACTES (AAAA + NNNN) d'un dossier existant
+  // ancien numéro REDACTES (AAAA + NNNN) : plus lu (dans le coffre, il est toujours égal à numero_dossier)
   "10 Dossiers/2026-002 Repris c. Repris/_Dossier.md": { fm: { type: "dossier", numero_dossier: "2026-002", numdos_legacy: "20260045" } },
   // note qui n'est pas un dossier : ignorée
   "10 Dossiers/2026-014 Dupont c. Dupont/Notes/2026-01-20 RDV.md": { fm: { type: "note", numero_dossier: "2026-900" } },
 });
 
-test("takenNumbers : dossiers, archives, propriétés et ancien numéro REDACTES de l'année ; rien d'autre", () => {
-  assert.deepEqual([...takenNumbers(app, s, "2026")].sort((a, b) => a - b), [1, 2, 7, 14, 20, 31, 45]);
+test("takenNumbers : dossiers, archives et numero_dossier de l'année ; rien d'autre (numdos_legacy ignoré)", () => {
+  assert.deepEqual([...takenNumbers(app, s, "2026")].sort((a, b) => a - b), [1, 2, 7, 14, 20, 31]);
   assert.deepEqual([...takenNumbers(app, s, "2025")], [99]);
   assert.deepEqual([...takenNumbers(app, s, "2030")], []);
 });
 
 test("nextNumber : plus grand + 1 (pas de comblement des trous), 1 pour une année vide, jamais un numéro pris", () => {
   const taken = takenNumbers(app, s, "2026");
-  assert.equal(nextNumber(taken), 46);
+  assert.equal(nextNumber(taken), 32);
   assert.ok(!taken.has(nextNumber(taken)));
   assert.equal(nextNumber(new Set()), 1);
-  assert.equal(formatCaseNumber("2026", nextNumber(taken)), "2026-046");
+  assert.equal(formatCaseNumber("2026", nextNumber(taken)), "2026-032");
   assert.equal(formatCaseNumber("2026", 1000), "2026-1000");
 });
 

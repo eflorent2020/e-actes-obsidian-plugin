@@ -29,8 +29,8 @@ test("type attendu : ancien format (note plate, sous-dossier <acte>.md) plus rec
 
 test("un acte peut être hors procédure ; une audience non", () => {
   const acte = { dossier: "x", nature: "conclusions", partie: "nous", date: "2026-03-12" };
-  assert.ok(!validate("acte", acte, false).some((e) => e.includes("procedure")));
-  assert.ok(validate("audience", { dossier: "x", date: "2026-03-12" }, false).some((e) => e.includes("procedure")));
+  assert.ok(!validate("acte", acte).some((e) => e.includes("procedure")));
+  assert.ok(validate("audience", { dossier: "x", date: "2026-03-12" }).some((e) => e.includes("procedure")));
 });
 
 test("nom d'un acte et clic droit sur Actes/", () => {

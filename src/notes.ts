@@ -63,9 +63,7 @@ export class NewCaseNoteModal extends Modal {
     const exists = (n: string) => app.metadataCache.getFirstLinkpathDest(n, "") instanceof TFile;
     const fm = renderFrontmatter(
       "note",
-      { dossier: caseLink(this.caseFolder).replace(/^"|"$/g, ""), date: this.date, participants: participantsList(this.participants, exists) },
-      s.proprietesProposees
-    );
+      { dossier: caseLink(this.caseFolder).replace(/^"|"$/g, ""), date: this.date, participants: participantsList(this.participants, exists) });
     const title = sanitizeFileName(`${this.date} ${this.objet.trim()}`);
     const note = await createUniqueFile(app, normalizePath(`${s.casesFolder}/${this.caseFolder}/Notes`), title, `${fm}\n${NOTE_KINDS[this.kind].body(title)}`);
     this.close();

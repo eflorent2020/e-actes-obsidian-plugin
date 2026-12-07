@@ -159,7 +159,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Plugin → coffre** : uniquement les propriétés `P` (via `processFrontMatter`), réécrites seulement si la valeur change.
 - **Index SQLite (prévu)** : dérivé, jetable, reconstruit depuis le coffre ; hors synchronisation de fichiers.
   L'archive REDACTES (historique, documents, journaux) y est importée en lecture seule, pas en notes.
-- **Jointures** : `numero_dossier`, `numdos_legacy`, `id_redactes` — jamais un chemin de fichier.
+- **Jointures** : `numero_dossier` — jamais un chemin de fichier.
 - Tableaux de bord : `20 Tableaux de bord/*.base` filtrent sur `type` et les propriétés du dictionnaire.
 
 ## Glossaire : les quatre sortes de « modèles »
