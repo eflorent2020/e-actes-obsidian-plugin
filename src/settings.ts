@@ -23,15 +23,12 @@ export interface LcmSettings extends Arborescence {
   outlookScript: string;
   mailMaxMb: number;
   mailWaitMinutes: number;
-  chronologieAuto: boolean;
   importFolder: string;
   importDoneSubfolder: string;
   /** Fiche de 40 Personnes/Avocats proposée comme `avocat_charge` des nouveaux dossiers (nom de la fiche ; vide = aucune). */
   avocatParDefaut: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
   paused: boolean;
-  /** Entrées du clic droit à masquer, une par ligne : libellé exact ou « section:nom » (voir ui/menu-hiding.ts). */
-  menuHidden: string;
   /** Masquer Nouvelle note / Nouveau dossier / Modifier l'ordre de tri au-dessus de l'explorateur (voir ui/explorer-css.ts). */
   hideNavButtons: boolean;
   /** Fichiers ou dossiers masqués dans l'explorateur, un chemin par ligne (voir ui/explorer-css.ts). */
@@ -66,12 +63,10 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookScript: "", // vide = script fourni avec le plugin (scripts/windows/outlook-envoi.ps1)
   mailMaxMb: 20,
   mailWaitMinutes: 30,
-  chronologieAuto: true,
   importFolder: "EXPORT",
   importDoneSubfolder: "Importés",
   avocatParDefaut: "",
   paused: false,
-  menuHidden: "",
   hideNavButtons: false,
   hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
   folderIcons: true,
@@ -249,15 +244,6 @@ export class LcmSettingTab extends PluginSettingTab {
     );
     this.num("Taille max. des pièces jointes (Mo)", "Au-delà, une confirmation est demandée.", s.mailMaxMb, (n) => (s.mailMaxMb = n), save);
     this.num("Attente de l'envoi (minutes)", "Durée pendant laquelle le plugin guette l'envoi après avoir ouvert le message.", s.mailWaitMinutes, (n) => (s.mailWaitMinutes = n), save);
-    new Setting(containerEl)
-      .setName("Ajouter l'envoi à la chronologie")
-      .setDesc("Ajoute une ligne datée dans Chronologie.md après chaque envoi, si le dossier en a une (dossiers importés de REDACTES).")
-      .addToggle((t) =>
-        t.setValue(s.chronologieAuto).onChange(async (v) => {
-          s.chronologieAuto = v;
-          await save();
-        })
-      );
     this.importSettings(save);
 
     new Setting(containerEl).setName("Agenda dans Outlook").setHeading();

@@ -264,43 +264,7 @@ async function markSent(plugin: FallkastenPlugin, file: TFile, res: ScriptResult
     if (renamed instanceof TFile) current = renamed;
   }
 
-  if (plugin.settings.chronologieAuto) await addToChronologie(plugin, current, sentDate);
   new Notice(`✉ Courriel envoyé le ${formatDate(sentDate)} : ${current.basename}${msgName ? " (copie .msg enregistrée)" : ""}`, 8000);
-}
-
-async function addToChronologie(plugin: FallkastenPlugin, file: TFile, date: string): Promise<void> {
-  const caseFolder = caseOfPath(file.path, plugin.settings);
-  if (!caseFolder) return;
-  const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
-  const who = asList(fm.a).map(linkText).join(", ");
-  const objet = String(fm.objet ?? "").trim();
-  const line = `- **${date}** Courriel à ${who}${objet ? ` : ${objet}` : ""}. [[${file.basename}]]`;
-  await insertChronologieLine(plugin, caseFolder, date, line, `[[${file.basename}]]`);
-}
-
-/** Inserts a dated bullet in the case's Chronologie.md, keeping chronological order. */
-export async function insertChronologieLine(plugin: FallkastenPlugin, caseFolder: string, date: string, line: string, dedupe: string): Promise<void> {
-  const { app } = plugin;
-  const chrono = app.vault.getAbstractFileByPath(normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/Chronologie.md`));
-  if (!(chrono instanceof TFile)) return;
-  await app.vault.process(chrono, (text) => {
-    if (text.includes(dedupe)) return text;
-    const lines = text.split("\n");
-    let insertAt = -1;
-    let lastBullet = -1;
-    for (let i = 0; i < lines.length; i++) {
-      const mm = /^- \*\*(\d{4}-\d{2}-\d{2})\*\*/.exec(lines[i]);
-      if (!mm) continue;
-      lastBullet = i;
-      if (mm[1] > date) {
-        insertAt = i;
-        break;
-      }
-    }
-    if (insertAt === -1) insertAt = lastBullet === -1 ? lines.length : lastBullet + 1;
-    lines.splice(insertAt, 0, line);
-    return lines.join("\n");
-  });
 }
 
 /** Looks in Outlook's Sent Items for prepared but unconfirmed emails. */

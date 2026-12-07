@@ -2,7 +2,7 @@ import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePa
 import type FallkastenPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { formatDate, normalizeDate } from "./dates";
-import { asList, insertChronologieLine } from "./mail";
+import { asList } from "./mail";
 import { EcheanceModal } from "./modals";
 import { defaultProcedure, listProcedures, procedureDropdown, procedureLink } from "./procedure";
 import { createActe, createPiece } from "./pieces";
@@ -137,7 +137,6 @@ class ClassementModal extends Modal {
   private procFolder: string | null = null;
   private noteName: string;
   private plans: Plan[];
-  private chrono = true;
   private echeance = false;
   private finished = false;
   private date: string;
@@ -404,10 +403,6 @@ class ClassementModal extends Modal {
       text: `Propriété dossier = ${this.caseFolder?.split(" ")[0]}${this.procFolder ? ` ; procédure = ${this.procFolder}` : ""} ; suggestion retirée`,
     });
 
-    // seulement si le dossier a une Chronologie.md (dossiers importés de REDACTES ; « Nouveau dossier » n'en crée plus)
-    const hasChrono = !!this.caseFolder && this.app.vault.getAbstractFileByPath(normalizePath(`${this.plugin.settings.casesFolder}/${this.caseFolder}/Chronologie.md`)) instanceof TFile;
-    this.chrono = this.chrono && hasChrono;
-    if (hasChrono) new Setting(el).setName("Ajouter à la chronologie").addToggle((t) => t.setValue(this.chrono).onChange((v) => (this.chrono = v)));
     new Setting(el)
       .setName("Créer une échéance ensuite")
       .setDesc("Ouvre « Nouvelle échéance » sur ce dossier après le classement (ex. délai pour répondre).")
@@ -487,17 +482,9 @@ class ClassementModal extends Modal {
           .replace(/^> \[!tip\] Dossier suggéré.*\n\n?/m, "");
       });
 
-      // 4. chronology
+      // pièces rangées (résumé ci-dessous)
       const ours = moved.filter((m) => m.plan.dest === "piece");
       const adv = moved.filter((m) => m.plan.dest === "adverse");
-      if (this.chrono) {
-        const objet = String(this.fm.objet ?? "").trim();
-        const extra: string[] = [];
-        if (adv.length) extra.push(`${adv.length} pièce(s) adverse(s) reçue(s) : ${adv.map((m) => m.plan.desc.trim()).join(", ")}.`);
-        if (ours.length) extra.push(`${ours.length} pièce(s) ajoutée(s) au dossier : ${ours.map((m) => m.plan.desc.trim()).join(", ")}.`);
-        const line = `- **${this.date}** Courriel ${this.incoming ? "de" : "à"} ${this.who}${objet ? ` : ${objet}` : ""}. ${extra.join(" ")}${extra.length ? " " : ""}[[${note.basename}]]`;
-        await insertChronologieLine(this.plugin, caseFolder, this.date, line, `[[${note.basename}]]`);
-      }
 
       // 6. remove the empty inbox sub-folder (never blocking: Windows may keep a short lock on it)
       if (this.b.folder) await this.removeEmptyFolder(this.b.folder);

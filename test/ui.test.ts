@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { casesFolderItems, reverseAlpha } from "../src/ui/case-view";
-import { parseHideRules, shouldHide, OWN_MENU_SECTION } from "../src/ui/menu-hiding";
+import { shouldHide, OWN_MENU_SECTION } from "../src/ui/menu-hiding";
 import { hiddenPathsCss, parseHiddenPaths } from "../src/ui/explorer-css";
 import { folderIconFor } from "../src/ui/folder-icons";
 import { folderViews, folderViewsCss } from "../src/ui/folder-views";
@@ -23,15 +23,10 @@ test("œil fermé : seulement le dossier ouvert (ou aucun), les fichiers restent
   assert.deepEqual(names(casesFolderItems(items, true, null)), ["f.md"]);
 });
 
-test("clic droit : règles de masquage", () => {
-  const r = parseHideRules("# commentaire\nSupprimer\nsection:Danger\n");
-  assert.ok(shouldHide("supprimer ", undefined, r));
-  assert.ok(shouldHide("Autre", "danger", r));
-  assert.ok(!shouldHide("Renommer", "action", r));
-  const all = parseHideRules("*");
-  assert.ok(shouldHide("Renommer", "action", all));
-  assert.ok(!shouldHide("Renommer", "action", all, false), "« * » ne s'applique pas au menu de l'éditeur");
-  assert.ok(!shouldHide("Nouveau", OWN_MENU_SECTION, all), "notre section n'est jamais masquée");
+test("clic droit : entrées d'Obsidian masquées, section du plugin jamais", () => {
+  assert.ok(shouldHide("Renommer", "action"));
+  assert.ok(shouldHide("Créer une copie", "action"));
+  assert.ok(!shouldHide("Nouveau", OWN_MENU_SECTION), "notre section n'est jamais masquée");
 });
 
 test("fichiers masqués : chemins nettoyés, CSS échappé", () => {
@@ -74,29 +69,19 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
 
 import { isNativeDelete } from "../src/ui/menu-hiding";
 
-test("clic droit : « Supprimer » natif restauré dans 10 Dossiers, même avec la règle « * »", () => {
+test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, masqué ailleurs", () => {
   assert.ok(isNativeDelete("Supprimer") && isNativeDelete("supprimer ") && isNativeDelete("Delete"));
   assert.ok(!isNativeDelete("Supprimer la matière …") && !isNativeDelete("Renommer"));
-  const all = parseHideRules("*");
-  // dans un dossier d'affaire : Supprimer gardé, le reste masqué
-  assert.ok(!shouldHide("Supprimer", "danger", all, true, true));
-  assert.ok(!shouldHide("Delete", "danger", all, true, true));
-  assert.ok(shouldHide("Renommer", "action", all, true, true));
-  // hors dossier d'affaire : « * » masque tout, y compris Supprimer
-  assert.ok(shouldHide("Supprimer", "danger", all, true, false));
-  // règle explicite « Supprimer » : gardée dans un dossier, masquée ailleurs
-  const explicit = parseHideRules("Supprimer");
-  assert.ok(!shouldHide("Supprimer", "danger", explicit, true, true));
-  assert.ok(shouldHide("Supprimer", "danger", explicit, true, false));
+  assert.ok(!shouldHide("Supprimer", "danger", true));
+  assert.ok(!shouldHide("Delete", "danger", true));
+  assert.ok(shouldHide("Renommer", "action", true));
+  assert.ok(shouldHide("Supprimer", "danger", false));
 });
 
-test("menu : « * » garde les entrées usuelles (FR / EN) partout ; une règle exacte les masque quand même", () => {
-  const all = parseHideRules("*");
+test("clic droit : entrées usuelles (FR / EN) gardées partout", () => {
   for (const t of ["Nouvelle note", "Nouveau dossier", "Rechercher dans un dossier", "Copier le chemin", "Afficher le fichier dans l’explorateur de fichiers", "Afficher dans le dossier", "Révéler dans le Finder", "New note", "Search in folder", "Show in system explorer"])
-    assert.ok(!shouldHide(t, "action", all), t);
-  assert.ok(shouldHide("Créer une copie", "action", all));
-  assert.ok(shouldHide("Supprimer", "danger", all), "hors dossier d'affaire : Supprimer reste masqué");
-  assert.ok(shouldHide("Copier le chemin", "action", parseHideRules("*\nCopier le chemin")), "nommée explicitement : masquée");
+    assert.ok(!shouldHide(t, "action"), t);
+  assert.ok(shouldHide("Créer une copie", "action"));
 });
 
 import { expandFolder, foldersToExpand } from "../src/ui/explorer-api";

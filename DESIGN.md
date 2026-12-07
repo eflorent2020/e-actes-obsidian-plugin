@@ -45,10 +45,10 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ; exceptions :
-    « Supprimer » natif toujours gardé dans « 10 Dossiers » et son contenu (`inCase`, même avec « * ») ; entrées usuelles
-    (`KEPT_NATIVE`, FR / EN : nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher
-    dans l'explorateur / dans le dossier) jamais masquées par « * » (seulement si nommées) ;
+  - `menu-hiding.ts` : clic droit des fichiers et dossiers réduit, règle fixe (pas de réglage ; API interne de Menu) :
+    section du plugin, entrées usuelles d'Obsidian (`KEPT_NATIVE`, FR / EN : nouvelle note, nouveau dossier, rechercher
+    dans un dossier, copier le chemin, afficher dans l'explorateur / dans le dossier) et « Supprimer » natif dans
+    « 10 Dossiers » (`inCase`) ; le reste masqué ; menu de l'éditeur intact ; Alt + clic droit : menu complet ;
   - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;

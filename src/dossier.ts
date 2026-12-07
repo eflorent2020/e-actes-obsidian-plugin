@@ -196,8 +196,8 @@ export async function createCase(plugin: FallkastenPlugin, v: NewCaseValues): Pr
   // avocat du cabinet en charge : réglage « Avocat par défaut », si sa fiche existe toujours
   fm.avocat_charge = defaultAvocatCharge(fm.avocat_charge, s.avocatParDefaut, (n) => !!app.metadataCache.getFirstLinkpathDest(n, ""));
 
-  // arborescence et note produites par le code (aucun modèle) ; pas de Chronologie.md (2026-12-05 : seuls les dossiers
-  // importés de REDACTES en ont une, avec l'historique de l'agenda ; les ajouts de lignes l'ignorent si elle manque)
+  // arborescence et note produites par le code (aucun modèle) ; pas de Chronologie.md (seuls les dossiers importés de
+  // REDACTES en ont une ; le plugin n'y écrit rien)
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
   const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm)}\n${DOSSIER_BODY}`);
