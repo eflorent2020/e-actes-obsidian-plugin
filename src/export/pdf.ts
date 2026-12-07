@@ -1,15 +1,21 @@
 import { Platform } from "obsidian";
-import { electronRemote, printHtmlToPdf } from "./pdf-electron";
+import { runOrThrow } from "../core/process";
+import { electronRemote } from "../core/obsidian-internals";
+import { printHtmlToPdf } from "./pdf-electron";
 
 /**
- * PDF d'un acte : premier convertisseur disponible, dans cet ordre (voir NOTE_EXPORT_DESIGN.md §2.5) :
- *  1. Microsoft Word (Windows, PowerShell + COM, scripts/windows/word-pdf.ps1) — rendu identique au fichier Word ;
- *     présence vérifiée dans le registre (`HKCR\Word.Application`), pas par un essai (qui peut bloquer longtemps) ;
+ * PDF d'un acte : premier convertisseur disponible, dans cet ordre (DESIGN.md, « Export des actes ») :
+ *  1. Microsoft Word — rendu identique au fichier Word :
+ *     - Windows : PowerShell + COM (scripts/windows/word-pdf.ps1) ; présence lue dans le registre
+ *       (`HKCR\Word.Application`), pas par un essai (qui peut bloquer longtemps) ;
+ *     - macOS : AppleScript (scripts/macos/word-pdf.applescript, `osascript`) ; présence = « Microsoft Word.app »
+ *       dans Applications ; fichiers temporaires dans le conteneur de Word (bac à sable : pas de demande d'accès) ;
+ *       la première fois, macOS demande d'autoriser Obsidian à piloter Word (refus → message explicite, repli) ;
  *  2. LibreOffice sans interface (`soffice --headless --convert-to pdf`, profil isolé) — tous systèmes ;
  *  3. rendu simplifié par Electron (pdf-html.ts + pdf-electron.ts), sans programme externe : mise en page proche
  *     du Word, pas identique — l'utilisateur confirme avant l'export.
  * Un convertisseur qui échoue passe la main au suivant (signalé dans la notice). Le .docx intermédiaire des
- * convertisseurs 1 et 2 est écrit dans un dossier temporaire privé, supprimé à la fin (et les restes de plus d'une
+ * convertisseurs 1 et 2 est écrit dans un dossier temporaire privé (conteneur de Word sous macOS), supprimé à la fin (et les restes de plus d'une
  * heure au passage suivant). Application de bureau seulement.
  */
 
@@ -23,18 +29,20 @@ export function converterChain(available: Record<PdfConverter, boolean>): PdfCon
 }
 
 export const WORD_PDF_SCRIPT = "scripts/windows/word-pdf.ps1";
+export const WORD_PDF_APPLESCRIPT = "scripts/macos/word-pdf.applescript";
 const TIMEOUT_MS = 120_000;
+/** Word pour Mac peut mettre longtemps à démarrer (le script AppleScript attend lui-même 180 s). */
+const MAC_WORD_TIMEOUT_MS = 200_000;
 const TMP_PREFIX = "fk-pdf-";
 
 type Node = {
-  cp: typeof import("child_process");
   fs: typeof import("fs");
   os: typeof import("os");
   path: typeof import("path");
 };
 
 function node(): Node {
-  return { cp: require("child_process"), fs: require("fs"), os: require("os"), path: require("path") };
+  return { fs: require("fs"), os: require("os"), path: require("path") };
 }
 
 /** Emplacements usuels de LibreOffice, après le réglage `sofficePath` et le PATH. (fonction pure, testée) */
@@ -69,16 +77,50 @@ export function findSoffice(setting: string): string | null {
   return sofficeCache.path;
 }
 
-/** Export PDF possible ? (réponse immédiate, pour l'icône : Windows, LibreOffice trouvé, ou impression Electron.) */
+/** Emplacements de Word pour Mac. (fonction pure, testée) */
+export function macWordCandidates(home: string): string[] {
+  return ["/Applications/Microsoft Word.app", `${home}/Applications/Microsoft Word.app`];
+}
+
+/** Conteneur de Word pour Mac (bac à sable) : dossier où Word lit et écrit sans demander d'accès. (fonction pure, testée) */
+export function macWordContainer(home: string): string {
+  return `${home}/Library/Containers/com.microsoft.Word/Data`;
+}
+
+/**
+ * Dossier de base des fichiers temporaires : conteneur de Word pour Word sous macOS (s'il existe : Word déjà lancé
+ * une fois), dossier temporaire du système sinon. (fonction pure, testée)
+ */
+export function workBase(converter: "word" | "libreoffice", platform: "win" | "mac" | "linux", home: string, tmpdir: string, exists: (p: string) => boolean): string {
+  const container = macWordContainer(home);
+  return converter === "word" && platform === "mac" && exists(container) ? container : tmpdir;
+}
+
+/** Message d'erreur d'AppleScript rendu lisible (autorisation refusée, Word absent…). (fonction pure, testée) */
+export function macWordError(stderr: string): string {
+  if (/-1743\b/.test(stderr)) return "Obsidian n'est pas autorisé à piloter Microsoft Word (Réglages Système → Confidentialité et sécurité → Automatisation → Obsidian → Microsoft Word).";
+  if (/-1728\b|-600\b|-10814\b/.test(stderr)) return "Microsoft Word introuvable ou n'a pas répondu.";
+  if (/-1712\b/.test(stderr)) return "Microsoft Word n'a pas répondu à temps (délai dépassé).";
+  return stderr.replace(/^.*execution error:\s*/s, "").trim() || "échec d'AppleScript.";
+}
+
+/** Export PDF possible ? (réponse immédiate, pour l'icône : Windows, LibreOffice trouvé, ou impression Electron ;
+ * Word pour Mac est couvert par l'impression Electron, toujours présente sur ordinateur.) */
 export function pdfAvailable(sofficeSetting: string): boolean {
   return Platform.isDesktopApp && (Platform.isWin || !!findSoffice(sofficeSetting) || !!electronRemote());
 }
 
 let wordCache: Promise<boolean> | null = null;
 
-/** Microsoft Word installé (Windows) : classe COM Word.Application dans le registre. Résultat mémorisé. */
+/** Microsoft Word installé : registre (Windows) ou application dans Applications (macOS). Résultat mémorisé. */
 export function wordAvailable(): Promise<boolean> {
-  if (!Platform.isDesktopApp || !Platform.isWin) return Promise.resolve(false);
+  if (!Platform.isDesktopApp) return Promise.resolve(false);
+  if (Platform.isMacOS) {
+    const { fs, os } = node();
+    wordCache ??= Promise.resolve(macWordCandidates(os.homedir()).some((p) => fs.existsSync(p)));
+    return wordCache;
+  }
+  if (!Platform.isWin) return Promise.resolve(false);
   wordCache ??= run("reg.exe", ["query", "HKCR\\Word.Application\\CurVer"], 5_000).then(
     () => true,
     () => false
@@ -91,28 +133,10 @@ export async function availableConverters(sofficeSetting: string): Promise<PdfCo
   return converterChain({ word: await wordAvailable(), libreoffice: !!findSoffice(sofficeSetting), electron: !!electronRemote() });
 }
 
-function run(cmd: string, args: string[], timeoutMs = TIMEOUT_MS): Promise<void> {
-  const { cp } = node();
-  return new Promise((resolve, reject) => {
-    const child = cp.spawn(cmd, args, { windowsHide: true, shell: false });
-    let stderr = "";
-    const timer = setTimeout(() => child.kill(), timeoutMs);
-    child.stderr?.on("data", (d: Buffer) => (stderr = (stderr + d.toString()).slice(-2000)));
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(stderr.trim() || `${cmd} : code ${code ?? "interrompu"}`));
-    });
-  });
-}
+const run = (cmd: string, args: string[], timeoutMs = TIMEOUT_MS) => runOrThrow(cmd, args, timeoutMs);
 
 /** Restes d'anciennes conversions (plantage) : supprimés après une heure. */
-function cleanupOld(n: Node): void {
-  const tmp = n.os.tmpdir();
+function cleanupOld(n: Node, tmp: string): void {
   try {
     for (const d of n.fs.readdirSync(tmp)) {
       if (!d.startsWith(TMP_PREFIX)) continue;
@@ -124,7 +148,16 @@ function cleanupOld(n: Node): void {
   }
 }
 
-async function viaWord(script: string, input: string, output: string): Promise<void> {
+async function viaWord(pluginDir: string, input: string, output: string, n: Node): Promise<void> {
+  if (Platform.isMacOS) {
+    try {
+      await run("osascript", [n.path.join(pluginDir, WORD_PDF_APPLESCRIPT), input, output], MAC_WORD_TIMEOUT_MS);
+    } catch (e) {
+      throw new Error(macWordError((e as Error).message));
+    }
+    return;
+  }
+  const script = n.path.join(pluginDir, WORD_PDF_SCRIPT);
   await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-In", input, "-Out", output]);
 }
 
@@ -136,13 +169,14 @@ async function viaSoffice(soffice: string, input: string, dir: string, n: Node):
 /** Conversion d'un .docx par un programme externe (Word ou LibreOffice), dans un dossier temporaire privé. */
 async function viaExternal(converter: "word" | "libreoffice", docx: Uint8Array, pluginDir: string, sofficeSetting: string): Promise<Uint8Array> {
   const n = node();
-  cleanupOld(n);
-  const dir = n.fs.mkdtempSync(n.path.join(n.os.tmpdir(), TMP_PREFIX));
+  const base = workBase(converter, platformName(), n.os.homedir(), n.os.tmpdir(), (p) => n.fs.existsSync(p));
+  cleanupOld(n, base);
+  const dir = n.fs.mkdtempSync(n.path.join(base, TMP_PREFIX));
   try {
     const input = n.path.join(dir, "acte.docx");
     const output = n.path.join(dir, "acte.pdf");
     n.fs.writeFileSync(input, docx);
-    if (converter === "word") await viaWord(n.path.join(pluginDir, WORD_PDF_SCRIPT), input, output);
+    if (converter === "word") await viaWord(pluginDir, input, output, n);
     else await viaSoffice(findSoffice(sofficeSetting) ?? "soffice", input, dir, n);
     if (!n.fs.existsSync(output)) throw new Error("le convertisseur n'a pas produit de PDF.");
     return new Uint8Array(n.fs.readFileSync(output));

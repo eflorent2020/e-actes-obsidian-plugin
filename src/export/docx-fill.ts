@@ -1,9 +1,12 @@
 import JSZip from "jszip";
 import type { ActeDocument, Align, Block, Run } from "./model";
+import { finalSectPr, pageGeometry, styleBlocks } from "./template-reader";
+
+export { finalSectPr };
 
 /**
  * Remplissage d'un modèle Word du cabinet (Modèles/Présentations/*.docx|.dotx) avec un acte.
- * Voir NOTE_EXPORT_DESIGN.md §2.0 et §2.5.
+ * Voir DESIGN.md, « Export des actes ».
  *
  * Le modèle apporte TOUT ce qui n'est pas le contenu : en-têtes (première page / suivantes), pieds de page,
  * « Page X sur Y », marges, styles, numérotation, thème. On ne garde rien de son corps d'exemple : tout ce qui est
@@ -37,30 +40,18 @@ export interface TemplateStyles {
 export function readStyles(stylesXml: string): TemplateStyles {
   const byName = new Map<string, string>();
   const numbering = new Map<string, { numId: string; ilvl: number }>();
-  const re = /<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g;
-  for (let m = re.exec(stylesXml); m; m = re.exec(stylesXml)) {
-    const id = /w:styleId="([^"]*)"/.exec(m[1])?.[1];
-    const name = /<w:name\s+w:val="([^"]*)"/.exec(m[2])?.[1];
-    if (!id) continue;
-    if (name) byName.set(name.toLowerCase(), id);
-    const numId = /<w:numId\s+w:val="(\d+)"/.exec(m[2])?.[1];
-    if (numId && numId !== "0") numbering.set(id, { numId, ilvl: Number(/<w:ilvl\s+w:val="(\d+)"/.exec(m[2])?.[1] ?? "0") });
+  for (const s of styleBlocks(stylesXml)) {
+    if (s.name) byName.set(s.name, s.id);
+    const numId = /<w:numId\s+w:val="(\d+)"/.exec(s.body)?.[1];
+    if (numId && numId !== "0") numbering.set(s.id, { numId, ilvl: Number(/<w:ilvl\s+w:val="(\d+)"/.exec(s.body)?.[1] ?? "0") });
   }
   return { byName, numbering };
 }
 
 /** Largeur utile de la page en twips (pgSz − marges), d'après la dernière sectPr ; A4 2,5 cm à défaut. (fonction pure, testée) */
 export function textWidth(sectPr: string): number {
-  const w = Number(/<w:pgSz\b[^>]*w:w="(\d+)"/.exec(sectPr)?.[1] ?? 11906);
-  const l = Number(/<w:pgMar\b[^>]*w:left="(\d+)"/.exec(sectPr)?.[1] ?? 1417);
-  const r = Number(/<w:pgMar\b[^>]*w:right="(\d+)"/.exec(sectPr)?.[1] ?? 1417);
-  return Math.max(2000, w - l - r);
-}
-
-/** Dernière sectPr, enfant direct de <w:body> (juste avant </w:body>), ou "". (fonction pure, testée) */
-export function finalSectPr(documentXml: string): string {
-  const m = /(<w:sectPr\b(?:(?!<w:sectPr\b)[\s\S])*?<\/w:sectPr>|<w:sectPr\b[^>]*\/>)\s*<\/w:body>/.exec(documentXml);
-  return m ? m[1] : "";
+  const g = pageGeometry(sectPr);
+  return Math.max(2000, g.width - g.left - g.right);
 }
 
 /** Corps du document remplacé (la dernière sectPr est conservée). (fonction pure, testée) */

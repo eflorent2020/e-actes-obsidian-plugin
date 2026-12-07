@@ -1,6 +1,7 @@
-import { Component, FileSystemAdapter, MarkdownRenderer, Modal, Notice, Setting, TFile } from "obsidian";
+import { Component, MarkdownRenderer, Modal, Notice, Setting, TFile } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { ActeRef, acteOfPath } from "../bordereau";
+import { vaultBasePath } from "../core/paths";
 import { defaultTemplate } from "./default-template";
 import { fillTemplate } from "./docx-fill";
 import { ExportFormat, exportPath, isDraftPath } from "./naming";
@@ -16,17 +17,12 @@ import { WalkNode, walkActe } from "./walk";
  * Étapes : choix du modèle Word → lecture + préparation (prepare.ts) → confirmation si variables non résolues ou
  * export précédent à remplacer → rendu Obsidian → représentation intermédiaire (walk.ts) → remplissage du modèle
  * (docx-fill.ts) → [PDF : Word, sinon LibreOffice, sinon rendu simplifié confirmé (pdf.ts)] → écriture. L'acte lui-même n'est jamais modifié.
- * Voir NOTE_EXPORT_DESIGN.md.
+ * Voir DESIGN.md, « Export des actes ».
  */
 
 const FORMAT_LABEL: Record<ExportFormat, string> = { docx: "Word", pdf: "PDF" };
 
 const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-
-function vaultBase(plugin: FallkastenPlugin): string | null {
-  const a = plugin.app.vault.adapter;
-  return a instanceof FileSystemAdapter ? a.getBasePath() : null;
-}
 
 /** Confirmation avant export (variables non résolues, export précédent remplacé). « Annuler » a le focus. */
 class ConfirmExportModal extends Modal {
@@ -118,15 +114,15 @@ async function produce(job: ExportJob): Promise<{ bytes: Uint8Array; via: string
   const extra = [...filled.warnings, ...doc.ignored.map((i) => `ignoré : ${i}`)];
   if (job.format === "docx") return { bytes: filled.bytes, via: "", extra, ignored: doc.ignored.length };
   const html = async () => acteHtml(doc, await templateLayout(template));
-  const pluginDir = `${vaultBase(plugin) ?? ""}/${plugin.manifest.dir ?? ""}`;
+  const pluginDir = `${vaultBasePath(plugin.app) ?? ""}/${plugin.manifest.dir ?? ""}`;
   const pdf = await convertPdf({ docx: filled.bytes, html }, job.chain, pluginDir, plugin.settings.sofficePath);
   const via = ` (${CONVERTER_LABEL[pdf.via]}${pdf.failures.length ? ` ; échec : ${pdf.failures.join(" ; ")}` : ""})`;
   return { bytes: pdf.bytes, via, extra, ignored: doc.ignored.length };
 }
 
 async function rememberTemplate(plugin: FallkastenPlugin, choice: TemplateChoice): Promise<void> {
-  if (choice.kind !== "file" || plugin.settings.lastExportTemplate === choice.file.path) return;
-  plugin.settings.lastExportTemplate = choice.file.path;
+  if (choice.kind !== "file" || plugin.state.lastExportTemplate === choice.file.path) return;
+  plugin.state.lastExportTemplate = choice.file.path;
   await plugin.saveSettings();
 }
 
@@ -134,7 +130,7 @@ async function rememberTemplate(plugin: FallkastenPlugin, choice: TemplateChoice
 async function prepareJob(plugin: FallkastenPlugin, file: TFile, format: ExportFormat, choice: TemplateChoice): Promise<ExportJob | null> {
   const ref = acteOfPath(plugin.app, plugin.settings, file.path);
   if (!ref) return null;
-  const base = vaultBase(plugin);
+  const base = vaultBasePath(plugin.app);
   const target = exportPath(ref.folder, ref.acteName, format, base ? base.length + 1 : 0);
   const prep = prepareActeMarkdown(await plugin.app.vault.read(file));
   const chain = format === "pdf" ? await availableConverters(plugin.settings.sofficePath) : [];
@@ -186,5 +182,5 @@ export function exportActe(plugin: FallkastenPlugin, file: TFile, format: Export
     go({ kind: "builtin" });
     return;
   }
-  new TemplatePickerModal(plugin.app, templates, s.lastExportTemplate, s.presentationsFolder, go).open();
+  new TemplatePickerModal(plugin.app, templates, plugin.state.lastExportTemplate, s.presentationsFolder, go).open();
 }

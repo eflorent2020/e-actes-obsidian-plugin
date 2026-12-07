@@ -1,7 +1,7 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
-import { electronRemote } from "../export/pdf-electron";
+import { getVaultConfig, hasElectronRemote, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
@@ -84,72 +84,53 @@ const PROBES: Probe[] = [
   {
     id: "menu.items.titleEl",
     feature: "Masquage d'entrées du clic droit",
-    run: () => {
-      const m = new Menu();
-      m.addItem((i) => i.setTitle("diagnostic"));
-      const items = (m as unknown as { items?: { titleEl?: unknown }[] }).items;
-      return Array.isArray(items) && items[0]?.titleEl instanceof HTMLElement ? "ok" : "absent";
-    },
+    run: () => (hasMenuInternals(() => new Menu()) ? "ok" : "absent"),
   },
   {
     id: "plugins.manifests",
     feature: "Détection des dépendances installées (Claudian, Templater)",
-    run: (app) => {
-      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
-      return pm?.manifests && typeof pm.manifests === "object" ? "ok" : "absent";
-    },
+    run: (app) => (hasPluginManifests(app) ? "ok" : "absent"),
   },
   {
     id: "plugins.enabledPlugins",
     feature: "Détection des dépendances activées (Claudian, Templater)",
-    run: (app) => {
-      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
-      return fn(pm?.enabledPlugins as AnyObj, "has") ? "ok" : "absent";
-    },
+    run: (app) => (hasEnabledPlugins(app) ? "ok" : "absent"),
   },
   {
     id: "plugins.installPlugin",
     feature: "Installation automatique des dépendances (Claudian, Templater)",
-    run: (app) =>
-      fn((app as unknown as { plugins?: AnyObj }).plugins, "installPlugin")
-        ? "ok"
-        : ["absent", "installation automatique indisponible : lien vers la boutique à la place"],
+    run: (app) => (hasInstallPlugin(app) ? "ok" : ["absent", "installation automatique indisponible : lien vers la boutique à la place"]),
   },
   {
     id: "plugins.enablePluginAndSave",
     feature: "Activation de Claudian et Templater (dépendances)",
     run: (app) => {
-      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
       // les deux dépendances absentes : signalées par leur vérification de dépendance
       if (!isClaudianInstalled(app) && !isTemplaterInstalled(app)) return "non vérifiable";
-      return fn(pm, "enablePluginAndSave") ? "ok" : "absent";
+      return hasEnablePluginAndSave(app) ? "ok" : "absent";
     },
   },
   {
     id: "commands.executeCommandById",
     feature: "Bouton Claudian (ouverture du panneau)",
-    run: (app) =>
-      !isClaudianInstalled(app) ? "non vérifiable" : fn((app as unknown as { commands?: AnyObj }).commands, "executeCommandById") ? "ok" : "absent",
+    run: (app) => (!isClaudianInstalled(app) ? "non vérifiable" : hasExecuteCommand(app) ? "ok" : "absent"),
   },
   {
     id: "electron.remote",
     feature: "Export PDF en rendu simplifié (sans Word ni LibreOffice) : impression par Electron",
-    run: () => (Platform.isDesktopApp ? (electronRemote() ? "ok" : "absent") : "non vérifiable"),
+    run: () => (Platform.isDesktopApp ? (hasElectronRemote() ? "ok" : "absent") : "non vérifiable"),
   },
   {
     id: "vault.config",
     feature: "Réglages d'Obsidian appliqués par « Initialiser la structure du coffre » (fichiers .docx / .msg visibles)",
-    run: (app) => {
-      const v = app.vault as unknown as AnyObj;
-      return fn(v, "getConfig") && fn(v, "setConfig") ? "ok" : "absent";
-    },
+    run: (app) => (hasVaultConfig(app) ? "ok" : "absent"),
   },
   {
     id: "properties.metadata-container",
     feature: "Propriétés repliées (Alt+P)",
     run: (app) => {
       // réglage « Propriétés dans le document » autre que Visible : pas de bloc à replier, rien à vérifier
-      const mode = (app.vault as unknown as { getConfig?: (k: string) => unknown }).getConfig?.("propertiesInDocument");
+      const mode = getVaultConfig(app, "propertiesInDocument");
       if (mode && mode !== "visible") return "non vérifiable";
       let box: HTMLElement | null = null;
       app.workspace.iterateAllLeaves((l) => {
@@ -200,12 +181,8 @@ const PROBES: Probe[] = [
     id: "locale.language",
     feature: "Langue d'Obsidian (format des dates, tris — src/locale.ts)",
     run: () => {
-      try {
-        window.localStorage.getItem("language");
-        return "ok"; // clé absente = langue par défaut d'Obsidian : repli navigator.language, pas une anomalie
-      } catch {
-        return ["absent", "localStorage inaccessible : langue déduite de navigator.language"];
-      }
+      // clé absente = langue par défaut d'Obsidian : repli navigator.language, pas une anomalie
+      return hasLocalStorage() ? "ok" : ["absent", "localStorage inaccessible : langue déduite de navigator.language"];
     },
   },
 ];
@@ -246,7 +223,7 @@ export class UiDiagnostic {
     if (results.find((r) => r.id === "properties.metadata-container")?.state !== "non vérifiable") this.reportedProperties = true;
     const absent = results.filter((r) => r.state === "absent");
     const signature = `${apiVersion}|${absent.map((r) => r.id).join(",")}`;
-    const s = this.plugin.settings;
+    const s = this.plugin.state;
     if (signature === s.diagnosticSignature) return;
     const previous = s.diagnosticSignature;
     s.diagnosticSignature = signature;

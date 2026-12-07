@@ -1,6 +1,7 @@
 import { Menu, Notice, TFile, WorkspaceLeaf, normalizePath, parseYaml, setIcon, stringifyYaml } from "obsidian";
 import type { UiContext, UiFeature } from "./feature";
 import { FILTRE_AGENDA, FILTRE_AGENDA_LABELS, FiltreAgenda, currentFilter, withFilter } from "../agenda-filter";
+import { leafFile } from "../core/obsidian-internals";
 
 /**
  * Bouton « Filtre : Tous ▾ » dans la barre d'outils du tableau de bord d'agenda (réglage `sidebarDashboard`),
@@ -69,7 +70,7 @@ export class AgendaFilterButton implements UiFeature {
   private leaves(): WorkspaceLeaf[] {
     const out: WorkspaceLeaf[] = [];
     this.ctx.plugin.app.workspace.iterateAllLeaves((l) => {
-      if ((l.view as unknown as { file?: TFile }).file?.path === this.path()) out.push(l);
+      if (leafFile(l)?.path === this.path()) out.push(l);
     });
     return out;
   }

@@ -5,12 +5,13 @@
  * Détection au démarrage (`setAppLocale(detectObsidianLocale())` dans main.ts) ; changer la langue d'Obsidian
  * redémarre l'application, le plugin est donc rechargé avec la nouvelle locale.
  *
- * Source : clé « language » du localStorage d'Obsidian (élément interne, vérifié par ui/diagnostic.ts et
- * scripts/obsidian-internals.json) ; à défaut navigator.language (locale d'Electron, alignée sur la langue
+ * Source : clé « language » du localStorage d'Obsidian (élément interne, src/core/obsidian-internals.ts) ; à défaut navigator.language (locale d'Electron, alignée sur la langue
  * d'Obsidian) ; à défaut « fr » (cabinet français ; valeur aussi utilisée par les tests hors Obsidian).
  *
  * Indépendants de la langue : les jours fériés et les règles de délai (droit français), les textes de l'interface.
  */
+
+import { obsidianLanguage } from "./core/obsidian-internals";
 
 let current = "fr";
 
@@ -27,11 +28,7 @@ export function setAppLocale(locale: string): void {
 
 /** Langue d'Obsidian : localStorage « language », sinon navigator.language, sinon « fr ». (accès Obsidian) */
 export function detectObsidianLocale(): string {
-  try {
-    const lang = window.localStorage.getItem("language");
-    if (lang) return lang;
-  } catch {
-    // localStorage indisponible : repli ci-dessous
-  }
+  const lang = obsidianLanguage();
+  if (lang) return lang;
   return (typeof navigator !== "undefined" && navigator.language) || "fr";
 }

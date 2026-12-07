@@ -55,9 +55,13 @@ Then enable **Fallkasten** in Obsidian (Settings → Community plugins).
 
 | Command | Purpose |
 |---|---|
-| `npm run build` | TypeScript check, tests, then bundle `main.js` (a failing test blocks the build) |
+| `npm run build` | TypeScript check, doc references, tests, then bundle `main.js` (any failure blocks the build) |
 | `npm test` | unit tests of the pure functions (`test/`) |
+| `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
+| `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
+
+GitHub Actions (`.github/workflows/build.yml`) runs `npm run build` on every push and pull request.
 
 ## Documentation (French)
 

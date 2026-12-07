@@ -1,7 +1,7 @@
 /**
  * Représentation intermédiaire d'un acte exporté (Word / PDF), indépendante d'Obsidian et du format de sortie.
  * Construite par walk.ts (DOM rendu par Obsidian → ActeDocument), consommée par docx-fill.ts.
- * Voir NOTE_EXPORT_DESIGN.md §2.4.
+ * Voir DESIGN.md, « Export des actes ».
  */
 
 export type Align = "left" | "center" | "right" | "justify";

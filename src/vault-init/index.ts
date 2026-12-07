@@ -10,6 +10,8 @@ import echeancesBase from "./templates/Échéances.base";
 import proceduresBase from "./templates/Procédures.base";
 import roleBase from "./templates/Rôle.base";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
+import { getVaultConfig, hasVaultConfig, setVaultConfig } from "../core/obsidian-internals";
+import type { PluginState } from "../core/store";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -24,9 +26,9 @@ import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
  * jamais de fichier dedans (règle 2 d'AGENTS.md).
  *
  * Réglages d'Obsidian dont le plugin dépend (VAULT_CONFIG, ex. « Détecter tous les types de fichiers » pour voir les
- * .docx exportés et les .msg) : appliqués une fois par coffre au démarrage (clé retenue dans `vaultConfigApplied`,
+ * .docx exportés et les .msg) : appliqués une fois par coffre au démarrage (clé retenue dans l'état `vaultConfigApplied`,
  * un réglage que l'utilisateur désactive ensuite n'est pas réimposé), et à chaque commande « Initialiser la structure
- * du coffre ». API interne `vault.getConfig` / `vault.setConfig` : vérifiée par ui/diagnostic.ts et check-obsidian.
+ * du coffre ». API interne `vault.getConfig` / `vault.setConfig` (src/core/obsidian-internals.ts).
  */
 
 export interface InitItem {
@@ -140,19 +142,14 @@ export function configToApply(current: (key: string) => unknown, applied: string
   return spec.filter((c) => current(c.key) !== c.value && (force || !applied.includes(c.key)));
 }
 
-type ConfigVault = { getConfig?: (k: string) => unknown; setConfig?: (k: string, v: unknown) => void };
-
 /** Applique les réglages d'Obsidian attendus ; met à jour `vaultConfigApplied`. Jamais d'exception. */
-export function ensureVaultConfig(app: App, s: LcmSettings, force: boolean): { changed: string[]; failed: string[]; settingsDirty: boolean } {
-  const vault = app.vault as unknown as ConfigVault;
+export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApplied">, force: boolean): { changed: string[]; failed: string[]; settingsDirty: boolean } {
   const changed: string[] = [];
   const failed: string[] = [];
-  if (typeof vault.getConfig !== "function" || typeof vault.setConfig !== "function") {
-    return { changed, failed: VAULT_CONFIG.map((c) => `${c.label} (API d'Obsidian indisponible)`), settingsDirty: false };
-  }
-  for (const c of configToApply((k) => vault.getConfig?.(k), s.vaultConfigApplied, force)) {
+  if (!hasVaultConfig(app)) return { changed, failed: VAULT_CONFIG.map((c) => `${c.label} (API d'Obsidian indisponible)`), settingsDirty: false };
+  for (const c of configToApply((k) => getVaultConfig(app, k), s.vaultConfigApplied, force)) {
     try {
-      vault.setConfig(c.key, c.value);
+      setVaultConfig(app, c.key, c.value);
       changed.push(c.label);
     } catch (e) {
       failed.push(`${c.label} (${(e as Error).message})`);
@@ -212,7 +209,7 @@ export class VaultInit {
   async run(verbose: boolean): Promise<void> {
     const p = this.plugin;
     const { created, failed } = await ensureVaultStructure(p.app, p.settings);
-    const config = ensureVaultConfig(p.app, p.settings, verbose);
+    const config = ensureVaultConfig(p.app, p.state, verbose);
     if (config.settingsDirty) await p.saveSettings();
     failed.push(...config.failed);
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);

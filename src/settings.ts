@@ -17,12 +17,8 @@ export interface LcmSettings {
   modelesFolder: string;
   /** Dossier des modèles Word du cabinet (papier à en-tête, pied de page), proposés à l'export des actes (src/export/). */
   presentationsFolder: string;
-  /** Dernier modèle Word utilisé à l'export (proposé en premier). */
-  lastExportTemplate: string;
   /** Chemin de LibreOffice pour l'export PDF hors Windows (vide = détection). */
   sofficePath: string;
-  /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
-  vaultConfigApplied: string[];
   rappelsFatale: number[];
   rappelsImportante: number[];
   rappelsInterne: number[];
@@ -65,8 +61,6 @@ export interface LcmSettings {
   showAllCases: boolean;
   /** Propriétés repliées dans toutes les notes (commande « Replier / déplier les propriétés », Alt+P ; ui/properties-fold.ts). */
   propertiesCollapsed: boolean;
-  /** Dernier résultat signalé du diagnostic de l'interface (version d'Obsidian + éléments absents ; ui/diagnostic.ts). */
-  diagnosticSignature: string;
   /** Synchroniser l'agenda dans un calendrier Outlook classique (voir outlook-calendar.ts). */
   outlookCalendarSync: boolean;
   /** Nom du sous-calendrier Outlook (sous le calendrier par défaut). */
@@ -83,9 +77,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   actionsFolder: "60 Documentation/Actions",
   modelesFolder: "60 Documentation/Modèles/Actes",
   presentationsFolder: "60 Documentation/Modèles/Présentations",
-  lastExportTemplate: "",
   sofficePath: "",
-  vaultConfigApplied: [],
   rappelsFatale: [1, 0],
   rappelsImportante: [1, 0],
   rappelsInterne: [1, 0],
@@ -117,7 +109,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   casesReverseSort: true,
   showAllCases: true,
   propertiesCollapsed: true,
-  diagnosticSignature: "",
   outlookCalendarSync: true,
   outlookCalendarName: "Fallkasten",
 };

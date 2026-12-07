@@ -1,6 +1,7 @@
 import { App, Notice, WorkspaceLeaf } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { CLAUDIAN_DEP, isEnabled, isInstalled, storeUri } from "./dependencies";
+import { executeCommand } from "./core/obsidian-internals";
 
 /**
  * Panneau du plugin Claudian (assistant), dépendance de Fallkasten.
@@ -42,8 +43,8 @@ export class Claudian {
   private sideOf(leaf: WorkspaceLeaf | undefined): Collapsible | null {
     const ws = this.app.workspace;
     const root = leaf?.getRoot();
-    if (root === ws.leftSplit) return ws.leftSplit as unknown as Collapsible;
-    if (!leaf || root === ws.rightSplit) return ws.rightSplit as unknown as Collapsible;
+    if (root === ws.leftSplit) return ws.leftSplit;
+    if (!leaf || root === ws.rightSplit) return ws.rightSplit;
     return null; // onglet de la zone principale (ou fenêtre détachée)
   }
 
@@ -70,8 +71,7 @@ export class Claudian {
       if (!isClaudianEnabled(this.app) && !(await this.plugin.dependencies.enable(CLAUDIAN_DEP))) return;
       // la commande de Claudian bascule : ne la lancer que si le panneau n'existe pas encore
       if (!this.leaf) {
-        const cmds = (this.app as unknown as { commands?: { executeCommandById?: (id: string) => boolean } }).commands;
-        cmds?.executeCommandById?.(CLAUDIAN_TOGGLE_COMMAND);
+        executeCommand(this.app, CLAUDIAN_TOGGLE_COMMAND);
       }
       const leaf = this.leaf;
       if (leaf) await ws.revealLeaf(leaf);

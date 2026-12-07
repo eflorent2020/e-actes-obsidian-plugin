@@ -1,4 +1,6 @@
-import { App, FileSystemAdapter, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { absPath } from "./core/paths";
+import { runProcess } from "./core/process";
 import type FallkastenPlugin from "./main";
 import { caseOfPath, createUniqueFile, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { formatDate, todayISO } from "./dates";
@@ -57,16 +59,6 @@ export function extractMessage(content: string): string {
   return (next ? rest.slice(0, next.index) : rest).trim();
 }
 
-function vaultBasePath(app: App): string | null {
-  const a = app.vault.adapter;
-  return a instanceof FileSystemAdapter ? a.getBasePath() : null;
-}
-
-function absPath(app: App, vaultPath: string): string {
-  const base = vaultBasePath(app) ?? "";
-  return `${base}\\${vaultPath.replace(/\//g, "\\")}`;
-}
-
 export function outlookAvailable(): boolean {
   return Platform.isDesktopApp && Platform.isWin;
 }
@@ -103,13 +95,12 @@ export function runScript<T = ScriptResult>(plugin: FallkastenPlugin, mode: "pre
   return runScriptRaw(plugin, mode, payload) as unknown as Promise<T>;
 }
 
-export { absPath, isEmail, asList };
+export { isEmail, asList };
 
 /** Script Outlook livré avec le plugin, relatif au dossier du plugin. */
 export const BUNDLED_OUTLOOK_SCRIPT = "scripts/windows/outlook-envoi.ps1";
 
-function runScriptRaw(plugin: FallkastenPlugin, mode: "prepare" | "check" | "import" | "calendar", payload: unknown): Promise<ScriptResult> {
-  const cp = require("child_process") as typeof import("child_process");
+async function runScriptRaw(plugin: FallkastenPlugin, mode: "prepare" | "check" | "import" | "calendar", payload: unknown): Promise<ScriptResult> {
   const fs = require("fs") as typeof import("fs");
   const os = require("os") as typeof import("os");
   const path = require("path") as typeof import("path");
@@ -117,39 +108,29 @@ function runScriptRaw(plugin: FallkastenPlugin, mode: "prepare" | "check" | "imp
   // réglage vide = script fourni avec le plugin (<dossier du plugin>/scripts/windows/outlook-envoi.ps1)
   const scriptRel = plugin.settings.outlookScript.trim() || `${plugin.manifest.dir}/${BUNDLED_OUTLOOK_SCRIPT}`;
   const script = absPath(plugin.app, normalizePath(scriptRel));
-  if (!fs.existsSync(script)) return Promise.resolve({ status: "error", message: `Script introuvable : ${scriptRel}` });
+  if (!fs.existsSync(script)) return { status: "error", message: `Script introuvable : ${scriptRel}` };
 
   const tag = `lcm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const jsonPath = path.join(os.tmpdir(), `${tag}.json`);
   const resultPath = path.join(os.tmpdir(), `${tag}-result.json`);
   fs.writeFileSync(jsonPath, JSON.stringify(payload), "utf8");
 
-  return new Promise((resolve) => {
-    const child = cp.spawn(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA", "-File", script, "-Mode", mode, "-JsonPath", jsonPath, "-ResultPath", resultPath],
-      { windowsHide: true }
-    );
-    let stderr = "";
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    child.on("error", (e: Error) => resolve({ status: "error", message: e.message }));
-    child.on("close", () => {
-      let res: ScriptResult = { status: "error", message: stderr.trim() || "Pas de résultat du script Outlook." };
-      try {
-        if (fs.existsSync(resultPath)) res = JSON.parse(fs.readFileSync(resultPath, "utf8").replace(/^﻿/, "")) as ScriptResult;
-      } catch (e) {
-        res = { status: "error", message: (e as Error).message };
-      }
-      for (const p of [jsonPath, resultPath]) {
-        try {
-          fs.unlinkSync(p);
-        } catch {
-          /* already gone */
-        }
-      }
-      resolve(res);
-    });
-  });
+  // pas de délai : un import Outlook volumineux peut être long
+  const r = await runProcess("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA", "-File", script, "-Mode", mode, "-JsonPath", jsonPath, "-ResultPath", resultPath]);
+  let res: ScriptResult = { status: "error", message: r.error?.message || r.stderr || "Pas de résultat du script Outlook." };
+  try {
+    if (!r.error && fs.existsSync(resultPath)) res = JSON.parse(fs.readFileSync(resultPath, "utf8").replace(/^﻿/, "")) as ScriptResult;
+  } catch (e) {
+    res = { status: "error", message: (e as Error).message };
+  }
+  for (const p of [jsonPath, resultPath]) {
+    try {
+      fs.unlinkSync(p);
+    } catch {
+      /* already gone */
+    }
+  }
+  return res;
 }
 
 // ------------------------------------------------------------------ prepare & send

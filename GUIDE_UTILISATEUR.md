@@ -179,7 +179,9 @@ les styles correspondants du modèle.
 vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
 
 **PDF :** le plugin prend le premier outil disponible sur le poste, et la notice indique lequel a servi :
-1. **Microsoft Word** (Windows) : PDF identique au fichier Word ;
+1. **Microsoft Word** (Windows ou Mac) : PDF identique au fichier Word. Sur Mac, la première fois, macOS demande
+   d'autoriser Obsidian à contrôler Microsoft Word : acceptez (sinon : Réglages Système → Confidentialité et sécurité →
+   Automatisation). Word doit avoir été ouvert au moins une fois ;
 2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
 3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
    page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.

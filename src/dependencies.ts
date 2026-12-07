@@ -1,5 +1,6 @@
 import { App, Modal, Notice, requestUrl } from "obsidian";
 import type FallkastenPlugin from "./main";
+import { PluginManager, pluginManager } from "./core/obsidian-internals";
 
 /**
  * Dépendances de Fallkasten : Claudian (assistant) et Templater (modèles d'actes).
@@ -75,15 +76,9 @@ export function installPlan(rows: DepRow[]): { dep: Dependency; action: Dependen
 
 // ---------------------------------------------------------------- API interne du gestionnaire de plugins
 
-/** Gestionnaire interne des plugins d'Obsidian (non documenté ; tout est optionnel). */
-export type PluginManager = {
-  manifests?: Record<string, unknown>;
-  enabledPlugins?: Set<string>;
-  installPlugin?: (repo: string, version: string, manifest: unknown) => Promise<void>;
-  enablePluginAndSave?: (id: string) => Promise<unknown>;
-};
-
-export const pluginManager = (app: App): PluginManager | undefined => (app as unknown as { plugins?: PluginManager }).plugins;
+// gestionnaire interne des plugins : src/core/obsidian-internals.ts
+export { pluginManager };
+export type { PluginManager };
 export const isInstalled = (app: App, id: string): boolean => !!pluginManager(app)?.manifests?.[id];
 export const isEnabled = (app: App, id: string): boolean => !!pluginManager(app)?.enabledPlugins?.has(id);
 

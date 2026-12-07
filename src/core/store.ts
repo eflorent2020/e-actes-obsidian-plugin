@@ -2,11 +2,43 @@ import { Notice, Plugin, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, LcmSettings, healPaths, knownSettings, retargetPaths } from "../settings";
 import type { Journal } from "./journal";
 
+/**
+ * État mémorisé par le plugin lui-même (pas des réglages : jamais affiché dans l'onglet des réglages).
+ */
+export interface PluginState {
+  /** Dernier résultat signalé du diagnostic de l'interface (version d'Obsidian + éléments absents ; ui/diagnostic.ts). */
+  diagnosticSignature: string;
+  /** Dernier modèle Word utilisé à l'export (proposé en premier ; src/export/). */
+  lastExportTemplate: string;
+  /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
+  vaultConfigApplied: string[];
+}
+
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [] };
+
 /** Contenu de data.json. */
 interface PluginData {
   settings: LcmSettings;
   /** Rappels déjà affichés : clé → date d'affichage (AAAA-MM-JJ). */
   notified: Record<string, string>;
+  state: PluginState;
+}
+
+/**
+ * État à partir de data.json : section `state`, sinon les mêmes clés rangées dans `settings` par une version
+ * antérieure (avant la séparation réglages / état) ; clés inconnues ignorées. (fonction pure, testée)
+ */
+export function loadState(rawState: unknown, rawSettings: unknown): PluginState {
+  const st = (rawState && typeof rawState === "object" ? rawState : {}) as Record<string, unknown>;
+  const old = (rawSettings && typeof rawSettings === "object" ? rawSettings : {}) as Record<string, unknown>;
+  const pick = (k: keyof PluginState) => (k in st ? st[k] : old[k]);
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const list = pick("vaultConfigApplied");
+  return {
+    diagnosticSignature: str(pick("diagnosticSignature")),
+    lastExportTemplate: str(pick("lastExportTemplate")),
+    vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
+  };
 }
 
 /** Ancien nom par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten »). */
@@ -18,12 +50,14 @@ export function migrateSettings(s: LcmSettings): void {
 }
 
 /**
- * Données enregistrées du plugin (data.json) : réglages et rappels déjà affichés.
- * `settings` est un objet unique, partagé par tout le plugin (modifié sur place puis enregistré par `save()`).
+ * Données enregistrées du plugin (data.json) : réglages, rappels déjà affichés, état mémorisé.
+ * `settings` et `state` sont des objets uniques, partagés par tout le plugin (modifiés sur place puis enregistrés
+ * par `save()`).
  */
 export class Store {
   settings: LcmSettings = { ...DEFAULT_SETTINGS };
   notified: Record<string, string> = {};
+  state: PluginState = { ...DEFAULT_STATE, vaultConfigApplied: [] };
 
   constructor(private plugin: Plugin, private journal: Journal) {}
 
@@ -31,12 +65,14 @@ export class Store {
     const raw = ((await this.plugin.loadData()) ?? {}) as Partial<PluginData>;
     this.settings = knownSettings({ ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) });
     this.notified = raw.notified ?? {};
+    this.state = loadState(raw.state, raw.settings);
     migrateSettings(this.settings);
   }
 
-  /** Enregistre réglages + rappels déjà affichés (seulement les clés connues). */
+  /** Enregistre réglages (seulement les clés connues), rappels déjà affichés et état. */
   async save(): Promise<void> {
-    await this.plugin.saveData({ settings: knownSettings(this.settings as unknown as Record<string, unknown>), notified: this.notified } as PluginData);
+    const data: PluginData = { settings: knownSettings(this.settings as unknown as Record<string, unknown>), notified: this.notified, state: this.state };
+    await this.plugin.saveData(data);
   }
 
   /** Répare les réglages de chemin qui ne mènent plus nulle part (dossier renommé, anciens réglages réécrits). */

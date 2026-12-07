@@ -79,37 +79,37 @@
     {
       "needle": "manifests",
       "feature": "Détection des dépendances installées (Claudian, Templater)",
-      "where": "src/dependencies.ts isInstalled"
+      "where": "src/core/obsidian-internals.ts pluginManager (utilisé par src/dependencies.ts isInstalled)"
     },
     {
       "needle": "enabledPlugins",
       "feature": "Détection des dépendances activées (Claudian, Templater)",
-      "where": "src/dependencies.ts isEnabled"
+      "where": "src/core/obsidian-internals.ts pluginManager (utilisé par src/dependencies.ts isEnabled)"
     },
     {
       "needle": "installPlugin",
       "feature": "Installation automatique des dépendances (Claudian, Templater)",
-      "where": "src/dependencies.ts install"
+      "where": "src/core/obsidian-internals.ts pluginManager.installPlugin (utilisé par src/dependencies.ts install)"
     },
     {
       "needle": "enablePluginAndSave",
       "feature": "Activation de Claudian et Templater (dépendances)",
-      "where": "src/dependencies.ts enable ; src/claudian.ts togglePanel (via dependencies)"
+      "where": "src/core/obsidian-internals.ts pluginManager.enablePluginAndSave (utilisé par src/dependencies.ts enable ; src/claudian.ts)"
     },
     {
       "needle": "getItem(\"language\")",
       "feature": "Langue d'Obsidian pour le format des dates et les tris",
-      "where": "src/locale.ts detectObsidianLocale"
+      "where": "src/core/obsidian-internals.ts obsidianLanguage (utilisé par src/locale.ts detectObsidianLocale)"
     },
     {
       "needle": "executeCommandById",
       "feature": "Bouton Claudian (ouverture du panneau)",
-      "where": "src/claudian.ts togglePanel"
+      "where": "src/core/obsidian-internals.ts executeCommand (utilisé par src/claudian.ts togglePanel)"
     },
     {
       "needle": "titleEl",
       "feature": "Masquage d'entrées du clic droit",
-      "where": "src/ui/menu-hiding.ts"
+      "where": "src/core/obsidian-internals.ts menuItems / menuItemTitle (utilisé par src/ui/menu-hiding.ts ; Menu.sections et MenuItem.dom par src/actions/file-menu.ts)"
     },
     {
       "needle": "chevrons-up-down",
@@ -169,12 +169,12 @@
     {
       "needle": "setConfig",
       "feature": "Réglages d'Obsidian appliqués à l'initialisation du coffre (« Détecter tous les types de fichiers ») ; lecture de « Propriétés dans le document »",
-      "where": "src/vault-init/index.ts ensureVaultConfig (vault.getConfig / vault.setConfig) ; src/ui/diagnostic.ts"
+      "where": "src/core/obsidian-internals.ts getVaultConfig / setVaultConfig (utilisé par src/vault-init/index.ts ensureVaultConfig, src/ui/diagnostic.ts)"
     },
     {
       "needle": "@electron/remote",
       "feature": "Export PDF en rendu simplifié (sans Word ni LibreOffice) : window.electron.remote.BrowserWindow + printToPDF",
-      "where": "src/export/pdf-electron.ts electronRemote ; src/ui/diagnostic.ts"
+      "where": "src/core/obsidian-internals.ts electronRemote (utilisé par src/export/pdf-electron.ts, src/export/pdf.ts)"
     }
   ]
 }

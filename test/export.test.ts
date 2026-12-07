@@ -11,7 +11,7 @@ import { sofficeCandidates } from "../src/export/pdf";
 import { placeholdersIn } from "../src/modeles";
 import type { ActeDocument, Block } from "../src/export/model";
 
-// Export des actes en Word / PDF (src/export/, NOTE_EXPORT_DESIGN.md).
+// Export des actes en Word / PDF (src/export/, DESIGN.md « Export des actes »).
 
 // ---------------------------------------------------------------- arbre DOM minimal
 
@@ -318,7 +318,7 @@ test("sofficeCandidates : réglage, puis PATH, puis emplacements usuels", () => 
 
 // ---------------------------------------------------------------- PDF : choix du convertisseur, rendu simplifié
 
-import { converterChain } from "../src/export/pdf";
+import { converterChain, macWordCandidates, macWordContainer, macWordError, workBase } from "../src/export/pdf";
 import { acteHtml, cssContent, defaultFont, DEFAULT_LAYOUT, fontStack, headerFooterTokens, htmlEscape, styleLook, templateLayout } from "../src/export/pdf-html";
 
 test("converterChain : Word, puis LibreOffice, puis rendu simplifié — seulement ceux disponibles", () => {
@@ -393,4 +393,26 @@ test("exportWarnings : rendu simplifié, variables non remplies, export précéd
   assert.match(w[0], /rendu simplifié/);
   assert.match(w[1], /\{\{nom\}\}/);
   assert.match(w[2], /« a \(projet\)\.pdf » existe déjà/);
+});
+
+test("Word pour Mac : emplacements de l'application, conteneur (bac à sable)", () => {
+  assert.deepEqual(macWordCandidates("/Users/me"), ["/Applications/Microsoft Word.app", "/Users/me/Applications/Microsoft Word.app"]);
+  assert.equal(macWordContainer("/Users/me"), "/Users/me/Library/Containers/com.microsoft.Word/Data");
+});
+
+test("workBase : conteneur de Word sous macOS s'il existe, sinon dossier temporaire du système", () => {
+  const yes = () => true;
+  const no = () => false;
+  assert.equal(workBase("word", "mac", "/Users/me", "/tmp", yes), "/Users/me/Library/Containers/com.microsoft.Word/Data");
+  assert.equal(workBase("word", "mac", "/Users/me", "/tmp", no), "/tmp", "Word jamais lancé : pas de conteneur");
+  assert.equal(workBase("libreoffice", "mac", "/Users/me", "/tmp", yes), "/tmp");
+  assert.equal(workBase("word", "win", "C:/Users/me", "C:/Temp", yes), "C:/Temp");
+});
+
+test("macWordError : autorisation refusée, Word absent, délai ; sinon message d'AppleScript nettoyé", () => {
+  assert.match(macWordError("execution error: Not authorized to send Apple events to Microsoft Word. (-1743)"), /Automatisation/);
+  assert.match(macWordError("execution error: Application isn't running. (-600)"), /introuvable/);
+  assert.match(macWordError("execution error: Microsoft Word got an error: AppleEvent timed out. (-1712)"), /délai/);
+  assert.equal(macWordError("/x/word-pdf.applescript:120:150: execution error: Microsoft Word got an error: bad thing (-2700)"), "Microsoft Word got an error: bad thing (-2700)");
+  assert.equal(macWordError(""), "échec d'AppleScript.");
 });

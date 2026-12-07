@@ -2,7 +2,8 @@ import { Notice, TFile, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { inFolder, listCases, q } from "./agenda";
 import { todayISO } from "./dates";
-import { absPath, asList, outlookAvailable, runScript } from "./mail";
+import { absPath } from "./core/paths";
+import { asList, outlookAvailable, runScript } from "./mail";
 import { caseRgs, listProcedures } from "./procedure";
 
 export interface ImportedMail {
@@ -218,68 +219,105 @@ function knownMessageIds(plugin: FallkastenPlugin): string[] {
 
 let running = false;
 
+/**
+ * Liste depuis le JSON du script PowerShell : ConvertTo-Json écrit un tableau d'un seul élément comme cet élément,
+ * et un tableau vide comme rien. (fonction pure, testée)
+ */
+export function toArray<T>(v: T | T[] | null | undefined): T[] {
+  return v === null || v === undefined || (v as unknown) === "" ? [] : Array.isArray(v) ? v : [v];
+}
+
+/** Courriel tel que renvoyé par le script, listes rétablies (pièces jointes, destinataires). (fonction pure, testée) */
+export function normalizeMail(m: ImportedMail): ImportedMail {
+  return { ...m, attachments: toArray(m.attachments), to: toArray(m.to), cc: toArray(m.cc) };
+}
+
+/** Résumé de l'import (morceaux de la notice et du journal). (fonction pure, testée) */
+export function importSummary(r: { created: number; suggested: number; duplicates: number; ignored: number; errors: number; inbox: string; importFolder: string }): string[] {
+  const parts = [`${r.created} courriel(s) importé(s) dans ${r.inbox}`];
+  if (r.suggested) parts.push(`${r.suggested} avec un dossier suggéré`);
+  if (r.duplicates) parts.push(`${r.duplicates} déjà importé(s), ignoré(s)`);
+  if (r.ignored) parts.push(`${r.ignored} élément(s) qui ne sont pas des courriels, laissé(s) dans Outlook`);
+  if (!r.created && !r.duplicates && !r.ignored && !r.errors) parts[0] = `Le dossier Outlook « ${r.importFolder} » est vide`;
+  return parts;
+}
+
+/** Écrit une note par courriel dans « À classer » ; renvoie les notes créées et le nombre de dossiers suggérés. */
+async function writeImportedMails(plugin: FallkastenPlugin, ctx: ImportContext, mails: ImportedMail[], errors: string[]): Promise<{ created: string[]; suggested: number }> {
+  const created: string[] = [];
+  let suggested = 0;
+  for (const raw of mails) {
+    const m = normalizeMail(raw);
+    if (suggestCase(m, ctx)) suggested++;
+    const path = normalizePath(`${ctx.inbox}/${m.folder}/${m.folder}.md`);
+    try {
+      await plugin.app.vault.adapter.write(path, buildImportNote(m, ctx));
+      created.push(path);
+    } catch (e) {
+      errors.push(`${m.subject} : ${(e as Error).message}`);
+    }
+  }
+  return { created, suggested };
+}
+
+/** Notice de fin d'import (clic : ouvre le premier courriel importé), journal, notice d'erreurs. */
+async function reportImport(plugin: FallkastenPlugin, parts: string[], created: string[], errors: string[]): Promise<void> {
+  const app = plugin.app;
+  const n = new Notice(`✉ Import Outlook : ${parts.join(" · ")}.${created.length ? " Clique pour ouvrir le premier courriel." : ""}`, 15000);
+  if (created.length) {
+    n.messageEl.addClass("lcm-notice");
+    n.messageEl.onclick = () => {
+      // ouvre le premier courriel importé (dans « À classer ») ; le classer depuis son clic droit
+      const first = app.vault.getAbstractFileByPath(normalizePath(created[0]));
+      if (first instanceof TFile) void app.workspace.getLeaf(false).openFile(first);
+    };
+  }
+  await plugin.log(errors.length ? "warn" : "info", "import outlook", `${parts.join(" · ")}${errors.length ? ` | erreurs : ${errors.join(" ; ")}` : ""}`);
+  if (errors.length) new Notice(`Import Outlook, ${errors.length} erreur(s) :\n• ${errors.join("\n• ")}`, 0);
+}
+
+/** Lance le script Outlook d'import (courriels du dossier `importFolder` copiés dans « À classer »). */
+async function runImportScript(plugin: FallkastenPlugin, ctx: ImportContext): Promise<ImportResult> {
+  const emailNames: Record<string, string> = {};
+  ctx.emailToPerson.forEach((name, email) => (emailNames[email] = name));
+  return runScript<ImportResult>(plugin, "import", {
+    folderName: plugin.settings.importFolder,
+    doneSubfolder: plugin.settings.importDoneSubfolder,
+    destRoot: absPath(plugin.app, ctx.inbox),
+    knownIds: knownMessageIds(plugin),
+    emailNames,
+    labelFrom: "Courriel de",
+    labelTo: "Courriel à",
+  });
+}
+
 export async function importFromOutlook(plugin: FallkastenPlugin): Promise<void> {
   if (!outlookAvailable()) return void new Notice("L'import Outlook n'est disponible que sur Windows (Outlook classique).");
   if (running) return void new Notice("Un import Outlook est déjà en cours.");
   running = true;
-  const { app, settings } = plugin;
+  const settings = plugin.settings;
   const working = new Notice(`Import du dossier Outlook « ${settings.importFolder} » en cours…`, 0);
   try {
     const ctx = buildContext(plugin);
-    const emailNames: Record<string, string> = {};
-    ctx.emailToPerson.forEach((name, email) => (emailNames[email] = name));
-
-    const res = await runScript<ImportResult>(plugin, "import", {
-      folderName: settings.importFolder,
-      doneSubfolder: settings.importDoneSubfolder,
-      destRoot: absPath(app, ctx.inbox),
-      knownIds: knownMessageIds(plugin),
-      emailNames,
-      labelFrom: "Courriel de",
-      labelTo: "Courriel à",
-    });
+    const res = await runImportScript(plugin, ctx);
     working.hide();
-
     if (res.status === "outlook_closed") return void new Notice("Ouvre Outlook avant de lancer l'import.");
     if (res.status === "error") {
       await plugin.log("error", "import outlook", res.message ?? "erreur inconnue");
       return void new Notice(`Import Outlook : ${res.message ?? "erreur inconnue"}`, 12000);
     }
-
-    const mails = res.imported ? (Array.isArray(res.imported) ? res.imported : [res.imported]) : [];
-    const errors = res.errors ? (Array.isArray(res.errors) ? res.errors : [res.errors]) : [];
-    let suggested = 0;
-    const created: string[] = [];
-    for (const m of mails) {
-      m.attachments = m.attachments ? (Array.isArray(m.attachments) ? m.attachments : [m.attachments]) : [];
-      m.to = m.to ? (Array.isArray(m.to) ? m.to : [m.to]) : [];
-      m.cc = m.cc ? (Array.isArray(m.cc) ? m.cc : [m.cc]) : [];
-      if (suggestCase(m, ctx)) suggested++;
-      const path = normalizePath(`${ctx.inbox}/${m.folder}/${m.folder}.md`);
-      try {
-        await app.vault.adapter.write(path, buildImportNote(m, ctx));
-        created.push(path);
-      } catch (e) {
-        errors.push(`${m.subject} : ${(e as Error).message}`);
-      }
-    }
-
-    const parts = [`${created.length} courriel(s) importé(s) dans ${ctx.inbox}`];
-    if (suggested) parts.push(`${suggested} avec un dossier suggéré`);
-    if (res.duplicates) parts.push(`${res.duplicates} déjà importé(s), ignoré(s)`);
-    if (res.ignored) parts.push(`${res.ignored} élément(s) qui ne sont pas des courriels, laissé(s) dans Outlook`);
-    if (!created.length && !res.duplicates && !res.ignored && !errors.length) parts[0] = `Le dossier Outlook « ${settings.importFolder} » est vide`;
-    const n = new Notice(`✉ Import Outlook : ${parts.join(" · ")}.${created.length ? " Clique pour ouvrir le premier courriel." : ""}`, 15000);
-    if (created.length) {
-      n.messageEl.addClass("lcm-notice");
-      n.messageEl.onclick = () => {
-        // ouvre le premier courriel importé (dans « À classer ») ; le classer depuis son clic droit
-        const first = app.vault.getAbstractFileByPath(normalizePath(created[0]));
-        if (first instanceof TFile) void app.workspace.getLeaf(false).openFile(first);
-      };
-    }
-    await plugin.log(errors.length ? "warn" : "info", "import outlook", `${parts.join(" · ")}${errors.length ? ` | erreurs : ${errors.join(" ; ")}` : ""}`);
-    if (errors.length) new Notice(`Import Outlook, ${errors.length} erreur(s) :\n• ${errors.join("\n• ")}`, 0);
+    const errors = toArray(res.errors);
+    const { created, suggested } = await writeImportedMails(plugin, ctx, toArray(res.imported), errors);
+    const parts = importSummary({
+      created: created.length,
+      suggested,
+      duplicates: res.duplicates ?? 0,
+      ignored: res.ignored ?? 0,
+      errors: errors.length,
+      inbox: ctx.inbox,
+      importFolder: settings.importFolder,
+    });
+    await reportImport(plugin, parts, created, errors);
   } finally {
     working.hide();
     running = false;

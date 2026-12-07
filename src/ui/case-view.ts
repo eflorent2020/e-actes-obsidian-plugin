@@ -3,6 +3,7 @@ import { caseOfPath } from "../agenda";
 import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
 import { ExplorerItem, ExplorerView, collapseFolders, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
+import { leafFile } from "../core/obsidian-internals";
 
 /**
  * Affichage de « 10 Dossiers » dans l'explorateur :
@@ -105,7 +106,7 @@ export class CaseView implements UiFeature {
       const prefix = `${normalizePath(s.casesFolder)}/${this.currentCase}/`;
       let stillOpen = false;
       workspace.iterateRootLeaves((l) => {
-        if ((l.view as unknown as { file?: { path: string } }).file?.path.startsWith(prefix)) stillOpen = true;
+        if (leafFile(l)?.path.startsWith(prefix)) stillOpen = true;
       });
       if (stillOpen) next = this.currentCase;
     }

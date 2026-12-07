@@ -1,4 +1,4 @@
-import { Menu, MenuItem, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { Menu, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
 import { EcheanceModal } from "../modals";
 import { importFromOutlook } from "../import";
@@ -17,6 +17,7 @@ import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-acti
 import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
+import { menuItemDom, menuSections } from "../core/obsidian-internals";
 
 /**
  * Section « Fallkasten » du clic droit (fichiers, dossiers, sélection multiple).
@@ -39,8 +40,8 @@ export function registerFileMenus(plugin: FallkastenPlugin): void {
 
 /** Ajouteur d'entrées dans notre section titrée (titre créé à la première entrée). */
 function menuSection(menu: Menu): AddItem {
-  // API interne (non documentée) : élément DOM d'une entrée, pour le style seulement
-  const domOf = (i: MenuItem): HTMLElement | undefined => (i as unknown as { dom?: HTMLElement }).dom;
+  // API interne (élément DOM d'une entrée) : pour le style seulement
+  const domOf = menuItemDom;
   let first = true;
   return (title, icon, run) => {
     if (first) {
@@ -64,9 +65,8 @@ function menuSection(menu: Menu): AddItem {
  */
 function placeSectionNearTop(menu: Menu, section: string): void {
   try {
-    const sections = (menu as unknown as { sections?: unknown }).sections;
-    if (!Array.isArray(sections) || sections.includes(section)) return;
-    const list = sections as string[];
+    const list = menuSections(menu);
+    if (!list || list.includes(section)) return;
     const open = list.indexOf("open");
     const title = list.indexOf("title");
     list.splice(open >= 0 ? open + 1 : title >= 0 ? title + 1 : 0, 0, section);
@@ -75,79 +75,141 @@ function placeSectionNearTop(menu: Menu, section: string): void {
   }
 }
 
+/** Entrée de notre section du clic droit. */
+interface MenuEntry {
+  title: string;
+  icon: string;
+  run: () => void;
+}
+
+/** Contexte d'un clic droit sur un fichier ou un dossier. */
+interface MenuCtx {
+  plugin: FallkastenPlugin;
+  file: TAbstractFile;
+  s: FallkastenPlugin["settings"];
+}
+
+const entry = (title: string, icon: string, run: () => void): MenuEntry => ({ title, icon, run });
+
+/** Boîte de réception : classer un courriel importé / importer depuis Outlook. */
+function inboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const out: MenuEntry[] = [];
+  const bundle = resolveBundle(plugin, file);
+  if (bundle) out.push(entry("Classer dans un dossier…", "folder-input", () => void startClassement(plugin, [bundle])));
+  if (file instanceof TFolder && file.path === normalizePath(s.inboxFolder) && outlookAvailable())
+    out.push(entry(`Importer le dossier Outlook « ${s.importFolder} »`, "download", () => void importFromOutlook(plugin)));
+  return out;
+}
+
+/** Courriel sortant prêt à préparer. */
+function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  const app = plugin.app;
+  if (!(file instanceof TFile) || !outlookAvailable() || !isOutgoingEmail(app, file) || isSent(app, file)) return [];
+  return [entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, file))];
+}
+
+/** Note d'agenda : fait / tenue, renvoi, action, éléments liés, confirmation de la date. */
+function agendaEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const it = file instanceof TFile ? collectItems(plugin.app, s).find((i) => i.file.path === file.path) ?? null : null;
+  if (!it) return [];
+  const out: MenuEntry[] = [];
+  if (isActive(it)) {
+    out.push(entry(it.kind === "echeance" ? "Marquer l'échéance comme faite" : "Marquer l'audience comme tenue", "check-circle", () => void markDone(plugin, it)));
+    if (it.kind === "audience") out.push(entry("Renvoyer l'audience…", "calendar-plus", () => renvoi(plugin, it)));
+  }
+  if (it.kind === "echeance") out.push(entry("Choisir l'action…", "list-checks", () => void pickAction(plugin, it.file)));
+  if (it.kind === "echeance" && it.caseFolder) {
+    out.push(entry("Ajouter une correspondance…", "mail-plus", () => addEcheanceElement(plugin, it, "correspondance")));
+    out.push(entry("Ajouter une pièce…", "file-plus", () => addEcheanceElement(plugin, it, "piece")));
+  }
+  if (it.aVerifier) out.push(entry("Confirmer la date calculée", "badge-check", () => void confirmDate(plugin, it)));
+  return out;
+}
+
+/** Agenda du cabinet : échéances hors dossier (pas d'audience : une audience relève toujours d'une procédure). */
+function officeEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  return inFolder(file.path, s.officeFolder) ? [entry("Nouvel événement …", "calendar-days", () => new EcheanceModal(plugin, null).open())] : [];
+}
+
+/**
+ * Catalogues (actions, délais, fiches de personnes) : « Nouveau … » sur le dossier, « Supprimer … » sur une note
+ * (aussi menu ⋮ de la note) ; ils remplacent les entrées génériques de l'annuaire (personnes, juridictions).
+ */
+function catalogueEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const app = plugin.app;
+  const out: MenuEntry[] = [];
+  const catDir = file instanceof TFolder ? catalogueOfFolder(s, file.path) : null;
+  if (catDir) out.push(entry(`${catDir.newLabel} …`, "plus", () => openCreate(plugin, catDir)));
+  const catNote = file instanceof TFile ? catalogueOf(app, s, file) : null;
+  if (catNote && file instanceof TFile) out.push(entry(`${catNote.deleteLabel} …`, "trash-2", () => openRemove(plugin, catNote, file)));
+  // annuaire : personnes (rôle par défaut = sous-dossier cliqué) et juridictions
+  if (inFolder(file.path, s.peopleFolder) && !catDir) out.push(entry("Nouvelle personne …", "user-plus", () => new NewPersonModal(plugin, peopleSubfolderOf(file.path, s)).open()));
+  if (inFolder(file.path, s.courtsFolder) && !catDir) out.push(entry("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open()));
+  const card = file instanceof TFile ? annuaireCardKind(app, s, file) : null;
+  if (card && file instanceof TFile && !catNote) out.push(entry("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open()));
+  return out;
+}
+
+/** Pièce : choisir le fichier principal (menu déroulant des fichiers de la pièce, hors _Piece.md). */
+function pieceEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  const pieceNote = pieceNoteOf(plugin.app, file);
+  return pieceNote ? [entry("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open())] : [];
+}
+
+/** Image d'un dossier : rotation de 90°, enregistrée. */
+function imageEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  if (!(file instanceof TFile) || !isRotatable(file, s)) return [];
+  return [
+    entry("Pivoter de 90° ↻ (horaire)", "rotate-cw", () => void rotateWithNotice(plugin, file, true)),
+    entry("Pivoter de 90° ↺ (antihoraire)", "rotate-ccw", () => void rotateWithNotice(plugin, file, false)),
+  ];
+}
+
+/** Dossiers de création : « 10 Dossiers » (nouveau dossier, comme le bouton + de l'explorateur) et modèles d'actes. */
+function creationEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  if (!(file instanceof TFolder)) return [];
+  const out: MenuEntry[] = [];
+  if (file.path === normalizePath(s.casesFolder)) out.push(entry("Créer un nouveau dossier …", "folder-plus", () => new NewCaseModal(plugin).open()));
+  if (file.path === normalizePath(s.modelesFolder)) out.push(entry("Nouveau modèle d'acte …", "file-plus", () => new NewModeleModal(plugin).open()));
+  return out;
+}
+
+/** Dossier courant : « Corriger les propriétés… » ne compte et ne corrige que les anomalies de ce dossier. */
+function fixEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const caseFolder = caseOfPath(file.path, s);
+  if (!caseFolder) return [];
+  const count = plugin.anomalies.filter((a) => caseOfPath(a.file.path, s) === caseFolder).length;
+  return count ? [entry(`Corriger les propriétés (${count}) …`, "list-checks", () => new FixLinksModal(plugin, caseFolder).open())] : [];
+}
+
+/** Acte : son bordereau (numérotation des pièces, règle 3). */
+function acteEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const acte = acteOfPath(plugin.app, s, file.path);
+  return acte ? [entry("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open())] : [];
+}
+
+/** Dans un dossier d'affaire : menu de la zone cliquée (racine, Agenda, Correspondance…), voir case-menu.ts. */
+function caseZoneEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  return caseMenuEntries(plugin, file.path, file instanceof TFolder);
+}
+
+/** Groupes d'entrées, dans l'ordre d'affichage. */
+const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
+  inboxEntries,
+  outgoingMailEntries,
+  agendaEntries,
+  officeEntries,
+  catalogueEntries,
+  pieceEntries,
+  imageEntries,
+  creationEntries,
+  fixEntries,
+  acteEntries,
+  caseZoneEntries,
+];
+
 function buildFileMenu(plugin: FallkastenPlugin, menu: Menu, file: TAbstractFile): void {
   const add = menuSection(menu);
-  const s = plugin.settings;
-  const app = plugin.app;
-
-  // boîte de réception : classer un courriel importé / importer depuis Outlook
-  const bundle = resolveBundle(plugin, file);
-  if (bundle) add("Classer dans un dossier…", "folder-input", () => void startClassement(plugin, [bundle]));
-  if (file instanceof TFolder && file.path === normalizePath(s.inboxFolder) && outlookAvailable())
-    add(`Importer le dossier Outlook « ${s.importFolder} »`, "download", () => void importFromOutlook(plugin));
-
-  // courriel sortant prêt à préparer
-  if (file instanceof TFile && outlookAvailable() && isOutgoingEmail(app, file) && !isSent(app, file))
-    add("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, file));
-
-  // note d'agenda
-  const it = file instanceof TFile ? collectItems(app, s).find((i) => i.file.path === file.path) ?? null : null;
-  if (it && isActive(it)) {
-    add(it.kind === "echeance" ? "Marquer l'échéance comme faite" : "Marquer l'audience comme tenue", "check-circle", () => void markDone(plugin, it));
-    if (it.kind === "audience") add("Renvoyer l'audience…", "calendar-plus", () => renvoi(plugin, it));
-  }
-  if (it && it.kind === "echeance") add("Choisir l'action…", "list-checks", () => void pickAction(plugin, it.file));
-  if (it && it.kind === "echeance" && it.caseFolder) {
-    add("Ajouter une correspondance…", "mail-plus", () => addEcheanceElement(plugin, it, "correspondance"));
-    add("Ajouter une pièce…", "file-plus", () => addEcheanceElement(plugin, it, "piece"));
-  }
-  if (it && it.aVerifier) add("Confirmer la date calculée", "badge-check", () => void confirmDate(plugin, it));
-
-  // agenda du cabinet : échéances hors dossier (pas d'audience : une audience relève toujours d'une procédure)
-  if (inFolder(file.path, s.officeFolder)) add("Nouvel événement …", "calendar-days", () => new EcheanceModal(plugin, null).open());
-
-  // catalogues (actions, délais, fiches de personnes) : « Nouveau … » sur le dossier, « Supprimer … » sur une note
-  // (aussi menu ⋮ de la note) ; ils remplacent les entrées génériques de l'annuaire ci-dessous
-  const catDir = file instanceof TFolder ? catalogueOfFolder(s, file.path) : null;
-  if (catDir) add(`${catDir.newLabel} …`, "plus", () => openCreate(plugin, catDir));
-  const catNote = file instanceof TFile ? catalogueOf(app, s, file) : null;
-  if (catNote && file instanceof TFile) add(`${catNote.deleteLabel} …`, "trash-2", () => openRemove(plugin, catNote, file));
-
-  // annuaire : personnes (rôle par défaut = sous-dossier cliqué) et juridictions
-  if (inFolder(file.path, s.peopleFolder) && !catDir) add("Nouvelle personne …", "user-plus", () => new NewPersonModal(plugin, peopleSubfolderOf(file.path, s)).open());
-  if (inFolder(file.path, s.courtsFolder) && !catDir) add("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open());
-  const card = file instanceof TFile ? annuaireCardKind(app, s, file) : null;
-  if (card && file instanceof TFile && !catNote) add("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open());
-
-
-  // pièce : choisir le fichier principal (menu déroulant des fichiers de la pièce, hors _Piece.md)
-  const pieceNote = pieceNoteOf(app, file);
-  if (pieceNote) add("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open());
-
-  // image d'un dossier : rotation de 90°, enregistrée
-  if (file instanceof TFile && isRotatable(file, s)) {
-    add("Pivoter de 90° ↻ (horaire)", "rotate-cw", () => void rotateWithNotice(plugin, file, true));
-    add("Pivoter de 90° ↺ (antihoraire)", "rotate-ccw", () => void rotateWithNotice(plugin, file, false));
-  }
-
-  // « 10 Dossiers » lui-même : créer un dossier (même action que le bouton + de la barre de l'explorateur, ui/explorer-toolbar.ts)
-  if (file instanceof TFolder && file.path === normalizePath(s.casesFolder))
-    add("Créer un nouveau dossier …", "folder-plus", () => new NewCaseModal(plugin).open());
-  // dossier des modèles d'actes (réglage modelesFolder) : créer un modèle (nom + nature, note vide ouverte)
-  if (file instanceof TFolder && file.path === normalizePath(s.modelesFolder))
-    add("Nouveau modèle d'acte …", "file-plus", () => new NewModeleModal(plugin).open());
-  // dossier courant : « Corriger les propriétés… » ne compte et ne corrige que les anomalies de ce dossier
-  const caseFolder = caseOfPath(file.path, s);
-  if (caseFolder) {
-    const count = plugin.anomalies.filter((a) => caseOfPath(a.file.path, s) === caseFolder).length;
-    if (count) add(`Corriger les propriétés (${count}) …`, "list-checks", () => new FixLinksModal(plugin, caseFolder).open());
-  }
-
-  // acte : son bordereau (numérotation des pièces, règle 3) — entrée propre à l'élément
-  const acte = acteOfPath(app, s, file.path);
-  if (acte) add("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open());
-
-  // dans un dossier d'affaire : menu de la zone cliquée (racine, Agenda, Correspondance, Facturation, Notes, Pièces,
-  // Procédures), voir case-menu.ts
-  for (const e of caseMenuEntries(plugin, file.path, file instanceof TFolder)) add(e.title, e.icon, e.run);
+  const c: MenuCtx = { plugin, file, s: plugin.settings };
+  for (const group of MENU_GROUPS) for (const e of group(c)) add(e.title, e.icon, e.run);
 }

@@ -5,9 +5,11 @@
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc -noEmit -skipLibCheck && node scripts/run-tests.mjs && node esbuild.config.mjs production",
+    "build": "tsc -noEmit -skipLibCheck && node scripts/check-doc-refs.mjs && node scripts/run-tests.mjs && node esbuild.config.mjs production",
     "check-obsidian": "node scripts/check-obsidian.mjs",
-    "test": "node scripts/run-tests.mjs"
+    "test": "node scripts/run-tests.mjs",
+    "check-docs": "node scripts/check-doc-refs.mjs",
+    "smoke-export": "node scripts/smoke-export.mjs"
   },
   "license": "UNLICENSED",
   "devDependencies": {

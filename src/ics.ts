@@ -1,11 +1,8 @@
-import { AgendaItem, isActive } from "./agenda";
-import { addDays, diffDays, todayISO } from "./dates";
+import type { AgendaItem } from "./agenda";
+import { CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
+import { todayISO } from "./dates";
 
-export interface IcsOptions {
-  anonymize: boolean;
-  hearingDurationMinutes: number;
-  vaultName: string;
-}
+export type IcsOptions = CalendarOptions;
 
 function esc(s: string): string {
   return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -48,25 +45,32 @@ function stamp(): string {
   return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-function addMinutes(date: string, hhmm: string, minutes: number): string {
-  const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10));
-  let total = h * 60 + m + minutes;
-  let d = date;
-  while (total >= 1440) {
-    total -= 1440;
-    d = addDays(d, 1);
-  }
-  const hh = String(Math.floor(total / 60)).padStart(2, "0");
-  const mm = String(total % 60).padStart(2, "0");
-  return `${compact(d)}T${hh}${mm}00`;
+/** « AAAA-MM-JJ » + « HH:MM » → « AAAAMMJJTHHMM00 » (heure locale « flottante »). */
+const dateTime = (t: LocalTime): string => `${compact(t.date)}T${t.time.replace(":", "")}00`;
+
+const PRIORITY: Record<CalendarEvent["level"], number> = { high: 1, normal: 5, low: 9 };
+
+/** Lignes VEVENT d'un événement (avec ses alarmes : une par rappel de la note). */
+function vevent(e: CalendarEvent, now: string): string[] {
+  const ev: string[] = ["BEGIN:VEVENT", `UID:${hash(e.id)}@gestion-dossiers`, `DTSTAMP:${now}`];
+  if (e.timed) ev.push(`DTSTART:${dateTime(e.start)}`, `DTEND:${dateTime(e.end)}`);
+  else ev.push(`DTSTART;VALUE=DATE:${compact(e.start.date)}`, `DTEND;VALUE=DATE:${compact(e.end.date)}`, "TRANSP:TRANSPARENT");
+  ev.push(`SUMMARY:${esc(e.summary)}`);
+  if (e.description.length) ev.push(`DESCRIPTION:${esc(e.description.join("\n"))}`);
+  if (e.location) ev.push(`LOCATION:${esc(e.location)}`);
+  if (e.item.kind === "echeance") ev.push(`PRIORITY:${PRIORITY[e.level]}`);
+  for (const r of e.item.rappels)
+    ev.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.summary)}`, r === 0 ? "TRIGGER:PT0S" : `TRIGGER:-P${r}D`, "END:VALARM");
+  ev.push("END:VEVENT");
+  return ev;
 }
 
 /**
- * Builds a calendar of active deadlines and hearings (and those of the last
- * 30 days, so that recent ones stay visible). Times are floating local times.
+ * Calendrier des échéances et audiences actives (et de celles des 30 derniers jours, qui restent visibles).
+ * Heures locales « flottantes ». Événements : calendar-events.ts ; ici seulement la mise en forme RFC 5545.
+ * (fonction pure, testée ; `today` injecté pour les tests)
  */
-export function buildIcs(items: AgendaItem[], o: IcsOptions): string {
-  const today = todayISO();
+export function buildIcs(items: AgendaItem[], o: IcsOptions, today = todayISO()): string {
   const now = stamp();
   const lines: string[] = [
     "BEGIN:VCALENDAR",
@@ -76,44 +80,7 @@ export function buildIcs(items: AgendaItem[], o: IcsOptions): string {
     "METHOD:PUBLISH",
     "X-WR-CALNAME:Agenda du cabinet",
   ];
-
-  for (const it of items) {
-    if (!it.date || !isActive(it) || diffDays(it.date, today) < -30) continue;
-    const label = it.kind === "echeance" ? "Échéance" : "Audience";
-    const crit = it.kind === "echeance" && it.criticite === "fatale" ? " ⚠ FATALE" : "";
-    const summary = o.anonymize
-      ? `[${label}${crit}] ${it.caseFolder ? it.caseFolder.split(" ")[0] : "Cabinet"} - ${it.nature || label.toLowerCase()}`
-      : `[${label}${crit}] ${it.caseLabel} - ${it.titre}`;
-
-    const ev: string[] = ["BEGIN:VEVENT", `UID:${hash(it.file.path)}@gestion-dossiers`, `DTSTAMP:${now}`];
-    const time = /^\d{1,2}:\d{2}$/.test(it.heure) ? it.heure.padStart(5, "0") : "";
-    if (it.kind === "audience" && time) {
-      ev.push(`DTSTART:${addMinutes(it.date, time, 0)}`, `DTEND:${addMinutes(it.date, time, o.hearingDurationMinutes)}`);
-    } else {
-      ev.push(`DTSTART;VALUE=DATE:${compact(it.date)}`, `DTEND;VALUE=DATE:${compact(addDays(it.date, 1))}`, "TRANSP:TRANSPARENT");
-    }
-    ev.push(`SUMMARY:${esc(summary)}`);
-
-    if (!o.anonymize) {
-      const desc: string[] = [];
-      if (it.kind === "echeance") {
-        desc.push(`Criticité : ${it.criticite}`);
-        if (it.aVerifier) desc.push("⚠ Date calculée, à vérifier");
-      } else if (it.nature) desc.push(`Objet : ${it.nature}`);
-      desc.push(`obsidian://open?vault=${encodeURIComponent(o.vaultName)}&file=${encodeURIComponent(it.file.path)}`);
-      ev.push(`DESCRIPTION:${esc(desc.join("\n"))}`);
-      const loc = [it.juridiction, it.salle].filter(Boolean).join(", ");
-      if (loc) ev.push(`LOCATION:${esc(loc)}`);
-    }
-    if (it.kind === "echeance") ev.push(`PRIORITY:${it.criticite === "fatale" ? 1 : it.criticite === "interne" ? 9 : 5}`);
-
-    for (const r of it.rappels) {
-      ev.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(summary)}`, r === 0 ? "TRIGGER:PT0S" : `TRIGGER:-P${r}D`, "END:VALARM");
-    }
-    ev.push("END:VEVENT");
-    lines.push(...ev);
-  }
-
+  for (const e of calendarEvents(items, o, today)) lines.push(...vevent(e, now));
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";
 }

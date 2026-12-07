@@ -2,6 +2,7 @@ import { TFile, normalizePath, setIcon } from "obsidian";
 import type { LcmSettings } from "../settings";
 import { CATALOGUES, CatalogueDef, catalogueBasePath, openCreate } from "../catalogues";
 import type { UiContext, UiFeature } from "./feature";
+import { leafFile } from "../core/obsidian-internals";
 
 /**
  * Dossiers « vue » des catalogues (src/catalogues.ts : actions, délais, sous-dossiers de 40 Personnes, 50 Juridictions) : les notes du dossier ne sont pas listées dans
@@ -78,7 +79,7 @@ export class FolderViews implements UiFeature {
   private markTabs(): void {
     const byBase = new Map(this.ctx.active ? folderViews(this.plugin.settings).map(([, b, c]) => [b, c] as const) : []);
     this.plugin.app.workspace.iterateAllLeaves((leaf) => {
-      const path = (leaf.view as unknown as { file?: TFile }).file?.path;
+      const path = leafFile(leaf)?.path;
       const def = path ? byBase.get(path) : undefined;
       const el = leaf.view.containerEl;
       el.toggleClass(CATALOG_VIEW_CLS, !!def);

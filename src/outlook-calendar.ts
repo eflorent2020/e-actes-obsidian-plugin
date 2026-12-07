@@ -1,7 +1,8 @@
 import { Notice } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { AgendaItem, isActive } from "./agenda";
-import { addDays, diffDays, todayISO } from "./dates";
+import type { AgendaItem } from "./agenda";
+import { CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
+import { diffDays, todayISO } from "./dates";
 import { outlookAvailable, runScript } from "./mail";
 
 /**
@@ -23,66 +24,39 @@ export interface OutlookEvent {
   busy: boolean;
 }
 
-export interface OutlookEventOptions {
-  anonymize: boolean;
-  hearingDurationMinutes: number;
-  vaultName: string;
+export type OutlookEventOptions = CalendarOptions;
+
+/** « AAAA-MM-JJTHH:MM » ; journée entière : minuit. */
+const localTime = (t: LocalTime): string => `${t.date}T${t.time || "00:00"}`;
+
+const IMPORTANCE: Record<CalendarEvent["level"], OutlookEvent["importance"]> = { high: 2, normal: 1, low: 0 };
+
+/** Rappel unique d'Outlook, en minutes avant le début : prochain rappel de la note (9 h ce jour-là pour une journée entière). */
+function reminderMinutes(e: CalendarEvent): number {
+  const daysBefore = Math.max(0, diffDays(e.start.date, e.item.prochainRappel ?? e.start.date));
+  if (e.timed) return daysBefore ? daysBefore * 1440 : 60;
+  return daysBefore ? daysBefore * 1440 - 9 * 60 : 0;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Heure de fin d'une audience : « AAAA-MM-JJTHH:MM ». */
-function plusMinutes(date: string, hhmm: string, minutes: number): string {
-  const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10));
-  let total = h * 60 + m + minutes;
-  let d = date;
-  while (total >= 1440) {
-    total -= 1440;
-    d = addDays(d, 1);
-  }
-  return `${d}T${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-}
+const FOOTER = "Créé par Fallkasten (Obsidian) : modifier la note, pas ce rendez-vous.";
 
 /**
  * Rendez-vous à créer dans Outlook (fonction pure, testée). Rappel = prochain rappel de la note :
  * à 9 h ce jour-là pour une échéance (journée entière), à l'heure de l'audience N jours avant pour une audience.
  */
 export function buildOutlookEvents(items: AgendaItem[], o: OutlookEventOptions, today = todayISO()): OutlookEvent[] {
-  const out: OutlookEvent[] = [];
-  for (const it of items) {
-    if (!it.date || !isActive(it) || diffDays(it.date, today) < -30) continue;
-    const label = it.kind === "echeance" ? "Échéance" : "Audience";
-    const crit = it.kind === "echeance" && it.criticite === "fatale" ? " ⚠ FATALE" : "";
-    const subject = o.anonymize
-      ? `[${label}${crit}] ${it.caseFolder ? it.caseFolder.split(" ")[0] : "Cabinet"} - ${it.nature || label.toLowerCase()}`
-      : `[${label}${crit}] ${it.caseLabel} - ${it.titre}`;
-    const time = /^\d{1,2}:\d{2}$/.test(it.heure) ? it.heure.padStart(5, "0") : "";
-    const timed = it.kind === "audience" && !!time;
-    const daysBefore = Math.max(0, diffDays(it.date, it.prochainRappel ?? it.date));
-    const reminderMinutes = timed ? (daysBefore ? daysBefore * 1440 : 60) : daysBefore ? daysBefore * 1440 - 9 * 60 : 0;
-    const body: string[] = [];
-    if (!o.anonymize) {
-      if (it.kind === "echeance") {
-        body.push(`Criticité : ${it.criticite}`);
-        if (it.aVerifier) body.push("⚠ Date calculée, à vérifier");
-      } else if (it.nature) body.push(`Objet : ${it.nature}`);
-      body.push(`obsidian://open?vault=${encodeURIComponent(o.vaultName)}&file=${encodeURIComponent(it.file.path)}`);
-    }
-    body.push("Créé par Fallkasten (Obsidian) : modifier la note, pas ce rendez-vous.");
-    out.push({
-      id: it.file.path,
-      subject,
-      allDay: !timed,
-      start: timed ? `${it.date}T${time}` : `${it.date}T00:00`,
-      end: timed ? plusMinutes(it.date, time, o.hearingDurationMinutes) : `${addDays(it.date, 1)}T00:00`,
-      location: o.anonymize ? "" : [it.juridiction, it.salle].filter(Boolean).join(", "),
-      body: body.join("\r\n"),
-      reminderMinutes,
-      importance: it.kind === "echeance" ? (it.criticite === "fatale" ? 2 : it.criticite === "interne" ? 0 : 1) : 1,
-      busy: timed,
-    });
-  }
-  return out;
+  return calendarEvents(items, o, today).map((e) => ({
+    id: e.id,
+    subject: e.summary,
+    allDay: !e.timed,
+    start: localTime(e.start),
+    end: localTime(e.end),
+    location: e.location,
+    body: [...e.description, FOOTER].join("\r\n"),
+    reminderMinutes: reminderMinutes(e),
+    importance: IMPORTANCE[e.level],
+    busy: e.timed,
+  }));
 }
 
 interface CalendarResult {

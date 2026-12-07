@@ -89,3 +89,12 @@ test("clic droit : « Supprimer » natif restauré dans 10 Dossiers, même avec 
   assert.ok(!shouldHide("Supprimer", "danger", explicit, true, true));
   assert.ok(shouldHide("Supprimer", "danger", explicit, true, false));
 });
+
+test("menu : « * » garde les entrées usuelles (FR / EN) partout ; une règle exacte les masque quand même", () => {
+  const all = parseHideRules("*");
+  for (const t of ["Nouvelle note", "Nouveau dossier", "Rechercher dans un dossier", "Copier le chemin", "Afficher le fichier dans l’explorateur de fichiers", "Afficher dans le dossier", "Révéler dans le Finder", "New note", "Search in folder", "Show in system explorer"])
+    assert.ok(!shouldHide(t, "action", all), t);
+  assert.ok(shouldHide("Créer une copie", "action", all));
+  assert.ok(shouldHide("Supprimer", "danger", all), "hors dossier d'affaire : Supprimer reste masqué");
+  assert.ok(shouldHide("Copier le chemin", "action", parseHideRules("*\nCopier le chemin")), "nommée explicitement : masquée");
+});

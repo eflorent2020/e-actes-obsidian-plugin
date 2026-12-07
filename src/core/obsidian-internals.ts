@@ -1,0 +1,146 @@
+import type { App, Editor, Menu, MenuItem, WorkspaceLeaf } from "obsidian";
+
+/**
+ * SEUL point d'accès aux éléments internes (non documentés) d'Obsidian, hors explorateur de fichiers
+ * (celui-ci a son propre module : ui/explorer-api.ts). Après une mise à jour d'Obsidian, c'est ici qu'on corrige.
+ *
+ * Règles :
+ *  - chaque accès est tolérant : élément absent → valeur neutre (undefined / null / false), jamais d'exception ;
+ *  - chaque élément a sa fonction `has…()`, appelée par ui/diagnostic.ts (vérification au démarrage) ;
+ *  - chaque élément figure aussi dans scripts/obsidian-internals.json (vérification hors Obsidian, check-obsidian).
+ * Les sélecteurs CSS internes (classes du DOM d'Obsidian) restent près de leur fonction, vérifiés par diagnostic.ts.
+ */
+
+type Fn = (...args: never[]) => unknown;
+const isFn = (v: unknown): v is Fn => typeof v === "function";
+
+// ---------------------------------------------------------------- gestionnaire des plugins (app.plugins)
+
+/** Gestionnaire interne des plugins (tout est optionnel). */
+export interface PluginManager {
+  manifests?: Record<string, unknown>;
+  enabledPlugins?: Set<string>;
+  installPlugin?: (repo: string, version: string, manifest: unknown) => Promise<void>;
+  enablePluginAndSave?: (id: string) => Promise<unknown>;
+}
+
+export const pluginManager = (app: App): PluginManager | undefined => (app as unknown as { plugins?: PluginManager }).plugins;
+
+export const hasPluginManifests = (app: App): boolean => {
+  const m = pluginManager(app)?.manifests;
+  return !!m && typeof m === "object";
+};
+export const hasEnabledPlugins = (app: App): boolean => isFn(pluginManager(app)?.enabledPlugins?.has);
+export const hasInstallPlugin = (app: App): boolean => isFn(pluginManager(app)?.installPlugin);
+export const hasEnablePluginAndSave = (app: App): boolean => isFn(pluginManager(app)?.enablePluginAndSave);
+
+// ---------------------------------------------------------------- commandes (app.commands)
+
+type Commands = { executeCommandById?: (id: string) => boolean };
+const commands = (app: App): Commands | undefined => (app as unknown as { commands?: Commands }).commands;
+
+/** Lance une commande d'Obsidian ou d'un plugin par son identifiant ; false si absente ou API indisponible. */
+export function executeCommand(app: App, id: string): boolean {
+  const run = commands(app)?.executeCommandById;
+  return isFn(run) ? !!run.call(commands(app), id) : false;
+}
+export const hasExecuteCommand = (app: App): boolean => isFn(commands(app)?.executeCommandById);
+
+// ---------------------------------------------------------------- réglages du coffre (vault.getConfig / setConfig)
+
+type ConfigVault = { getConfig?: (k: string) => unknown; setConfig?: (k: string, v: unknown) => void };
+const configVault = (app: App) => app.vault as unknown as ConfigVault;
+
+/** Valeur d'un réglage d'Obsidian (`.obsidian/app.json`), undefined si absente ou API indisponible. */
+export function getVaultConfig(app: App, key: string): unknown {
+  const v = configVault(app);
+  return isFn(v.getConfig) ? v.getConfig(key) : undefined;
+}
+
+/** Change un réglage d'Obsidian (appliqué tout de suite et enregistré par Obsidian). Lève si l'API manque. */
+export function setVaultConfig(app: App, key: string, value: unknown): void {
+  const v = configVault(app);
+  if (!isFn(v.setConfig)) throw new Error("API d'Obsidian indisponible (vault.setConfig)");
+  v.setConfig(key, value);
+}
+export const hasVaultConfig = (app: App): boolean => isFn(configVault(app).getConfig) && isFn(configVault(app).setConfig);
+
+// ---------------------------------------------------------------- Electron (window.electron.remote)
+
+export interface PdfWindow {
+  loadURL(url: string): Promise<void>;
+  webContents: { printToPDF(options: Record<string, unknown>): Promise<Uint8Array> };
+  destroy(): void;
+}
+export interface ElectronRemote {
+  BrowserWindow: new (options: Record<string, unknown>) => PdfWindow;
+}
+
+/** `remote` d'Electron (@electron/remote) tel qu'exposé par Obsidian, ou null (mobile, version qui ne l'expose plus). */
+export function electronRemote(): ElectronRemote | null {
+  const e = (window as unknown as { electron?: { remote?: Partial<ElectronRemote> } }).electron;
+  return isFn(e?.remote?.BrowserWindow) ? (e!.remote as ElectronRemote) : null;
+}
+export const hasElectronRemote = (): boolean => !!electronRemote();
+
+// ---------------------------------------------------------------- menus (Menu.items, MenuItem.dom / titleEl / section, Menu.sections)
+
+export type InternalMenuItem = MenuItem & { dom?: HTMLElement; titleEl?: HTMLElement; section?: string };
+
+/** Entrées d'un menu (tableau modifiable : retirer une entrée la retire du menu), ou null si l'API manque. */
+export function menuItems(menu: Menu): InternalMenuItem[] | null {
+  const items = (menu as unknown as { items?: unknown }).items;
+  return Array.isArray(items) ? (items as InternalMenuItem[]) : null;
+}
+
+/** Élément DOM d'une entrée de menu (pour le style), ou undefined. */
+export const menuItemDom = (item: MenuItem): HTMLElement | undefined => (item as InternalMenuItem).dom;
+
+/** Libellé affiché d'une entrée de menu ("" si inconnu). */
+export const menuItemTitle = (item: InternalMenuItem): string => item.titleEl?.textContent ?? "";
+
+/** Ordre des sections d'un menu (tableau modifiable), ou null si l'API manque. */
+export function menuSections(menu: Menu): string[] | null {
+  const sections = (menu as unknown as { sections?: unknown }).sections;
+  return Array.isArray(sections) ? (sections as string[]) : null;
+}
+
+/** Vérifie sur un menu jetable que `items` et `titleEl` existent. */
+export function hasMenuInternals(make: () => Menu): boolean {
+  const m = make();
+  m.addItem((i) => i.setTitle("diagnostic"));
+  const items = menuItems(m);
+  return !!items && items[0]?.titleEl instanceof HTMLElement;
+}
+
+// ---------------------------------------------------------------- éditeur (editor.cm.dom)
+
+/** Élément DOM racine de l'éditeur CodeMirror, ou undefined. */
+export const editorDom = (editor: Editor): HTMLElement | undefined => (editor as unknown as { cm?: { dom?: HTMLElement } }).cm?.dom;
+
+// ---------------------------------------------------------------- vues (leaf.view.file)
+
+/**
+ * Fichier affiché par un onglet, quel que soit le type de vue (note, PDF, vue Bases…). `view.file` n'est documenté
+ * que pour FileView ; les vues Bases l'ont aussi, sans être typées comme telles.
+ */
+export const leafFile = (leaf: WorkspaceLeaf): { path: string } | undefined => (leaf.view as unknown as { file?: { path: string } }).file ?? undefined;
+
+// ---------------------------------------------------------------- langue (localStorage « language »)
+
+/** Langue choisie dans Obsidian (Paramètres → À propos), ou null (clé absente = langue par défaut, ou stockage inaccessible). */
+export function obsidianLanguage(): string | null {
+  try {
+    return window.localStorage.getItem("language");
+  } catch {
+    return null;
+  }
+}
+export function hasLocalStorage(): boolean {
+  try {
+    window.localStorage.getItem("language");
+    return true;
+  } catch {
+    return false;
+  }
+}

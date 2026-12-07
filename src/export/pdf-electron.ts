@@ -3,27 +3,10 @@
  * Fenêtre cachée, page chargée depuis une URL data: (aucun fichier sur le disque), JavaScript désactivé,
  * `printToPDF` avec le format et les marges de la règle CSS `@page` (preferCSSPageSize).
  *
- * API INTERNE : Obsidian expose Electron (avec `remote`, @electron/remote) sur `window.electron`. Vérifiée par
- * ui/diagnostic.ts (probe « electron.remote ») et scripts/obsidian-internals.json.
+ * API INTERNE : Obsidian expose Electron (avec `remote`, @electron/remote) sur `window.electron` ; accès par
+ * src/core/obsidian-internals.ts (electronRemote).
  */
-
-interface PdfWebContents {
-  printToPDF(options: Record<string, unknown>): Promise<Uint8Array>;
-}
-interface PdfWindow {
-  loadURL(url: string): Promise<void>;
-  webContents: PdfWebContents;
-  destroy(): void;
-}
-interface Remote {
-  BrowserWindow: new (options: Record<string, unknown>) => PdfWindow;
-}
-
-/** `remote` d'Electron tel qu'exposé par Obsidian, ou null (mobile, version qui ne l'expose plus). */
-export function electronRemote(): Remote | null {
-  const e = (window as unknown as { electron?: { remote?: Partial<Remote> } }).electron;
-  return typeof e?.remote?.BrowserWindow === "function" ? (e.remote as Remote) : null;
-}
+import { electronRemote } from "../core/obsidian-internals";
 
 const TIMEOUT_MS = 60_000;
 

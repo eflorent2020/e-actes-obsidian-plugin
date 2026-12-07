@@ -3,7 +3,7 @@ import type { ActeDocument, Align, Block, Run } from "./model";
 /**
  * DOM rendu par Obsidian (MarkdownRenderer.render) → représentation intermédiaire (model.ts).
  * Écrit contre une interface de nœud minimale (WalkNode) : les tests passent des arbres construits à la main,
- * sans jsdom. Voir NOTE_EXPORT_DESIGN.md §2.3.
+ * sans jsdom. Voir DESIGN.md, « Export des actes ».
  *
  * Règles : liens internes du coffre → texte ; liens externes → hyperliens ; images ignorées (signalées) ;
  * `<center>`, `align="…"`, `style="text-align:…"` → alignement ; premier titre centré → style « Title ».

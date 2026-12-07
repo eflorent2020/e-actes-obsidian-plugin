@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import type { ActeDocument, Block, Run } from "./model";
+import { DEFAULT_GEOMETRY, docDefaults, finalSectPr, pageGeometry, styleBlocks } from "./template-reader";
 
 /**
  * PDF « simplifié » (dernier recours, sans Word ni LibreOffice) : l'acte (représentation intermédiaire) est mis en
@@ -7,7 +8,7 @@ import type { ActeDocument, Block, Run } from "./model";
  * Repris du modèle : format et marges (dernière sectPr), en-tête de PREMIÈRE page (papier à en-tête, en haut de la
  * page 1), en-tête des pages suivantes et pied de page (boîtes de marge CSS `@page`, « Page X sur Y » compris),
  * police et taille par défaut, couleur / taille / gras des styles Title et Heading 1–3.
- * Rendu proche du Word, pas identique : signalé à l'utilisateur avant export. Voir NOTE_EXPORT_DESIGN.md §2.5.
+ * Rendu proche du Word, pas identique : signalé à l'utilisateur avant export. Voir DESIGN.md, « Export des actes ».
  * Logique pure, testée (test/export.test.ts).
  */
 
@@ -40,9 +41,11 @@ export interface TemplateLayout {
 
 const TWIP = 1440; // twips par pouce
 
+const G = DEFAULT_GEOMETRY;
+
 export const DEFAULT_LAYOUT: TemplateLayout = {
-  page: { width: 11906 / TWIP, height: 16838 / TWIP },
-  margins: { top: 1417 / TWIP, bottom: 1417 / TWIP, left: 1417 / TWIP, right: 1417 / TWIP, header: 709 / TWIP, footer: 709 / TWIP },
+  page: { width: G.width / TWIP, height: G.height / TWIP },
+  margins: { top: G.top / TWIP, bottom: G.bottom / TWIP, left: G.left / TWIP, right: G.right / TWIP, header: G.header / TWIP, footer: G.footer / TWIP },
   firstHeader: [],
   header: [],
   footer: [[{ text: "Page " }, { field: "PAGE" }, { text: " sur " }, { field: "NUMPAGES" }]],
@@ -92,29 +95,25 @@ function unescapeXml(s: string): string {
 
 /** Apparence d'un style (par son nom interne) : couleur, taille, gras… — sans l'héritage basedOn. (fonction pure, testée) */
 export function styleLook(stylesXml: string, name: string): StyleLook {
-  const re = /<w:style\b[^>]*>([\s\S]*?)<\/w:style>/g;
-  for (let m = re.exec(stylesXml); m; m = re.exec(stylesXml)) {
-    const n = /<w:name\s+w:val="([^"]*)"/.exec(m[1])?.[1];
-    if (n?.toLowerCase() !== name) continue;
-    const rpr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(m[1])?.[1] ?? "";
-    const on = (tag: string) => new RegExp(`<w:${tag}(?:\\s+w:val="(?:true|1|on)")?\\s*/>`).test(rpr);
-    const color = /<w:color\s+w:val="([0-9A-Fa-f]{6})"/.exec(rpr)?.[1];
-    const sz = num(/<w:sz\s+w:val="(\d+)"/, rpr);
-    return {
-      ...(color ? { color: `#${color}` } : {}),
-      ...(sz ? { sizePt: sz / 2 } : {}),
-      ...(on("b") ? { bold: true } : {}),
-      ...(on("i") ? { italic: true } : {}),
-      ...(on("caps") ? { caps: true } : {}),
-      ...(on("smallCaps") ? { smallCaps: true } : {}),
-    };
-  }
-  return {};
+  const style = styleBlocks(stylesXml).find((s) => s.name === name);
+  if (!style) return {};
+  const rpr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(style.body)?.[1] ?? "";
+  const on = (tag: string) => new RegExp(`<w:${tag}(?:\\s+w:val="(?:true|1|on)")?\\s*/>`).test(rpr);
+  const color = /<w:color\s+w:val="([0-9A-Fa-f]{6})"/.exec(rpr)?.[1];
+  const sz = num(/<w:sz\s+w:val="(\d+)"/, rpr);
+  return {
+    ...(color ? { color: `#${color}` } : {}),
+    ...(sz ? { sizePt: sz / 2 } : {}),
+    ...(on("b") ? { bold: true } : {}),
+    ...(on("i") ? { italic: true } : {}),
+    ...(on("caps") ? { caps: true } : {}),
+    ...(on("smallCaps") ? { smallCaps: true } : {}),
+  };
 }
 
 /** Police par défaut : docDefaults, ou police « mineure » du thème si docDefaults renvoie au thème. (fonction pure, testée) */
 export function defaultFont(stylesXml: string, themeXml: string): string {
-  const defaults = /<w:docDefaults>([\s\S]*?)<\/w:docDefaults>/.exec(stylesXml)?.[1] ?? "";
+  const defaults = docDefaults(stylesXml);
   const ascii = /<w:rFonts\b[^>]*w:ascii="([^"]+)"/.exec(defaults)?.[1];
   if (ascii) return ascii;
   const major = /w:asciiTheme="major/.test(defaults);
@@ -129,8 +128,9 @@ export async function templateLayout(template: Uint8Array | ArrayBuffer): Promis
   const doc = await read("word/document.xml");
   const styles = await read("word/styles.xml");
   const rels = await read("word/_rels/document.xml.rels");
-  const sect = /<w:sectPr\b(?:(?!<w:sectPr\b)[\s\S])*?<\/w:sectPr>\s*<\/w:body>/.exec(doc)?.[0] ?? "";
-  const twips = (re: RegExp, d: number) => (num(re, sect) ?? d * TWIP) / TWIP;
+  const sect = finalSectPr(doc);
+  const g = pageGeometry(sect);
+  const inches = (twips: number) => twips / TWIP;
   const D = DEFAULT_LAYOUT;
 
   const part = async (kind: "header" | "footer", type: string): Promise<HfToken[][] | null> => {
@@ -143,19 +143,12 @@ export async function templateLayout(template: Uint8Array | ArrayBuffer): Promis
   const titlePg = /<w:titlePg(?:\s+w:val="(?:true|1|on)")?\s*\/>/.test(sect);
   const header = (await part("header", "default")) ?? [];
   const footer = (await part("footer", "default")) ?? (sect ? [] : D.footer);
-  const normal = /<w:style\b[^>]*w:styleId="Normal"[^>]*>([\s\S]*?)<\/w:style>/.exec(styles)?.[1] ?? "";
-  const defaults = /<w:docDefaults>([\s\S]*?)<\/w:docDefaults>/.exec(styles)?.[1] ?? "";
+  const normal = styleBlocks(styles).find((s) => s.name === "normal")?.body ?? "";
+  const defaults = docDefaults(styles);
 
   return {
-    page: { width: twips(/<w:pgSz\b[^>]*w:w="(\d+)"/, D.page.width), height: twips(/<w:pgSz\b[^>]*w:h="(\d+)"/, D.page.height) },
-    margins: {
-      top: twips(/<w:pgMar\b[^>]*w:top="(\d+)"/, D.margins.top),
-      bottom: twips(/<w:pgMar\b[^>]*w:bottom="(\d+)"/, D.margins.bottom),
-      left: twips(/<w:pgMar\b[^>]*w:left="(\d+)"/, D.margins.left),
-      right: twips(/<w:pgMar\b[^>]*w:right="(\d+)"/, D.margins.right),
-      header: twips(/<w:pgMar\b[^>]*w:header="(\d+)"/, D.margins.header),
-      footer: twips(/<w:pgMar\b[^>]*w:footer="(\d+)"/, D.margins.footer),
-    },
+    page: { width: inches(g.width), height: inches(g.height) },
+    margins: { top: inches(g.top), bottom: inches(g.bottom), left: inches(g.left), right: inches(g.right), header: inches(g.header), footer: inches(g.footer) },
     firstHeader: titlePg ? (await part("header", "first")) ?? [] : header,
     header,
     footer,

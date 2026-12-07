@@ -45,8 +45,10 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ; exception :
-    « Supprimer » natif toujours gardé dans « 10 Dossiers » et son contenu (`inCase`, même avec « * ») ;
+  - `menu-hiding.ts` : entrées du clic droit masquées (libellé ou `section:nom`, API interne de Menu) ; exceptions :
+    « Supprimer » natif toujours gardé dans « 10 Dossiers » et son contenu (`inCase`, même avec « * ») ; entrées usuelles
+    (`KEPT_NATIVE`, FR / EN : nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher
+    dans l'explorateur / dans le dossier) jamais masquées par « * » (seulement si nommées) ;
   - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
@@ -98,7 +100,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   Réglages d'Obsidian dont le plugin dépend (`VAULT_CONFIG` : « Détecter tous les types de fichiers », pour voir les
   `.docx` exportés et les `.msg`) : appliqués **une fois par coffre** au démarrage (`vaultConfigApplied` dans data.json :
   désactivé ensuite par l'utilisateur, il n'est pas réimposé) et **à chaque** commande ; API interne
-  `vault.getConfig` / `setConfig` (diagnostic `vault.config`, check-obsidian `setConfig`).
+  `vault.getConfig` / `setConfig` via `core/obsidian-internals.ts` (diagnostic `vault.config`, check-obsidian `setConfig`).
 - **Dépendances Claudian et Templater** (`src/dependencies.ts`, isolé, générique : liste `DEPENDENCIES`, une ligne par
   dépendance) : au démarrage, si l'une manque ou est désactivée, **fenêtre de confirmation** proposant l'installation
   (dernière release GitHub du dépôt — le manifeste du tag, pas celui de HEAD, vérifié par son `id` — puis API interne
@@ -122,7 +124,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   (fonctions pures testées), sans passer par Templater pour l'instant. Création : clic droit sur le dossier des
   modèles → « Nouveau modèle d'acte … » ou commande « Nouveau modèle d'acte » (`NewModeleModal` : nom + nature,
   note vide `type: documentation` ouverte).
-- **Export des actes en Word / PDF** (`src/export/`, conception : `NOTE_EXPORT_DESIGN.md`) : icônes Word et PDF de
+- **Export des actes en Word / PDF** (`src/export/`) : icônes Word et PDF de
   l'en-tête de `_Acte.md` (commandes « Exporter l'acte en Word / en PDF »). Choix du **modèle Word du cabinet** à chaque
   export (`.docx` / `.dotx` du réglage `presentationsFolder` = `60 Documentation/Modèles/Présentations/`, dernier
   utilisé en tête, « Sans modèle » = modèle intégré `default-template.ts`). Chaîne : `prepare.ts` (frontmatter, lien
@@ -130,8 +132,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   confirmation) → `MarkdownRenderer.render` → `walk.ts` (DOM → représentation intermédiaire `model.ts` ; premier titre
   centré → style « Title ») → `docx-fill.ts` (JSZip : **corps du modèle remplacé**, dernière `sectPr` conservée, donc
   en-têtes / pieds / « Page X sur Y » / marges du modèle intacts ; styles retrouvés par leur **nom** interne, repli
-  signalé) → PDF éventuel (`pdf.ts`, premier disponible, le suivant si échec) : **Word** (Windows, présence lue dans le
-  registre, `scripts/windows/word-pdf.ps1`), **LibreOffice** (profil isolé ; dossier temporaire supprimé), sinon **rendu
+  signalé) → PDF éventuel (`pdf.ts`, premier disponible, le suivant si échec) : **Word** (Windows : présence lue dans le
+  registre, `scripts/windows/word-pdf.ps1` ; macOS : `scripts/macos/word-pdf.applescript` par `osascript`, fichiers
+  temporaires dans le conteneur de Word), **LibreOffice** (profil isolé ; dossier temporaire supprimé), sinon **rendu
   simplifié** confirmé par l'utilisateur (`pdf-html.ts` : HTML d'après le modèle — `@page`, boîtes de marge pour
   en-tête / pied et « Page X sur Y », papier à en-tête en page 1 — imprimé par `pdf-electron.ts`, API interne
   `window.electron.remote`, diagnostic `electron.remote`). Sortie dans le dossier de l'acte :
@@ -154,14 +157,28 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Jointures** : `numero_dossier`, `numdos_legacy`, `id_redactes` — jamais un chemin de fichier.
 - Tableaux de bord : `20 Tableaux de bord/*.base` filtrent sur `type` et les propriétés du dictionnaire.
 
+## Glossaire : les quatre sortes de « modèles »
+
+| Terme | Ce que c'est | Où | Code |
+|---|---|---|---|
+| **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (réglage `modelesFolder`) | `src/modeles.ts`, `ui/acte-header.ts` |
+| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (réglage `presentationsFolder`) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
+| **Gabarit** (corps de note) | Texte de départ des notes créées par le plugin (`DOSSIER_BODY`, `ACTE_BODY`…) ; anciens gabarits retirés des vieilles notes | dans le code | `src/gabarits.ts`, `src/pieces.ts`, `src/dossier.ts`… |
+| **Templater** | Plugin tiers (dépendance), réservé aux modèles avancés (prévu) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
+
+Les **modèles du coffre** (`src/vault-init/templates/*.base`, `*.md`) sont encore autre chose : le contenu par défaut
+des dossiers système, créé par « Initialiser la structure du coffre ».
+
 ## Organisation du code et maintenance
 
 ```
 src/
   main.ts              point d'entrée : assemble les modules, petite interface stable pour les autres
                        (settings, items, anomalies, log, scheduleSync, saveSettings, loadDelais, activateView)
-  core/                journal.ts (journal.log), store.ts (data.json : réglages + rappels affichés, réparation
-                       et suivi des chemins)
+  core/                journal.ts (journal.log), store.ts (data.json : réglages + rappels affichés + état mémorisé —
+                       `state` : dernier modèle Word, réglages d'Obsidian appliqués, signature du diagnostic —,
+                       réparation et suivi des chemins), obsidian-internals.ts (API interne d'Obsidian), process.ts
+                       (programmes externes), paths.ts (chemins sur le disque)
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
   actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »), case-menu.ts (clic droit
@@ -170,9 +187,10 @@ src/
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
   settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
   schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux
-  agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; ics.ts, outlook-calendar.ts : exports
+  agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; calendar-events.ts : événements communs,
+                       mis en forme par ics.ts (agenda.ics) et outlook-calendar.ts (calendrier Outlook)
   locale.ts            langue d'Obsidian (détection au démarrage ; format des dates, tris)
-  export/              export des actes en Word / PDF (modèle Word du cabinet ; voir NOTE_EXPORT_DESIGN.md)
+  export/              export des actes en Word / PDF (modèle Word du cabinet)
   dossier.ts, procedure.ts, pieces.ts, bordereau.ts, modeles.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
@@ -187,13 +205,20 @@ Règles :
 
 - **Une fonction d'interface = un fichier dans `src/ui/`** qui implémente `UiFeature` (`register` / `apply` /
   `dispose`) et lit `ctx.active` (pause). L'ajouter à la liste `features` de `ui/index.ts`.
-- **API interne de l'explorateur : uniquement via `src/ui/explorer-api.ts`.** Toute autre dépendance interne
-  d'Obsidian (classe CSS, méthode non documentée) s'ajoute à `ui/diagnostic.ts` **et** à
-  `scripts/obsidian-internals.json`.
+- **API interne d'Obsidian : uniquement via `src/core/obsidian-internals.ts`** (gestionnaire des plugins, commandes,
+  réglages du coffre, Electron, menus, éditeur, `view.file`, langue), **et `src/ui/explorer-api.ts` pour l'explorateur**.
+  Chaque élément a sa fonction `has…()` appelée par `ui/diagnostic.ts`, et une entrée dans
+  `scripts/obsidian-internals.json`. Les classes CSS internes restent près de leur fonction, vérifiées de la même façon.
+- **Programmes externes : `src/core/process.ts`** (`runProcess`, `runOrThrow` : jamais de shell, délai, sortie
+  d'erreur) ; **chemins du coffre sur le disque : `src/core/paths.ts`** (`vaultBasePath`, `absPath`).
 - **Logique pure séparée de l'accès à Obsidian** (ex. `casesFolderItems`, `vaultSpec`, `computeDeadline`,
   `proposeNumbers`) et testée dans `test/`. Un commentaire « (fonction pure, testée) » doit correspondre à un test.
 - **`main.ts` reste un assembleur** : une nouvelle fonction va dans le module de son thème (`actions/`, `sync/`,
   `ui/`…) ; une commande s'ajoute dans `actions/commands.ts` (ne jamais changer l'`id` d'une commande existante :
   les raccourcis clavier y sont attachés).
-- `npm run build` = vérification TypeScript (src et tests) + tests + empaquetage : un test qui échoue bloque le build.
+- `npm run build` = vérification TypeScript (src et tests) + références de la documentation (`scripts/check-doc-refs.mjs` :
+  un fichier cité dans un commentaire ou un .md doit exister) + tests + empaquetage : une erreur bloque le build. Même
+  commande en intégration continue (GitHub Actions, `.github/workflows/build.yml`).
+- `npm run smoke-export` : essai de bout en bout de l'export (acte d'exemple → modèle Word du coffre ou `--builtin` →
+  XML vérifié → PDF par LibreOffice s'il est installé). À lancer après une modification de `src/export/` ou du modèle.
 - Après une mise à jour d'Obsidian : `npm run check-obsidian` (voir `GUIDE_UTILISATEUR.md`).

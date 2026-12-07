@@ -5,7 +5,7 @@ import { catalogueFiles } from "./catalogues";
 import { Anomaly } from "./checks";
 import { checkSent } from "./mail";
 import { Journal, LogLevel } from "./core/journal";
-import { Store } from "./core/store";
+import { PluginState, Store } from "./core/store";
 import { SyncEngine } from "./sync";
 import { registerCommands } from "./actions/commands";
 import { registerFileMenus } from "./actions/file-menu";
@@ -26,6 +26,8 @@ export default class FallkastenPlugin extends Plugin {
   store!: Store;
   /** Réglages : objet unique de `store` (modifié sur place, enregistré par `saveSettings`). */
   settings!: LcmSettings;
+  /** État mémorisé par le plugin (pas des réglages) : objet unique de `store`, enregistré par `saveSettings`. */
+  state!: PluginState;
   /** Synchronisation : agenda, propriétés calculées, rappels, barre d'état, exports (src/sync/). */
   sync = new SyncEngine(this);
   /** Interface : pause / reprise et retouches de l'interface d'Obsidian (src/ui/ ; interrupteur UI_CONTROL_ENABLED). */
@@ -44,6 +46,7 @@ export default class FallkastenPlugin extends Plugin {
     this.store = new Store(this, this.journal);
     await this.store.load();
     this.settings = this.store.settings;
+    this.state = this.store.state;
 
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());

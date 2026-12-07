@@ -3,7 +3,7 @@ import { ACTE_BODY } from "../pieces";
 import { stripFrontmatter } from "../schema";
 
 /**
- * Préparation du texte d'un acte avant rendu (export Word / PDF). Voir NOTE_EXPORT_DESIGN.md §2.3.
+ * Préparation du texte d'un acte avant rendu (export Word / PDF). Voir DESIGN.md, « Export des actes ».
  *  1. frontmatter retiré ;
  *  2. ligne interne « Fichier de l'acte : [[…]] » et emplacement « ajouter le contenu de l'acte ici » retirés ;
  *  3. commentaires `%% … %%` retirés ;

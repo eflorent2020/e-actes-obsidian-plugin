@@ -132,126 +132,182 @@ export function checkLinks(app: App, s: LcmSettings): Anomaly[] {
 
 // ---------------------------------------------------------------- 1. emplacement (dossier / procédure)
 
-function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unknown>, type: string): Anomaly[] {
+/** Contexte d'une note contrôlée : la note, ses propriétés, son affaire, et la résolution de ses liens. */
+interface LocCtx {
+  app: App;
+  s: LcmSettings;
+  f: TFile;
+  fm: Record<string, unknown>;
+  type: string;
+  /** Affaire où se trouve la note (non null : les notes hors affaire passent par officeChecks). */
+  caseFolder: string;
+  casesRoot: string;
+  /** Note désignée par un lien `[[…]]` de propriété, ou null. */
+  resolve: (v: unknown) => TFile | null;
+  /** Type (propriété `type`) d'une note, "" si aucune. */
+  typeOf: (t: TFile | null) => string;
+}
+
+/**
+ * Lien de propriété qui doit mener à une note d'un type donné : anomalie « ne mène à aucune note » ou « n'est pas un… »,
+ * sinon null avec la note trouvée. `label` : « un acte », « une échéance »…
+ */
+function linkTarget(c: LocCtx, key: string, expectedType: string, label: string, extra: Partial<Anomaly> = {}): { issue: Anomaly | null; target: TFile | null } {
+  const v = c.fm[key];
+  const t = c.resolve(v);
+  const base = { file: c.f, key, caseFolder: c.caseFolder, ...extra };
+  if (!t) return { issue: { ...base, message: `« ${key} » ne mène à aucune note (${str(v)}).` }, target: null };
+  if (c.typeOf(t) !== expectedType) return { issue: { ...base, fix: undefined, message: `« ${key} » pointe vers une note qui n'est pas ${label} (${t.basename}).` }, target: null };
+  return { issue: null, target: t };
+}
+
+/** Notes du cabinet (hors affaire) : pas de dossier, pas d'audience. */
+function officeChecks(s: LcmSettings, f: TFile, fm: Record<string, unknown>, type: string): Anomaly[] {
+  if (!inFolder(f.path, s.officeFolder) || !WITH_DOSSIER.has(type)) return [];
+  if (type === "audience")
+    return [{ file: f, key: "emplacement", message: "Audience dans l'agenda du cabinet : une audience relève toujours d'une procédure. Déplace-la dans le dossier concerné." }];
+  return str(fm.dossier) ? [{ file: f, key: "dossier", message: "Note du cabinet rattachée à un dossier : déplace-la dans ce dossier, ou vide « dossier »." }] : [];
+}
+
+/** _Dossier.md : à la racine de l'affaire, numéro identique au préfixe du dossier. */
+function dossierNoteChecks(c: LocCtx): Anomaly[] {
+  const prefix = c.caseFolder.split(" ")[0];
+  if (c.f.path !== `${c.casesRoot}/${c.caseFolder}/_Dossier.md`)
+    return [{ file: c.f, key: "emplacement", message: "Note de type « dossier » ailleurs qu'en _Dossier.md à la racine d'une affaire." }];
+  const num = str(c.fm.numero_dossier);
+  if (num === prefix) return [];
+  return [{ file: c.f, key: "numero_dossier", caseFolder: c.caseFolder, message: `numero_dossier « ${num || "vide"} » ≠ préfixe du dossier « ${prefix} ». Corrige l'un ou l'autre (un numéro ne se réutilise pas).` }];
+}
+
+/** `dossier` : le _Dossier.md de l'affaire où se trouve la note. */
+function dossierLinkChecks(c: LocCtx): Anomaly[] {
+  const D = { file: c.f, key: "dossier", caseFolder: c.caseFolder, fix: { dossier: unquote(caseLink(c.caseFolder)) } };
+  const v = c.fm.dossier;
+  if (empty(v)) return [{ ...D, message: "« dossier » vide." }];
+  if (!linkPathOf(v)) return [{ ...D, message: `« dossier » n'est pas un lien (« ${str(v)} »).` }];
+  const t = c.resolve(v);
+  if (!t) return [{ ...D, message: `« dossier » ne mène à aucune note (${str(v)}).` }];
+  if (t.path === `${c.casesRoot}/${c.caseFolder}/_Dossier.md`) return [];
+  const message = c.typeOf(t) === "dossier" ? `« dossier » pointe vers un autre dossier (${t.parent?.name}).` : `« dossier » pointe vers une note qui n'est pas un dossier (${t.basename}).`;
+  return [{ ...D, message }];
+}
+
+/** _Procédure.md : seulement en Procédures/<procédure>/_Procédure.md. */
+function procedureNoteChecks(c: LocCtx): Anomaly[] {
+  if (procOfPath(c.f.path, c.s) && c.f.name === "_Procédure.md") return [];
+  return [{ file: c.f, key: "emplacement", message: "Note de type « procedure » ailleurs que Procédures/<procédure>/_Procédure.md." }];
+}
+
+/** Pièce : note `_Piece.md` dans son sous-dossier ; fichier principal parmi les fichiers du dossier. */
+function pieceChecks(c: LocCtx): Anomaly[] {
+  const dir = c.f.path.slice(0, c.f.path.lastIndexOf("/"));
+  const root = `${c.casesRoot}/${c.caseFolder}/${PIECES_DIR}/`;
+  const inPieceFolder = dir.startsWith(root) && !dir.slice(root.length).includes("/");
+  if (!inPieceFolder || c.f.name !== PIECE_NOTE)
+    return [{ file: c.f, key: "emplacement", message: `Une pièce est une note « ${PIECE_NOTE} » dans son propre dossier : ${PIECES_DIR}/<AAAA-MM-JJ Description>/${PIECE_NOTE}.` }];
+  const files = pieceFilesOf(c.app, dir);
+  const asLink = (t: TFile) => `[[${t.path}|${t.name}]]`;
+  const choices = files.filter((t) => fileFormat(t.name) !== "ocr").map((t) => ({ value: asLink(t), label: t.name }));
+  if (empty(c.fm.fichier_principal)) {
+    const cand = mainFileCandidate(files);
+    return cand ? [{ file: c.f, key: "fichier_principal", message: "« fichier_principal » vide : choisis le fichier communiqué (en général le PDF).", fix: { fichier_principal: asLink(cand) }, choices }] : [];
+  }
+  const main = c.resolve(c.fm.fichier_principal);
+  if (main && files.some((t) => t.path === main.path)) return [];
+  return [{ file: c.f, key: "fichier_principal", message: `« fichier_principal » ne désigne pas un fichier de ce dossier (${str(c.fm.fichier_principal)}).`, choices }];
+}
+
+/** Pièce / correspondance : leur échéance liée (facultative) est une note de type « echeance ». */
+function echeanceLinkChecks(c: LocCtx): Anomaly[] {
+  if ((c.type !== "piece" && c.type !== "correspondance") || empty(c.fm.echeance)) return [];
+  const { issue } = linkTarget(c, "echeance", "echeance", "une échéance");
+  return issue ? [issue] : [];
+}
+
+/** Bordereau : son acte = le _Acte.md du même dossier d'acte ; ses pièces = des pièces de cette affaire. */
+function bordereauChecks(c: LocCtx): Anomaly[] {
   const out: Anomaly[] = [];
-  const casesRoot = normalizePath(s.casesFolder);
-  const resolve = (v: unknown): TFile | null => {
-    const lp = linkPathOf(v);
-    return lp ? app.metadataCache.getFirstLinkpathDest(lp, f.path) : null;
-  };
-  const typeOf = (t: TFile | null): string => (t ? str(app.metadataCache.getFileCache(t)?.frontmatter?.type) : "");
+  const dir = c.f.path.slice(0, c.f.path.lastIndexOf("/"));
+  const folderName = dir.slice(dir.lastIndexOf("/") + 1);
+  const acteNote = c.app.vault.getAbstractFileByPath(`${dir}/${ACTE_NOTE}`);
+  const fix = acteNote instanceof TFile ? { acte: `[[${acteNote.path}|${folderName}]]` } : undefined;
+  const { issue, target } = linkTarget(c, "acte", "acte", "un acte", { fix });
+  if (issue) out.push(issue);
+  else if (target && acteNote instanceof TFile && target.path !== acteNote.path)
+    out.push({ file: c.f, key: "acte", caseFolder: c.caseFolder, message: `« acte » doit être l'acte de ce dossier (${folderName}).`, fix });
+  const piecesRoot = `${c.casesRoot}/${c.caseFolder}/${PIECES_DIR}/`;
+  const bad = (Array.isArray(c.fm.pieces) ? c.fm.pieces : []).filter((v) => {
+    const t = c.resolve(v);
+    return !t || c.typeOf(t) !== "piece" || !t.path.startsWith(piecesRoot);
+  });
+  if (bad.length) out.push({ file: c.f, key: "pieces", message: `« pieces » : ${bad.length} entrée(s) ne mènent pas à une pièce de ce dossier (${bad.map(str).join(", ")}).` });
+  return out;
+}
+
+/** Correspondance : son acte (facultatif) est un acte de la même affaire. */
+function correspondanceActeChecks(c: LocCtx): Anomaly[] {
+  if (c.type !== "correspondance" || empty(c.fm.acte)) return [];
+  const { issue, target } = linkTarget(c, "acte", "acte", "un acte");
+  if (issue) return [issue];
+  return target && caseOfPath(target.path, c.s) !== c.caseFolder ? [{ file: c.f, key: "acte", caseFolder: c.caseFolder, message: "« acte » pointe vers un acte d'un autre dossier." }] : [];
+}
+
+/** Anomalie « procedure » de base : correction (procédure où se trouve la note) ou choix (procédures de l'affaire). */
+function procedureAnomaly(c: LocCtx, inProc: { procFolder: string } | null): Anomaly {
+  const P: Anomaly = { file: c.f, key: "procedure", caseFolder: c.caseFolder, message: "" };
+  if (inProc) P.fix = { procedure: unquote(procedureLink(c.caseFolder, inProc.procFolder)) };
+  else P.choices = listProcedures(c.app, c.s, c.caseFolder).map((p) => ({ value: unquote(procedureLink(c.caseFolder, p.folder)), label: procedureLabel(p) }));
+  return P;
+}
+
+/** `procedure` : une procédure de la même affaire ; celle où se trouve la note le cas échéant ; obligatoire pour une audience. */
+function procedureLinkChecks(c: LocCtx): Anomaly[] {
+  const inProc = procOfPath(c.f.path, c.s);
+  const P = procedureAnomaly(c, inProc);
+  const v = c.fm.procedure;
+  if (empty(v)) {
+    if (PROC_REQUIRED.has(c.type)) return [{ ...P, message: "« procedure » obligatoire pour une audience." }];
+    return inProc ? [{ ...P, message: "Note rangée dans une procédure mais « procedure » vide." }] : [];
+  }
+  const t = c.resolve(v);
+  if (!t) return [{ ...P, message: `« procedure » ne mène à aucune note (${str(v)}).` }];
+  if (c.typeOf(t) !== "procedure") return [{ ...P, message: `« procedure » pointe vers une note qui n'est pas une procédure (${t.basename}).` }];
+  const tCase = caseOfPath(t.path, c.s);
+  if (tCase !== c.caseFolder) return [{ ...P, message: `« procedure » pointe vers une procédure d'un autre dossier (${tCase}).` }];
+  const expected = inProc ? `${procRoot(c.s, c.caseFolder, inProc.procFolder)}/_Procédure.md` : null;
+  return expected && t.path !== expected ? [{ ...P, message: `« procedure » ≠ procédure où se trouve la note (${inProc?.procFolder}).` }] : [];
+}
+
+/**
+ * Emplacement : `dossier` / `procedure` = affaire et procédure où se trouve la note ; règles propres aux pièces,
+ * bordereaux, correspondances ; notes du cabinet. Une fonction par règle, dans l'ordre d'application.
+ */
+function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unknown>, type: string): Anomaly[] {
   const caseFolder = caseOfPath(f.path, s);
-
-  // notes du cabinet : pas de dossier, pas d'audience
-  if (!caseFolder) {
-    if (inFolder(f.path, s.officeFolder) && WITH_DOSSIER.has(type)) {
-      if (type === "audience")
-        out.push({ file: f, key: "emplacement", message: "Audience dans l'agenda du cabinet : une audience relève toujours d'une procédure. Déplace-la dans le dossier concerné." });
-      else if (str(fm.dossier)) out.push({ file: f, key: "dossier", message: "Note du cabinet rattachée à un dossier : déplace-la dans ce dossier, ou vide « dossier »." });
-    }
-    return out;
-  }
-
-  // _Dossier.md : numéro identique au préfixe du dossier
-  if (type === "dossier") {
-    const prefix = caseFolder.split(" ")[0];
-    if (f.path !== `${casesRoot}/${caseFolder}/_Dossier.md`)
-      out.push({ file: f, key: "emplacement", message: "Note de type « dossier » ailleurs qu'en _Dossier.md à la racine d'une affaire." });
-    else if (str(fm.numero_dossier) !== prefix)
-      out.push({
-        file: f,
-        key: "numero_dossier",
-        caseFolder,
-        message: `numero_dossier « ${str(fm.numero_dossier) || "vide"} » ≠ préfixe du dossier « ${prefix} ». Corrige l'un ou l'autre (un numéro ne se réutilise pas).`,
-      });
-    return out;
-  }
-  if (!WITH_DOSSIER.has(type)) return out;
-
-  // dossier : le _Dossier.md de l'affaire où se trouve la note
-  const D = { file: f, key: "dossier", caseFolder, fix: { dossier: unquote(caseLink(caseFolder)) } };
-  const tD = resolve(fm.dossier);
-  if (empty(fm.dossier)) out.push({ ...D, message: "« dossier » vide." });
-  else if (!linkPathOf(fm.dossier)) out.push({ ...D, message: `« dossier » n'est pas un lien (« ${str(fm.dossier)} »).` });
-  else if (!tD) out.push({ ...D, message: `« dossier » ne mène à aucune note (${str(fm.dossier)}).` });
-  else if (tD.path !== `${casesRoot}/${caseFolder}/_Dossier.md`)
-    out.push({
-      ...D,
-      message: typeOf(tD) === "dossier" ? `« dossier » pointe vers un autre dossier (${tD.parent?.name}).` : `« dossier » pointe vers une note qui n'est pas un dossier (${tD.basename}).`,
-    });
-
-  // procedure : une procédure du même dossier ; celle où se trouve la note le cas échéant
-  const inProc = procOfPath(f.path, s);
-  if (type === "procedure") {
-    if (!inProc || f.name !== "_Procédure.md")
-      out.push({ file: f, key: "emplacement", message: "Note de type « procedure » ailleurs que Procédures/<procédure>/_Procédure.md." });
-    return out;
-  }
-  // pièce : note `_Piece.md` dans son sous-dossier ; fichier principal parmi les fichiers du dossier
-  if (type === "piece") {
-    const dir = f.path.slice(0, f.path.lastIndexOf("/"));
-    const inPieceFolder = dir.startsWith(`${casesRoot}/${caseFolder}/${PIECES_DIR}/`) && !dir.slice(`${casesRoot}/${caseFolder}/${PIECES_DIR}/`.length).includes("/");
-    if (!inPieceFolder || f.name !== PIECE_NOTE)
-      out.push({ file: f, key: "emplacement", message: `Une pièce est une note « ${PIECE_NOTE} » dans son propre dossier : ${PIECES_DIR}/<AAAA-MM-JJ Description>/${PIECE_NOTE}.` });
-    else {
-      const files = pieceFilesOf(app, dir);
-      const main = resolve(fm.fichier_principal);
-      const asLink = (t: TFile) => `[[${t.path}|${t.name}]]`;
-      const choices = files.filter((t) => fileFormat(t.name) !== "ocr").map((t) => ({ value: asLink(t), label: t.name }));
-      if (empty(fm.fichier_principal)) {
-        const cand = mainFileCandidate(files);
-        if (cand) out.push({ file: f, key: "fichier_principal", message: "« fichier_principal » vide : choisis le fichier communiqué (en général le PDF).", fix: { fichier_principal: asLink(cand) }, choices });
-      } else if (!main || !files.some((t) => t.path === main.path))
-        out.push({ file: f, key: "fichier_principal", message: `« fichier_principal » ne désigne pas un fichier de ce dossier (${str(fm.fichier_principal)}).`, choices });
-    }
-  }
-  // pièce / correspondance : leur échéance liée (facultative) est une note de type « echeance »
-  if ((type === "piece" || type === "correspondance") && !empty(fm.echeance)) {
-    const tE = resolve(fm.echeance);
-    if (!tE) out.push({ file: f, key: "echeance", caseFolder, message: `« echeance » ne mène à aucune note (${str(fm.echeance)}).` });
-    else if (typeOf(tE) !== "echeance") out.push({ file: f, key: "echeance", caseFolder, message: `« echeance » pointe vers une note qui n'est pas une échéance (${tE.basename}).` });
-  }
+  if (!caseFolder) return officeChecks(s, f, fm, type);
+  const c: LocCtx = {
+    app,
+    s,
+    f,
+    fm,
+    type,
+    caseFolder,
+    casesRoot: normalizePath(s.casesFolder),
+    resolve: (v) => {
+      const lp = linkPathOf(v);
+      return lp ? app.metadataCache.getFirstLinkpathDest(lp, f.path) : null;
+    },
+    typeOf: (t) => (t ? str(app.metadataCache.getFileCache(t)?.frontmatter?.type) : ""),
+  };
+  if (type === "dossier") return dossierNoteChecks(c);
+  if (!WITH_DOSSIER.has(type)) return [];
+  const out = dossierLinkChecks(c);
+  if (type === "procedure") return [...out, ...procedureNoteChecks(c)];
+  if (type === "piece") out.push(...pieceChecks(c));
+  out.push(...echeanceLinkChecks(c));
   if (NO_PROCEDURE.has(type)) return out;
-
-  // bordereau : son acte = la note _Acte.md du même dossier d'acte
-  if (type === "bordereau") {
-    const dir = f.path.slice(0, f.path.lastIndexOf("/"));
-    const folderName = dir.slice(dir.lastIndexOf("/") + 1);
-    const acteNote = app.vault.getAbstractFileByPath(`${dir}/${ACTE_NOTE}`);
-    const tA = resolve(fm.acte);
-    const fix = acteNote instanceof TFile ? { acte: `[[${acteNote.path}|${folderName}]]` } : undefined;
-    if (!tA) out.push({ file: f, key: "acte", caseFolder, message: `« acte » ne mène à aucune note (${str(fm.acte)}).`, fix });
-    else if (typeOf(tA) !== "acte") out.push({ file: f, key: "acte", caseFolder, message: `« acte » pointe vers une note qui n'est pas un acte (${tA.basename}).` });
-    else if (acteNote instanceof TFile && tA.path !== acteNote.path) out.push({ file: f, key: "acte", caseFolder, message: `« acte » doit être l'acte de ce dossier (${folderName}).`, fix });
-  }
-  // bordereau : la liste `pieces` ne référence que des pièces de ce dossier
-  if (type === "bordereau") {
-    const piecesRootPath = `${casesRoot}/${caseFolder}/${PIECES_DIR}/`;
-    const bad = (Array.isArray(fm.pieces) ? fm.pieces : []).filter((v) => {
-      const t = resolve(v);
-      return !t || typeOf(t) !== "piece" || !t.path.startsWith(piecesRootPath);
-    });
-    if (bad.length) out.push({ file: f, key: "pieces", message: `« pieces » : ${bad.length} entrée(s) ne mènent pas à une pièce de ce dossier (${bad.map(str).join(", ")}).` });
-  }
-  // correspondance : son acte (facultatif) est un acte du même dossier
-  if (type === "correspondance" && !empty(fm.acte)) {
-    const tA = resolve(fm.acte);
-    if (!tA) out.push({ file: f, key: "acte", caseFolder, message: `« acte » ne mène à aucune note (${str(fm.acte)}).` });
-    else if (typeOf(tA) !== "acte") out.push({ file: f, key: "acte", caseFolder, message: `« acte » pointe vers une note qui n'est pas un acte (${tA.basename}).` });
-    else if (caseOfPath(tA.path, s) !== caseFolder) out.push({ file: f, key: "acte", caseFolder, message: "« acte » pointe vers un acte d'un autre dossier." });
-  }
-  const expectedProc = inProc ? `${procRoot(s, caseFolder, inProc.procFolder)}/_Procédure.md` : null;
-  const P: Anomaly = { file: f, key: "procedure", caseFolder, message: "" };
-  if (inProc) P.fix = { procedure: unquote(procedureLink(caseFolder, inProc.procFolder)) };
-  else P.choices = listProcedures(app, s, caseFolder).map((p) => ({ value: unquote(procedureLink(caseFolder, p.folder)), label: procedureLabel(p) }));
-  const tP = resolve(fm.procedure);
-  if (empty(fm.procedure)) {
-    if (PROC_REQUIRED.has(type)) out.push({ ...P, message: "« procedure » obligatoire pour une audience." });
-    else if (inProc) out.push({ ...P, message: "Note rangée dans une procédure mais « procedure » vide." });
-  } else if (!tP) out.push({ ...P, message: `« procedure » ne mène à aucune note (${str(fm.procedure)}).` });
-  else if (typeOf(tP) !== "procedure") out.push({ ...P, message: `« procedure » pointe vers une note qui n'est pas une procédure (${tP.basename}).` });
-  else if (caseOfPath(tP.path, s) !== caseFolder) out.push({ ...P, message: `« procedure » pointe vers une procédure d'un autre dossier (${caseOfPath(tP.path, s)}).` });
-  else if (expectedProc && tP.path !== expectedProc) out.push({ ...P, message: `« procedure » ≠ procédure où se trouve la note (${inProc?.procFolder}).` });
+  if (type === "bordereau") out.push(...bordereauChecks(c));
+  out.push(...correspondanceActeChecks(c), ...procedureLinkChecks(c));
   return out;
 }
 

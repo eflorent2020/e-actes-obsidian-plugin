@@ -2,6 +2,7 @@ import { Editor, EditorPosition, EditorSuggest, EditorSuggestContext, EditorSugg
 import { PIECE_NOTE } from "../schema";
 import { pieceFileChoices } from "../pieces";
 import type { UiContext, UiFeature } from "./feature";
+import { editorDom } from "../core/obsidian-internals";
 
 /**
  * Suggestion du `fichier_principal` dans les propriétés d'une pièce (`_Piece.md`) : autocomplétion des fichiers du
@@ -44,7 +45,7 @@ export function mainFileQuery(query: string): string {
 function editedPropertyKey(editor: Editor): string | null {
   const row =
     (document.querySelector(".metadata-property:focus-within") as HTMLElement | null) ??
-    ((editor as unknown as { cm?: { dom?: HTMLElement } }).cm?.dom?.closest(".metadata-property") as HTMLElement | null) ??
+    (editorDom(editor)?.closest(".metadata-property") as HTMLElement | null) ??
     ((document.activeElement as HTMLElement | null)?.closest?.(".metadata-property") as HTMLElement | null);
   return row?.getAttribute("data-property-key") ?? null;
 }

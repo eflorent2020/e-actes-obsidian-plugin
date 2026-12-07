@@ -1,8 +1,9 @@
 import { App, Notice, TFile, WorkspaceLeaf, normalizePath } from "obsidian";
+import { leafFile } from "../core/obsidian-internals";
 
 /** Tableau de bord d'agenda (fichier .base du réglage `sidebarDashboard`). */
 
-const shownFile = (l: WorkspaceLeaf) => (l.view as unknown as { file?: TFile }).file;
+const shownFile = leafFile;
 
 /** Ouvre le tableau de bord dans un onglet principal, ou le révèle s'il y est déjà. */
 export async function openDashboard(app: App, dashboardPath: string): Promise<void> {
