@@ -8,7 +8,11 @@ export const apiVersion = "test";
 export const Platform = { isDesktop: true, isMobile: false, isWin: false, isMacOS: false };
 export const debounce = <T extends (...a: never[]) => unknown>(fn: T) => fn;
 export const setIcon = (): void => {};
+export const addIcon = (): void => {};
 export const prepareFuzzySearch = (q: string) => (t: string) => (t.toLowerCase().includes(q.toLowerCase()) ? { score: 0, matches: [] } : null);
+export const requestUrl = async (): Promise<never> => {
+  throw new Error("requestUrl : hors Obsidian");
+};
 export class App {}
 export class Plugin {}
 export class PluginSettingTab {}
@@ -26,3 +30,5 @@ export class TFile extends TAbstractFile {}
 export class TFolder extends TAbstractFile {}
 export class FileSystemAdapter {}
 export class WorkspaceLeaf {}
+export class Component {}
+export class MarkdownRenderer {}

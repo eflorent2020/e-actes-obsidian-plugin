@@ -13,6 +13,16 @@ export interface LcmSettings {
   actesFolder: string;
   /** Dossier du catalogue des actions : une note par action (valeurs proposées pour la propriété `action` des échéances). */
   actionsFolder: string;
+  /** Dossier des modèles d'actes : notes appliquées au corps d'un acte (assistant « baguette », src/modeles.ts). */
+  modelesFolder: string;
+  /** Dossier des modèles Word du cabinet (papier à en-tête, pied de page), proposés à l'export des actes (src/export/). */
+  presentationsFolder: string;
+  /** Dernier modèle Word utilisé à l'export (proposé en premier). */
+  lastExportTemplate: string;
+  /** Chemin de LibreOffice pour l'export PDF hors Windows (vide = détection). */
+  sofficePath: string;
+  /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
+  vaultConfigApplied: string[];
   rappelsFatale: number[];
   rappelsImportante: number[];
   rappelsInterne: number[];
@@ -71,6 +81,11 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   matieresFolder: "60 Documentation/Matières",
   actesFolder: "60 Documentation/Actes",
   actionsFolder: "60 Documentation/Actions",
+  modelesFolder: "60 Documentation/Modèles/Actes",
+  presentationsFolder: "60 Documentation/Modèles/Présentations",
+  lastExportTemplate: "",
+  sofficePath: "",
+  vaultConfigApplied: [],
   rappelsFatale: [1, 0],
   rappelsImportante: [1, 0],
   rappelsInterne: [1, 0],
@@ -108,7 +123,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
 };
 
 /** Réglages qui désignent un dossier ou un fichier du coffre (réparés / suivis lors des renommages). */
-export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "matieresFolder", "actesFolder", "sidebarDashboard"] as const;
+export const PATH_KEYS = ["casesFolder", "officeFolder", "peopleFolder", "courtsFolder", "archivesFolder", "inboxFolder", "delaisFolder", "actionsFolder", "matieresFolder", "actesFolder", "modelesFolder", "presentationsFolder", "sidebarDashboard"] as const;
 
 /** Ne garde que les clés connues (les anciennes clés disparaissent du fichier de réglages). */
 export function knownSettings(s: Record<string, unknown>): LcmSettings {
@@ -177,6 +192,9 @@ export class LcmSettingTab extends PluginSettingTab {
     this.text("Catalogue des délais", "Dossier des délais de procédure (une note par délai : code, libellé, durée, unité, point de départ, criticité, fondement). Vue : le fichier .base du même nom à côté.", s.delaisFolder, (v) => (s.delaisFolder = v), save);
     this.text("Catalogue des matières", "Dossier des matières (une note par matière : code, libellé, famille), avec les actes liés à chacune.", s.matieresFolder, (v) => (s.matieresFolder = v), save);
     this.text("Catalogue des actes", "Dossier des actes types (une note par acte : nom, description, matières liées).", s.actesFolder, (v) => (s.actesFolder = v), save);
+    this.text("Modèles d'actes", "Dossier des modèles appliqués au corps d'un acte par l'outil « baguette » (en-tête de _Acte.md) ou la commande « Appliquer un modèle à l'acte ».", s.modelesFolder, (v) => (s.modelesFolder = v), save);
+    this.text("Modèles Word (export)", "Dossier des modèles Word du cabinet (.docx / .dotx : papier à en-tête, pied de page, styles), proposés à l'export d'un acte en Word ou en PDF (icônes de l'en-tête de _Acte.md).", s.presentationsFolder, (v) => (s.presentationsFolder = v), save);
+    this.text("LibreOffice (export PDF)", "Hors Windows, le PDF est produit par LibreOffice. Vide = détection automatique ; sinon le chemin complet de « soffice ».", s.sofficePath, (v) => (s.sofficePath = v), save);
     this.text("Catalogue des actions", "Dossier des actions (une note par action : code, libellé, agenda), proposées pour la propriété « action » des échéances. Vue : le fichier .base du même nom à côté.", s.actionsFolder, (v) => (s.actionsFolder = v), save);
     this.text(
       "Tableau de bord de l'agenda",

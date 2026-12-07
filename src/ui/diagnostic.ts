@@ -1,6 +1,8 @@
-import { App, MarkdownView, Menu, Modal, Notice, apiVersion } from "obsidian";
+import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
+import { electronRemote } from "../export/pdf-electron";
+import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
 
@@ -90,11 +92,36 @@ const PROBES: Probe[] = [
     },
   },
   {
-    id: "plugins.enablePluginAndSave",
-    feature: "Activation automatique de Claudian",
+    id: "plugins.manifests",
+    feature: "Détection des dépendances installées (Claudian, Templater)",
     run: (app) => {
       const pm = (app as unknown as { plugins?: AnyObj }).plugins;
-      if (!isClaudianInstalled(app)) return "non vérifiable"; // Claudian absent : signalé par la vérification de dépendance
+      return pm?.manifests && typeof pm.manifests === "object" ? "ok" : "absent";
+    },
+  },
+  {
+    id: "plugins.enabledPlugins",
+    feature: "Détection des dépendances activées (Claudian, Templater)",
+    run: (app) => {
+      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
+      return fn(pm?.enabledPlugins as AnyObj, "has") ? "ok" : "absent";
+    },
+  },
+  {
+    id: "plugins.installPlugin",
+    feature: "Installation automatique des dépendances (Claudian, Templater)",
+    run: (app) =>
+      fn((app as unknown as { plugins?: AnyObj }).plugins, "installPlugin")
+        ? "ok"
+        : ["absent", "installation automatique indisponible : lien vers la boutique à la place"],
+  },
+  {
+    id: "plugins.enablePluginAndSave",
+    feature: "Activation de Claudian et Templater (dépendances)",
+    run: (app) => {
+      const pm = (app as unknown as { plugins?: AnyObj }).plugins;
+      // les deux dépendances absentes : signalées par leur vérification de dépendance
+      if (!isClaudianInstalled(app) && !isTemplaterInstalled(app)) return "non vérifiable";
       return fn(pm, "enablePluginAndSave") ? "ok" : "absent";
     },
   },
@@ -103,6 +130,19 @@ const PROBES: Probe[] = [
     feature: "Bouton Claudian (ouverture du panneau)",
     run: (app) =>
       !isClaudianInstalled(app) ? "non vérifiable" : fn((app as unknown as { commands?: AnyObj }).commands, "executeCommandById") ? "ok" : "absent",
+  },
+  {
+    id: "electron.remote",
+    feature: "Export PDF en rendu simplifié (sans Word ni LibreOffice) : impression par Electron",
+    run: () => (Platform.isDesktopApp ? (electronRemote() ? "ok" : "absent") : "non vérifiable"),
+  },
+  {
+    id: "vault.config",
+    feature: "Réglages d'Obsidian appliqués par « Initialiser la structure du coffre » (fichiers .docx / .msg visibles)",
+    run: (app) => {
+      const v = app.vault as unknown as AnyObj;
+      return fn(v, "getConfig") && fn(v, "setConfig") ? "ok" : "absent";
+    },
   },
   {
     id: "properties.metadata-container",
@@ -154,6 +194,18 @@ const PROBES: Probe[] = [
       if (!bar) return document.querySelector(".bases-header") ? ["absent", "barre .bases-toolbar introuvable"] : "non vérifiable";
       const missing = HIDDEN_TOOLBAR_ITEMS.filter((sel) => !bar.querySelector(sel));
       return missing.length ? ["absent", `boutons introuvables (${missing.join(", ")}) : ils peuvent réapparaître`] : "ok";
+    },
+  },
+  {
+    id: "locale.language",
+    feature: "Langue d'Obsidian (format des dates, tris — src/locale.ts)",
+    run: () => {
+      try {
+        window.localStorage.getItem("language");
+        return "ok"; // clé absente = langue par défaut d'Obsidian : repli navigator.language, pas une anomalie
+      } catch {
+        return ["absent", "localStorage inaccessible : langue déduite de navigator.language"];
+      }
     },
   },
 ];

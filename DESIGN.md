@@ -22,13 +22,14 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 
 - **Schéma** : `src/schema.ts` décrit chaque type de note (clés, ordre, origine, valeurs `type.propriété`).
   Les créations (« Nouveau dossier », « Nouvelle procédure », fiches personnes) écrivent toutes les clés, vides si besoin.
-- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) ; affaire → 0..n actes (**une note** `Actes/<acte>.md`,
-  plus de sous-dossier), chaque acte lié **facultativement** à une procédure (sa propriété `procedure`) ; le fichier
-  propre de l'acte (PDF…) est une **pièce** du dossier, liée dans son bordereau. Les pièces appartiennent au dossier
+- **Modèle** : affaire → 0..n procédures (n° RG, juridiction) ; affaire → 0..n actes (**un dossier** `Actes/<acte>/` :
+  `_Acte.md` propriétés + contenu, `Bordereau des pièces.md`, `Correspondances.md`, fichier propre), chaque acte lié
+  **facultativement** à une procédure (sa propriété `procedure`) ; le fichier propre (PDF…, même nom que le dossier ;
+  pas une pièce, non numéroté). Les pièces appartiennent au dossier
   (un sous-dossier chacune, sans numéro) et peuvent servir **plusieurs actes / procédures** (liens calculés `actes` /
-  `procedures`). Le **bordereau** est porté par la note d'acte : liste `pieces` + tableau numéroté du corps.
-  Ancien format (sous-dossier `Actes/<acte>/` + note `bordereau`, ou `Procédures/<proc>/Actes/`) : encore lu, pas de
-  migration. Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts` ; bordereau / liens : `src/bordereau.ts`.
+  `procedures`). Le **bordereau** est la note `Bordereau des pièces.md` du dossier d'acte (liste `pieces` + tableau
+  numéroté « ## Pièces »), créée vide à la création de l'acte.
+  Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts` ; bordereau / liens : `src/bordereau.ts`.
 - **Fichiers de pièce** : `Pièces/<pièce>/` = `_Piece.md` + fichiers (PDF, images, tableurs…) + conversions déposées par
   d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui recalcule
   `fichiers` (`syncPieceFiles`) puis `actes` / `procedures` (`syncPieceActes`, d'après les bordereaux
@@ -70,29 +71,77 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `main-file-suggest.ts` : suggestion du `fichier_principal` dans les propriétés d'une pièce (`EditorSuggest`,
     fichiers du dossier hors `_Piece.md`) ; propriété détectée par le préfixe `fichier_principal:` (mode source) ou
     l'attribut interne `data-property-key` de `.metadata-property` (panneau) — vérifié par diagnostic.ts / check-obsidian ;
+  - `acte-header.ts` : outils de l'en-tête des notes d'acte, dans l'ordre [Word] [PDF] [baguette] (export, `src/export/` ;
+    modèles d'actes, `src/modeles.ts`) — une seule fonction car `addAction` ajoute à gauche : ordre stable ;
   - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
   - `settings-section.ts` : section « Interface » des réglages.
 - **Corps des notes** : minimal, sans tableau de bord, gabarit vide ni phrase d'aide (2026-12-05) — `_Dossier.md` = synthèse
-  (`DOSSIER_BODY`), `_Procédure.md` = objet, calendrier, bases Actes et Pièces, note `acte` = contenu (sans titre),
-  « ## Pièces » (tableau du bordereau, sans base) et base Correspondance (`ACTE_BODY`). Plugin et import REDACTES écrivent la même
-  chose. Anciennes notes : `src/gabarits.ts` (`stripDossierTemplate`) ne retire que ce qui est exactement du gabarit.
+  (`DOSSIER_BODY`), `_Procédure.md` = objet, calendrier, bases Actes et Pièces, `_Acte.md` = contenu (sans titre) + lien
+  fichier propre (`ACTE_BODY`), `Bordereau des pièces.md` = « ## Pièces » (tableau), `Correspondances.md` = base. Plugin et
+  import REDACTES écrivent la même chose. Anciennes notes : `src/gabarits.ts` (`stripDossierTemplate`) ne retire que ce qui est exactement du gabarit.
 - **Vues liées** (`src/vues-liees.ts`, réutilisable) : section `## …` + base intégrée filtrée par
   `file.hasLink(this.file)` (les notes d'un type qui pointent vers la note affichée), recalculée en direct ; rien n'est
   recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures », matières →
-  « Actes » (actes types liés), `_Procédure.md` → « Actes » + « Pièces », note `acte` → « Correspondance »
-  (`CORRESPONDANCE_DE_L_ACTE`) ; « Pièces » de l'acte = tableau du bordereau, **pas de base** (`withActePieces`),
+  « Actes » (actes types liés), `_Procédure.md` → « Actes » + « Pièces », `Correspondances.md` (dossier d'acte) → base
+  correspondance ciblant `_Acte.md` (`correspondanceDeLActe`, `file.hasLink("[[…/_Acte]]")`) ; « Pièces » du bordereau = tableau, **pas de base** (`withActePieces`),
   note `echeance` → « Correspondance » + « Pièces » (`CORRESPONDANCE_DE_L_ECHEANCE` / `PIECES_DE_L_ECHEANCE`, lien retour
   `echeance` posé sur la pièce/correspondance par « Ajouter une … »). Posées par le corps des fiches créées, par l'import REDACTES (même
   texte) et, sur les notes existantes, par la commande « Mettre à jour les vues liées » (`linkedViews` des catalogues +
   `updateProcedureViews`, `withLinkedView` : remplace la section, garde les annotations ; archives non touchées). Le
-  tableau numéroté du bordereau est posé dans « ## Pièces » de l'acte par `withActePieces` (« Communiquer des pièces »).
+  tableau numéroté du bordereau est posé dans « ## Pièces » de la note `Bordereau des pièces.md` par `withActePieces`
+  (« Communiquer des pièces »). `existingNumbers` et `syncPieceActes` lisent la note bordereau du dossier d'acte
+  (`bordereauTarget` = `Bordereau des pièces.md`).
 - **Structure du coffre** (`src/vault-init/`, isolé) : au démarrage (après `healSettings`) et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
   jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
   fichiers dans `src/vault-init/templates/` (loader esbuild « text »), avec `{{casesFolder}}` / `{{officeFolder}}`.
-- **Dépendance Claudian** (`src/claudian.ts`, isolé) : au démarrage, notice si Claudian n'est pas installé, activation
-  automatique s'il est désactivé (API interne `enablePluginAndSave`) ; bouton robot = ouverture / fermeture du
-  panneau, jamais de désactivation. Le reste du plugin ne dépend pas de Claudian pour fonctionner.
+  Réglages d'Obsidian dont le plugin dépend (`VAULT_CONFIG` : « Détecter tous les types de fichiers », pour voir les
+  `.docx` exportés et les `.msg`) : appliqués **une fois par coffre** au démarrage (`vaultConfigApplied` dans data.json :
+  désactivé ensuite par l'utilisateur, il n'est pas réimposé) et **à chaque** commande ; API interne
+  `vault.getConfig` / `setConfig` (diagnostic `vault.config`, check-obsidian `setConfig`).
+- **Dépendances Claudian et Templater** (`src/dependencies.ts`, isolé, générique : liste `DEPENDENCIES`, une ligne par
+  dépendance) : au démarrage, si l'une manque ou est désactivée, **fenêtre de confirmation** proposant l'installation
+  (dernière release GitHub du dépôt — le manifeste du tag, pas celui de HEAD, vérifié par son `id` — puis API interne
+  `installPlugin`) et l'activation (`enablePluginAndSave`, état revérifié après l'appel). Refus ou échec : notice
+  persistante par dépendance (clic : page de la boutique `obsidian://show-plugin`). **Surveillance** (intervalle
+  enregistré, 3 s) : dès que les deux sont opérationnelles, y compris après installation / activation manuelle, les
+  avertissements sont retirés, la fenêtre fermée et la reprise journalisée. **Le plugin n'est jamais bloqué** : agenda,
+  rappels, synchronisation et contrôles fonctionnent sans les dépendances ; en pause, aucune vérification au démarrage.
+  `src/claudian.ts` : bouton robot = ouverture / fermeture du panneau, jamais de désactivation (réactivation via le
+  gestionnaire si besoin). `src/templater.ts` : identifiant et vérifications ; génération d'actes à partir de modèles :
+  premier pas en place (assistant « baguette », voir « Modèles d'actes »), rendu direct par le plugin ; Templater
+  réservé aux modèles avancés (prévu).
+- **Modèles d'actes** (`src/modeles.ts` ; outil `ui/acte-header.ts`) : outil « baguette » (wand-2) dans l'en-tête
+  de `_Acte.md`, à côté d'« Éditer » (commande « Appliquer un modèle à l'acte ») : choix d'une note du dossier du
+  réglage `modelesFolder` (`60 Documentation/Modèles/Actes/`), confirmation, puis **remplacement du corps** de
+  l'acte (frontmatter conservé verbatim). Le corps du modèle = sa note sans frontmatter ; variables d'identité
+  (`identityValues` : civilité, prénom, nom, `ne_le` accord né/née, date de naissance en toutes lettres selon la
+  langue (`formatDateLong`), ville et région de naissance — département sinon pays, nationalité, profession,
+  domicile) résolues depuis les fiches client (`client`) et partie adverse (`partie_adverse`, préfixe `adverse_`)
+  liées par `_Dossier.md` ; une variable sans valeur reste en place (notice). Rendu direct
+  (fonctions pures testées), sans passer par Templater pour l'instant. Création : clic droit sur le dossier des
+  modèles → « Nouveau modèle d'acte … » ou commande « Nouveau modèle d'acte » (`NewModeleModal` : nom + nature,
+  note vide `type: documentation` ouverte).
+- **Export des actes en Word / PDF** (`src/export/`, conception : `NOTE_EXPORT_DESIGN.md`) : icônes Word et PDF de
+  l'en-tête de `_Acte.md` (commandes « Exporter l'acte en Word / en PDF »). Choix du **modèle Word du cabinet** à chaque
+  export (`.docx` / `.dotx` du réglage `presentationsFolder` = `60 Documentation/Modèles/Présentations/`, dernier
+  utilisé en tête, « Sans modèle » = modèle intégré `default-template.ts`). Chaîne : `prepare.ts` (frontmatter, lien
+  « Fichier de l'acte », `%%…%%` retirés ; ligne de seuls espaces → paragraphe vide ; variables `{{…}}` restantes →
+  confirmation) → `MarkdownRenderer.render` → `walk.ts` (DOM → représentation intermédiaire `model.ts` ; premier titre
+  centré → style « Title ») → `docx-fill.ts` (JSZip : **corps du modèle remplacé**, dernière `sectPr` conservée, donc
+  en-têtes / pieds / « Page X sur Y » / marges du modèle intacts ; styles retrouvés par leur **nom** interne, repli
+  signalé) → PDF éventuel (`pdf.ts`, premier disponible, le suivant si échec) : **Word** (Windows, présence lue dans le
+  registre, `scripts/windows/word-pdf.ps1`), **LibreOffice** (profil isolé ; dossier temporaire supprimé), sinon **rendu
+  simplifié** confirmé par l'utilisateur (`pdf-html.ts` : HTML d'après le modèle — `@page`, boîtes de marge pour
+  en-tête / pied et « Page X sur Y », papier à en-tête en page 1 — imprimé par `pdf-electron.ts`, API interne
+  `window.electron.remote`, diagnostic `electron.remote`). Sortie dans le dossier de l'acte :
+  `<acte> (projet).docx|.pdf` (`naming.ts`, jamais le fichier propre de l'acte ; remplacement après confirmation ;
+  limite Windows de 260 caractères). L'acte n'est jamais modifié. Fonctions pures testées : `test/export.test.ts`.
+- **Langue** (`src/locale.ts`, isolé) : locale d'Obsidian (Paramètres → À propos → Langue ; clé interne `language` du
+  localStorage, à défaut `navigator.language`, à défaut « fr »), détectée au démarrage (`setAppLocale` dans `main.ts`).
+  Le format des dates (`formatDate`, `formatDateLong`, `weekdayName` — `Intl`, « 1er » du mois en français) et les
+  tris (`localeCompare(…, appLocale())`) l'utilisent : le code est localisable. Textes de l'interface : français pour
+  l'instant (localisation ultérieure) ; jours fériés et règles de délai : droit français, indépendants de la langue.
 - **Éléments internes d'Obsidian** (tri / repli de l'explorateur, barre de l'explorateur, propriétés, menus, gestion
   des plugins) : vérifiés au démarrage par `src/ui/diagnostic.ts` (notice une fois par changement, `journal.log`,
   commande « Diagnostic de l'interface ») et hors Obsidian par `npm run check-obsidian` (`scripts/check-obsidian.mjs`,
@@ -122,8 +171,12 @@ src/
   settings.ts          réglages (valeurs par défaut, réparation des chemins, onglet des réglages)
   schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux
   agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; ics.ts, outlook-calendar.ts : exports
-  dossier.ts, procedure.ts, pieces.ts, bordereau.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
-  claudian.ts          dépendance au plugin Claudian (isolée)
+  locale.ts            langue d'Obsidian (détection au démarrage ; format des dates, tris)
+  export/              export des actes en Word / PDF (modèle Word du cabinet ; voir NOTE_EXPORT_DESIGN.md)
+  dossier.ts, procedure.ts, pieces.ts, bordereau.ts, modeles.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
+  dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
+  claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
+  templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
   vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
   ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature
 test/                  tests des fonctions pures (`npm test`) ; obsidian-stub.ts remplace le module « obsidian »

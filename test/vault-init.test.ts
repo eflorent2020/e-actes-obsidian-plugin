@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { delaiSeeds, renderTemplate, vaultSpec } from "../src/vault-init";
+import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
@@ -9,7 +9,7 @@ test("structure attendue : dossiers système, tableaux de bord, archives", () =>
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
   for (const p of [
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
-    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Documents", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
+    "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Actes", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
     "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "50 Juridictions.base",
     "70 Archives/Dossiers", "70 Archives/Personnes/Clients", "70 Archives/Agenda Cabinet",
   ]) assert.ok(paths.includes(p), p);
@@ -67,4 +67,17 @@ test("vues des catalogues : dossier du catalogue dans le filtre", () => {
   assert.ok(spec.find((i) => i.path === "60 Documentation/Actions.base")!.content!.includes('file.inFolder("60 Documentation/Actions")'));
   // les dossiers de personnes sont créés avant leur vue
   assert.ok(spec.findIndex((i) => i.path === "Annuaire/Avocats") < spec.findIndex((i) => i.path === "Annuaire/Avocats.base"));
+});
+
+test("réglages d'Obsidian : « Détecter tous les types de fichiers » attendu", () => {
+  assert.deepEqual(VAULT_CONFIG.map((c) => [c.key, c.value]), [["showUnsupportedFiles", true]]);
+});
+
+test("configToApply : au démarrage une seule fois par coffre ; la commande réimpose ; déjà bon → rien", () => {
+  const off = () => false;
+  assert.deepEqual(configToApply(off, [], false).map((c) => c.key), ["showUnsupportedFiles"], "premier démarrage");
+  assert.deepEqual(configToApply(off, ["showUnsupportedFiles"], false), [], "désactivé ensuite par l'utilisateur : pas réimposé");
+  assert.deepEqual(configToApply(off, ["showUnsupportedFiles"], true).map((c) => c.key), ["showUnsupportedFiles"], "commande");
+  assert.deepEqual(configToApply(() => true, [], true), [], "déjà activé");
+  assert.deepEqual(configToApply(() => undefined, [], false).map((c) => c.key), ["showUnsupportedFiles"], "clé absente d'app.json");
 });

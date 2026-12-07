@@ -77,9 +77,29 @@
       "where": "src/ui/sidebar-buttons.ts"
     },
     {
+      "needle": "manifests",
+      "feature": "Détection des dépendances installées (Claudian, Templater)",
+      "where": "src/dependencies.ts isInstalled"
+    },
+    {
+      "needle": "enabledPlugins",
+      "feature": "Détection des dépendances activées (Claudian, Templater)",
+      "where": "src/dependencies.ts isEnabled"
+    },
+    {
+      "needle": "installPlugin",
+      "feature": "Installation automatique des dépendances (Claudian, Templater)",
+      "where": "src/dependencies.ts install"
+    },
+    {
       "needle": "enablePluginAndSave",
-      "feature": "Activation automatique de Claudian (dépendance)",
-      "where": "src/claudian.ts ensure"
+      "feature": "Activation de Claudian et Templater (dépendances)",
+      "where": "src/dependencies.ts enable ; src/claudian.ts togglePanel (via dependencies)"
+    },
+    {
+      "needle": "getItem(\"language\")",
+      "feature": "Langue d'Obsidian pour le format des dates et les tris",
+      "where": "src/locale.ts detectObsidianLocale"
     },
     {
       "needle": "executeCommandById",
@@ -145,6 +165,16 @@
       "needle": "nav-folder-title",
       "feature": "Dossier vue du catalogue des actions (contenu masqué, clic = vue .base)",
       "where": "src/ui/folder-views.ts"
+    },
+    {
+      "needle": "setConfig",
+      "feature": "Réglages d'Obsidian appliqués à l'initialisation du coffre (« Détecter tous les types de fichiers ») ; lecture de « Propriétés dans le document »",
+      "where": "src/vault-init/index.ts ensureVaultConfig (vault.getConfig / vault.setConfig) ; src/ui/diagnostic.ts"
+    },
+    {
+      "needle": "@electron/remote",
+      "feature": "Export PDF en rendu simplifié (sans Word ni LibreOffice) : window.electron.remote.BrowserWindow + printToPDF",
+      "where": "src/export/pdf-electron.ts electronRemote ; src/ui/diagnostic.ts"
     }
   ]
 }

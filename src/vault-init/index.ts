@@ -22,6 +22,11 @@ import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
  * `templates/` (embarqués dans main.js) ; `{{casesFolder}}` et `{{officeFolder}}` y sont remplacés par les réglages.
  * « 70 Archives » : le dossier et ses sous-dossiers vides (Agenda Cabinet, Dossiers, Personnes/<catégories>) ;
  * jamais de fichier dedans (règle 2 d'AGENTS.md).
+ *
+ * Réglages d'Obsidian dont le plugin dépend (VAULT_CONFIG, ex. « Détecter tous les types de fichiers » pour voir les
+ * .docx exportés et les .msg) : appliqués une fois par coffre au démarrage (clé retenue dans `vaultConfigApplied`,
+ * un réglage que l'utilisateur désactive ensuite n'est pas réimposé), et à chaque commande « Initialiser la structure
+ * du coffre ». API interne `vault.getConfig` / `vault.setConfig` : vérifiée par ui/diagnostic.ts et check-obsidian.
  */
 
 export interface InitItem {
@@ -47,8 +52,8 @@ const DASHBOARDS: [string, string][] = [
   ["Correspondance.base", correspondanceBase],
 ];
 
-/** Sous-dossiers de la documentation (créés vides). Modèles contient Présentations et Documents. */
-export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Documents"];
+/** Sous-dossiers de la documentation (créés vides). Modèles contient Présentations et Actes. */
+export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes"];
 
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
@@ -112,6 +117,52 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   return items.filter((it) => !seen.has(it.path.toLowerCase()) && seen.add(it.path.toLowerCase()));
 }
 
+/** Réglage d'Obsidian (`.obsidian/app.json`) attendu par le plugin. */
+export interface VaultConfigItem {
+  key: string;
+  value: unknown;
+  label: string;
+}
+
+export const VAULT_CONFIG: VaultConfigItem[] = [
+  {
+    key: "showUnsupportedFiles",
+    value: true,
+    label: "Fichiers et liens → Détecter tous les types de fichiers (.docx exportés, .msg… visibles dans l'explorateur)",
+  },
+];
+
+/**
+ * Réglages à appliquer : différents de la valeur attendue, et pas déjà appliqués une fois au démarrage
+ * (`force` = commande : tous). (fonction pure, testée)
+ */
+export function configToApply(current: (key: string) => unknown, applied: string[], force: boolean, spec: VaultConfigItem[] = VAULT_CONFIG): VaultConfigItem[] {
+  return spec.filter((c) => current(c.key) !== c.value && (force || !applied.includes(c.key)));
+}
+
+type ConfigVault = { getConfig?: (k: string) => unknown; setConfig?: (k: string, v: unknown) => void };
+
+/** Applique les réglages d'Obsidian attendus ; met à jour `vaultConfigApplied`. Jamais d'exception. */
+export function ensureVaultConfig(app: App, s: LcmSettings, force: boolean): { changed: string[]; failed: string[]; settingsDirty: boolean } {
+  const vault = app.vault as unknown as ConfigVault;
+  const changed: string[] = [];
+  const failed: string[] = [];
+  if (typeof vault.getConfig !== "function" || typeof vault.setConfig !== "function") {
+    return { changed, failed: VAULT_CONFIG.map((c) => `${c.label} (API d'Obsidian indisponible)`), settingsDirty: false };
+  }
+  for (const c of configToApply((k) => vault.getConfig?.(k), s.vaultConfigApplied, force)) {
+    try {
+      vault.setConfig(c.key, c.value);
+      changed.push(c.label);
+    } catch (e) {
+      failed.push(`${c.label} (${(e as Error).message})`);
+    }
+  }
+  const before = s.vaultConfigApplied.length;
+  s.vaultConfigApplied = [...new Set([...s.vaultConfigApplied, ...VAULT_CONFIG.map((c) => c.key)])];
+  return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
+}
+
 /** Crée les éléments absents. Renvoie les chemins créés et les échecs (jamais d'exception). */
 export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ created: string[]; failed: string[] }> {
   const created: string[] = [];
@@ -161,11 +212,16 @@ export class VaultInit {
   async run(verbose: boolean): Promise<void> {
     const p = this.plugin;
     const { created, failed } = await ensureVaultStructure(p.app, p.settings);
+    const config = ensureVaultConfig(p.app, p.settings, verbose);
+    if (config.settingsDirty) await p.saveSettings();
+    failed.push(...config.failed);
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);
+    if (config.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${config.changed.join(" ; ")}`);
     if (failed.length) await p.log("warn", "structure", `non créé : ${failed.join(" ; ")}`);
-    if (created.length || failed.length) {
+    if (created.length || config.changed.length || failed.length) {
       const lines = [
         created.length ? `${created.length} élément(s) créé(s) :\n${created.map((c) => `• ${c}`).join("\n")}` : "",
+        config.changed.length ? `Réglage d'Obsidian activé :\n${config.changed.map((c) => `• ${c}`).join("\n")}` : "",
         failed.length ? `Non créé(s) :\n${failed.map((f) => `• ${f}`).join("\n")}` : "",
       ].filter(Boolean);
       new Notice(`Fallkasten : structure du coffre\n${lines.join("\n")}`, failed.length ? 0 : 12000);

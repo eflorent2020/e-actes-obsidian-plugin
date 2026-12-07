@@ -16,7 +16,7 @@ contenu par défaut. Sur un coffre vide, toute l'arborescence est donc installé
 | `30 Agenda Cabinet` | — |
 | `40 Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `50 Juridictions` | — |
-| `60 Documentation` | `Modèles/` (avec `Présentations/` et `Documents/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `60 Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `70 Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) ; dossiers vides, aucun fichier n'est jamais créé dedans |
 
 - **Rien d'existant n'est modifié** : un tableau de bord ou une vue de catalogue personnalisé est conservé tel quel. Pour
@@ -44,6 +44,9 @@ retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
   « Mettre à jour les vues liées » les remet dans les fiches qui n'en ont pas.
 - Une notice liste ce qui a été créé (aussi écrit dans `journal.log`). Rien ne s'affiche si tout est déjà là.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
+- L'initialisation active aussi le réglage d'Obsidian **« Détecter tous les types de fichiers »** (Paramètres → Fichiers et
+  liens) : les fichiers Word (`.docx`, modèles et exports), Outlook (`.msg`) et autres sont visibles dans l'explorateur.
+  Au démarrage, c'est fait une seule fois par coffre : si vous le désactivez ensuite, il n'est réactivé que par la commande.
 - Les noms suivent les réglages (Paramètres → Fallkasten) : un dossier renommé n'est pas recréé
   sous l'ancien nom.
 - Plugin en pause : pas de création au démarrage (la commande reste disponible).
@@ -67,33 +70,122 @@ S'y ajoutent les entrées propres à l'élément cliqué (marquer une échéance
 « Nouvelle action » crée une échéance (avec sa propriété « action ») ; le compte rendu de rendez-vous reste
 disponible par Ctrl+P → « Nouveau compte rendu de rendez-vous ».
 
-**Actes, pièces et procédures.** Un acte est **une note** `Actes/<acte>.md` (plus de sous-dossier). Son fichier propre
-(PDF des conclusions…) est classé comme **pièce** du dossier et lié dans son bordereau. La note d'acte affiche
-« Pièces » (le tableau numéroté du bordereau, sans base) et une base « Correspondance » (les courriers/courriels
-qui lui sont rattachés). Le **bordereau** n'est plus une note séparée : c'est la liste `pieces` + le tableau numéroté du
-corps de l'acte, posés par « Communiquer des pièces … » (clic droit sur l'acte, ou Ctrl+P). Règle 3 inchangée : dans une
+**Actes, pièces et procédures.** Un acte est **un dossier** `Actes/<acte>/` contenant `_Acte.md` (propriétés + contenu),
+`Bordereau des pièces.md` (le bordereau, créé vide automatiquement), `Correspondances.md` (la base des courriers/courriels
+rattachés) et le fichier propre (PDF des conclusions, jugement…, même nom que le dossier ; pas une pièce, non numéroté).
+Le **bordereau** est la note `Bordereau des pièces.md` : liste `pieces` + tableau numéroté « ## Pièces », posés par
+« Communiquer des pièces … » (clic droit sur l'acte, son dossier ou son fichier, ou Ctrl+P). Règle 3 inchangée : dans une
 procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro, une nouvelle prend le suivant.
 Une **pièce** peut servir plusieurs actes et procédures (ses liens `actes` / `procedures` sont calculés automatiquement).
 La propriété `procedure` d'un acte est **facultative** (mise en demeure, convention, amiable…). `_Procédure.md` affiche
 ses actes (« Actes ») et ses pièces (« Pièces »), recalculés en direct. Une **correspondance** peut être rattachée à un
 acte (lien `acte` facultatif, proposé à la création d'un courriel sortant), à un dossier et à une procédure (au plus un
-chacun). L'ancien format (sous-dossier `Actes/<acte>/` + note bordereau, ou `Procédures/<procédure>/Actes/`) reste
-**lu** (pas de migration) ; Ctrl+P → « Mettre à jour les vues liées » rafraîchit les sections des anciennes procédures.
+chacun). Ctrl+P → « Mettre à jour les vues liées » rafraîchit les sections des anciennes procédures.
 
 ## Claudian (plugin requis)
 
-Fallkasten nécessite le plugin **Claudian** (assistant). Obsidian ne gère pas les dépendances entre
-plugins : la vérification est faite au démarrage.
+Fallkasten utilise le plugin **Claudian** (assistant). Obsidian ne gère pas les dépendances entre
+plugins : la vérification est faite au démarrage, avec Templater (voir ci-dessous).
 
-- **Claudian non installé** : une notice reste affichée ; un clic ouvre sa page dans la boutique d'Obsidian pour
-  l'installer. Le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
-- **Claudian installé mais désactivé** : il est **activé automatiquement**, avec une courte notice.
+- **Claudian non installé ou désactivé** : une fenêtre propose de **l'installer et de l'activer**
+  (téléchargement de la dernière version publiée sur GitHub, puis activation). « Plus tard » : une notice reste
+  affichée ; un clic ouvre sa page dans la boutique d'Obsidian pour l'installer à la main.
+- **Reprise automatique** : dès que Claudian et Templater sont opérationnels — même installés ou activés à la main
+  dans Paramètres → Plugins communautaires — Fallkasten le constate (quelques secondes), retire l'avertissement et
+  le note dans son journal.
+- **Rien n'est bloqué** : le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
 - **Bouton robot** (en bas du volet de gauche, à côté du bouton pause) : **ouvre ou ferme le panneau** de Claudian,
   en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
   bouton ouvre sa page dans la boutique.
 - **Ouvrir Claudian comme une note** (onglet principal plutôt que volet de droite) : Paramètres → Claudian →
   emplacement du panneau de discussion → onglet principal. Le bouton robot suit ce réglage (il ferme alors l'onglet).
-- Plugin en pause : pas de vérification ni d'activation au démarrage (le bouton robot reste utilisable).
+- Plugin en pause : pas de vérification ni d'installation au démarrage (le bouton robot reste utilisable).
+
+## Templater (plugin requis)
+
+Fallkasten utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
+**génération automatique d'actes à partir de modèles** (`60 Documentation/Modèles/Actes/`). Même vérification au
+démarrage que Claudian, dans la même fenêtre :
+
+- **Templater non installé ou désactivé** : la fenêtre propose de l'installer et de l'activer ; « Plus tard » :
+  notice persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
+- **Rien n'est bloqué** : le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
+- Plugin en pause : pas de vérification ni d'installation au démarrage.
+
+## Modèles d'actes (assistant « baguette »)
+
+Pour générer un acte à partir d'un modèle du cabinet :
+
+1. Ouvrez la note d'acte `_Acte.md` : un outil **baguette magique** apparaît en haut à droite de la note, à côté du
+   bouton « Éditer ». Commande équivalente : « Appliquer un modèle à l'acte (remplace le corps) ».
+2. Cliquez : la fenêtre liste les modèles du dossier **Modèles d'actes** (réglage, par défaut
+   `60 Documentation/Modèles/Actes/`). Choisissez-en un.
+3. Confirmez (« Remplacer le corps ») : le **corps de l'acte est remplacé** par le texte du modèle ; les
+   **propriétés de la note sont conservées**. Le contenu précédent du corps est perdu : vérifiez avant de confirmer.
+
+**Variables :** le modèle utilise les **fiches du dossier** — client (propriété `client` de `_Dossier.md`) et
+partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes variables préfixées `adverse_`, ex.
+`{{adverse_nom}}`) :
+
+| Variable | Valeur (fiche client ; idem `adverse_…` pour la partie adverse) |
+|---|---|
+| `{{civilite}}` | `Monsieur` ou `Madame` (obligatoire sur les fiches client et partie adverse) |
+| `{{prenom}}`, `{{nom}}` | prénom, nom |
+| `{{ne_le}}` | « né le » / « née le » selon la civilité (accord) |
+| `{{date_naissance}}` | date ISO `date_naissance` imprimée **en toutes lettres** selon la langue d'Obsidian (français : « 15 novembre 1959 », « 1er » pour le premier du mois) |
+| `{{naissance_ville}}` | ville de naissance |
+| `{{naissance_region}}` | département de naissance, sinon pays de naissance (ex. « PAS-DE-CALAIS », « SINGAPOUR ») |
+| `{{nationalite}}`, `{{profession}}` | nationalité, profession |
+| `{{domicile_adresse_ligne1}}`, `{{domicile_code_postal}}`, `{{domicile_ville}}` | domicile (adresse, code postal, ville) |
+
+Une variable sans valeur (fiche absente ou incomplète) reste en place dans la note, avec une notice. Les autres
+variables ne sont pas encore résolues.
+
+**Saisie de la date dans la fiche :** `date_naissance` est de type **Date** (registre des propriétés du coffre,
+`.obsidian/types.json`) : la saisie ouvre un **calendrier en français** (langue d'Obsidian) ; la valeur stockée reste
+`AAAA-MM-JJ`, seul format accepté par le contrôle. Le format en toutes lettres n'existe qu'à l'impression dans le
+modèle, selon la langue d'Obsidian (le plugin s'appuie dessus pour le format des dates et les tris).
+
+**Créer un modèle :** clic droit sur le dossier **Modèles d'actes** (`60 Documentation/Modèles/Actes/`) →
+**« Nouveau modèle d'acte … »** (ou commande « Nouveau modèle d'acte ») : choisissez le **nom** de la note (ex.
+« ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON ») et la **nature**
+de l'acte (liste des natures du dictionnaire ; propriété `nature` du modèle, descriptive — elle n'est pas copiée
+dans l'acte). La note est créée vide (`type: documentation`, `tags: []`) dans le dossier des modèles et ouverte :
+écrivez le texte du document dans son corps, avec les variables des fiches client et partie adverse (tableau ci-dessus).
+Le frontmatter du modèle n'est pas copié dans l'acte. Le rendu est fait directement par le plugin ; Templater
+servira aux modèles avancés (prévu).
+
+## Exporter un acte en Word ou en PDF
+
+Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
+**Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
+« Exporter l'acte en PDF ».
+
+1. Cliquez : la fenêtre liste les **modèles Word du cabinet** (`60 Documentation/Modèles/Présentations/`, réglage
+   « Modèles Word (export) »). Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une
+   mise en page simple (A4, Times 12, sans en-tête du cabinet).
+2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
+   s'affiche (« Annuler » par défaut).
+3. Le fichier est créé **dans le dossier de l'acte** : `<acte> (projet).docx` ou `.pdf`. Il ne remplace jamais le
+   fichier propre de l'acte (`<acte>.pdf`, version déposée ou signifiée). La note d'acte n'est pas modifiée.
+
+**Le modèle Word fait la mise en page** : papier à en-tête (complet en première page, allégé ensuite), pied de page,
+« Page X sur Y », marges et styles viennent du modèle ; seul son texte d'exemple est remplacé par l'acte. Pour changer
+la présentation, modifiez le modèle dans Word (ou ajoutez-en un autre dans le dossier) : rien à changer dans le plugin.
+Le premier titre centré de l'acte prend le style **Titre** du modèle ; les autres titres, listes et tableaux prennent
+les styles correspondants du modèle.
+
+**Blancs :** une ligne qui ne contient que des espaces (par exemple les blancs laissés à l'huissier) devient une ligne
+vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
+
+**PDF :** le plugin prend le premier outil disponible sur le poste, et la notice indique lequel a servi :
+1. **Microsoft Word** (Windows) : PDF identique au fichier Word ;
+2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
+3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
+   page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.
+   Une confirmation est demandée avant ce type d'export.
+Si un outil échoue (Word qui ne répond pas…), le suivant prend le relais et la notice le signale. Les images ne sont
+pas encore exportées (signalé dans la notice).
 
 ## Propriétés repliées
 

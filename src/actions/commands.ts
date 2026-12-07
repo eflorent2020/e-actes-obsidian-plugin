@@ -9,6 +9,9 @@ import { syncOutlookCalendar } from "../outlook-calendar";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
+import { acteNoteOf, NewModeleModal, openActeWizard } from "../modeles";
+import { exportActe } from "../export";
+import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type FallkastenPlugin from "../main";
@@ -52,7 +55,11 @@ export function registerCommands(plugin: FallkastenPlugin): void {
       },
     },
     { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
+    { id: "nouveau-modele", name: "Nouveau modèle d'acte", callback: () => new NewModeleModal(p).open() },
     when("nouveau-bordereau", "Communiquer des pièces (bordereau de l'acte)", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
+    when("appliquer-modele", "Appliquer un modèle à l'acte (remplace le corps)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => openActeWizard(p, f)),
+    when("exporter-acte-docx", "Exporter l'acte en Word (.docx)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "docx")),
+    when("exporter-acte-pdf", "Exporter l'acte en PDF", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "pdf")),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
