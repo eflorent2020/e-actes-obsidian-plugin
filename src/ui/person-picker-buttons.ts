@@ -1,11 +1,13 @@
 import { MarkdownView, setIcon } from "obsidian";
-import { DOSSIER_PERSON_PICKERS, openPersonPicker } from "../person-picker";
+import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, openPersonPicker, openValuePicker } from "../person-picker";
 import { caseOfPath } from "../agenda";
 import type { UiContext, UiFeature } from "./feature";
 
 /**
- * Bouton de choix sur les lignes « clients_associes », « autres_adverses », « tiers », « avocat_charge » du panneau
- * Propriétés d'un `_Dossier.md` : ouvre la fenêtre de choix dans la rubrique de l'annuaire (src/person-picker.ts).
+ * Bouton de choix sur les lignes des personnes (client, partie_adverse, avocat_adverse, clients_associes,
+ * autres_adverses, tiers, avocat_charge : DOSSIER_PERSON_PICKERS) du panneau Propriétés d'un `_Dossier.md` : ouvre
+ * la fenêtre de choix dans la rubrique de l'annuaire (src/person-picker.ts) ; même bouton pour les propriétés choisies
+ * dans une liste des réglages (mode_honoraires : DOSSIER_VALUE_PICKERS).
  *
  * Repère : attribut interne `data-property-key` de `.metadata-property` (déjà utilisé et vérifié par diagnostic.ts,
  * scripts/obsidian-internals.json ; absent → pas de bouton, les commandes « Dossier : choisir … » restent).
@@ -62,15 +64,20 @@ export class PersonPickerButtons implements UiFeature {
   private decorate(view: MarkdownView, box: HTMLElement): void {
     const file = view.file;
     if (!file || file.name !== "_Dossier.md" || !this.ctx.active) return;
-    for (const picker of DOSSIER_PERSON_PICKERS) {
-      const row = box.querySelector<HTMLElement>(`.metadata-property[data-property-key="${picker.key}"]`);
+    const p = this.ctx.plugin;
+    const buttons = [
+      ...DOSSIER_PERSON_PICKERS.map((pk) => ({ key: pk.key, label: pk.label, icon: pk.multiple ? "users" : "user", open: openPersonPicker })),
+      ...DOSSIER_VALUE_PICKERS.map((vp) => ({ key: vp.key, label: vp.label, icon: "list", open: openValuePicker })),
+    ];
+    for (const b of buttons) {
+      const row = box.querySelector<HTMLElement>(`.metadata-property[data-property-key="${b.key}"]`);
       if (!row || row.querySelector(`.${BTN}`)) continue;
-      const btn = row.createDiv({ cls: `${BTN} clickable-icon`, attr: { "aria-label": `Choisir : ${picker.label}` } });
-      setIcon(btn, picker.multiple ? "users" : "user");
+      const btn = row.createDiv({ cls: `${BTN} clickable-icon`, attr: { "aria-label": `Choisir : ${b.label}` } });
+      setIcon(btn, b.icon);
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (view.file) openPersonPicker(this.ctx.plugin, view.file, picker.key);
+        if (view.file) b.open(p, view.file, b.key);
       });
     }
   }

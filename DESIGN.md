@@ -75,8 +75,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     l'attribut interne `data-property-key` de `.metadata-property` (panneau) — vérifié par diagnostic.ts / check-obsidian ;
   - `acte-header.ts` : outils de l'en-tête des notes d'acte, dans l'ordre [Word] [PDF] [baguette] (export, `src/export/` ;
     modèles d'actes, `src/modeles.ts`) — une seule fonction car `addAction` ajoute à gauche : ordre stable ;
-  - `person-picker-buttons.ts` : `_Dossier.md`, bouton sur les lignes clients_associes / autres_adverses / tiers /
-    avocat_charge du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
+  - `person-picker-buttons.ts` : `_Dossier.md`, bouton sur les lignes client / partie_adverse / avocat_adverse /
+    clients_associes / autres_adverses / tiers / avocat_charge, et mode_honoraires (liste du réglage « Modes
+    d'honoraires », champ `valuesSetting` du schéma, contrôlé par checks.ts) du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
     commandes « Dossier : choisir … ») ; observateur limité au bloc Propriétés (redessiné par Obsidian) ;
   - `acte-folder-click.ts` : clic sur un dossier d'acte de l'explorateur → `_Acte.md` ouvert et dossier déplié
     (Ctrl+clic : nouvel onglet ; la flèche replie / déplie comme d'habitude) ;

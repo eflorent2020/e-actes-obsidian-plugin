@@ -49,7 +49,7 @@ import { fieldsOf, renderFrontmatter } from "../src/schema";
 
 test("propriétés validées : écrites dans les nouvelles notes", () => {
   const keys = (t: Parameters<typeof fieldsOf>[0]) => fieldsOf(t).map(([k]) => k);
-  for (const k of ["clients_associes", "autres_adverses", "tiers", "avocat_charge", "mode_honoraires", "taux_horaire", "aj_numero", "cote_archive"]) assert.ok(keys("dossier").includes(k), k);
+  for (const k of ["clients_associes", "autres_adverses", "tiers", "avocat_charge", "mode_honoraires", "taux_horaire", "montant_forfait", "aj_numero", "cote_archive"]) assert.ok(keys("dossier").includes(k), k);
   for (const k of ["nature", "barreau", "formule_politesse"]) assert.ok(keys("personne").includes(k), k);
   assert.ok(keys("juridiction").includes("alias"));
   assert.ok(!keys("dossier").includes("honoraires"), "renommée mode_honoraires");

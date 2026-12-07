@@ -158,16 +158,24 @@ servira aux modèles avancés (prévu).
 
 ## Personnes d'un dossier : choix dans l'annuaire
 
-Dans `_Dossier.md`, les propriétés **clients_associes**, **autres_adverses**, **tiers** et **avocat_charge** ont un
-petit bouton (silhouettes) au bout de leur ligne, dans le panneau Propriétés. Il ouvre la liste des fiches de la
+Dans `_Dossier.md`, les propriétés **client**, **partie_adverse**, **avocat_adverse**, **clients_associes**,
+**autres_adverses**, **tiers** et **avocat_charge** ont un petit bouton (silhouette) au bout de leur ligne, dans le panneau Propriétés. Il ouvre la liste des fiches de la
 rubrique correspondante de `40 Personnes` :
 
 | Propriété | Rubrique | Choix |
 |---|---|---|
+| client | Clients | une seule fiche |
+| partie_adverse | Parties adverses | une seule fiche (un nom sans fiche, déjà saisi, reste en texte) |
+| avocat_adverse | Avocats | une seule fiche |
 | clients_associes | Clients (sans le client principal) | plusieurs |
 | autres_adverses | Parties adverses (sans la partie adverse principale) | plusieurs |
 | tiers | Experts et intervenants | plusieurs |
 | avocat_charge | Avocats | une seule fiche |
+
+**mode_honoraires** a le même bouton (liste) : il propose les valeurs du réglage **Modes d'honoraires** (Paramètres →
+Fallkasten → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
+Une valeur saisie à la main hors de la liste est signalée par le contrôle des propriétés. À côté : **taux_horaire** et
+**montant_forfait** (nombres, € HT).
 
 **Avocat par défaut** (Paramètres → Fallkasten → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.

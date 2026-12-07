@@ -78,7 +78,8 @@ Un acte est un dossier `Actes/<acte>/` (_Acte.md + Bordereau des pièces.md + Co
 | ~~`numdos_legacy`~~ | texte (`"20170371"`) | I | **retiré du schéma** | Ancien numéro REDACTES : la valeur reste dans les notes importées mais n'est plus écrite, contrôlée ni lue (toujours égale à `numero_dossier`). |
 | `clients_associes`, `autres_adverses`, `tiers` | listes de liens | H | actuel | Parties multiples (140 dossiers multi-clients). Vides : `[]`. Choisis dans l'annuaire (bouton de la ligne dans le panneau Propriétés, ou commande « Dossier : choisir … ») : Clients, Parties adverses, Experts et intervenants. |
 | `avocat_charge` | lien (`"[[Me Martin]]"`) | H | actuel | Avocat du cabinet en charge : fiche de `40 Personnes/Avocats`, choisie comme ci-dessus ; « Nouveau dossier » y met l'avocat du réglage « Avocat par défaut ». ← `INICOL` (initiales, à faire correspondre à une fiche) |
-| `mode_honoraires` / `taux_horaire` | `horaire` `forfait` `aj` / nombre (€ HT) | H | actuel | Mode d'honoraires (anciennement `honoraires`) et taux horaire. ← `AJUR` / `ZONELIBRE` |
+| `mode_honoraires` | valeur de la liste du réglage « Modes d'honoraires » (par défaut `Horaire`, `Forfait`, `Aide Juridictionnelle`) | H | actuel | Mode d'honoraires (anciennement `honoraires`) ; une valeur hors de la liste est signalée. Choix : bouton de la ligne dans le panneau Propriétés ou commande « Dossier : choisir le mode d'honoraires… ». ← `AJUR` (texte libre dans REDACTES) |
+| `taux_horaire` / `montant_forfait` | nombre (€ HT) | H | actuel | Taux horaire (honoraires au temps passé) / montant du forfait. ← `AJUR` (« 200 ht », « FO 2000 HT ») |
 | `aj_numero` | texte | H | actuel | N° de décision d'aide juridictionnelle. ← `BUFDOS` |
 | `cote_archive` | texte | H | actuel | Cote d'archive (dossiers clos repris). ← `COTARCH` |
 

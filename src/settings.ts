@@ -27,6 +27,8 @@ export interface LcmSettings extends Arborescence {
   importDoneSubfolder: string;
   /** Fiche de 40 Personnes/Avocats proposée comme `avocat_charge` des nouveaux dossiers (nom de la fiche ; vide = aucune). */
   avocatParDefaut: string;
+  /** Valeurs proposées pour `mode_honoraires` des dossiers, une par ligne. */
+  modesHonoraires: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
   paused: boolean;
   /** Masquer Nouvelle note / Nouveau dossier / Modifier l'ordre de tri au-dessus de l'explorateur (voir ui/explorer-css.ts). */
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   importFolder: "EXPORT",
   importDoneSubfolder: "Importés",
   avocatParDefaut: "",
+  modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
   paused: false,
   hideNavButtons: false,
   hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
@@ -76,6 +79,11 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookCalendarSync: true,
   outlookCalendarName: "Fallkasten",
 };
+
+/** Lignes non vides d'un réglage « une valeur par ligne », sans doublon. (fonction pure, testée) */
+export function settingLines(text: string): string[] {
+  return [...new Set(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
+}
 
 /**
  * Réglages lus dans data.json : clés connues seulement (les anciennes disparaissent), valeurs par défaut pour les
@@ -160,6 +168,16 @@ export class LcmSettingTab extends PluginSettingTab {
           void pick(n);
         });
         t.onChange((v) => void pick(v));
+      });
+    new Setting(containerEl)
+      .setName("Modes d'honoraires")
+      .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
+      .addTextArea((t) => {
+        t.inputEl.rows = 4;
+        t.setValue(s.modesHonoraires).onChange(async (v) => {
+          s.modesHonoraires = v;
+          await save();
+        });
       });
 
     new Setting(containerEl).setName("Export des actes").setHeading();

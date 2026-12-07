@@ -1,17 +1,19 @@
-import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
 import { caseOfPath } from "./agenda";
 import { NewPersonModal } from "./annuaire";
 import { notesIn, sourceFolder } from "./dossier";
 import { appLocale } from "./locale";
-import type { FieldDef } from "./schema";
+import { SCHEMA, type FieldDef } from "./schema";
+import { settingLines } from "./settings";
 
 /**
- * Choix de personnes pour les propriétés de `_Dossier.md` qui renvoient à l'annuaire : clients associés, autres
- * parties adverses, tiers, avocat en charge. La liste proposée vient de la rubrique de `40 Personnes` correspondante.
+ * Choix de personnes pour les propriétés de `_Dossier.md` qui renvoient à l'annuaire : client, partie adverse,
+ * avocat adverse, clients associés, autres parties adverses, tiers, avocat en charge. La liste proposée vient de la rubrique de `40 Personnes` correspondante.
  * Points d'entrée : bouton sur la ligne de la propriété dans le panneau Propriétés (ui/person-picker-buttons.ts) et
  * commandes « Dossier : choisir … » (actions/commands.ts).
- * Valeurs écrites : liens « [[Nom de la fiche]] » (liste, ou un seul lien pour l'avocat en charge).
+ * Valeurs écrites : liens « [[Nom de la fiche]] » (liste, ou un seul lien) ; pour la partie adverse, un nom sans fiche
+ * (texte simple, accepté par le schéma) reste du texte.
  */
 
 export interface PersonPicker {
@@ -24,9 +26,14 @@ export interface PersonPicker {
   multiple: boolean;
   /** Propriété du dossier dont la personne est exclue de la liste (déjà rattachée autrement : client, partie adverse). */
   exclude?: string;
+  /** Un nom sans fiche (texte simple) est accepté et gardé tel quel (partie adverse). */
+  allowText?: boolean;
 }
 
 export const DOSSIER_PERSON_PICKERS: PersonPicker[] = [
+  { key: "client", label: "Client", from: "clients", multiple: false },
+  { key: "partie_adverse", label: "Partie adverse", from: "adverses", multiple: false, allowText: true },
+  { key: "avocat_adverse", label: "Avocat adverse", from: "avocats", multiple: false },
   { key: "clients_associes", label: "Clients associés", from: "clients", multiple: true, exclude: "client" },
   { key: "autres_adverses", label: "Autres parties adverses", from: "adverses", multiple: true, exclude: "partie_adverse" },
   { key: "tiers", label: "Tiers", from: "intervenants", multiple: true },
@@ -50,10 +57,13 @@ export function chosenNames(value: unknown): string[] {
   return [...new Set(list.map((x) => linkTargetName(String(x))).filter(Boolean))];
 }
 
-/** Valeur à écrire : liste de liens, ou un seul lien (vide si aucun). (fonction pure, testée) */
-export function pickedValue(names: string[], multiple: boolean): string[] | string {
-  const links = names.map((n) => `[[${n}]]`);
-  return multiple ? links : links[0] ?? "";
+/**
+ * Valeur à écrire : liste de liens, ou un seul lien (vide si aucun). `isCard` : le nom a une fiche ; sinon, si
+ * `allowText`, il est écrit en texte simple (partie adverse sans fiche). (fonction pure, testée)
+ */
+export function pickedValue(names: string[], multiple: boolean, allowText = false, isCard: (name: string) => boolean = () => true): string[] | string {
+  const values = names.map((n) => (allowText && !isCard(n) ? n : `[[${n}]]`));
+  return multiple ? values : values[0] ?? "";
 }
 
 /** Noms proposés : fiches de la rubrique, sans celle déjà rattachée par `exclude`, ni doublon ; triés. (fonction pure, testée) */
@@ -122,7 +132,7 @@ class PersonPickerModal extends Modal {
   }
 
   private async save(): Promise<void> {
-    const value = pickedValue(this.selected, this.picker.multiple);
+    const value = pickedValue(this.selected, this.picker.multiple, !!this.picker.allowText, (n) => this.names.includes(n));
     try {
       await this.plugin.app.fileManager.processFrontMatter(this.note, (fm: Record<string, unknown>) => {
         fm[this.picker.key] = value;
@@ -152,4 +162,48 @@ export function openPersonPicker(plugin: FallkastenPlugin, note: TFile, key: str
   const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
   const names = candidateNames(notesIn(plugin.app, sourceFolder(plugin.settings, picker.from)), picker.exclude ? fm[picker.exclude] : undefined);
   new PersonPickerModal(plugin, note, picker, names, chosenNames(fm[key])).open();
+}
+
+// ---------------------------------------------------------------- valeurs d'une liste des réglages (mode_honoraires…)
+
+/** Propriété de `_Dossier.md` choisie dans une liste des réglages (champ `valuesSetting` du schéma). */
+export interface ValuePicker {
+  key: string;
+  label: string;
+}
+
+export const DOSSIER_VALUE_PICKERS: ValuePicker[] = [{ key: "mode_honoraires", label: "Mode d'honoraires" }];
+
+const NONE = "(aucun)";
+
+/** Choix d'une valeur dans la liste, ou « (aucun) » pour vider la propriété. */
+class ValuePickerModal extends SuggestModal<string> {
+  constructor(app: App, private values: string[], private onPick: (v: string) => void) {
+    super(app);
+    this.setPlaceholder("Choisir…");
+  }
+  getSuggestions(query: string): string[] {
+    const q = query.toLowerCase().trim();
+    return [...this.values, NONE].filter((v) => !q || v.toLowerCase().includes(q));
+  }
+  renderSuggestion(v: string, el: HTMLElement): void {
+    el.setText(v);
+    if (v === NONE) el.addClass("lcm-muted");
+  }
+  onChooseSuggestion(v: string): void {
+    this.onPick(v === NONE ? "" : v);
+  }
+}
+
+/** Ouvre le choix d'une valeur (liste du réglage du champ) pour une propriété de `_Dossier.md`. */
+export function openValuePicker(plugin: FallkastenPlugin, note: TFile, key: string): void {
+  const setting = SCHEMA.dossier[key]?.valuesSetting;
+  if (!setting) return;
+  const values = settingLines(plugin.settings[setting]);
+  if (!values.length) return void new Notice("Liste vide : complète-la dans les réglages du plugin (Dossiers).");
+  new ValuePickerModal(plugin.app, values, (v) => {
+    void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+      fm[key] = v;
+    });
+  }).open();
 }

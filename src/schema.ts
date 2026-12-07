@@ -19,6 +19,9 @@ export interface FieldDef {
   values?: string[];
   /** Enum : true = valeurs libres acceptées en plus de la liste. */
   open?: boolean;
+  /** Valeurs proposées lues dans un réglage (une par ligne), pas dans le schéma : contrôlées par checks.ts, choisies par
+   * src/person-picker.ts (ex. mode_honoraires ← réglage « Modes d'honoraires »). */
+  valuesSetting?: "modesHonoraires";
   /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
   from?: "people" | "clients" | "adverses" | "avocats" | "intervenants" | "courts" | "actions";
   default?: string | number | boolean | string[] | number[];
@@ -262,8 +265,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     autres_adverses: h("list", { from: "adverses", default: [] }), // liens vers les autres parties adverses
     tiers: h("list", { from: "intervenants", default: [] }), // liens vers les autres intervenants (experts, notaires…)
     avocat_charge: h("link", { from: "avocats" }), // lien vers la fiche de l'avocat du cabinet en charge (40 Personnes/Avocats)
-    mode_honoraires: h("enum", { values: ["horaire", "forfait", "aj"] }),
+    mode_honoraires: h("enum", { open: true, valuesSetting: "modesHonoraires" }), // liste du réglage « Modes d'honoraires »
     taux_horaire: h("number"), // € HT
+    montant_forfait: h("number"), // € HT (honoraires au forfait)
     aj_numero: h("text"), // n° de décision d'aide juridictionnelle
     cote_archive: h("text"), // cote d'archive (dossiers clos repris)
     tags: TAGS,
