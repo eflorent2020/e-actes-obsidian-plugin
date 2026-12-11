@@ -1,4 +1,4 @@
-# Fallkasten : conversion d'un .docx en PDF par Microsoft Word (export des actes, src/export/pdf.ts).
+# e-actes.app : conversion d'un .docx en PDF par Microsoft Word (export des actes, src/export/pdf.ts).
 # Usage : powershell -File word-pdf.ps1 -In <fichier.docx> -Out <fichier.pdf>
 # Ouvre le document en lecture seule dans une instance de Word invisible, l'enregistre en PDF, ferme le document.
 # Word n'est quitté que s'il n'a pas d'autre document ouvert (une instance déjà utilisée n'est pas fermée).

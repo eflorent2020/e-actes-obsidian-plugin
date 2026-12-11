@@ -1,7 +1,7 @@
 import { Notice, normalizePath } from "obsidian";
 import { AgendaItem, ensureFolder } from "../agenda";
 import { buildIcs } from "../ics";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 
 /** Chemin absolu (hors du coffre) : « C:\… », « /… » ou « \\serveur\… ». (fonction pure, testée) */
 export const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:[\\/]|\/|\\\\)/.test(p);
@@ -10,7 +10,7 @@ export const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:[\\/]|\/|\\\\)
 export class IcsExport {
   private last = "";
 
-  constructor(private plugin: FallkastenPlugin) {}
+  constructor(private plugin: EActesPlugin) {}
 
   async run(items: AgendaItem[], manual: boolean): Promise<void> {
     const s = this.plugin.settings;

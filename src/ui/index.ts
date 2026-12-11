@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 import type { UiContext, UiFeature } from "./feature";
 import { ContextMenu } from "./context-menu";
 import { ExplorerCss } from "./explorer-css";
@@ -26,14 +26,14 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
 /**
  * Interface du plugin dans Obsidian : pause / reprise et retouches de l'interface d'Obsidian.
  *
- *   context-menu.ts      clic droit : section Fallkasten, entrées natives masquées, séparateurs
+ *   context-menu.ts      clic droit : section e-actes.app, entrées natives masquées, séparateurs
  *   explorer-css.ts      boutons natifs et fichiers masqués dans l'explorateur (CSS)
  *   folder-icons.ts      icônes à la place des numéros des dossiers racine
  *   folder-views.ts      dossiers des catalogues (actions, délais) : contenu masqué, clic = vue .base, « Nouveau … »
  *   catalogue-note-bar.ts  note d'un catalogue : barre retour à la liste / « Supprimer … »
  *   case-view.ts         « 10 Dossiers » : tri Z→A, dossier ouvert, œil, repli
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
- *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche ; Paramètres → onglet Fallkasten, Aide (?) → guide
+ *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche ; Paramètres → onglet e-actes.app, Aide (?) → guide
  *   guide-modal.ts       guide utilisateur (GUIDE_UTILISATEUR.md) dans une fenêtre (bouton Aide ?)
  *   properties-fold.ts   propriétés repliées (Alt+P)
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
@@ -57,7 +57,7 @@ export class UiControl implements UiContext {
   readonly propertiesFold: PropertiesFold;
   private readonly features: UiFeature[];
 
-  constructor(readonly plugin: FallkastenPlugin) {
+  constructor(readonly plugin: EActesPlugin) {
     const cases = new CaseView(this);
     this.propertiesFold = new PropertiesFold(this);
     this.features = [
@@ -117,7 +117,7 @@ export class UiControl implements UiContext {
     s.paused = !s.paused;
     await this.plugin.saveSettings();
     await this.onPauseChanged();
-    new Notice(s.paused ? "⏸ Fallkasten en pause : menus, bandeaux, synchronisation et rappels suspendus." : "▶ Fallkasten repris.");
+    new Notice(s.paused ? "⏸ e-actes.app en pause : menus, bandeaux, synchronisation et rappels suspendus." : "▶ e-actes.app repris.");
   }
 
   /** Section « Interface » des réglages (rien si l'interface est désactivée dans le code). */

@@ -1,7 +1,7 @@
 import { AgendaItem, isActive } from "../agenda";
 import { diffDays, todayISO } from "../dates";
 import { pendingCount } from "../mail";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 
 /** Texte de la barre d'état : retards, échéances de la semaine, courriels à envoyer. (fonction pure, testée) */
 export function statusSummary(items: AgendaItem[], today: string, pendingMails: number): { text: string; late: number } {
@@ -22,7 +22,7 @@ export function statusSummary(items: AgendaItem[], today: string, pendingMails: 
 export class StatusBar {
   private el: HTMLElement;
 
-  constructor(private plugin: FallkastenPlugin) {
+  constructor(private plugin: EActesPlugin) {
     this.el = plugin.addStatusBarItem();
     this.el.addClass("lcm-status");
     this.el.onclick = () => void plugin.activateView();
@@ -30,7 +30,7 @@ export class StatusBar {
 
   update(items: AgendaItem[]): void {
     if (this.plugin.ui.paused) {
-      this.el.setText("⏸ Fallkasten en pause");
+      this.el.setText("⏸ e-actes.app en pause");
       this.el.toggleClass("lcm-status-late", false);
       this.el.setAttr("aria-label", "Plugin en pause : commande « Mettre en pause / reprendre le plugin »");
       return;

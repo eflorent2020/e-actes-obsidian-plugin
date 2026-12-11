@@ -35,7 +35,7 @@ const DOC_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 const CORE = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-<dc:title></dc:title><dc:creator>Fallkasten</dc:creator>
+<dc:title></dc:title><dc:creator>e-actes.app</dc:creator>
 </cp:coreProperties>`;
 
 // A4 (11906 × 16838 twips), marges 2,5 cm (1417)

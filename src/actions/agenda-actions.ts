@@ -7,7 +7,7 @@ import { procFolderFromLink, procOfPath } from "../procedure";
 import { casePieces } from "../bordereau";
 import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { CORRESPONDANCE_DE_L_ECHEANCE, PIECES_DE_L_ECHEANCE, withLinkedView } from "../vues-liees";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "../vocabulaire";
 
 /**
@@ -16,30 +16,30 @@ import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "../vocabulaire";
  */
 
 /** Élément d'agenda de la note active, ou null. */
-export function activeItem(plugin: FallkastenPlugin): AgendaItem | null {
+export function activeItem(plugin: EActesPlugin): AgendaItem | null {
   const f = plugin.app.workspace.getActiveFile();
   return f ? collectItems(plugin.app, plugin.settings).find((i) => i.file.path === f.path) ?? null : null;
 }
 
 /** Dossier de la note active, ou null. */
-export function activeCase(plugin: FallkastenPlugin): string | null {
+export function activeCase(plugin: EActesPlugin): string | null {
   const f = plugin.app.workspace.getActiveFile();
   return f ? caseOfPath(f.path, plugin.settings) : null;
 }
 
-export function newEcheance(plugin: FallkastenPlugin): void {
+export function newEcheance(plugin: EActesPlugin): void {
   new EcheanceModal(plugin, activeCase(plugin)).open();
 }
 
 /** Depuis une note d'une procédure : cette procédure ; sinon la procédure par défaut du dossier (obligatoire). */
-export function newAudience(plugin: FallkastenPlugin): void {
+export function newAudience(plugin: EActesPlugin): void {
   const f = plugin.app.workspace.getActiveFile();
   const inProc = f ? procOfPath(f.path, plugin.settings) : null;
   new AudienceModal(plugin, inProc ? { caseFolder: inProc.caseFolder, procFolder: inProc.procFolder } : { caseFolder: activeCase(plugin) }).open();
 }
 
 /** Échéance → `fait` (avec `fait_le`), audience → `tenue`. */
-export async function markDone(plugin: FallkastenPlugin, it: AgendaItem): Promise<void> {
+export async function markDone(plugin: EActesPlugin, it: AgendaItem): Promise<void> {
   await plugin.app.fileManager.processFrontMatter(it.file, (f: Record<string, unknown>) => {
     if (it.kind === "echeance") {
       f.statut = STATUT_ECHEANCE.FAIT;
@@ -53,7 +53,7 @@ export async function markDone(plugin: FallkastenPlugin, it: AgendaItem): Promis
 }
 
 /** L'utilisateur confirme une date calculée (`date_a_verifier: false`). */
-export async function confirmDate(plugin: FallkastenPlugin, it: AgendaItem): Promise<void> {
+export async function confirmDate(plugin: EActesPlugin, it: AgendaItem): Promise<void> {
   await plugin.app.fileManager.processFrontMatter(it.file, (f: Record<string, unknown>) => {
     f.date_a_verifier = false;
   });
@@ -62,7 +62,7 @@ export async function confirmDate(plugin: FallkastenPlugin, it: AgendaItem): Pro
 }
 
 /** Renvoi : nouvelle audience (renvoi_de) puis l'ancienne passe à `renvoyée` avec `renvoi_au`. */
-export function renvoi(plugin: FallkastenPlugin, it: AgendaItem): void {
+export function renvoi(plugin: EActesPlugin, it: AgendaItem): void {
   new AudienceModal(
     plugin,
     {
@@ -134,7 +134,7 @@ function correspondanceCandidates(app: App, casesFolder: string, caseFolder: str
  * « Ajouter une correspondance / une pièce » à une échéance : choisit un élément existant du dossier, pose le lien
  * retour (`echeance`) sur sa note, et garantit la section (base) correspondante dans la note d'échéance.
  */
-export function addEcheanceElement(plugin: FallkastenPlugin, it: AgendaItem, kind: "correspondance" | "piece"): void {
+export function addEcheanceElement(plugin: EActesPlugin, it: AgendaItem, kind: "correspondance" | "piece"): void {
   const { app, settings: s } = plugin;
   if (!it.caseFolder) {
     new Notice("Échéance hors dossier : aucune pièce/correspondance de dossier à lier.");

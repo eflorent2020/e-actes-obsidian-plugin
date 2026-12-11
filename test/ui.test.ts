@@ -130,7 +130,7 @@ test("clic sur un dossier d'acte : sa note _Acte.md ; autres dossiers : rien", (
   assert.equal(acteNoteOfFolder("Ailleurs/2025-022/Actes/x", DS), null);
 });
 
-test("clic droit : un seul séparateur de chaque côté de la section Fallkasten, aucun du côté où il n'y a rien", () => {
+test("clic droit : un seul séparateur de chaque côté de la section e-actes.app, aucun du côté où il n'y a rien", () => {
   // entrées natives avant et après, sans séparateur : un de chaque côté
   assert.deepEqual(separatorFix(["native", "own", "own", "native"]), { remove: [], insertBefore: [1, 3] });
   // séparateurs en trop retirés, un seul reposé

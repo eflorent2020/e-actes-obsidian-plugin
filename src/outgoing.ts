@@ -1,5 +1,5 @@
 import { TFile } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import type { Anomaly } from "./checks";
 import { caseOfPath } from "./agenda";
 import { extractMessage, extractSubject, hasMessageSection, isSent } from "./mail";
@@ -25,7 +25,7 @@ export function outgoingProblems(content: string): string[] {
 }
 
 /** Recopie l'objet dans la propriété ; renvoie les anomalies des courriels non envoyés. */
-export async function syncOutgoing(plugin: FallkastenPlugin): Promise<Anomaly[]> {
+export async function syncOutgoing(plugin: EActesPlugin): Promise<Anomaly[]> {
   const { app, settings } = plugin;
   const anomalies: Anomaly[] = [];
   for (const f of app.vault.getMarkdownFiles()) {
@@ -52,7 +52,7 @@ export async function syncOutgoing(plugin: FallkastenPlugin): Promise<Anomaly[]>
   return anomalies;
 }
 
-async function mirror(plugin: FallkastenPlugin, f: TFile, subject: string): Promise<void> {
+async function mirror(plugin: EActesPlugin, f: TFile, subject: string): Promise<void> {
   try {
     await plugin.app.fileManager.processFrontMatter(f, (x: Record<string, unknown>) => {
       x.objet = subject;

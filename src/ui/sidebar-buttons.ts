@@ -9,7 +9,7 @@ import { openUserGuide } from "./guide-modal";
  *  - bouclier : pause / reprise du plugin ;
  *  - robot : ouvre / ferme le panneau de Claudian (claudian.ts). Disponible aussi en pause.
  * Deux boutons natifs de cette zone sont détournés (en pause ou API absente : comportement natif intact) :
- *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet Fallkasten (API interne app.setting) ;
+ *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet e-actes.app (API interne app.setting) ;
  *  - Aide (?) : ouvre le guide utilisateur du plugin (guide-modal.ts) au lieu de l'aide d'Obsidian.
  */
 
@@ -58,7 +58,7 @@ export class SidebarButtons implements UiFeature {
     const paused = this.ctx.plugin.ui.paused;
     btn.empty();
     setIcon(btn, paused ? PAUSE_ICON.paused : PAUSE_ICON.active);
-    btn.setAttr("aria-label", paused ? "Fallkasten en pause : cliquer pour reprendre" : "Fallkasten actif : cliquer pour mettre en pause");
+    btn.setAttr("aria-label", paused ? "e-actes.app en pause : cliquer pour reprendre" : "e-actes.app actif : cliquer pour mettre en pause");
     btn.toggleClass("is-paused", paused);
   }
 
@@ -91,7 +91,7 @@ export class SidebarButtons implements UiFeature {
   }
 
   /**
-   * Clic sur l'icône native Paramètres : ouvre les réglages sur l'onglet Fallkasten. Écoute en capture sur la
+   * Clic sur l'icône native Paramètres : ouvre les réglages sur l'onglet e-actes.app. Écoute en capture sur la
    * zone (avant le gestionnaire d'Obsidian, posé sur le bouton) ; bouton retrouvé à chaque clic (redessinage,
    * changement de langue). En pause, ou API interne absente : le clic natif suit son cours (réglages généraux).
    */

@@ -13,7 +13,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
                      metadataCache / vault events (debounce)
                                      ▼
                               plugin : sync()  ──▶ propriétés P (prochaine_audience, prochain_rappel…)
-                                     │          ──▶ agenda.ics (racine), calendrier Outlook « Fallkasten », rappels ; tableau de bord Agenda.base (onglet)
+                                     │          ──▶ agenda.ics (racine), calendrier Outlook « e-actes.app », rappels ; tableau de bord Agenda.base (onglet)
                                      │          ──▶ Outlook : brouillon pré-rempli ; envoi constaté → envoye: true
                                      ▼
                          index SQLite (sql.js) [prévu]  ──▶ requêtes/agrégats (soldes, relances)
@@ -46,7 +46,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `context-menu.ts` : présentation du clic droit des fichiers et dossiers, en un seul module — section « Fallkasten »
+  - `context-menu.ts` : présentation du clic droit des fichiers et dossiers, en un seul module — section « e-actes.app »
     (titre, placement en haut ; ses entrées viennent de `actions/file-menu.ts`), masquage par règle fixe des entrées
     d'Obsidian (restent `KEPT_NATIVE` FR / EN et « Supprimer » dans « 10 Dossiers » et « 00 A classer », pas sur ces dossiers eux-mêmes (`keepsNativeDelete`) ; séparateurs jamais retirés), puis,
     menu dessiné, un séparateur `.menu-separator` de chaque côté de la section (`separatorFix`) ; menu de l'éditeur
@@ -70,7 +70,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     partie adverse → `_Dossier.md`, puis volet de gauche ouvert et affaire dépliée : `expandFolder`), œil ;
   - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ; deux boutons natifs
     de cette zone détournés (capture du clic ; en pause ou API absente : comportement natif) : Paramètres (engrenage,
-    icône `lucide-settings`) → réglages sur l'onglet Fallkasten (API interne `app.setting`) ; Aide (?, icône `help`) →
+    icône `lucide-settings`) → réglages sur l'onglet e-actes.app (API interne `app.setting`) ; Aide (?, icône `help`) →
     guide utilisateur du plugin dans une fenêtre (`guide-modal.ts`, GUIDE_UTILISATEUR.md lu par l'adaptateur du coffre,
     rendu par MarkdownRenderer) ;
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
@@ -204,7 +204,7 @@ src/
                        (programmes externes), paths.ts (chemins sur le disque)
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
-  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « Fallkasten »), case-menu.ts (clic droit
+  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « e-actes.app »), case-menu.ts (clic droit
                        dans un dossier : un menu par zone — racine, Actes, Agenda, Correspondance, Facturation, Notes,
                        Pièces, Procédures ; caseZoneOf + ZONE_MENUS),
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)

@@ -4,7 +4,7 @@ type: documentation
 
 # Délais de procédure
 
-Ce catalogue alimente le calcul automatique des échéances du plugin **Fallkasten** (commande « Nouvelle échéance » → « Calculer »).
+Ce catalogue alimente le calcul automatique des échéances du plugin **e-actes.app** (commande « Nouvelle échéance » → « Calculer »).
 
 > [!warning] Catalogue indicatif, à vérifier et à compléter
 > Vérifie chaque ligne avant de t'en servir (Légifrance, version en vigueur). Les lignes dont le fondement est marqué `À VÉRIFIER` n'ont pas été contrôlées. Toute date calculée est créée avec `date_a_verifier: true` jusqu'à confirmation.

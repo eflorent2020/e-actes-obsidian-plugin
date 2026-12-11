@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="t d">
-  <title id="t">Fallkasten</title>
-  <desc id="d">Fallkasten logo: a case file drawer holding a balance scale, next to the name Fallkasten and the tagline "Case management for law firms, inside Obsidian".</desc>
+  <title id="t">e-actes.app</title>
+  <desc id="d">e-actes.app logo: a case file drawer holding a balance scale, next to the name e-actes.app and the tagline "Case management for law firms, inside Obsidian".</desc>
   <style>
     .bg { fill: #f6f4ef; }
     .ink { fill: #1f2a37; }
@@ -23,7 +23,7 @@
 
   <rect class="bg" width="1200" height="320" rx="24"/>
 
-  <!-- emblem: a case file drawer (Fallkasten) holding a balance scale -->
+  <!-- emblem: a case file drawer holding a balance scale -->
   <g transform="translate(96 56)">
     <!-- files sticking out of the drawer -->
     <rect class="paper stroke-ink" x="34" y="18" width="140" height="84" rx="6" stroke-width="5"/>
@@ -43,7 +43,7 @@
   </g>
 
   <!-- name and tagline -->
-  <text class="ink" x="360" y="168" font-size="96" font-weight="700" letter-spacing="-2">Fallkasten</text>
+  <text class="ink" x="360" y="168" font-size="96" font-weight="700" letter-spacing="-2">e-actes.app</text>
   <text class="muted" x="364" y="222" font-size="30">Case management for law firms, inside Obsidian</text>
   <rect class="accent" x="364" y="246" width="88" height="6" rx="3"/>
 </svg>

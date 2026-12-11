@@ -1,9 +1,9 @@
 import { App, Modal, Notice, requestUrl } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { PluginManager, pluginManager } from "./core/obsidian-internals";
 
 /**
- * Dépendances de Fallkasten : Claudian (assistant) et Templater (modèles d'actes).
+ * Dépendances de e-actes.app : Claudian (assistant) et Templater (modèles d'actes).
  *
  * Obsidian n'a pas de mécanisme de dépendance entre plugins : on le simule ici, dans un module générique
  * (liste DEPENDENCIES ; ajouter une dépendance = une ligne, sans toucher au reste du plugin).
@@ -89,7 +89,7 @@ export class DependencyManager {
   private notices: Notice[] = [];
   private modal: DependencyModal | null = null;
 
-  constructor(private plugin: FallkastenPlugin) {}
+  constructor(private plugin: EActesPlugin) {}
 
   private get app(): App {
     return this.plugin.app;
@@ -110,7 +110,7 @@ export class DependencyManager {
     const rows = this.states();
     if (!installPlan(rows).length) return;
     for (const { dep, state } of rows) {
-      if (state !== "ready") await this.plugin.log("warn", "dependencies", `${dep.name} : ${stateLabel(state)} (dépendance de Fallkasten)`);
+      if (state !== "ready") await this.plugin.log("warn", "dependencies", `${dep.name} : ${stateLabel(state)} (dépendance de e-actes.app)`);
     }
     this.startWatch();
     this.modal = new DependencyModal(this.app, rows, () => this.confirm(), () => this.warnRemaining());
@@ -131,7 +131,7 @@ export class DependencyManager {
         await this.run(dep, action);
       } catch (e) {
         await this.plugin.log("error", "dependencies", `installation / activation de ${dep.name} impossible`, e);
-        new Notice(`Fallkasten : ${dep.name} — ${(e as Error).message}`);
+        new Notice(`e-actes.app : ${dep.name} — ${(e as Error).message}`);
       }
     }
   }
@@ -187,7 +187,7 @@ export class DependencyManager {
     this.hideNotices();
     for (const { dep, state } of this.states()) {
       if (state === "ready") continue;
-      const n = new Notice(`⚠ Fallkasten nécessite le plugin ${dep.name} (${stateLabel(state)}).\nCliquer pour ouvrir sa page dans la boutique et l'installer.`, 0);
+      const n = new Notice(`⚠ e-actes.app nécessite le plugin ${dep.name} (${stateLabel(state)}).\nCliquer pour ouvrir sa page dans la boutique et l'installer.`, 0);
       n.messageEl.onclick = () => window.open(storeUri(dep.id));
       this.notices.push(n);
     }
@@ -223,7 +223,7 @@ export class DependencyManager {
     this.modal?.close();
     this.modal = null;
     await this.plugin.log("info", "dependencies", "dépendances opérationnelles (Claudian, Templater)");
-    new Notice("Fallkasten : les dépendances (Claudian, Templater) sont opérationnelles.");
+    new Notice("e-actes.app : les dépendances (Claudian, Templater) sont opérationnelles.");
   }
 }
 
@@ -241,7 +241,7 @@ class DependencyModal extends Modal {
     c.empty();
     c.createEl("h2", { text: "Dépendances requises" });
     c.createEl("p", {
-      text: "Fallkasten utilise les plugins Claudian (assistant) et Templater (modèles d'actes). Rien n'est bloqué : l'agenda, les rappels et les contrôles fonctionnent même sans eux.",
+      text: "e-actes.app utilise les plugins Claudian (assistant) et Templater (modèles d'actes). Rien n'est bloqué : l'agenda, les rappels et les contrôles fonctionnent même sans eux.",
     });
     const t = c.createEl("table", { cls: "lcm-diagnostic" });
     const head = t.createEl("tr");

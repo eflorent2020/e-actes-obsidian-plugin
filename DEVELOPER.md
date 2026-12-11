@@ -2,7 +2,7 @@
 
 ## Vérification des API Obsidian (`npm run check-obsidian`)
 
-Dans un terminal, depuis le dossier du plugin (`.obsidian/plugins/fallkasten`) :
+Dans un terminal, depuis le dossier du plugin (`.obsidian/plugins/e-actes`) :
 
 | Commande | Ce qui est vérifié |
 |---|---|

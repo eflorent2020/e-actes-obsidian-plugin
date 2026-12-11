@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { createUniqueFile, inFolder, sanitizeFileName } from "./agenda";
 import { acteOfPath } from "./bordereau";
 import { linkPathOf } from "./checks";
@@ -166,7 +166,7 @@ export class NewModeleModal extends Modal {
   private nature = "";
   private acteType = "";
 
-  constructor(private plugin: FallkastenPlugin) {
+  constructor(private plugin: EActesPlugin) {
     super(plugin.app);
   }
 
@@ -251,7 +251,7 @@ class ModelePickerModal extends SuggestModal<TFile> {
 
 /** Confirmation : le corps de l'acte va être remplacé (propriétés conservées). */
 class ConfirmApplyModal extends Modal {
-  constructor(private plugin: FallkastenPlugin, private acte: TFile, private acteName: string, private modele: TFile, private values: Record<string, string>) {
+  constructor(private plugin: EActesPlugin, private acte: TFile, private acteName: string, private modele: TFile, private values: Record<string, string>) {
     super(plugin.app);
   }
   onOpen(): void {
@@ -294,7 +294,7 @@ class ConfirmApplyModal extends Modal {
 }
 
 /** Assistant : choix d'un modèle puis confirmation (déclenché par l'utilisateur : outil « baguette » ou commande). */
-export function openActeWizard(plugin: FallkastenPlugin, acte: TFile): void {
+export function openActeWizard(plugin: EActesPlugin, acte: TFile): void {
   const s = plugin.settings;
   const modeles = listModeles(plugin.app, s);
   if (!modeles.length) {
@@ -309,7 +309,7 @@ export function openActeWizard(plugin: FallkastenPlugin, acte: TFile): void {
 }
 
 /** Applique le modèle : remplace le corps, garde le frontmatter, pose le lien facultatif `modele` ; signale les variables non résolues. */
-export async function applyModele(plugin: FallkastenPlugin, acte: TFile, modele: TFile, values: Record<string, string>): Promise<void> {
+export async function applyModele(plugin: EActesPlugin, acte: TFile, modele: TFile, values: Record<string, string>): Promise<void> {
   try {
     const [noteMd, templateMd] = await Promise.all([plugin.app.vault.read(acte), plugin.app.vault.read(modele)]);
     const r = withTemplateBody(noteMd, templateMd, values);
@@ -328,7 +328,7 @@ export async function applyModele(plugin: FallkastenPlugin, acte: TFile, modele:
 }
 
 /** Remet la vue liée « Actes liés » dans les modèles existants (commande « Mettre à jour les vues liées » ; jamais automatiquement). */
-export async function updateModeleViews(plugin: FallkastenPlugin): Promise<{ changed: number; total: number }> {
+export async function updateModeleViews(plugin: EActesPlugin): Promise<{ changed: number; total: number }> {
   let changed = 0,
     total = 0;
   for (const f of listModeles(plugin.app, plugin.settings)) {

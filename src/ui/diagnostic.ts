@@ -1,5 +1,5 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
 import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
@@ -79,12 +79,12 @@ const PROBES: Probe[] = [
   },
   {
     id: "drawer.vault-actions",
-    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet Fallkasten",
+    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet e-actes.app",
     run: () => (document.querySelector(".workspace-drawer-vault-actions") ? "ok" : ["absent", "boutons placés dans le ruban à la place"]),
   },
   {
     id: "setting.openTabById",
-    feature: "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet Fallkasten",
+    feature: "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet e-actes.app",
     run: (app) => {
       if (!hasSettingsModal(app)) return ["absent", "l'icône ouvre les réglages généraux d'Obsidian"];
       const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
@@ -227,7 +227,7 @@ export function runProbes(app: App): ProbeResult[] {
 export class UiDiagnostic {
   private reportedProperties = false;
 
-  constructor(private plugin: FallkastenPlugin) {}
+  constructor(private plugin: EActesPlugin) {}
 
   register(): void {
     const p = this.plugin;
@@ -256,7 +256,7 @@ export class UiDiagnostic {
     if (absent.length) {
       for (const r of absent) await this.plugin.log("warn", "diagnostic", `Obsidian ${apiVersion} : ${r.id} absent → ${r.feature}${r.detail ? ` (${r.detail})` : ""}`);
       const n = new Notice(
-        `⚠ Fallkasten : Obsidian ${apiVersion} a changé, ${absent.length} fonction(s) de l'interface ne marche(nt) plus :\n` +
+        `⚠ e-actes.app : Obsidian ${apiVersion} a changé, ${absent.length} fonction(s) de l'interface ne marche(nt) plus :\n` +
           absent.map((r) => `• ${r.feature}`).join("\n") +
           "\nCliquer pour le détail.",
         0

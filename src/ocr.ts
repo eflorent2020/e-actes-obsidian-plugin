@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath, requestUrl } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { pieceMainFile } from "./mail";
 import { pieceFileChoices } from "./pieces";
 import { PIECE_NOTE } from "./schema";
@@ -73,7 +73,7 @@ interface ConvertResult {
 }
 
 /** Convertit un fichier en Markdown par l'API ; lève une Error au message lisible en cas d'échec. */
-export async function convertToMarkdown(plugin: FallkastenPlugin, file: TFile): Promise<ConvertResult> {
+export async function convertToMarkdown(plugin: EActesPlugin, file: TFile): Promise<ConvertResult> {
   const key = plugin.settings.ocrApiKey.trim();
   if (!key) throw new Error(ERROR_MESSAGES.API_KEY_MISSING);
   if (file.stat.size > OCR_MAX_MB * 1024 * 1024) throw new Error(ERROR_MESSAGES.FILE_TOO_LARGE);
@@ -107,7 +107,7 @@ export async function convertToMarkdown(plugin: FallkastenPlugin, file: TFile): 
  * OCR d'une pièce : `file` converti, corps de la note remplacé. Automatique (`auto`) : n'écrit que si la note n'a
  * toujours pas de texte (rien n'est écrasé sans le demander). Lève une Error en cas d'échec ; false si non écrit.
  */
-export async function ocrPiece(plugin: FallkastenPlugin, note: TFile, file: TFile, auto = false): Promise<boolean> {
+export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto = false): Promise<boolean> {
   const r = await convertToMarkdown(plugin, file);
   let written = false;
   await plugin.app.vault.process(note, (c) => {
@@ -136,7 +136,7 @@ export function autoOcrFile<T extends { path: string; name: string }>(files: T[]
  * l'assistant) quand une clé d'API est renseignée. Écouteur posé après le chargement du coffre (sinon chaque note
  * existante serait vue comme créée) ; une pièce à la fois (classement de plusieurs pièces jointes).
  */
-export function registerAutoOcr(plugin: FallkastenPlugin): void {
+export function registerAutoOcr(plugin: EActesPlugin): void {
   let queue: Promise<void> = Promise.resolve();
   const enqueue = (path: string) => (queue = queue.then(() => autoOcr(plugin, path)).catch(() => undefined));
   plugin.app.workspace.onLayoutReady(() =>
@@ -152,7 +152,7 @@ export function registerAutoOcr(plugin: FallkastenPlugin): void {
 }
 
 /** Propriétés de la note lues par Obsidian (elles le sont peu après la création) ; null après ~5 s. */
-async function frontmatterOf(plugin: FallkastenPlugin, note: TFile): Promise<Record<string, unknown> | null> {
+async function frontmatterOf(plugin: EActesPlugin, note: TFile): Promise<Record<string, unknown> | null> {
   for (let i = 0; i < 25; i++) {
     const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter;
     if (fm) return fm;
@@ -161,7 +161,7 @@ async function frontmatterOf(plugin: FallkastenPlugin, note: TFile): Promise<Rec
   return null;
 }
 
-async function autoOcr(plugin: FallkastenPlugin, path: string): Promise<void> {
+async function autoOcr(plugin: EActesPlugin, path: string): Promise<void> {
   const note = plugin.app.vault.getAbstractFileByPath(path);
   if (!(note instanceof TFile) || !plugin.settings.ocrApiKey.trim()) return;
   if ((await frontmatterOf(plugin, note))?.type !== "piece") return;
@@ -184,7 +184,7 @@ export class OcrModal extends Modal {
   private choice = "";
   private running = false;
 
-  constructor(private plugin: FallkastenPlugin, private note: TFile) {
+  constructor(private plugin: EActesPlugin, private note: TFile) {
     super(plugin.app);
   }
 

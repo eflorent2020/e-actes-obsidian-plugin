@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { SCHEMA, renderFrontmatter } from "./schema";
@@ -47,7 +47,7 @@ export const personBody = (name: string): string => `\n# ${name}\n\n${linkedView
 export const courtBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(PROCEDURES_LIEES)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
-export async function createPerson(plugin: FallkastenPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createPerson(plugin: EActesPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(personFileName(v.name, v.role));
   if (!name) throw new Error("Nom manquant.");
@@ -59,7 +59,7 @@ export async function createPerson(plugin: FallkastenPlugin, v: { name: string; 
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
-export async function createCourt(plugin: FallkastenPlugin, v: { name: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, string> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(v.name.trim().replace(/\s+/g, " "));
   if (!name) throw new Error("Nom manquant.");
@@ -90,7 +90,7 @@ export function referencesTo(app: App, file: TFile): string[] {
 
 /** Confirmation (suppression non intégrée à Obsidian) puis mise à la corbeille, selon les réglages d'Obsidian. */
 export class DeleteCardModal extends Modal {
-  constructor(private plugin: FallkastenPlugin, private file: TFile, private kind: "personne" | "juridiction") {
+  constructor(private plugin: EActesPlugin, private file: TFile, private kind: "personne" | "juridiction") {
     super(plugin.app);
   }
 
@@ -140,7 +140,7 @@ abstract class FormModal extends Modal {
   protected values: Record<string, string> = {};
   protected errorsEl!: HTMLElement;
 
-  constructor(protected plugin: FallkastenPlugin) {
+  constructor(protected plugin: EActesPlugin) {
     super(plugin.app);
   }
 
@@ -172,7 +172,7 @@ export class NewPersonModal extends FormModal {
   private role: string;
   private folder: string;
 
-  constructor(plugin: FallkastenPlugin, folder: string | null) {
+  constructor(plugin: EActesPlugin, folder: string | null) {
     super(plugin);
     this.folder = folder ?? "Clients";
     this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";

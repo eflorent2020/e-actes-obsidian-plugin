@@ -95,13 +95,13 @@ function candidates() {
 async function download(version) {
   let tag = version ? `v${version.replace(/^v/, "")}` : null;
   if (!tag) {
-    const r = await fetch("https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest", { headers: { "User-Agent": "fallkasten-check" } });
+    const r = await fetch("https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest", { headers: { "User-Agent": "e-actes-check" } });
     if (!r.ok) throw new Error(`GitHub : ${r.status}`);
     tag = (await r.json()).tag_name;
   }
   const v = tag.replace(/^v/, "");
   const url = `https://github.com/obsidianmd/obsidian-releases/releases/download/${tag}/obsidian-${v}.asar.gz`;
-  const r = await fetch(url, { headers: { "User-Agent": "fallkasten-check" } });
+  const r = await fetch(url, { headers: { "User-Agent": "e-actes-check" } });
   if (!r.ok) throw new Error(`Téléchargement ${url} : ${r.status}`);
   return { label: `${url} (téléchargé)`, buf: zlib.gunzipSync(Buffer.from(await r.arrayBuffer())), version: v };
 }

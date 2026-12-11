@@ -72,7 +72,7 @@ export class PropertiesFold implements UiFeature {
     const s = this.plugin.settings;
     s.propertiesCollapsed = !s.propertiesCollapsed;
     await this.plugin.saveSettings();
-    if (!this.ctx.active) return void new Notice("Fallkasten en pause : l'état est enregistré, il s'appliquera à la reprise.");
+    if (!this.ctx.active) return void new Notice("e-actes.app en pause : l'état est enregistré, il s'appliquera à la reprise.");
     this.apply(true); // pas de notice : le changement se voit directement dans les notes
   }
 }

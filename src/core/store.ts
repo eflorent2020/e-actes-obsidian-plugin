@@ -45,12 +45,12 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   };
 }
 
-/** Ancien nom par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten »). */
-const OLD_CALENDAR_NAME = "Gestion de dossiers";
+/** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « e-actes.app »). */
+const OLD_CALENDAR_NAMES = ["Gestion de dossiers", "Fallkasten"];
 
 /** Mises à jour des réglages enregistrés par une version antérieure (modifie `s` sur place). (fonction pure, testée) */
 export function migrateSettings(s: LcmSettings): void {
-  if (s.outlookCalendarName === OLD_CALENDAR_NAME) s.outlookCalendarName = DEFAULT_SETTINGS.outlookCalendarName;
+  if (OLD_CALENDAR_NAMES.includes(s.outlookCalendarName)) s.outlookCalendarName = DEFAULT_SETTINGS.outlookCalendarName;
 }
 
 /**

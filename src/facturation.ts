@@ -1,5 +1,5 @@
 import { Modal, Setting, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { caseLink, createUniqueFile, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { renderFrontmatter } from "./schema";
@@ -21,7 +21,7 @@ export class NewInvoiceModal extends Modal {
   private montant = "";
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: FallkastenPlugin, private caseFolder: string) {
+  constructor(private plugin: EActesPlugin, private caseFolder: string) {
     super(plugin.app);
   }
 

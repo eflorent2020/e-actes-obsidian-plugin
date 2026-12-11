@@ -1,5 +1,5 @@
 import { normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import type { ImportContext, ImportedMail, ImportResult } from "./import";
 import { imapConnect, imapEnsureFolders, imapError, mailboxPath } from "./imap";
 import { wantedMailFolders } from "./mail-folders";
@@ -105,7 +105,7 @@ function addresses(v: unknown): Address[] {
 }
 
 /** Lit le dossier IMAP, écrit les fichiers dans « 00 A classer » et renvoie les courriels (comme le script Outlook). */
-export async function fetchImapMails(plugin: FallkastenPlugin, ctx: ImportContext, knownIds: string[]): Promise<ImportResult> {
+export async function fetchImapMails(plugin: EActesPlugin, ctx: ImportContext, knownIds: string[]): Promise<ImportResult> {
   const s = plugin.settings;
   if (!mailboxPath(s.importFolder).length) return { status: "error", message: "dossier à importer non renseigné dans les réglages." };
   const { simpleParser } = await import("mailparser");
@@ -193,7 +193,7 @@ interface Written {
  * MAX_NESTING niveaux) ; une pièce jointe illisible est notée dans `missing` sans bloquer les autres.
  */
 export async function writeAttachments(
-  plugin: FallkastenPlugin,
+  plugin: EActesPlugin,
   dir: string,
   list: Attachment[],
   out: Written,
@@ -226,7 +226,7 @@ export async function writeAttachments(
  * dossier à importer et sera repris au prochain import, sans doublon « (2) ».
  */
 async function writeMail(
-  plugin: FallkastenPlugin,
+  plugin: EActesPlugin,
   ctx: ImportContext,
   source: Buffer,
   messageId: string,

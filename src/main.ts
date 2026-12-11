@@ -20,11 +20,11 @@ import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 
 /**
- * Plugin « Fallkasten » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
+ * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
  * « Organisation du code ») et expose aux autres modules une petite interface stable :
  * `settings`, `items`, `anomalies`, `log`, `scheduleSync`, `saveSettings`, `loadDelais`, `activateView`…
  */
-export default class FallkastenPlugin extends Plugin {
+export default class EActesPlugin extends Plugin {
   journal!: Journal;
   store!: Store;
   /** Réglages : objet unique de `store` (modifié sur place, enregistré par `saveSettings`). */
@@ -37,7 +37,7 @@ export default class FallkastenPlugin extends Plugin {
   ui = new UiControl(this);
   /** Dossiers système du coffre (src/vault-init/). */
   vaultInit = new VaultInit(this);
-  /** Panneau du plugin Claudian, dépendance de Fallkasten (src/claudian.ts). */
+  /** Panneau du plugin Claudian, dépendance de e-actes.app (src/claudian.ts). */
   claudian = new Claudian(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);

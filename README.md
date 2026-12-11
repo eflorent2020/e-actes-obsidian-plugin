@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Fallkasten — case management for law firms, inside Obsidian" width="100%">
+  <img src="assets/banner.svg" alt="e-actes.app — case management for law firms, inside Obsidian" width="100%">
 </p>
 
-# Fallkasten
+# e-actes.app
 
 An [Obsidian](https://obsidian.md) plugin that turns a vault into a case management system for a law firm,
 built around French legal practice: family court (JAF), written submissions (*conclusions*), exhibits and exhibit
@@ -41,13 +41,13 @@ Requires the **Claudian** and **Templater** plugins.
 
 ```bash
 cd <vault>/.obsidian/plugins
-git clone git@github.com:eflorent2020/fallkasten.git
-cd fallkasten
+git clone git@github.com:eflorent2020/fallkasten.git e-actes
+cd e-actes
 npm install
 npm run build        # type check + tests + main.js
 ```
 
-Then enable **Fallkasten** in Obsidian (Settings → Community plugins).
+Then enable **e-actes.app** in Obsidian (Settings → Community plugins).
 
 `main.js` is a build output and is not committed: run `npm run build` after every clone or pull.
 

@@ -1,4 +1,4 @@
-# AGENT.md — Fallkasten plugin
+# AGENT.md — e-actes.app plugin
 
 ## Project description
 

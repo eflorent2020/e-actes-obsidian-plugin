@@ -17,7 +17,7 @@ export class Journal {
 
   async log(level: LogLevel, context: string, message: string, err?: unknown): Promise<void> {
     const line = formatLogLine(level, context, message, err, new Date());
-    if (level === "error") console.error("Fallkasten :", message, err);
+    if (level === "error") console.error("e-actes.app :", message, err);
     try {
       const path = normalizePath(`${this.dir}/journal.log`);
       if (await this.adapter.exists(path)) {

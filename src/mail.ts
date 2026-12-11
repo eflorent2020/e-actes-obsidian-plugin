@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Platform, Setting, TFile, normalizePath } from "obsidian";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { caseLinkFull, caseOfPath, ensureFolder, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { formatDate, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
@@ -199,7 +199,7 @@ export function outlookAvailable(): boolean {
  * application de bureau). Faux en mode IMAP : les commandes Outlook (préparer, vérifier, importer, synchroniser
  * l'agenda) disparaissent.
  */
-export function localOutlookEnabled(plugin: FallkastenPlugin): boolean {
+export function localOutlookEnabled(plugin: EActesPlugin): boolean {
   return mailBackendOf(plugin.settings) === "outlook" && outlookAvailable();
 }
 
@@ -209,7 +209,7 @@ interface Person {
   role: string;
 }
 
-function listPeople(plugin: FallkastenPlugin): Person[] {
+function listPeople(plugin: EActesPlugin): Person[] {
   const out: Person[] = [];
   for (const f of plugin.app.vault.getMarkdownFiles()) {
     if (!inFolder(f.path, plugin.settings.peopleFolder)) continue;
@@ -235,7 +235,7 @@ export interface ScriptResult {
   results?: ScriptResult[];
 }
 
-export function runScript<T = ScriptResult>(plugin: FallkastenPlugin, mode: ScriptMode, payload: unknown): Promise<T> {
+export function runScript<T = ScriptResult>(plugin: EActesPlugin, mode: ScriptMode, payload: unknown): Promise<T> {
   return runScriptRaw(plugin, mode, payload) as unknown as Promise<T>;
 }
 
@@ -244,7 +244,7 @@ export { isEmail, asList };
 /** Script Outlook livré avec le plugin, relatif au dossier du plugin. */
 export const BUNDLED_OUTLOOK_SCRIPT = "scripts/windows/outlook-envoi.ps1";
 
-async function runScriptRaw(plugin: FallkastenPlugin, mode: ScriptMode, payload: unknown): Promise<ScriptResult> {
+async function runScriptRaw(plugin: EActesPlugin, mode: ScriptMode, payload: unknown): Promise<ScriptResult> {
   const fs = require("fs") as typeof import("fs");
   const os = require("os") as typeof import("os");
   const path = require("path") as typeof import("path");
@@ -385,7 +385,7 @@ export function attachmentLinks(files: TFile[]): string[] {
   return files.map((x) => `[[${x.path}|${x.name}]]`);
 }
 
-export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): Promise<void> {
+export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promise<void> {
   const { app, settings } = plugin;
   if (mailBackendOf(plugin.settings) !== "outlook") return void new Notice("Messagerie IMAP choisie dans les réglages : l'envoi via Outlook est désactivé.");
   if (!outlookAvailable()) return void new Notice("L'envoi via Outlook n'est disponible que sur Windows (Outlook classique).");
@@ -432,7 +432,7 @@ export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): P
   await handleResult(plugin, file, res);
 }
 
-async function handleResult(plugin: FallkastenPlugin, file: TFile, res: ScriptResult): Promise<void> {
+async function handleResult(plugin: EActesPlugin, file: TFile, res: ScriptResult): Promise<void> {
   await plugin.log(res.status === "error" ? "error" : "info", "envoi outlook", `${file.path} : ${res.status}${res.message ? ` - ${res.message}` : ""}`);
   if (res.status === "sent" && res.sentOn) await markSent(plugin, file, res);
   else if (res.status === "not_sent")
@@ -447,7 +447,7 @@ async function handleResult(plugin: FallkastenPlugin, file: TFile, res: ScriptRe
   else if (res.status === "error") new Notice(`Outlook : ${res.message ?? "erreur inconnue"}`, 12000);
 }
 
-export async function markSent(plugin: FallkastenPlugin, file: TFile, res: Pick<ScriptResult, "sentOn" | "msgPath">): Promise<void> {
+export async function markSent(plugin: EActesPlugin, file: TFile, res: Pick<ScriptResult, "sentOn" | "msgPath">): Promise<void> {
   const { app } = plugin;
   const sentDate = (res.sentOn ?? "").slice(0, 10);
   const msgName = res.msgPath ? res.msgPath.split(/[\\/]/).pop() ?? "" : "";
@@ -475,7 +475,7 @@ export async function markSent(plugin: FallkastenPlugin, file: TFile, res: Pick<
 }
 
 /** Looks in Outlook's Sent Items for prepared but unconfirmed emails. */
-export async function checkSent(plugin: FallkastenPlugin, manual: boolean): Promise<void> {
+export async function checkSent(plugin: EActesPlugin, manual: boolean): Promise<void> {
   if (!localOutlookEnabled(plugin)) return;
   const { app } = plugin;
   const todo: { file: TFile; id: string; since: string }[] = [];
@@ -548,7 +548,7 @@ export type OutgoingSupport = "email" | "courrier postal";
  * remis, texte intact, objet repris de la propriété `objet` s'il existe). Rien n'est envoyé.
  */
 export class OutgoingErrorsModal extends Modal {
-  constructor(private plugin: FallkastenPlugin, private file: TFile, private mail: Pick<OutgoingMail, "errors" | "repairable">) {
+  constructor(private plugin: EActesPlugin, private file: TFile, private mail: Pick<OutgoingMail, "errors" | "repairable">) {
     super(plugin.app);
   }
 
@@ -642,7 +642,7 @@ export async function copyPiecesInto(app: App, notePaths: string[], dir: string)
 }
 
 /** Courriel sortant non envoyé, dossier-correspondance d'une affaire : on peut y joindre des pièces. */
-export function canAttachPieces(plugin: FallkastenPlugin, file: TFile | null): file is TFile {
+export function canAttachPieces(plugin: EActesPlugin, file: TFile | null): file is TFile {
   return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && isFolderNote(file) && !!caseOfPath(file.path, plugin.settings);
 }
 
@@ -650,7 +650,7 @@ export function canAttachPieces(plugin: FallkastenPlugin, file: TFile | null): f
 export class AttachPiecesModal extends Modal {
   private selected: string[] = [];
 
-  constructor(private plugin: FallkastenPlugin, private note: TFile) {
+  constructor(private plugin: EActesPlugin, private note: TFile) {
     super(plugin.app);
   }
 
@@ -702,7 +702,7 @@ export class NewMailModal extends Modal {
   private people: Person[] = [];
   private body!: HTMLElement;
 
-  constructor(private plugin: FallkastenPlugin, caseFolder: string | null, private support: OutgoingSupport = "email") {
+  constructor(private plugin: EActesPlugin, caseFolder: string | null, private support: OutgoingSupport = "email") {
     super(plugin.app);
     this.caseFolder = caseFolder;
   }

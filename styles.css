@@ -1,4 +1,4 @@
-/* Styles du plugin Fallkasten */
+/* Styles du plugin e-actes.app */
 
 .lcm-status { cursor: pointer; }
 .lcm-status-late { color: var(--text-error); font-weight: 600; }
@@ -81,7 +81,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-folder-icon { display: inline-flex; vertical-align: -2px; margin-right: 0.4em; color: var(--color-accent); }
 .lcm-folder-icon svg { width: var(--icon-s, 14px); height: var(--icon-s, 14px); }
 
-/* Context menu section "Fallkasten" */
+/* Context menu section "e-actes.app" */
 .menu-item.lcm-menu-title { opacity: 1; }
 .menu-item.lcm-menu-title .menu-item-title { color: var(--color-accent); font-weight: 600; }
 .menu-item.lcm-menu-title .menu-item-icon,

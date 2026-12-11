@@ -1,5 +1,5 @@
 import { Notice, TFile, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { inFolder, listCases, q } from "./agenda";
 import { todayISO } from "./dates";
 import { absPath } from "./core/paths";
@@ -203,7 +203,7 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
 
 // ------------------------------------------------------------------ Obsidian side
 
-function buildContext(plugin: FallkastenPlugin): ImportContext {
+function buildContext(plugin: EActesPlugin): ImportContext {
   const { app, settings } = plugin;
   const emailToPerson = new Map<string, string>();
   for (const f of app.vault.getMarkdownFiles()) {
@@ -220,7 +220,7 @@ export function linkedName(v: unknown): string {
 }
 
 /** Affaires de « 10 Dossiers » avec leurs personnes liées (client(s), avocat adverse du dossier et des procédures, parties adverses, tiers). */
-export function caseCandidates(plugin: FallkastenPlugin): CaseCandidate[] {
+export function caseCandidates(plugin: EActesPlugin): CaseCandidate[] {
   const { app, settings } = plugin;
   return listCases(app, settings).map((c) => {
     const fm = (c.caseNote ? app.metadataCache.getFileCache(c.caseNote)?.frontmatter : undefined) ?? {};
@@ -243,7 +243,7 @@ export function caseCandidates(plugin: FallkastenPlugin): CaseCandidate[] {
 
 
 /** Message-ID des courriels déjà importés (archives comprises ; ancienne propriété encore lue). */
-function knownMessageIds(plugin: FallkastenPlugin): string[] {
+function knownMessageIds(plugin: EActesPlugin): string[] {
   const ids: string[] = [];
   for (const f of plugin.app.vault.getMarkdownFiles()) {
     const fm = plugin.app.metadataCache.getFileCache(f)?.frontmatter;
@@ -257,7 +257,7 @@ function knownMessageIds(plugin: FallkastenPlugin): string[] {
  * propriétés. Au démarrage ; jamais dans les archives (règle 2 de AGENTS.md : l'ancienne propriété y reste, elle est
  * encore lue pour l'anti-doublon). Renvoie le nombre de notes modifiées.
  */
-export async function migrateMessageIdKey(plugin: FallkastenPlugin): Promise<number> {
+export async function migrateMessageIdKey(plugin: EActesPlugin): Promise<number> {
   const { app, settings } = plugin;
   let n = 0;
   for (const f of app.vault.getMarkdownFiles()) {
@@ -298,7 +298,7 @@ export function importSummary(r: { created: number; suggested: number; duplicate
 }
 
 /** Écrit une note par courriel dans « À classer » ; renvoie les notes créées et le nombre de dossiers suggérés. */
-async function writeImportedMails(plugin: FallkastenPlugin, ctx: ImportContext, mails: ImportedMail[], errors: string[]): Promise<{ created: string[]; suggested: number }> {
+async function writeImportedMails(plugin: EActesPlugin, ctx: ImportContext, mails: ImportedMail[], errors: string[]): Promise<{ created: string[]; suggested: number }> {
   const created: string[] = [];
   let suggested = 0;
   for (const raw of mails) {
@@ -316,7 +316,7 @@ async function writeImportedMails(plugin: FallkastenPlugin, ctx: ImportContext, 
 }
 
 /** Notice de fin d'import (clic : ouvre le premier courriel importé), journal, notice d'erreurs. */
-async function reportImport(plugin: FallkastenPlugin, source: string, parts: string[], created: string[], errors: string[]): Promise<void> {
+async function reportImport(plugin: EActesPlugin, source: string, parts: string[], created: string[], errors: string[]): Promise<void> {
   const app = plugin.app;
   const n = new Notice(`✉ Import ${source} : ${parts.join(" · ")}.${created.length ? " Clique pour ouvrir le premier courriel." : ""}`, 15000);
   if (created.length) {
@@ -332,7 +332,7 @@ async function reportImport(plugin: FallkastenPlugin, source: string, parts: str
 }
 
 /** Lance le script Outlook d'import (courriels du dossier de messagerie `importFolder` copiés dans « À classer »). */
-async function runImportScript(plugin: FallkastenPlugin, ctx: ImportContext): Promise<ImportResult> {
+async function runImportScript(plugin: EActesPlugin, ctx: ImportContext): Promise<ImportResult> {
   const emailNames: Record<string, string> = {};
   ctx.emailToPerson.forEach((name, email) => (emailNames[email] = name));
   return runScript<ImportResult>(plugin, "import", {
@@ -345,12 +345,12 @@ async function runImportScript(plugin: FallkastenPlugin, ctx: ImportContext): Pr
 }
 
 /** Import possible avec la messagerie choisie : Outlook local (Windows) ou IMAP (application de bureau). */
-export function mailImportAvailable(plugin: FallkastenPlugin): boolean {
+export function mailImportAvailable(plugin: EActesPlugin): boolean {
   return mailBackendOf(plugin.settings) === "imap" ? Platform.isDesktopApp : outlookAvailable();
 }
 
 /** Importe dans « 00 A classer » les courriels du dossier `importFolder` de la messagerie choisie (Outlook ou IMAP). */
-export async function importMails(plugin: FallkastenPlugin): Promise<void> {
+export async function importMails(plugin: EActesPlugin): Promise<void> {
   const settings = plugin.settings;
   const imap = mailBackendOf(settings) === "imap";
   const source = imap ? "IMAP" : "Outlook";

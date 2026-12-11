@@ -6,7 +6,7 @@ import { Anomaly, checkLinks, removeBanners, renderBanners } from "../checks";
 import { syncPieceFiles } from "../pieces";
 import { syncPieceActes } from "../bordereau";
 import { syncOutlookCalendar } from "../outlook-calendar";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 import { mailBackendOf } from "../settings";
 import { dueReminders, showReminders } from "./reminders";
 import { StatusBar } from "./status-bar";
@@ -37,7 +37,7 @@ export class SyncEngine {
   private intervalId: number | null = null;
   private readonly debounced: Debouncer<[], void>;
 
-  constructor(private plugin: FallkastenPlugin) {
+  constructor(private plugin: EActesPlugin) {
     this.ics = new IcsExport(plugin);
     this.debounced = debounce(() => void this.run(), 1500, true);
   }
@@ -57,7 +57,7 @@ export class SyncEngine {
         // emplacements du coffre fixes (src/arborescence.ts) : un dossier système renommé n'est pas suivi
         const moved = systemPathMoved(old);
         if (moved) {
-          new Notice(`⚠ Fallkasten : « ${old} » a été renommé ou déplacé en « ${f.path} ». Le plugin attend « ${moved} » (emplacement fixe) : remets-le en place.`, 0);
+          new Notice(`⚠ e-actes.app : « ${old} » a été renommé ou déplacé en « ${f.path} ». Le plugin attend « ${moved} » (emplacement fixe) : remets-le en place.`, 0);
           void p.log("warn", "arborescence", `${old} → ${f.path} (attendu : ${moved})`);
         }
         if (relevant(f.path) || relevant(old)) this.schedule();

@@ -1,5 +1,5 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { caseLinkFull, ensureFolder, inFolder, listCases } from "./agenda";
 import { formatDate, normalizeDate } from "./dates";
 import { asList } from "./mail";
@@ -77,7 +77,7 @@ function resolveLink(app: App, v: string, from: string): TFile | null {
   return app.metadataCache.getFirstLinkpathDest(m ? m[1] : v, from);
 }
 
-export function resolveBundle(plugin: FallkastenPlugin, target: TAbstractFile): Bundle | null {
+export function resolveBundle(plugin: EActesPlugin, target: TAbstractFile): Bundle | null {
   const { app, settings } = plugin;
   const inbox = normalizePath(settings.inboxFolder);
   if (!inFolder(target.path, inbox) || target.path === inbox) return null;
@@ -101,7 +101,7 @@ export function resolveBundle(plugin: FallkastenPlugin, target: TAbstractFile): 
   return { note, folder, attachments, msg };
 }
 
-export function resolveBundles(plugin: FallkastenPlugin, targets: TAbstractFile[]): Bundle[] {
+export function resolveBundles(plugin: EActesPlugin, targets: TAbstractFile[]): Bundle[] {
   const seen = new Map<string, Bundle>();
   for (const t of targets) {
     const b = resolveBundle(plugin, t);
@@ -116,7 +116,7 @@ interface WizardResult {
   caseFolder: string;
 }
 
-export async function startClassement(plugin: FallkastenPlugin, bundles: Bundle[]): Promise<void> {
+export async function startClassement(plugin: EActesPlugin, bundles: Bundle[]): Promise<void> {
   let lastCase: string | null = null;
   for (let i = 0; i < bundles.length; i++) {
     const res = await new Promise<WizardResult | null | "stop">((resolve) =>
@@ -142,7 +142,7 @@ class ClassementModal extends Modal {
   private open_ = new Set<string>();
 
   constructor(
-    private plugin: FallkastenPlugin,
+    private plugin: EActesPlugin,
     private b: Bundle,
     private index: number,
     private total: number,

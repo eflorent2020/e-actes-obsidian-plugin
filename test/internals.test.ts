@@ -65,13 +65,13 @@ test("réglages : ouverture sur l'onglet d'un plugin (open puis openTabById, ave
   };
   const a = app({ setting });
   assert.ok(hasSettingsModal(a));
-  assert.equal(openSettingsTab(a, "fallkasten"), true);
-  assert.deepEqual(calls, ["ok:open", "ok:fallkasten"], "la fenêtre est ouverte avant de choisir l'onglet");
+  assert.equal(openSettingsTab(a, "e-actes"), true);
+  assert.deepEqual(calls, ["ok:open", "ok:e-actes"], "la fenêtre est ouverte avant de choisir l'onglet");
   const none = app({});
   assert.ok(!hasSettingsModal(none));
-  assert.equal(openSettingsTab(none, "fallkasten"), false);
+  assert.equal(openSettingsTab(none, "e-actes"), false);
   assert.ok(!hasSettingsModal(app({ setting: { open: () => {} } })), "openTabById seul ne suffit pas");
-  assert.equal(openSettingsTab(app({ setting: { open: () => {} } }), "fallkasten"), false);
+  assert.equal(openSettingsTab(app({ setting: { open: () => {} } }), "e-actes"), false);
 });
 
 test("menus : entrées, libellé, sections ; API absente → null", () => {

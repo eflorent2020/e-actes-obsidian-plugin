@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TFile, normalizePath, sanitizeHTMLToDom } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { LcmSettings, mailBackendOf, mailSecurityOf } from "./settings";
 import { attachmentLinks, collectOutgoing, formatSize, OutgoingErrorsModal, confirmModal, isEmail, isOutgoingEmail, isSent, markdownToHtml, markSent, OutgoingMail, sentCopyDir } from "./mail";
 import { localStamp } from "./imap-import";
@@ -87,19 +87,19 @@ export function smtpError(e: unknown): string {
 // ------------------------------------------------------------------ envoi
 
 /** Envoi SMTP possible : messagerie IMAP / SMTP choisie, application de bureau. */
-export function smtpSendEnabled(plugin: FallkastenPlugin): boolean {
+export function smtpSendEnabled(plugin: EActesPlugin): boolean {
   return mailBackendOf(plugin.settings) === "imap" && Platform.isDesktopApp;
 }
 
 /** Courriel sortant de la note, non encore envoyé, avec la messagerie IMAP / SMTP. */
-export function canSendBySmtp(plugin: FallkastenPlugin, file: TFile | null): file is TFile {
+export function canSendBySmtp(plugin: EActesPlugin, file: TFile | null): file is TFile {
   return !!file && smtpSendEnabled(plugin) && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file);
 }
 
 const sending = new Set<string>();
 
 /** Vérifie la note, puis ouvre l'aperçu ; l'envoi part du bouton « Envoyer » de l'aperçu. */
-export async function sendBySmtp(plugin: FallkastenPlugin, file: TFile): Promise<void> {
+export async function sendBySmtp(plugin: EActesPlugin, file: TFile): Promise<void> {
   if (!smtpSendEnabled(plugin)) return void new Notice("L'envoi SMTP demande la messagerie « IMAP / SMTP » (réglages) et l'application de bureau.");
   if (sending.has(file.path)) return void new Notice("Envoi déjà en cours pour ce courriel.");
   const problem = smtpSettingsProblem(plugin.settings);
@@ -117,13 +117,13 @@ export async function sendBySmtp(plugin: FallkastenPlugin, file: TFile): Promise
 }
 
 /** Signature des courriels SMTP (note `mailSignature` de l'arborescence) ; vide si la note manque ou est vide. */
-async function readSignature(plugin: FallkastenPlugin): Promise<string> {
+async function readSignature(plugin: EActesPlugin): Promise<string> {
   const f = plugin.app.vault.getAbstractFileByPath(normalizePath(plugin.settings.mailSignature));
   return f instanceof TFile ? signatureText(await plugin.app.vault.read(f)) : "";
 }
 
 /** Construit le message MIME (texte + HTML + pièces jointes), l'envoie, enregistre original.eml, marque la note. */
-async function deliver(plugin: FallkastenPlugin, file: TFile, mail: OutgoingMail, from: string, messageId: string): Promise<void> {
+async function deliver(plugin: EActesPlugin, file: TFile, mail: OutgoingMail, from: string, messageId: string): Promise<void> {
   const { app, settings } = plugin;
   const MailComposer = (await import("nodemailer/lib/mail-composer")).default;
   const nodemailer = await import("nodemailer");
@@ -181,7 +181,7 @@ async function deliver(plugin: FallkastenPlugin, file: TFile, mail: OutgoingMail
  * Copie du message envoyé dans le dossier IMAP des envoyés (réglage ; créé s'il manque), marquée lue. Le courriel est
  * déjà parti : un échec est signalé (notice, journal), sans plus. Renvoie vrai si la copie est déposée.
  */
-async function copyToSentFolder(plugin: FallkastenPlugin, raw: Buffer, sentAt: Date): Promise<boolean> {
+async function copyToSentFolder(plugin: EActesPlugin, raw: Buffer, sentAt: Date): Promise<boolean> {
   const folder = mailboxPath(plugin.settings.sentFolder ?? "");
   if (!folder.length) return false;
   try {
@@ -204,7 +204,7 @@ async function copyToSentFolder(plugin: FallkastenPlugin, raw: Buffer, sentAt: D
 // ------------------------------------------------------------------ aperçu
 
 class SendPreviewModal extends Modal {
-  constructor(app: App, private plugin: FallkastenPlugin, private file: TFile, private mail: OutgoingMail, private from: string, private messageId: string) {
+  constructor(app: App, private plugin: EActesPlugin, private file: TFile, private mail: OutgoingMail, private from: string, private messageId: string) {
     super(app);
   }
 

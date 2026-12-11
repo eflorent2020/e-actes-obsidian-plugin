@@ -1,5 +1,5 @@
 import { Modal, Setting, TFile, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { caseLink, createUniqueFile, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { renderFrontmatter } from "./schema";
@@ -31,7 +31,7 @@ export class NewCaseNoteModal extends Modal {
   private participants = "";
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: FallkastenPlugin, private caseFolder: string, private kind: NoteKind = "note") {
+  constructor(private plugin: EActesPlugin, private caseFolder: string, private kind: NoteKind = "note") {
     super(plugin.app);
     this.objet = NOTE_KINDS[kind].objet;
   }
@@ -78,7 +78,7 @@ export class NewCaseNoteModal extends Modal {
 
 /** Compte rendu de rendez-vous (commande « Nouveau compte rendu de rendez-vous »). */
 export class NewMeetingNoteModal extends NewCaseNoteModal {
-  constructor(plugin: FallkastenPlugin, caseFolder: string) {
+  constructor(plugin: EActesPlugin, caseFolder: string) {
     super(plugin, caseFolder, "compte-rendu");
   }
 }

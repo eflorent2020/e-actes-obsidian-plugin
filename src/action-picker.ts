@@ -1,7 +1,7 @@
 import { AbstractInputSuggest, App, Notice, SuggestModal, TFile } from "obsidian";
 import type { ActionType } from "./agenda";
 import { appLocale } from "./locale";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 
 /**
  * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (`actionsFolder`, src/arborescence.ts,
@@ -77,7 +77,7 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
 }
 
 /** Choisit l'action d'une échéance et l'écrit dans son frontmatter (déclenché par l'utilisateur). */
-export async function pickAction(plugin: FallkastenPlugin, file: TFile): Promise<void> {
+export async function pickAction(plugin: EActesPlugin, file: TFile): Promise<void> {
   const actions = await plugin.loadActions();
   if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
   new ActionPickerModal(plugin.app, actions, (value) => {

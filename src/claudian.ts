@@ -1,13 +1,13 @@
 import { App, Notice, WorkspaceLeaf } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { CLAUDIAN_DEP, isEnabled, isInstalled, storeUri } from "./dependencies";
 import { executeCommand } from "./core/obsidian-internals";
 
 /**
- * Panneau du plugin Claudian (assistant), dépendance de Fallkasten.
+ * Panneau du plugin Claudian (assistant), dépendance de e-actes.app.
  *
  * La vérification de la dépendance au démarrage (installation / activation, fenêtre de confirmation,
- * surveillance) est dans src/dependencies.ts ; le reste de Fallkasten fonctionne sans Claudian.
+ * surveillance) est dans src/dependencies.ts ; le reste de e-actes.app fonctionne sans Claudian.
  *
  * Bouton « robot » : ouvre / ferme le panneau de Claudian, sans jamais désactiver le plugin. L'emplacement
  * (volet de droite, de gauche ou onglet principal) est celui du réglage de Claudian « emplacement du panneau ».
@@ -26,7 +26,7 @@ export const isClaudianInstalled = (app: App): boolean => isInstalled(app, CLAUD
 export const isClaudianEnabled = (app: App): boolean => isEnabled(app, CLAUDIAN_ID);
 
 export class Claudian {
-  constructor(private plugin: FallkastenPlugin) {}
+  constructor(private plugin: EActesPlugin) {}
 
   private get app(): App {
     return this.plugin.app;

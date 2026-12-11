@@ -16,7 +16,7 @@ import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPi
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
-import type FallkastenPlugin from "../main";
+import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
 import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
@@ -41,7 +41,7 @@ function when<T>(id: string, name: string, test: () => T | null | false | undefi
   };
 }
 
-export function registerCommands(plugin: FallkastenPlugin): void {
+export function registerCommands(plugin: EActesPlugin): void {
   const p = plugin;
   const active = () => p.app.workspace.getActiveFile();
   const commands: Command[] = [

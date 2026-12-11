@@ -1,4 +1,4 @@
-# Guide utilisateur — Fallkasten
+# Guide utilisateur — e-actes.app
 
 Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 
@@ -66,7 +66,7 @@ La documentation fait office de catalogue, de Thesaurus.
 
 ## Claudian (plugin recommandé)
 
-Fallkasten vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
+e-actes.app vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
 
 - Un **Bouton robot** en bas du volet de gauche, à côté du bouton pause : **ouvre ou ferme le panneau** de Claudian,
   en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
@@ -74,12 +74,12 @@ Fallkasten vous propose d'utiliser le plugin **Claudian** assistant AI. Vous uti
 
 ## Templater (plugin requis)
 
-Fallkasten utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
+e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
 **génération automatique d'actes à partir de modèles** (`Documentation/Modèles/Actes/`). 
 
 - **Templater non installé ou désactivé** : une fenêtre propose de l'installer et de l'activer ; « Plus tard » :
   notice persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
-- **Rien n'est bloqué** : le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
+- **Rien n'est bloqué** : le reste de e-actes.app fonctionne quand même (agenda, rappels, contrôles…).
 
 
 ## Modèles d'actes (assistant « baguette »)
@@ -161,13 +161,13 @@ dans « Nouveau dossier ») ; une matière hors catalogue est signalée. Ajouter
 disponible.
 
 **mode_honoraires** a le même bouton (liste) : il propose les valeurs du réglage **Modes d'honoraires** (Paramètres →
-Fallkasten → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
+e-actes.app → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
 Une valeur saisie à la main hors de la liste est signalée par le contrôle des propriétés. Les montants (montant_forfait,
 taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin le déclare à Obsidian au démarrage. À côté : **montant_forfait**
 (nombre, € HT, obligatoire quand le mode est « Forfait »), **taux_horaire** (nombre, € HT, obligatoire quand le mode est « Horaire ») et **aj_numero**
 (n° de décision d'aide juridictionnelle, obligatoire quand le mode est « Aide Juridictionnelle »).
 
-**Avocat par défaut** (Paramètres → Fallkasten → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
+**Avocat par défaut** (Paramètres → e-actes.app → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
 
 Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
@@ -222,7 +222,7 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 |---|---|
 | **Alt+P** (commande « Replier / déplier les propriétés ») | Bascule l'état général : toutes les notes ouvertes se replient ou se déplient, et les notes ouvertes ensuite suivent le même état. L'état est conservé après redémarrage. |
 | Clic sur le titre « Propriétés » d'une note | Déplie (ou replie) cette note seulement, sans changer l'état général. En changeant de note, l'état général s'applique à nouveau. |
-| Paramètres → Fallkasten → Interface → « Propriétés repliées » | Même réglage que Alt+P. |
+| Paramètres → e-actes.app → Interface → « Propriétés repliées » | Même réglage que Alt+P. |
 
 À savoir :
 
@@ -251,7 +251,7 @@ La barre au-dessus de l'explorateur contient, avant « Révéler automatiquement
 
 Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (il réapparaît quand le plugin est en pause).
 
-En bas du volet, l'icône **Paramètres** (engrenage) ouvre les réglages **directement sur l'onglet Fallkasten**
+En bas du volet, l'icône **Paramètres** (engrenage) ouvre les réglages **directement sur l'onglet e-actes.app**
 (les autres onglets restent accessibles dans la fenêtre). Le bouton **Aide (?)**, juste à côté, ouvre **ce guide**
 dans une fenêtre (au lieu de l'aide d'Obsidian). Quand le plugin est en pause, ces deux boutons retrouvent leur
 comportement normal.
@@ -271,7 +271,7 @@ garde l'ordre choisi dans Obsidian (réglage « Dossiers en ordre alphabétique 
   (ils réapparaissent quand le plugin est en pause).
 - Rappels par défaut : **échéance** la veille et le jour même (`[1, 0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
-  Fallkasten → Rappels.
+  e-actes.app → Rappels.
 - **Rattacher des éléments à une échéance** : clic droit sur la note d'échéance (ou Ctrl+P) →
   « Ajouter une correspondance… » / « Ajouter une pièce… ». Un sélecteur liste les correspondances / pièces du
   dossier ; l'élément choisi est lié (propriété `echeance` sur sa note) et apparaît dans la section
@@ -336,7 +336,7 @@ c'est toujours toi qui cliques sur Envoyer.
 
 ### Choisir sa messagerie
 
-Paramètres → Fallkasten → **Courriels → Messagerie** :
+Paramètres → e-actes.app → **Courriels → Messagerie** :
 
 | Choix | Pour qui | Ce qui change |
 |---|---|---|
@@ -463,7 +463,7 @@ en haut de la note.
 ## Après une mise à jour d'Obsidian
 
 Certaines fonctions de l'interface (tri et œil de `10 Dossiers`, repli, barre de l'explorateur, propriétés
-repliées, boutons pause / Claudian, icône Paramètres → onglet Fallkasten, bouton Aide (?) → ce guide, masquage du
+repliées, boutons pause / Claudian, icône Paramètres → onglet e-actes.app, bouton Aide (?) → ce guide, masquage du
 clic droit) reposent sur des éléments **internes** d'Obsidian, qui peuvent changer sans prévenir. Deux contrôles le détectent.
 
 Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces éléments sont toujours là.
@@ -479,4 +479,4 @@ Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces él�
 Rien ne casse quand un élément manque : la fonction concernée cesse simplement d'agir (ex. ordre normal dans
 `10 Dossiers`, propriétés dépliées).
 
-Pour rétablir il vous faudras mettre à jour le Plugin Fallkasten
+Pour rétablir il vous faudras mettre à jour le Plugin e-actes.app

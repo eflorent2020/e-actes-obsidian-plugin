@@ -1,5 +1,5 @@
 import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 
 /**
@@ -175,7 +175,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   showAllCases: true,
   propertiesCollapsed: true,
   outlookCalendarSync: true,
-  outlookCalendarName: "Fallkasten",
+  outlookCalendarName: "e-actes.app",
   ocrApiKey: "",
   pisteClientId: "",
   pisteClientSecret: "",
@@ -241,7 +241,7 @@ class AvocatSuggest extends AbstractInputSuggest<string> {
 }
 
 export class LcmSettingTab extends PluginSettingTab {
-  constructor(app: App, private plugin: FallkastenPlugin) {
+  constructor(app: App, private plugin: EActesPlugin) {
     super(app, plugin);
   }
 
@@ -418,7 +418,7 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
         })
       );
-    this.text("Nom du calendrier Outlook", "Sous-calendrier créé sous le calendrier par défaut. Seuls les rendez-vous créés par le plugin y sont modifiés ou retirés.", s.outlookCalendarName, (v) => (s.outlookCalendarName = v || "Fallkasten"), save);
+    this.text("Nom du calendrier Outlook", "Sous-calendrier créé sous le calendrier par défaut. Seuls les rendez-vous créés par le plugin y sont modifiés ou retirés.", s.outlookCalendarName, (v) => (s.outlookCalendarName = v || "e-actes.app"), save);
   }
 
   private outlookMailSettings(save: () => Promise<void>): void {

@@ -5,7 +5,7 @@ import { TEMPLATER_DEP, isEnabled, isInstalled, storeUri } from "./dependencies"
  * Dépendance au plugin Templater (modèles d'actes).
  *
  * La vérification de la dépendance au démarrage (installation / activation, fenêtre de confirmation,
- * surveillance) est dans src/dependencies.ts, avec Claudian ; le reste de Fallkasten fonctionne sans Templater.
+ * surveillance) est dans src/dependencies.ts, avec Claudian ; le reste de e-actes.app fonctionne sans Templater.
  *
  * Usage prévu : génération automatique d'actes à partir des modèles du coffre
  * (`60 Documentation/Modèles/Actes/`).

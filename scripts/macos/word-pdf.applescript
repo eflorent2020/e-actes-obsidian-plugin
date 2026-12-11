@@ -1,4 +1,4 @@
--- Fallkasten : conversion d'un .docx en PDF par Microsoft Word pour Mac (export des actes, src/export/pdf.ts).
+-- e-actes.app : conversion d'un .docx en PDF par Microsoft Word pour Mac (export des actes, src/export/pdf.ts).
 -- Usage : osascript word-pdf.applescript <entrée.docx> <sortie.pdf>   (chemins POSIX absolus)
 --
 -- Les deux fichiers sont dans le conteneur de Word (~/Library/Containers/com.microsoft.Word/Data/…) : Word, qui est

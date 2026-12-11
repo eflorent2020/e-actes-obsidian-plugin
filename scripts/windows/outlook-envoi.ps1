@@ -1,5 +1,5 @@
 <#
-  outlook-envoi.ps1 - used by the Obsidian plugin "Fallkasten".
+  outlook-envoi.ps1 - used by the Obsidian plugin "e-actes.app".
 
   This script NEVER sends an email by itself. It only:
     - prepare : opens a pre-filled Outlook compose window (recipients, subject,
@@ -27,7 +27,7 @@
                 sub-folder and the "to send" folder. Never renames or deletes.
                 Without "launch", does nothing if Outlook is not running.
     - calendar: synchronises the vault agenda into a dedicated sub-calendar of
-                the default calendar (e.g. "Fallkasten"): creates,
+                the default calendar (e.g. "e-actes.app"): creates,
                 updates and removes ONLY the appointments it created itself
                 (recognised by a hidden property). Never sends invitations.
                 Without "launch", does nothing if Outlook is not running.
@@ -367,7 +367,7 @@ try {
         $item.ReminderMinutesBeforeStart = $rem
         $item.Importance = $imp
         $item.BusyStatus = $busy
-        $item.Categories = 'Fallkasten'
+        $item.Categories = 'e-actes.app'
         if ($isNew) { $item.PropertyAccessor.SetProperty($PROP, $id) }
         $item.Save()
         if ($isNew) { $created++ } else { $updated++ }

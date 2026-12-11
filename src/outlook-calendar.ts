@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import type FallkastenPlugin from "./main";
+import type EActesPlugin from "./main";
 import type { AgendaItem } from "./agenda";
 import { CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
 import { diffDays, todayISO } from "./dates";
@@ -39,7 +39,7 @@ function reminderMinutes(e: CalendarEvent): number {
   return daysBefore ? daysBefore * 1440 - 9 * 60 : 0;
 }
 
-const FOOTER = "Créé par Fallkasten (Obsidian) : modifier la note, pas ce rendez-vous.";
+const FOOTER = "Créé par e-actes.app (Obsidian) : modifier la note, pas ce rendez-vous.";
 
 /**
  * Rendez-vous à créer dans Outlook (fonction pure, testée). Rappel = prochain rappel de la note :
@@ -77,7 +77,7 @@ let running = false;
  * Envoie l'agenda à Outlook. Automatique (`manual = false`) : seulement si Outlook est déjà ouvert et si l'agenda a changé.
  * Commande (`manual = true`) : ouvre Outlook au besoin et affiche le résultat.
  */
-export async function syncOutlookCalendar(plugin: FallkastenPlugin, manual: boolean): Promise<void> {
+export async function syncOutlookCalendar(plugin: EActesPlugin, manual: boolean): Promise<void> {
   const s = plugin.settings;
   if (mailBackendOf(s) !== "outlook") {
     if (manual) new Notice("Messagerie IMAP choisie dans les réglages : la synchronisation de l'agenda avec Outlook est désactivée.");
