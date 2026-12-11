@@ -1,3 +1,4 @@
+import { syncOutgoing } from "../outgoing";
 import { Debouncer, Notice, debounce } from "obsidian";
 import { AgendaItem, caseAgendaDates, caseOfPath, collectItems, inFolder, isActive, listCases } from "../agenda";
 import { normalizeDate, todayISO } from "../dates";
@@ -6,6 +7,7 @@ import { syncPieceFiles } from "../pieces";
 import { syncPieceActes } from "../bordereau";
 import { syncOutlookCalendar } from "../outlook-calendar";
 import type FallkastenPlugin from "../main";
+import { mailBackendOf } from "../settings";
 import { dueReminders, showReminders } from "./reminders";
 import { StatusBar } from "./status-bar";
 import { IcsExport } from "./ics-export";
@@ -18,7 +20,7 @@ import { systemPathMoved } from "../arborescence";
  * de 1,5 s, et par un intervalle (`checkIntervalMinutes`). Une passe :
  *   1. lit l'agenda (`collectItems`) et contrôle les propriétés (`checkLinks`) ;
  *   2. écrit les propriétés calculées : debut_alerte / prochain_rappel (notes d'agenda), prochaine_audience /
- *      prochaine_echeance / echeance_en_retard (_Dossier.md), fichiers (pièces) ;
+ *      prochaine_echeance / echeance_en_retard (_Dossier.md) ; retire les anciennes propriétés des pièces ;
  *   3. affiche les rappels dus, met à jour la barre d'état et les bandeaux ;
  *   4. exporte agenda.ics et synchronise le calendrier Outlook.
  * En pause : rien, sauf l'indicateur de la barre d'état.
@@ -48,7 +50,7 @@ export class SyncEngine {
       caseOfPath(path, p.settings) !== null || [p.settings.officeFolder, p.settings.peopleFolder, p.settings.courtsFolder].some((f) => inFolder(path, f));
     p.registerEvent(p.app.metadataCache.on("changed", (f) => relevant(f.path) && this.schedule()));
     p.registerEvent(p.app.vault.on("delete", (f) => relevant(f.path) && this.schedule()));
-    // fichier déposé (ex. conversion image → PDF → OCR dans une pièce) : met à jour fichiers
+    // fichier déposé dans un dossier d'affaire (pièce, correspondance…) : nouvelle passe (contrôles)
     p.app.workspace.onLayoutReady(() => p.registerEvent(p.app.vault.on("create", (f) => relevant(f.path) && this.schedule())));
     p.registerEvent(
       p.app.vault.on("rename", (f, old) => {
@@ -91,7 +93,7 @@ export class SyncEngine {
     this.running = true;
     try {
       this.items = collectItems(p.app, p.settings);
-      this.anomalies = checkLinks(p.app, p.settings);
+      this.anomalies = [...checkLinks(p.app, p.settings), ...(await syncOutgoing(p))].sort((a, b) => a.file.path.localeCompare(b.file.path));
       await this.writeAgendaDerived();
       await this.writeCaseDates();
       await syncPieceFiles(p);
@@ -100,8 +102,8 @@ export class SyncEngine {
       this.updateStatus();
       renderBanners(p);
       if (p.settings.icsEnabled) await this.ics.run(this.items, false);
-      // agenda → calendrier Outlook (seulement si Outlook est ouvert et si l'agenda a changé ; sans bloquer)
-      if (p.settings.outlookCalendarSync) void syncOutlookCalendar(p, false);
+      // agenda → calendrier Outlook (messagerie Outlook local, Outlook ouvert, agenda changé ; sans bloquer)
+      if (p.settings.outlookCalendarSync && mailBackendOf(p.settings) === "outlook") void syncOutlookCalendar(p, false);
     } catch (e) {
       await p.log("error", "synchronisation agenda", "erreur", e);
     } finally {

@@ -45,4 +45,7 @@ test("structure du coffre : matières et actes amorcés dans un dossier neuf, ac
   // la note de matière liste ses actes en direct
   assert.ok(mat.find((i) => i.path.endsWith("/divorce.md"))!.content!.includes("## Actes\n```base"));
   assert.ok(CATALOGUES.find((c) => c.id === "matieres")!.linkedViews?.length);
+  // la note d'acte type liste ses modèles en direct (lien facultatif acte_type des modèles)
+  assert.ok(act.find((i) => i.path.endsWith("/Assignation en divorce.md"))!.content!.includes("## Modèles\n```base"));
+  assert.ok(CATALOGUES.find((c) => c.id === "actes")!.linkedViews?.length);
 });

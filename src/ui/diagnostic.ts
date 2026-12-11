@@ -1,10 +1,11 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type FallkastenPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
-import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasVaultConfig } from "../core/obsidian-internals";
+import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
+import { settingsButton, helpButton } from "./sidebar-buttons";
 
 /**
  * Auto-diagnostic des éléments internes (non documentés) d'Obsidian dont dépend le plugin.
@@ -78,8 +79,27 @@ const PROBES: Probe[] = [
   },
   {
     id: "drawer.vault-actions",
-    feature: "Boutons pause et Claudian en bas du volet de gauche",
+    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet Fallkasten",
     run: () => (document.querySelector(".workspace-drawer-vault-actions") ? "ok" : ["absent", "boutons placés dans le ruban à la place"]),
+  },
+  {
+    id: "setting.openTabById",
+    feature: "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet Fallkasten",
+    run: (app) => {
+      if (!hasSettingsModal(app)) return ["absent", "l'icône ouvre les réglages généraux d'Obsidian"];
+      const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
+      if (!actions) return "non vérifiable"; // zone absente : déjà signalée par drawer.vault-actions
+      return settingsButton(actions) ? "ok" : ["absent", "bouton Paramètres introuvable (icône lucide-settings et libellé) : réglages généraux"];
+    },
+  },
+  {
+    id: "drawer.help-button",
+    feature: "Bouton Aide (?) en bas du volet de gauche : ouvre le guide utilisateur du plugin",
+    run: () => {
+      const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
+      if (!actions) return "non vérifiable"; // zone absente : déjà signalée par drawer.vault-actions
+      return helpButton(actions) ? "ok" : ["absent", "bouton Aide introuvable (icône help) : aide native d'Obsidian"];
+    },
   },
   {
     id: "menu.items.titleEl",

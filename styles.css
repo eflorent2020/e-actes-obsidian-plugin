@@ -136,3 +136,39 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .fk-picker-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .fk-picker-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
 .fk-picker-row:hover { background: var(--background-modifier-hover); }
+
+/* Guide utilisateur (bouton Aide ? en bas du volet de gauche : src/ui/guide-modal.ts) : fenêtre large, contenu défilant */
+.lcm-guide-modal { width: 80vw; max-width: 900px; }
+.lcm-guide-modal .modal-content { max-height: 75vh; overflow-y: auto; }
+
+/* Réglages : choix de la messagerie (Outlook / IMAP) */
+.lcm-radio-group { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.lcm-radio { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lcm-preview { max-height: 420px; overflow: auto; margin-top: 0.4em; border-top: 1px solid var(--background-modifier-border); padding-top: 0.4em; }
+.lcm-preview img { max-width: 100%; }
+.lcm-meta-value { font-family: var(--font-monospace); font-size: var(--font-ui-small); word-break: break-all; text-align: right; }
+
+/* aperçu d'un courriel avant envoi SMTP */
+.lcm-send-preview .lcm-mail-head { border-bottom: 1px solid var(--background-modifier-border); padding-bottom: 8px; margin-bottom: 8px; }
+.lcm-send-preview .lcm-mail-row { display: flex; gap: 8px; font-size: var(--font-ui-small); margin: 2px 0; }
+.lcm-send-preview .lcm-mail-label { flex: 0 0 7.5em; color: var(--text-muted); }
+.lcm-send-preview .lcm-mail-value { flex: 1; word-break: break-word; }
+.lcm-send-preview .lcm-mail-body { max-height: 50vh; overflow: auto; padding: 8px; border: 1px solid var(--background-modifier-border); border-radius: 6px; background: var(--background-primary); }
+
+/* aperçu des pièces jointes sous une note de correspondance */
+.lcm-attachments-panel { margin: 2em 0 1em; padding-top: 0.75em; border-top: 1px solid var(--background-modifier-border); }
+.lcm-attachments-head { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: 600; user-select: none; }
+.lcm-attachments-head:hover { color: var(--text-normal); }
+.lcm-attachments-chevron { display: inline-flex; }
+.lcm-attachments-chevron svg { width: 14px; height: 14px; }
+.lcm-attachments-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 8px; }
+.lcm-attachments-grid.is-collapsed { display: none; }
+.lcm-attachment { cursor: pointer; border: 1px solid var(--background-modifier-border); border-radius: 6px; padding: 6px; background: var(--background-secondary); overflow: hidden; }
+.lcm-attachment:hover { border-color: var(--interactive-accent); }
+.lcm-attachment-thumb { height: 150px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--background-primary); border-radius: 4px; color: var(--text-faint); }
+.lcm-attachment-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lcm-attachment-thumb svg { width: 40px; height: 40px; }
+.lcm-attachment-name { margin-top: 4px; font-size: var(--font-ui-smaller); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcm-attachment-size { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.lcm-send-preview .lcm-mail-warning { color: var(--color-orange); font-size: var(--font-ui-small); margin: 4px 0 8px; }
+.lcm-send-attachments-head { margin-top: 12px; cursor: default; }

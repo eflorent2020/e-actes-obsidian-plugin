@@ -1,30 +1,33 @@
 import { Menu, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
 import { EcheanceModal } from "../modals";
-import { importFromOutlook } from "../import";
+import { importMails, mailImportAvailable } from "../import";
+import { mailBackendOf } from "../settings";
 import { resolveBundle, resolveBundles, startClassement } from "../classer";
-import { isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
+import { AttachPiecesModal, canAttachPieces, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { MainFileModal, pieceNoteOf } from "../pieces";
+import { MetadataModal } from "../metadata-modal";
+import { OcrModal } from "../ocr";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewModeleModal } from "../modeles";
 import { NewCaseModal } from "../dossier";
-import { OWN_MENU_SECTION } from "../ui";
+import { menuSection } from "../ui/context-menu";
 import type FallkastenPlugin from "../main";
 import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-actions";
 import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
+import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
+import { canSendBySmtp, sendBySmtp } from "../smtp";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
-import { menuItemDom, menuSections } from "../core/obsidian-internals";
 
 /**
- * Section « Fallkasten » du clic droit (fichiers, dossiers, sélection multiple).
- * Les entrées dépendent de l'endroit cliqué. En pause : pas de section.
+ * Entrées de la section « Fallkasten » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
+ * cliqué. Présentation (titre, placement, masquage des entrées natives, séparateurs) : ui/context-menu.ts.
+ * En pause : pas de section.
  */
-
-type AddItem = (title: string, icon: string, run: () => void) => void;
 
 export function registerFileMenus(plugin: FallkastenPlugin): void {
   plugin.registerEvent(plugin.app.workspace.on("file-menu", (menu, file) => !plugin.ui.paused && buildFileMenu(plugin, menu, file)));
@@ -36,43 +39,6 @@ export function registerFileMenus(plugin: FallkastenPlugin): void {
       menuSection(menu)(`Classer ${bundles.length} courriel(s) dans un dossier…`, "folder-input", () => void startClassement(plugin, bundles));
     })
   );
-}
-
-/** Ajouteur d'entrées dans notre section titrée (titre créé à la première entrée). */
-function menuSection(menu: Menu): AddItem {
-  // API interne (élément DOM d'une entrée) : pour le style seulement
-  const domOf = menuItemDom;
-  let first = true;
-  return (title, icon, run) => {
-    if (first) {
-      placeSectionNearTop(menu, OWN_MENU_SECTION);
-      menu.addItem((i) => {
-        i.setTitle("Fallkasten").setIcon("scale").setIsLabel(true).setSection(OWN_MENU_SECTION);
-        domOf(i)?.addClass("lcm-menu-title");
-      });
-      first = false;
-    }
-    menu.addItem((i) => {
-      i.setTitle(title).setIcon(icon).setSection(OWN_MENU_SECTION).onClick(run);
-      domOf(i)?.addClass("lcm-menu-item");
-    });
-  };
-}
-
-/**
- * Place notre section juste après le groupe « open » d'Obsidian (ou en haut). API interne `sections` de Menu :
- * si elle manque, la section reste en bas, là où Obsidian met les sections inconnues.
- */
-function placeSectionNearTop(menu: Menu, section: string): void {
-  try {
-    const list = menuSections(menu);
-    if (!list || list.includes(section)) return;
-    const open = list.indexOf("open");
-    const title = list.indexOf("title");
-    list.splice(open >= 0 ? open + 1 : title >= 0 ? title + 1 : 0, 0, section);
-  } catch {
-    /* placement par défaut d'Obsidian */
-  }
 }
 
 /** Entrée de notre section du clic droit. */
@@ -96,16 +62,25 @@ function inboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const out: MenuEntry[] = [];
   const bundle = resolveBundle(plugin, file);
   if (bundle) out.push(entry("Classer dans un dossier…", "folder-input", () => void startClassement(plugin, [bundle])));
-  if (file instanceof TFolder && file.path === normalizePath(s.inboxFolder) && outlookAvailable())
-    out.push(entry(`Importer le dossier Outlook « ${s.importFolder} »`, "download", () => void importFromOutlook(plugin)));
+  // fichier encore à classer : aperçu des métadonnées (lecture seule)
+  if (file instanceof TFile && file.extension !== "md" && inFolder(file.path, s.inboxFolder))
+    out.push(entry("Métadonnées du fichier…", "scan-search", () => new MetadataModal(plugin.app, file).open()));
+  if (file instanceof TFolder && file.path === normalizePath(s.inboxFolder) && mailImportAvailable(plugin))
+    out.push(entry(`Importer le dossier ${mailBackendOf(s) === "imap" ? "IMAP" : "Outlook"} « ${s.importFolder} »`, "download", () => void importMails(plugin)));
   return out;
 }
 
-/** Courriel sortant prêt à préparer. */
+/** Courriel sortant prêt à préparer (clic droit sur la note ou sur le dossier de la correspondance). */
 function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   const app = plugin.app;
-  if (!(file instanceof TFile) || !outlookAvailable() || !isOutgoingEmail(app, file) || isSent(app, file)) return [];
-  return [entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, file))];
+  const note = file instanceof TFolder ? app.vault.getAbstractFileByPath(`${file.path}/${CORRESPONDANCE_FOLDER_NOTE}`) : file;
+  if (!(note instanceof TFile)) return [];
+  const out: MenuEntry[] = [];
+  if (canSendBySmtp(plugin, note)) out.push(entry("Envoyer le courriel…", "send", () => void sendBySmtp(plugin, note)));
+  else if (localOutlookEnabled(plugin) && isOutgoingEmail(app, note) && !isSent(app, note))
+    out.push(entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, note)));
+  if (canAttachPieces(plugin, note)) out.push(entry("Ajouter une pièce jointe…", "paperclip", () => new AttachPiecesModal(plugin, note).open()));
+  return out;
 }
 
 /** Note d'agenda : fait / tenue, renvoi, action, éléments liés, confirmation de la date. */
@@ -150,10 +125,14 @@ function catalogueEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   return out;
 }
 
-/** Pièce : choisir le fichier principal (menu déroulant des fichiers de la pièce, hors _Piece.md). */
+/** Pièce : choisir le fichier principal (menu déroulant des fichiers de la pièce, hors _Piece.md) ; OCR vers la note. */
 function pieceEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   const pieceNote = pieceNoteOf(plugin.app, file);
-  return pieceNote ? [entry("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open())] : [];
+  if (!pieceNote) return [];
+  return [
+    entry("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open()),
+    entry("Reconnaissance optique de caractères …", "scan-text", () => new OcrModal(plugin, pieceNote).open()),
+  ];
 }
 
 /** Image d'un dossier : rotation de 90°, enregistrée. */

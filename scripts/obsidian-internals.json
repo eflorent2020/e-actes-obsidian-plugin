@@ -73,8 +73,28 @@
     },
     {
       "needle": "workspace-drawer-vault-actions",
-      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban)",
+      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban) ; clic Paramètres → onglet Fallkasten",
       "where": "src/ui/sidebar-buttons.ts"
+    },
+    {
+      "needle": "openTabById",
+      "feature": "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet Fallkasten",
+      "where": "src/core/obsidian-internals.ts openSettingsTab (utilisé par src/ui/sidebar-buttons.ts hookSettings)"
+    },
+    {
+      "needle": "lucide-settings",
+      "feature": "Bouton Paramètres natif repéré par son icône (sans libellé aria depuis Obsidian 1.15) : clic → onglet Fallkasten ; position du bouton pause",
+      "where": "src/ui/sidebar-buttons.ts settingsButton"
+    },
+    {
+      "needle": "openHelp",
+      "feature": "Bouton Aide (?) en bas du volet de gauche : clic détourné vers le guide utilisateur du plugin",
+      "where": "src/ui/sidebar-buttons.ts hookHelp (guide-modal.ts)"
+    },
+    {
+      "needle": "M12 22C17.5228",
+      "feature": "Icône personnalisée « help » du bouton Aide (?) (svg.help), repérée par son tracé",
+      "where": "src/ui/sidebar-buttons.ts helpButton"
     },
     {
       "needle": "manifests",
@@ -109,7 +129,7 @@
     {
       "needle": "titleEl",
       "feature": "Masquage d'entrées du clic droit",
-      "where": "src/core/obsidian-internals.ts menuItems / menuItemTitle (utilisé par src/ui/menu-hiding.ts ; Menu.sections et MenuItem.dom par src/actions/file-menu.ts)"
+      "where": "src/core/obsidian-internals.ts menuItems / menuItemTitle / menuSections / menuItemDom (utilisés par src/ui/context-menu.ts : section, masquage, séparateurs)"
     },
     {
       "needle": "chevrons-up-down",
@@ -185,6 +205,11 @@
       "needle": "metadataTypeManager",
       "feature": "Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés",
       "where": "src/core/obsidian-internals.ts propertyType / setPropertyType (utilisé par src/vault-init/index.ts ensurePropertyTypes) ; src/ui/diagnostic.ts"
+    },
+    {
+      "needle": "menu-separator",
+      "feature": "Clic droit : séparateur entre la section Fallkasten et les entrées d'Obsidian",
+      "where": "src/ui/context-menu.ts separateOwnSection"
     }
   ]
 }

@@ -4,9 +4,10 @@ import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
 import { todayISO } from "./dates";
+import { readFileMetadata } from "./metadata";
 import { appLocale } from "./locale";
 import { correspondanceDeLActe } from "./vues-liees";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, acteLink, fileFormat, pieceName, renderFrontmatter } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, PROCEDURES_DIR, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, acteLink, fileFormat, pieceName, renderFrontmatter } from "./schema";
 
 /**
  * Pièces de l'affaire : Pièces/<pièce>/ contient la note `_Piece.md` et les fichiers (un ou plusieurs PDF, images,
@@ -58,15 +59,12 @@ export function pieceFileChoices(app: App, pieceNote: TFile): TFile[] {
     .sort((a, b) => a.name.localeCompare(b.name, appLocale()));
 }
 
-/** Propriétés calculées d'une pièce d'après le contenu de son dossier : la liste des fichiers. */
-export function computedPieceProps(files: TFile[]): { fichiers: string[] } {
-  return { fichiers: files.map(fileLink) };
-}
+/** Anciennes propriétés calculées des pièces, retirées du modèle (`fichier_principal` suffit). */
+const OBSOLETE_PIECE_PROPS = ["fichiers", "formats", "ocr"];
 
 /**
- * Met à jour `fichiers` de chaque `_Piece.md` (propriété calculée), uniquement si elle change ; retire les anciennes
- * propriétés calculées `formats` / `ocr` (supprimées du modèle). Appelé à chaque synchronisation : un fichier déposé
- * par un plugin de conversion apparaît ainsi dans la note.
+ * Retire des `_Piece.md` des affaires en cours (jamais des archives) les anciennes propriétés calculées
+ * (OBSOLETE_PIECE_PROPS), seulement si l'une est présente. Appelé à chaque synchronisation.
  */
 export async function syncPieceFiles(plugin: FallkastenPlugin): Promise<void> {
   const { app, settings: s } = plugin;
@@ -78,28 +76,34 @@ export async function syncPieceFiles(plugin: FallkastenPlugin): Promise<void> {
       const note = app.vault.getAbstractFileByPath(`${dir.path}/${PIECE_NOTE}`);
       if (!(note instanceof TFile)) continue;
       const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-      const want = computedPieceProps(pieceFilesOf(app, dir.path));
-      const stale = "formats" in fm || "ocr" in fm;
-      if (!stale && JSON.stringify(fm.fichiers ?? []) === JSON.stringify(want.fichiers)) continue;
+      if (!OBSOLETE_PIECE_PROPS.some((k) => k in fm)) continue;
       await app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => {
-        Object.assign(f, want);
-        delete f.formats;
-        delete f.ocr;
+        for (const k of OBSOLETE_PIECE_PROPS) delete f[k];
       });
     }
   }
 }
 
-/** Crée Pièces/<pièce>/ et sa note `_Piece.md` ; y déplace `file` s'il est fourni. Renvoie la note de la pièce. */
-export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, p: NewPiece, file?: TFile): Promise<TFile> {
+/**
+ * Crée Pièces/<pièce>/ et sa note `_Piece.md`. Avec `file` : le fichier y est déplacé, ou COPIÉ si `copy` (pièce
+ * jointe d'une correspondance : l'original reste dans le dossier de la correspondance). Renvoie la note de la pièce.
+ */
+export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile> {
   const { app, settings: s } = plugin;
-  const name = uniquePieceName(plugin, caseFolder, p);
+  // métadonnées du fichier (date de prise de vue / de création, coordonnées GPS) : avant le nom, qui porte la date
+  const meta = file ? await readFileMetadata(app, file) : {};
+  const piece: NewPiece = { ...p, date_document: p.date_document || meta.date };
+  const name = uniquePieceName(plugin, caseFolder, piece);
   const folder = `${piecesRoot(s, caseFolder)}/${name}`;
   await ensureFolder(app, folder);
   let moved: TFile | null = null;
   if (file) {
-    await app.fileManager.renameFile(file, `${folder}/${name}${file.extension ? `.${file.extension}` : ""}`);
-    moved = file;
+    const target = `${folder}/${name}${file.extension ? `.${file.extension}` : ""}`;
+    if (copy) moved = await app.vault.copy(file, target);
+    else {
+      await app.fileManager.renameFile(file, target);
+      moved = file;
+    }
   }
   const files = moved ? [moved] : [];
   const main = mainFileCandidate(files);
@@ -107,20 +111,26 @@ export async function createPiece(plugin: FallkastenPlugin, caseFolder: string, 
     "piece",
     {
       dossier: caseLink(caseFolder).replace(/^"|"$/g, ""),
-      partie: p.partie,
-      description: p.description,
-      date_document: p.date_document ?? "",
+      partie: piece.partie,
+      description: piece.description,
+      date_document: piece.date_document ?? "",
       fichier_principal: main ? fileLink(main) : "",
-      ...computedPieceProps(files),
+      // métadonnées présentes seulement (propriétés facultatives)
+      ...(meta.location ? { localisation: meta.location } : {}),
+      ...(meta.tool ? { outil_creation: meta.tool } : {}),
+      ...(meta.modified ? { date_modification: meta.modified } : {}),
+      ...(meta.author ? { piece_auteur: meta.author } : {}),
+      ...(meta.hash ? { empreinte: meta.hash } : {}),
     });
   return app.vault.create(
     `${folder}/${PIECE_NOTE}`,
-    `${fm}\n\n# ${name}\n\n**Observations :**\n\n> Fichiers de la pièce dans ce dossier (PDF, images, tableurs…) ; les conversions (images → PDF → \`*.ocr.json\`) y sont déposées par d'autres plugins. « fichiers » est mis à jour automatiquement. Le numéro de la pièce figure dans le bordereau de chaque acte qui la communique.\n`
+    `${fm}\n` // note sobre : propriétés seulement (pas de titre ni de texte d'aide)
   );
 }
 
-/** Dossier des actes d'une affaire : <dossier>/Actes. */
-export const actesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}`);
+/** Dossier des actes : <dossier>/Actes, ou <dossier>/Procédures/<procédure>/Actes pour un acte de procédure. */
+export const actesRoot = (s: LcmSettings, caseFolder: string, procFolder: string | null = null): string =>
+  normalizePath(`${s.casesFolder}/${caseFolder}/${procFolder ? `${PROCEDURES_DIR}/${procFolder}/` : ""}${ACTES_DIR}`);
 
 /** Corps de _Acte.md : pas de titre (le nom du dossier suffit), un emplacement pour le contenu. Le bordereau et la
  * base des correspondances sont des notes séparées du dossier d'acte (Bordereau des pièces.md, Correspondances.md). */
@@ -129,7 +139,8 @@ ajouter le contenu de l'acte ici
 `;
 
 /**
- * Crée le DOSSIER d'acte <dossier>/Actes/<acte>/ (procédure facultative) avec :
+ * Crée le DOSSIER d'acte avec : dans la procédure (Procédures/<procédure>/Actes/<acte>/) si `procFolder` est donné,
+ * sinon dans le dossier (<dossier>/Actes/<acte>/) :
  *  - _Acte.md (type acte : propriétés + contenu, sans pieces) ;
  *  - Bordereau des pièces.md (type bordereau : pieces + tableau, créé VIDE) ;
  *  - Correspondances.md (note libre : base des correspondances pointant vers _Acte.md).
@@ -145,7 +156,7 @@ export async function createActe(
 ): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(a.name);
-  const folder = normalizePath(`${actesRoot(s, caseFolder)}/${name}`);
+  const folder = normalizePath(`${actesRoot(s, caseFolder, procFolder)}/${name}`);
   await ensureFolder(app, folder);
   const dossier = caseLink(caseFolder).replace(/^"|"$/g, "");
   const procedure = procedureLink(caseFolder, procFolder).replace(/^"|"$/g, "");
@@ -162,7 +173,7 @@ export async function createActe(
   // 2. Bordereau des pièces.md (vide), créé automatiquement
   const bordPath = `${folder}/${BORDEREAU_NOTE}`;
   if (!(app.vault.getAbstractFileByPath(bordPath) instanceof TFile)) {
-    const fm = renderFrontmatter("bordereau", { dossier, procedure, acte: acteLink(caseFolder, name).replace(/^"|"$/g, ""), date_communication: a.date, pieces: [] });
+    const fm = renderFrontmatter("bordereau", { dossier, procedure, acte: acteLink(caseFolder, name, procFolder).replace(/^"|"$/g, ""), date_communication: a.date, pieces: [] });
     await app.vault.create(bordPath, `${fm}\n\n## Pièces\n\n`);
   }
 
@@ -170,7 +181,7 @@ export async function createActe(
   // affiche déjà le nom de la note ; on ne pose que le bloc base.
   const corrPath = `${folder}/${CORRESPONDANCE_NOTE}`;
   if (!(app.vault.getAbstractFileByPath(corrPath) instanceof TFile)) {
-    const acteNotePath = normalizePath(`${s.casesFolder}/${caseFolder}/${ACTES_DIR}/${name}/_Acte`);
+    const acteNotePath = normalizePath(`${folder}/_Acte`);
     await app.vault.create(corrPath, `\n${correspondanceDeLActe(acteNotePath).block}\n`);
   }
 
@@ -192,7 +203,10 @@ export function acteName(date: string, nature: string, partie: string, numero?: 
   return sanitizeFileName(`${date} ${n.charAt(0).toUpperCase()}${n.slice(1)}${numero ? ` n°${numero}` : ""} (${partie})`);
 }
 
-/** « Nouvel acte » (clic droit sur <dossier>/Actes/) : un dossier d'acte (_Acte.md + Bordereau des pièces.md + Correspondances.md) ; procédure facultative. */
+/**
+ * « Nouvel acte » (clic droit sur <dossier>/Actes/, sur une procédure ou son dossier Actes/) : un dossier d'acte
+ * (_Acte.md + Bordereau des pièces.md + Correspondances.md), dans la procédure choisie, sinon dans le dossier.
+ */
 export class NewActeModal extends Modal {
   private date = todayISO();
   private nature = "";
@@ -227,7 +241,7 @@ export class NewActeModal extends Modal {
       for (const p of SCHEMA.acte.partie.values ?? []) d.addOption(p, p);
       d.setValue(this.partie).onChange((v) => (this.partie = v));
     });
-    const ps = new Setting(el).setName("Procédure").setDesc("Facultative : un acte peut ne relever d'aucune procédure.");
+    const ps = new Setting(el).setName("Procédure").setDesc("Facultative. Avec une procédure, l'acte est rangé dans son dossier Actes ; sans, dans celui du dossier.");
     procedureDropdown(this.app, s, ps, this.caseFolder, this.procFolder, (v) => (this.procFolder = v));
     this.errorsEl = el.createDiv({ cls: "lcm-errors" });
     new Setting(el).addButton((b) => b.setButtonText("Créer l'acte").setCta().onClick(() => void this.submit()));
@@ -240,7 +254,7 @@ export class NewActeModal extends Modal {
     const numero = this.numero.trim() ? Number(this.numero) : undefined;
     if (numero !== undefined && !(Number.isInteger(numero) && numero > 0)) return void this.errorsEl.createDiv({ text: "⚠ Numéro invalide." });
     const name = acteName(this.date, this.nature, this.partie, numero);
-    const root = actesRoot(this.plugin.settings, this.caseFolder);
+    const root = actesRoot(this.plugin.settings, this.caseFolder, this.procFolder);
     if (this.app.vault.getAbstractFileByPath(`${root}/${name}.md`) || this.app.vault.getAbstractFileByPath(`${root}/${name}`))
       return void this.errorsEl.createDiv({ text: `⚠ L'acte « ${name} » existe déjà.` });
     const note = await createActe(this.plugin, this.caseFolder, this.procFolder, { name, nature: this.nature, partie: this.partie, date: this.date, numero });

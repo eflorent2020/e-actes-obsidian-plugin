@@ -25,6 +25,10 @@ export function sourceFolder(s: LcmSettings, from: NonNullable<FieldDef["from"]>
       return normalizePath(s.courtsFolder);
     case "actions":
       return normalizePath(s.actionsFolder);
+    case "modeles":
+      return normalizePath(s.modelesFolder);
+    case "actes":
+      return normalizePath(s.actesFolder);
     default:
       return normalizePath(s.peopleFolder);
   }

@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { casesFolderItems, reverseAlpha } from "../src/ui/case-view";
-import { shouldHide, OWN_MENU_SECTION } from "../src/ui/menu-hiding";
+import { shouldHide, OWN_MENU_SECTION, separatorFix } from "../src/ui/context-menu";
 import { hiddenPathsCss, parseHiddenPaths } from "../src/ui/explorer-css";
+import { unsentMailCss } from "../src/ui/unsent-mail";
+import { previewFiles, startsCollapsed, thumbKind } from "../src/ui/attachments-preview";
+import { formatSize } from "../src/mail";
 import { folderIconFor } from "../src/ui/folder-icons";
 import { folderViews, folderViewsCss } from "../src/ui/folder-views";
 import { DEFAULT_SETTINGS } from "../src/settings";
@@ -67,9 +70,18 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
   assert.ok(css.includes(".collapse-icon"));
 });
 
-import { isNativeDelete } from "../src/ui/menu-hiding";
+import { isNativeDelete, keepsNativeDelete } from "../src/ui/context-menu";
 
-test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, masqué ailleurs", () => {
+test("clic droit : « Supprimer » natif gardé dans 10 Dossiers et 00 A classer, pas sur ces dossiers eux-mêmes", () => {
+  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer" };
+  assert.ok(keepsNativeDelete("00 A classer/2026-12-09 Courriel de X/2026-12-09 Courriel de X.md", f));
+  assert.ok(keepsNativeDelete("00 A classer/scan.pdf", f));
+  assert.ok(keepsNativeDelete("10 Dossiers/2026-014 Dupont c. Dupont", f));
+  assert.ok(!keepsNativeDelete("00 A classer", f), "dossier système");
+  assert.ok(!keepsNativeDelete("10 Dossiers", f), "dossier système");
+  assert.ok(!keepsNativeDelete("00 A classer bis/x.md", f), "préfixe seulement");
+  assert.ok(!keepsNativeDelete("40 Personnes/Clients/Jean Dupont.md", f));
+
   assert.ok(isNativeDelete("Supprimer") && isNativeDelete("supprimer ") && isNativeDelete("Delete"));
   assert.ok(!isNativeDelete("Supprimer la matière …") && !isNativeDelete("Renommer"));
   assert.ok(!shouldHide("Supprimer", "danger", true));
@@ -98,6 +110,16 @@ test("recherche d'un dossier : ancêtres puis dossier dépliés, sans animation 
 
 import { acteNoteOfFolder } from "../src/ui/acte-folder-click";
 import { DEFAULT_SETTINGS as DS } from "../src/settings";
+import { isSettingsLabel } from "../src/ui/sidebar-buttons";
+
+test("icône Paramètres native : libellé FR/EN reconnu, autres libellés non", () => {
+  assert.ok(isSettingsLabel("Paramètres"));
+  assert.ok(isSettingsLabel("Open settings"));
+  assert.ok(isSettingsLabel("Settings"));
+  assert.ok(!isSettingsLabel("Aide"));
+  assert.ok(!isSettingsLabel(""));
+  assert.ok(!isSettingsLabel(null));
+});
 
 test("clic sur un dossier d'acte : sa note _Acte.md ; autres dossiers : rien", () => {
   const D = "10 Dossiers/2025-022 Briche - Divorce";
@@ -106,4 +128,53 @@ test("clic sur un dossier d'acte : sa note _Acte.md ; autres dossiers : rien", (
   assert.equal(acteNoteOfFolder(`${D}/Actes/x/sous-dossier`, DS), null);
   assert.equal(acteNoteOfFolder(`${D}/Pièces/2018 Livret`, DS), null);
   assert.equal(acteNoteOfFolder("Ailleurs/2025-022/Actes/x", DS), null);
+});
+
+test("clic droit : un seul séparateur de chaque côté de la section Fallkasten, aucun du côté où il n'y a rien", () => {
+  // entrées natives avant et après, sans séparateur : un de chaque côté
+  assert.deepEqual(separatorFix(["native", "own", "own", "native"]), { remove: [], insertBefore: [1, 3] });
+  // séparateurs en trop retirés, un seul reposé
+  assert.deepEqual(separatorFix(["native", "separator", "separator", "own", "own", "separator", "native"]), { remove: [2, 1, 5], insertBefore: [3, 6] });
+  // section en tête ou seule : rien avant ; séparateur final orphelin retiré
+  assert.deepEqual(separatorFix(["own", "own", "native"]), { remove: [], insertBefore: [2] });
+  assert.deepEqual(separatorFix(["own", "separator"]), { remove: [1], insertBefore: [] });
+  assert.deepEqual(separatorFix(["native", "native"]), { remove: [], insertBefore: [] }, "pas de section : rien");
+});
+
+import { cooldownOver, isInboxFolder } from "../src/ui/inbox-click";
+
+test("clic sur « 00 A classer » : le dossier lui-même seulement ; un import au plus toutes les 30 s", () => {
+  assert.ok(isInboxFolder("00 A classer", "00 A classer"));
+  assert.ok(!isInboxFolder("00 A classer/2026-12-01 x@y.fr - Objet", "00 A classer"), "sous-dossier d'un courriel");
+  assert.ok(!isInboxFolder(undefined, "00 A classer"));
+  assert.ok(cooldownOver(1000, null));
+  assert.ok(!cooldownOver(20_000, 1000));
+  assert.ok(cooldownOver(31_000, 1000));
+});
+
+test("courriels non envoyés : note et dossier de la correspondance en orange", () => {
+  const css = unsentMailCss(["10 Dossiers/A/Correspondance/2026-12-10 Courriel à X/_Correspondance.md", "Notes/vieux \"mail\".md"], "_Correspondance.md");
+  assert.match(css, /nav-file-title\[data-path="10 Dossiers\/A\/Correspondance\/2026-12-10 Courriel à X\/_Correspondance\.md"\]/);
+  assert.match(css, /nav-folder-title\[data-path="10 Dossiers\/A\/Correspondance\/2026-12-10 Courriel à X"\]/);
+  assert.match(css, /data-path="Notes\/vieux \\"mail\\"\.md"/);
+  assert.ok(!css.includes('nav-folder-title[data-path="Notes'), "note seule : pas de dossier coloré");
+  assert.match(css, /color: var\(--color-orange\)/);
+  assert.equal(unsentMailCss([], "_Correspondance.md"), "");
+});
+
+test("aperçu des pièces jointes : fichiers montrés, genre de vignette, repli", () => {
+  const f = (name: string) => ({ name, extension: name.split(".").pop() ?? "" });
+  const shown = previewFiles([f("b.pdf"), f("_Correspondance.md"), f("original.eml"), f("original (2).msg"), f("winmail.dat"), f("invite.ics"), f("a.png"), f("c.docx")]);
+  assert.deepEqual(shown.map((x) => x.name), ["a.png", "b.pdf", "c.docx"]);
+  assert.equal(thumbKind("JPG"), "image");
+  assert.equal(thumbKind("pdf"), "pdf");
+  assert.equal(thumbKind("docx"), "other");
+  assert.equal(startsCollapsed(4), false);
+  assert.equal(startsCollapsed(5), true);
+});
+
+test("formatSize : Ko / Mo", () => {
+  assert.equal(formatSize(10), "1 Ko");
+  assert.equal(formatSize(20480), "20 Ko");
+  assert.equal(formatSize(3.4 * 1048576), "3.4 Mo");
 });

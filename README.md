@@ -67,7 +67,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs `npm run build` on every pus
 
 - [`GUIDE_UTILISATEUR.md`](GUIDE_UTILISATEUR.md) – day-to-day use
 - [`DESIGN.md`](DESIGN.md) – data flow, code organisation and maintenance rules
-- [`DICTIONNAIRE.md`](DICTIONNAIRE.md) – note property schema
+- [`src/schema.ts`](src/schema.ts) – note property schema (executable reference)
 
 ## Confidentiality
 

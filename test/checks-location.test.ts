@@ -7,7 +7,8 @@ import { fakeVault } from "./helpers";
 // Contrôle des propriétés (src/checks.ts, checkLinks) sur un coffre factice qui exerce chaque règle d'emplacement
 // (dossier, procédure, pièce, bordereau, correspondance, échéance, notes du cabinet). Le résultat attendu a été relevé
 // sur le code avant sa réorganisation : il ne doit pas changer (2026-12-07 : propriétés du dossier validées —
-// clients_associes… — ajoutées aux « Propriétés absentes » des _Dossier.md).
+// clients_associes… — ajoutées aux « Propriétés absentes » des _Dossier.md ; acte de procédure rangé dans le dossier :
+// signalé).
 
 const D = "10 Dossiers/2026-014 Dupont c. Dupont";
 const E = "10 Dossiers/2026-015 Martin c. Martin";
@@ -73,6 +74,7 @@ test("contrôle d'emplacement : chaque règle (relevé avant réorganisation)", 
 const EXPECTED: string[] = [
   "10 Dossiers/2026-014 Dupont c. Dupont/_Dossier.md | numero_dossier | numero_dossier « 2026-099 » ≠ préfixe du dossier « 2026-014 ». Corrige l'un ou l'autre (un numéro ne se réutilise pas). |  | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/_Dossier.md | cles | Propriétés absentes : matiere, statut, intitule, avocat_charge, client, clients_associes, partie_adverse, avocat_adverse, autres_adverses, tiers, ouverture, mode_honoraires, cote_archive. | {\"matiere\":null,\"statut\":\"ouvert\",\"intitule\":null,\"avocat_charge\":null,\"client\":null,\"clients_associes\":[],\"partie_adverse\":null,\"avocat_adverse\":null,\"autres_adverses\":[],\"tiers\":[],\"ouverture\":null,\"mode_honoraires\":null,\"cote_archive\":null} | ",
+  "10 Dossiers/2026-014 Dupont c. Dupont/Actes/2026-03-12 Conclusions n°1 (nous)/_Acte.md | emplacement | Acte rattaché à une procédure mais rangé dans le dossier : déplace son dossier dans Procédures/2026-02-20 Divorce - JAF Lyon/Actes/. |  | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Actes/2026-03-12 Conclusions n°1 (nous)/_Acte.md | cles | Propriétés absentes : nature, partie, numero, date, date_communication, mode_communication. | {\"nature\":null,\"partie\":null,\"numero\":null,\"date\":null,\"date_communication\":null,\"mode_communication\":null} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Actes/2026-03-12 Conclusions n°1 (nous)/Bordereau des pièces.md | acte | « acte » ne mène à aucune note ([[perdu]]). | {\"acte\":\"[[10 Dossiers/2026-014 Dupont c. Dupont/Actes/2026-03-12 Conclusions n°1 (nous)/_Acte.md|2026-03-12 Conclusions n°1 (nous)]]\"} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Actes/2026-03-12 Conclusions n°1 (nous)/Bordereau des pièces.md | pieces | « pieces » : 2 entrée(s) ne mènent pas à une pièce de ce dossier ([[10 Dossiers/2026-014 Dupont c. Dupont/Notes/2026-01-20 RDV]], [[10 Dossiers/2026-015 Martin c. Martin/Pièces/2017 X/_Piece|X]]). |  | ",
@@ -95,11 +97,11 @@ const EXPECTED: string[] = [
   "10 Dossiers/2026-014 Dupont c. Dupont/Agenda/2026-12-04 Audience - Mise en état.md | procedure | « procedure » obligatoire pour une audience. |  | [{\"value\":\"[[2026-014 Dupont c. Dupont/Procédures/2026-02-20 Divorce - JAF Lyon/_Procédure|Divorce - JAF Lyon]]\",\"label\":\"Divorce - JAF Lyon\"},{\"value\":\"[[2026-014 Dupont c. Dupont/Procédures/2026-05-01 Appel - CA Lyon/_Procédure|Appel - CA Lyon]]\",\"label\":\"Appel - CA Lyon\"}]",
   "10 Dossiers/2026-014 Dupont c. Dupont/Agenda/2026-12-04 Audience - Mise en état.md | cles | Propriétés absentes : date, heure, juridiction, salle, objet, rappels, statut, renvoi_au. | {\"date\":null,\"heure\":null,\"juridiction\":null,\"salle\":null,\"objet\":null,\"rappels\":[],\"statut\":\"à venir\",\"renvoi_au\":null} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-03 Courriel de X.md | acte | « acte » ne mène à aucune note ([[aucun]]). |  | ",
-  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-03 Courriel de X.md | cles | Propriétés absentes : procedure, support, sens, date_reception, date_envoi, de, a, objet. | {\"procedure\":null,\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
+  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-03 Courriel de X.md | cles | Propriétés absentes : support, sens, date_reception, date_envoi, de, a, objet. | {\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-04 Courriel de Y.md | acte | « acte » pointe vers une note qui n'est pas un acte (2026-01-20 RDV). |  | ",
-  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-04 Courriel de Y.md | cles | Propriétés absentes : procedure, support, sens, date_reception, date_envoi, de, a, objet. | {\"procedure\":null,\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
+  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-04 Courriel de Y.md | cles | Propriétés absentes : support, sens, date_reception, date_envoi, de, a, objet. | {\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-05 Courriel de Z.md | acte | « acte » pointe vers un acte d'un autre dossier. |  | ",
-  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-05 Courriel de Z.md | cles | Propriétés absentes : procedure, support, sens, date_reception, date_envoi, de, a, objet. | {\"procedure\":null,\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
+  "10 Dossiers/2026-014 Dupont c. Dupont/Correspondance/2026-02-05 Courriel de Z.md | cles | Propriétés absentes : support, sens, date_reception, date_envoi, de, a, objet. | {\"support\":null,\"sens\":null,\"date_reception\":null,\"date_envoi\":null,\"de\":null,\"a\":[],\"objet\":null} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Notes/2026-01-20 RDV.md | dossier | « dossier » vide. | {\"dossier\":\"[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]\"} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Notes/2026-01-20 RDV.md | cles | Propriétés absentes : date, participants. | {\"date\":null,\"participants\":[]} | ",
   "10 Dossiers/2026-014 Dupont c. Dupont/Notes/2026-01-21 Appel.md | dossier | « dossier » pointe vers une note qui n'est pas un dossier (2026-01-20 RDV). | {\"dossier\":\"[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]\"} | ",

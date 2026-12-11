@@ -1,7 +1,9 @@
 # AGENT.md — Fallkasten plugin
 
-Rules for coding agents working in this repository (the Obsidian plugin; vault-wide rules live in the
-vault's `AGENTS.md`, two levels up). See `DESIGN.md` for architecture and maintenance rules.
+## Project description
+
+This is an obsidian plugin that design a case management application for lawyers.
+Interresting files are DESIGN.md, A
 
 ## After completing a task
 

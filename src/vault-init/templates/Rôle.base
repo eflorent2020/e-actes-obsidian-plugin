@@ -2,6 +2,11 @@ filters:
   and:
     - type == "dossier"
     - file.inFolder("{{casesFolder}}")
+formulas:
+  dossier: 'file.asLink(file.folder.replace("{{casesFolder}}/", ""))'
+properties:
+  formula.dossier:
+    displayName: Dossier
 views:
   - type: table
     name: Dossiers en cours
@@ -9,8 +14,7 @@ views:
       and:
         - statut != "{{STATUT_DOSSIER.CLOS}}"
     order:
-      - numero_dossier
-      - file.folder
+      - formula.dossier
       - client
       - matiere
       - statut
@@ -29,8 +33,7 @@ views:
     order:
       - prochaine_echeance
       - prochaine_audience
-      - numero_dossier
-      - file.folder
+      - formula.dossier
       - client
       - matiere
     sort:
@@ -44,8 +47,7 @@ views:
         - echeance_en_retard
     order:
       - echeance_en_retard
-      - numero_dossier
-      - file.folder
+      - formula.dossier
       - client
       - prochaine_echeance
     sort:

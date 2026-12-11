@@ -7,6 +7,8 @@ import { formatDateLong, normalizeDate } from "./dates";
 import { appLocale } from "./locale";
 import { ACTE_NOTE, NATURES_ACTE, stripFrontmatter } from "./schema";
 import type { LcmSettings } from "./settings";
+import { catalogueCodes, catalogueLink } from "./catalogues";
+import { ACTES_DU_MODELE, linkedViewSection, stripLinkedView, withLinkedView } from "./vues-liees";
 
 /**
  * Modèles d'actes : génération d'actes à partir des modèles du cabinet.
@@ -19,8 +21,13 @@ import type { LcmSettings } from "./settings";
  *
  * Points d'entrée : outil « baguette » dans l'en-tête de `_Acte.md` (ui/acte-header.ts) et commande
  * « Appliquer un modèle à l'acte » : choix du modèle, confirmation, puis REMPLACEMENT du corps de l'acte
- * (frontmatter conservé verbatim). Rendu direct par le plugin (fonctions pures testées) ; Templater
- * (dépendance, src/templater.ts) est réservé aux modèles avancés (prévu).
+ * (frontmatter conservé verbatim) + lien facultatif `modele` vers le modèle (schéma, from « modeles »).
+ * Comme les matières et leurs actes types, le modèle affiche ses actes : section « Actes liés » (ACTES_DU_MODELE,
+ * vue liée posée à la création du modèle et par « Mettre à jour les vues liées », updateModeleViews) ; cette section
+ * est retirée du corps appliqué à l'acte (templateBody). Le modèle peut aussi citer son acte type (propriété
+ * facultative `acte_type`, choisie à la création dans le catalogue 60 Documentation/Actes) : l'acte type affiche
+ * ses modèles (MODELES_LIES, catalogue des actes types). Rendu direct par le plugin (fonctions pures testées) ;
+ * Templater (dépendance, src/templater.ts) est réservé aux modèles avancés (prévu).
  */
 
 // ---------------------------------------------------------------- logique pure (testée)
@@ -31,9 +38,9 @@ export function frontmatterBlock(md: string): string {
   return m ? m[0] : "";
 }
 
-/** Corps d'un modèle : sans frontmatter, sans lignes vides de tête, un seul saut de ligne final. (fonction pure, testée) */
+/** Corps d'un modèle : sans frontmatter, sans section « Actes liés » (vue du modèle, jamais copiée dans l'acte), sans lignes vides de tête, un seul saut de ligne final. (fonction pure, testée) */
 export function templateBody(md: string): string {
-  return stripFrontmatter(md).replace(/^(?:[ \t]*\r?\n)+/, "").replace(/\s*$/, "\n");
+  return stripLinkedView(stripFrontmatter(md), ACTES_DU_MODELE).replace(/^(?:[ \t]*\r?\n)+/, "").replace(/\s*$/, "\n");
 }
 
 export interface PlaceholderResult {
@@ -157,6 +164,7 @@ export function acteNoteOf(app: App, s: LcmSettings, f: TFile): TFile | null {
 export class NewModeleModal extends Modal {
   private nom = "";
   private nature = "";
+  private acteType = "";
 
   constructor(private plugin: FallkastenPlugin) {
     super(plugin.app);
@@ -180,14 +188,31 @@ export class NewModeleModal extends Modal {
         for (const n of NATURES_ACTE) d.addOption(n, n);
         d.setValue(this.nature).onChange((v) => (this.nature = v));
       });
+    new Setting(el)
+      .setName("Acte type")
+      .setDesc("Acte type du catalogue auquel le modèle se rattache (facultatif, propriété « acte_type » ; l'acte type affiche ses modèles).")
+      .addDropdown((d) => {
+        d.addOption("", "(aucun)");
+        for (const c of catalogueCodes(this.app, this.plugin.settings.actesFolder)) d.addOption(c, c);
+        d.setValue(this.acteType).onChange((v) => (this.acteType = v));
+      });
     new Setting(el).addButton((b) => b.setButtonText("Créer").setCta().onClick(() => void this.submit()));
   }
 
   private async submit(): Promise<void> {
     const nom = sanitizeFileName(this.nom.trim());
     if (!nom) return void new Notice("Nom du modèle manquant.");
-    const fm = ["---", "type: documentation", this.nature ? `nature: ${this.nature}` : "nature:", "tags: []", "---", ""];
-    const file = await createUniqueFile(this.app, this.plugin.settings.modelesFolder, nom, fm.join("\n"));
+    const fm = [
+      "---",
+      "type: documentation",
+      this.nature ? `nature: ${this.nature}` : "nature:",
+      // lien facultatif vers l'acte type (schéma documentation, from « actes ») : l'acte type affiche ses modèles
+      ...(this.acteType ? [`acte_type: ${JSON.stringify(catalogueLink(this.plugin.settings.actesFolder, this.acteType))}`] : []),
+      "tags: []",
+      "---",
+      "",
+    ];
+    const file = await createUniqueFile(this.app, this.plugin.settings.modelesFolder, nom, fm.join("\n") + "\n" + linkedViewSection(ACTES_DU_MODELE));
     this.close();
     await this.app.workspace.getLeaf(false).openFile(file);
     await this.plugin.log("info", "modele", `Modèle créé : ${file.path}`);
@@ -283,13 +308,15 @@ export function openActeWizard(plugin: FallkastenPlugin, acte: TFile): void {
   }).open();
 }
 
-/** Applique le modèle : remplace le corps, garde le frontmatter ; signale les variables non résolues. */
+/** Applique le modèle : remplace le corps, garde le frontmatter, pose le lien facultatif `modele` ; signale les variables non résolues. */
 export async function applyModele(plugin: FallkastenPlugin, acte: TFile, modele: TFile, values: Record<string, string>): Promise<void> {
   try {
     const [noteMd, templateMd] = await Promise.all([plugin.app.vault.read(acte), plugin.app.vault.read(modele)]);
     const r = withTemplateBody(noteMd, templateMd, values);
     await plugin.app.vault.process(acte, () => r.text);
-    await plugin.log("info", "modele", `Modèle « ${modele.basename} » appliqué à ${acte.path}`);
+    // lien acte → modèle (facultatif, schéma) : le modèle affiche ses actes (« Actes liés », vue liée)
+    await plugin.app.fileManager.processFrontMatter(acte, (f: Record<string, unknown>) => { f.modele = `[[${modele.path}|${modele.basename}]]`; });
+    await plugin.log("info", "modele", `Modèle « ${modele.basename} » appliqué à ${acte.path} (lien modele posé)`);
     new Notice(`Modèle appliqué : ${modele.basename}.`);
     if (r.unresolved.length)
       new Notice(`Variables non résolues (laissées en place) : ${r.unresolved.map((k) => `{{${k}}}`).join(", ")}. Vérifie les fiches client et partie adverse du dossier.`, 8000);
@@ -298,4 +325,20 @@ export async function applyModele(plugin: FallkastenPlugin, acte: TFile, modele:
     await plugin.log("error", "modele", "application du modèle impossible", e);
     new Notice(`Application du modèle impossible : ${(e as Error).message}`);
   }
+}
+
+/** Remet la vue liée « Actes liés » dans les modèles existants (commande « Mettre à jour les vues liées » ; jamais automatiquement). */
+export async function updateModeleViews(plugin: FallkastenPlugin): Promise<{ changed: number; total: number }> {
+  let changed = 0,
+    total = 0;
+  for (const f of listModeles(plugin.app, plugin.settings)) {
+    total++;
+    await plugin.app.vault.process(f, (text) => {
+      const next = withLinkedView(text, ACTES_DU_MODELE);
+      if (next !== text) changed++;
+      return next;
+    });
+  }
+  await plugin.log("info", "modele", `vues liées des modèles : ${changed} note(s) mise(s) à jour sur ${total}`);
+  return { changed, total };
 }

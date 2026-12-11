@@ -84,6 +84,21 @@ export function setPropertyType(app: App, key: string, type: string): void {
 }
 export const hasPropertyTypes = (app: App): boolean => isFn(typeManager(app)?.getAssignedWidget) && isFn(typeManager(app)?.setType);
 
+// ---------------------------------------------------------------- fenêtre des réglages (app.setting)
+
+type SettingsModal = { open?: () => void; openTabById?: (id: string) => unknown };
+const settingsModal = (app: App): SettingsModal | undefined => (app as unknown as { setting?: SettingsModal }).setting;
+
+/** Ouvre les réglages d'Obsidian sur l'onglet d'un plugin ; false si l'API manque (rien n'est ouvert). */
+export function openSettingsTab(app: App, id: string): boolean {
+  const m = settingsModal(app);
+  if (!isFn(m?.open) || !isFn(m?.openTabById)) return false;
+  m!.open!();
+  m!.openTabById!(id);
+  return true;
+}
+export const hasSettingsModal = (app: App): boolean => isFn(settingsModal(app)?.open) && isFn(settingsModal(app)?.openTabById);
+
 // ---------------------------------------------------------------- Electron (window.electron.remote)
 
 export interface PdfWindow {

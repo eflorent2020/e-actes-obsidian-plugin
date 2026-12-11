@@ -13,7 +13,7 @@ import actesBase from "./vault-init/templates/Actes types.base";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
-import { ACTES_LIES, DOSSIERS_LIES, LinkedView, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { ACTES_LIES, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -255,11 +255,12 @@ export const CATALOGUES: CatalogueDef[] = [
     linkFields: { matieres: "matieres" },
     usedBy: () => [],
     usedByText: (n) => `Utilisé par ${n} note(s).`,
-    body: (v) => `# ${String(v.code ?? "")}\n`,
+    body: (v) => `# ${String(v.code ?? "")}\n\n${linkedViewSection(MODELES_LIES)}`,
+    linkedViews: [[MODELES_LIES, []]],
     seeds: (s) =>
       acteSeeds().map((a) => ({
         name: catalogueFileName(a.code),
-        content: seedNote("type_acte", { code: a.code, description: a.description, matieres: a.matieres.map((m) => catalogueLink(s.matieresFolder, m)) }, `# ${a.code}\n`),
+        content: seedNote("type_acte", { code: a.code, description: a.description, matieres: a.matieres.map((m) => catalogueLink(s.matieresFolder, m)) }, `# ${a.code}\n\n${linkedViewSection(MODELES_LIES)}`),
       })),
   },
   // fiches de personnes : un catalogue par sous-dossier de 40 Personnes/, fenêtres de l'annuaire (rôle = sous-dossier,

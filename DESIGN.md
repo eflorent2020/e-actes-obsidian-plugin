@@ -1,7 +1,7 @@
 # Design — flux de données
 
 Principe : **le coffre (Markdown + frontmatter) est la source de vérité.** Chaque propriété a un seul
-propriétaire (humain ou plugin, voir `DICTIONNAIRE.md`) ; il n'y a jamais de synchronisation bidirectionnelle.
+propriétaire (humain ou plugin, voir `src/schema.ts`) ; il n'y a jamais de synchronisation bidirectionnelle.
 
 ```
 Entrées                         Coffre (vérité)                    Sorties
@@ -29,11 +29,12 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   (un sous-dossier chacune, sans numéro) et peuvent servir **plusieurs actes / procédures** (liens calculés `actes` /
   `procedures`). Le **bordereau** est la note `Bordereau des pièces.md` du dossier d'acte (liste `pieces` + tableau
   numéroté « ## Pièces »), créée vide à la création de l'acte.
-  Détail : `DICTIONNAIRE.md` ; création : `src/pieces.ts` ; bordereau / liens : `src/bordereau.ts`.
+  Détail : `src/schema.ts` ; création : `src/pieces.ts` ; bordereau / liens : `src/bordereau.ts`.
 - **Fichiers de pièce** : `Pièces/<pièce>/` = `_Piece.md` + fichiers (PDF, images, tableurs…) + conversions déposées par
-  d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui recalcule
-  `fichiers` (`syncPieceFiles`) puis `actes` / `procedures` (`syncPieceActes`, d'après les bordereaux
-  des actes) — propriétés P ; `fichier_principal` (H) est proposé par le contrôle.
+  d'autres plugins (images → PDF → `*.ocr.json`). Un fichier créé déclenche la synchronisation, qui retire les
+  anciennes propriétés `fichiers` / `formats` / `ocr` (`syncPieceFiles`) puis recalcule `actes` / `procedures`
+  (`syncPieceActes`, d'après les bordereaux des actes) — propriétés P ; `fichier_principal` (H), seul lien vers le
+  fichier de la pièce, est proposé par le contrôle.
   Images des dossiers et de « 00 A classer » (PNG, JPEG, WebP) : clic droit ou commande « Pivoter de 90° » (horaire / antihoraire), enregistrée
   à la place de l'original (`src/image-rotate.ts`).
 - **Contrôle des propriétés** (`src/checks.ts`, à chaque synchronisation, piloté par `schema.ts` ; hors archives et
@@ -45,10 +46,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `menu-hiding.ts` : clic droit des fichiers et dossiers réduit, règle fixe (pas de réglage ; API interne de Menu) :
-    section du plugin, entrées usuelles d'Obsidian (`KEPT_NATIVE`, FR / EN : nouvelle note, nouveau dossier, rechercher
-    dans un dossier, copier le chemin, afficher dans l'explorateur / dans le dossier) et « Supprimer » natif dans
-    « 10 Dossiers » (`inCase`) ; le reste masqué ; menu de l'éditeur intact ; Alt + clic droit : menu complet ;
+  - `context-menu.ts` : présentation du clic droit des fichiers et dossiers, en un seul module — section « Fallkasten »
+    (titre, placement en haut ; ses entrées viennent de `actions/file-menu.ts`), masquage par règle fixe des entrées
+    d'Obsidian (restent `KEPT_NATIVE` FR / EN et « Supprimer » dans « 10 Dossiers » et « 00 A classer », pas sur ces dossiers eux-mêmes (`keepsNativeDelete`) ; séparateurs jamais retirés), puis,
+    menu dessiné, un séparateur `.menu-separator` de chaque côté de la section (`separatorFix`) ; menu de l'éditeur
+    intact ; Alt + clic droit : menu complet ; API interne de Menu ;
   - `explorer-css.ts` : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué, fichiers
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
@@ -66,7 +68,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (aussi
     « Créer un nouveau dossier » au clic droit sur « 10 Dossiers », file-menu.ts), recherche approchée (nom, client,
     partie adverse → `_Dossier.md`, puis volet de gauche ouvert et affaire dépliée : `expandFolder`), œil ;
-  - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ;
+  - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ; deux boutons natifs
+    de cette zone détournés (capture du clic ; en pause ou API absente : comportement natif) : Paramètres (engrenage,
+    icône `lucide-settings`) → réglages sur l'onglet Fallkasten (API interne `app.setting`) ; Aide (?, icône `help`) →
+    guide utilisateur du plugin dans une fenêtre (`guide-modal.ts`, GUIDE_UTILISATEUR.md lu par l'adaptateur du coffre,
+    rendu par MarkdownRenderer) ;
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
     chaque note affichée (DOM `.metadata-container`, clic sur son titre) ; un clic manuel tient tant que la même note
     reste affichée ;
@@ -91,12 +97,14 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Vues liées** (`src/vues-liees.ts`, réutilisable) : section `## …` + base intégrée filtrée par
   `file.hasLink(this.file)` (les notes d'un type qui pointent vers la note affichée), recalculée en direct ; rien n'est
   recopié. Fiches de personnes → « Dossiers » (dossiers liés), fiches de juridictions → « Procédures », matières →
-  « Actes » (actes types liés), `_Procédure.md` → « Actes » + « Pièces », `Correspondances.md` (dossier d'acte) → base
+  « Actes » (actes types liés), modèles d'actes → « Actes liés » (actes citant le modèle, propriété facultative
+  `modele`), actes types → « Modèles » (modèles citant l'acte type, propriété facultative `acte_type` des notes
+  `documentation` de `modelesFolder`), `_Procédure.md` → « Actes » + « Pièces », `Correspondances.md` (dossier d'acte) → base
   correspondance ciblant `_Acte.md` (`correspondanceDeLActe`, `file.hasLink("[[…/_Acte]]")`) ; « Pièces » du bordereau = tableau, **pas de base** (`withActePieces`),
   note `echeance` → « Correspondance » + « Pièces » (`CORRESPONDANCE_DE_L_ECHEANCE` / `PIECES_DE_L_ECHEANCE`, lien retour
   `echeance` posé sur la pièce/correspondance par « Ajouter une … »). Posées par le corps des fiches créées, par l'import REDACTES (même
   texte) et, sur les notes existantes, par la commande « Mettre à jour les vues liées » (`linkedViews` des catalogues +
-  `updateProcedureViews`, `withLinkedView` : remplace la section, garde les annotations ; archives non touchées). Le
+  `updateProcedureViews` + `updateModeleViews`, `withLinkedView` : remplace la section, garde les annotations ; archives non touchées). Le
   tableau numéroté du bordereau est posé dans « ## Pièces » de la note `Bordereau des pièces.md` par `withActePieces`
   (« Communiquer des pièces »). `existingNumbers` et `syncPieceActes` lisent la note bordereau du dossier d'acte
   (`bordereauTarget` = `Bordereau des pièces.md`).
@@ -125,14 +133,20 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Modèles d'actes** (`src/modeles.ts` ; outil `ui/acte-header.ts`) : outil « baguette » (wand-2) dans l'en-tête
   de `_Acte.md`, à côté d'« Éditer » (commande « Appliquer un modèle à l'acte ») : choix d'une note du dossier du
   dossier `modelesFolder` (`60 Documentation/Modèles/Actes/`), confirmation, puis **remplacement du corps** de
-  l'acte (frontmatter conservé verbatim). Le corps du modèle = sa note sans frontmatter ; variables d'identité
+  l'acte (frontmatter conservé verbatim) + **lien facultatif `modele`** posé sur l'acte (`from: "modeles"` :
+  contrôlé vers `modelesFolder`, comme les matières et leurs actes types). Le modèle affiche ses actes : section
+  « Actes liés » (`ACTES_DU_MODELE`, vue liée), posée à la création du modèle et par `updateModeleViews`
+  (« Mettre à jour les vues liées ») ; `templateBody` la retire du corps appliqué (jamais copiée dans l'acte). Le
+  modèle peut citer son acte type : `acte_type` facultatif (schéma `documentation`, `from: "actes"` → `actesFolder`),
+  choisi à la création (`NewModeleModal`, liste des codes du catalogue) ; l'acte type affiche ses modèles
+  (`MODELES_LIES`, `linkedViews` du catalogue des actes types). Le corps du modèle = sa note sans frontmatter ; variables d'identité
   (`identityValues` : civilité, prénom, nom, `ne_le` accord né/née, date de naissance en toutes lettres selon la
   langue (`formatDateLong`), ville et région de naissance — département sinon pays, nationalité, profession,
   domicile) résolues depuis les fiches client (`client`) et partie adverse (`partie_adverse`, préfixe `adverse_`)
   liées par `_Dossier.md` ; une variable sans valeur reste en place (notice). Rendu direct
   (fonctions pures testées), sans passer par Templater pour l'instant. Création : clic droit sur le dossier des
   modèles → « Nouveau modèle d'acte … » ou commande « Nouveau modèle d'acte » (`NewModeleModal` : nom + nature,
-  note vide `type: documentation` ouverte).
+  note `type: documentation` ouverte, avec sa section « Actes liés »).
 - **Export des actes en Word / PDF** (`src/export/`) : icônes Word et PDF de
   l'en-tête de `_Acte.md` (commandes « Exporter l'acte en Word / en PDF »). Choix du **modèle Word du cabinet** à chaque
   export (`.docx` / `.dotx` du dossier `presentationsFolder` = `60 Documentation/Modèles/Présentations/`, dernier
@@ -164,7 +178,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Index SQLite (prévu)** : dérivé, jetable, reconstruit depuis le coffre ; hors synchronisation de fichiers.
   L'archive REDACTES (historique, documents, journaux) y est importée en lecture seule, pas en notes.
 - **Jointures** : `numero_dossier` — jamais un chemin de fichier.
-- Tableaux de bord : `20 Tableaux de bord/*.base` filtrent sur `type` et les propriétés du dictionnaire.
+- Tableaux de bord : `20 Tableaux de bord/*.base` filtrent sur `type` et les propriétés du schéma.
 
 ## Glossaire : les quatre sortes de « modèles »
 
@@ -196,7 +210,7 @@ src/
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
   settings.ts          réglages (valeurs par défaut, onglet des réglages)
   arborescence.ts      emplacements fixes des dossiers système du coffre (dictionnaire isolé, comme AGENTS.md)
-  schema.ts            schéma des propriétés (voir DICTIONNAIRE.md) ; checks.ts : contrôle et bandeaux
+  schema.ts            schéma des propriétés (référence) ; checks.ts : contrôle et bandeaux
   agenda.ts, dates.ts  agenda, calcul des délais (art. 641 / 642 CPC) ; calendar-events.ts : événements communs,
                        mis en forme par ics.ts (agenda.ics) et outlook-calendar.ts (calendrier Outlook)
   locale.ts            langue d'Obsidian (détection au démarrage ; format des dates, tris)
@@ -216,7 +230,7 @@ Règles :
 - **Une fonction d'interface = un fichier dans `src/ui/`** qui implémente `UiFeature` (`register` / `apply` /
   `dispose`) et lit `ctx.active` (pause). L'ajouter à la liste `features` de `ui/index.ts`.
 - **API interne d'Obsidian : uniquement via `src/core/obsidian-internals.ts`** (gestionnaire des plugins, commandes,
-  réglages du coffre, Electron, menus, éditeur, `view.file`, langue), **et `src/ui/explorer-api.ts` pour l'explorateur**.
+  réglages du coffre, fenêtre des réglages, Electron, menus, éditeur, `view.file`, langue), **et `src/ui/explorer-api.ts` pour l'explorateur**.
   Chaque élément a sa fonction `has…()` appelée par `ui/diagnostic.ts`, et une entrée dans
   `scripts/obsidian-internals.json`. Les classes CSS internes restent près de leur fonction, vérifiées de la même façon.
 - **Programmes externes : `src/core/process.ts`** (`runProcess`, `runOrThrow` : jamais de shell, délai, sortie

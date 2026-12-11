@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import type FallkastenPlugin from "../main";
 import type { UiContext, UiFeature } from "./feature";
-import { MenuHiding } from "./menu-hiding";
+import { ContextMenu } from "./context-menu";
 import { ExplorerCss } from "./explorer-css";
 import { FolderIcons } from "./folder-icons";
 import { FolderViews } from "./folder-views";
@@ -13,28 +13,34 @@ import { PropertiesFold } from "./properties-fold";
 import { MainFileSuggest } from "./main-file-suggest";
 import { ActeHeader } from "./acte-header";
 import { ActeFolderClick } from "./acte-folder-click";
+import { InboxClick } from "./inbox-click";
+import { UnsentMailHighlight } from "./unsent-mail";
+import { AttachmentsPreview } from "./attachments-preview";
 import { PersonPickerButtons } from "./person-picker-buttons";
 import { UiDiagnostic } from "./diagnostic";
 import { AgendaFilterButton } from "./agenda-filter-button";
 import { renderUiSettings } from "./settings-section";
 
-export { OWN_MENU_SECTION } from "./menu-hiding";
+export { OWN_MENU_SECTION, menuSection } from "./context-menu";
 
 /**
  * Interface du plugin dans Obsidian : pause / reprise et retouches de l'interface d'Obsidian.
  *
- *   menu-hiding.ts       entrées du clic droit masquées
+ *   context-menu.ts      clic droit : section Fallkasten, entrées natives masquées, séparateurs
  *   explorer-css.ts      boutons natifs et fichiers masqués dans l'explorateur (CSS)
  *   folder-icons.ts      icônes à la place des numéros des dossiers racine
  *   folder-views.ts      dossiers des catalogues (actions, délais) : contenu masqué, clic = vue .base, « Nouveau … »
  *   catalogue-note-bar.ts  note d'un catalogue : barre retour à la liste / « Supprimer … »
  *   case-view.ts         « 10 Dossiers » : tri Z→A, dossier ouvert, œil, repli
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
- *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche
+ *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche ; Paramètres → onglet Fallkasten, Aide (?) → guide
+ *   guide-modal.ts       guide utilisateur (GUIDE_UTILISATEUR.md) dans une fenêtre (bouton Aide ?)
  *   properties-fold.ts   propriétés repliées (Alt+P)
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
  *   acte-header.ts       en-tête des notes d'acte : export Word / PDF (src/export/) et « baguette » (src/modeles.ts)
  *   acte-folder-click.ts  clic sur un dossier d'acte : ouvre _Acte.md et déplie le dossier
+ *   unsent-mail.ts       courriels sortants pas encore envoyés en orange dans l'explorateur
+ *   attachments-preview.ts  aperçu des pièces jointes sous une note de correspondance (vignettes)
  *   person-picker-buttons.ts  _Dossier.md : bouton de choix dans l'annuaire (clients associés, tiers…)
  *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
@@ -55,7 +61,7 @@ export class UiControl implements UiContext {
     const cases = new CaseView(this);
     this.propertiesFold = new PropertiesFold(this);
     this.features = [
-      new MenuHiding(this),
+      new ContextMenu(this),
       new ExplorerCss(this),
       new FolderIcons(this),
       new FolderViews(this),
@@ -67,6 +73,9 @@ export class UiControl implements UiContext {
       new MainFileSuggest(this),
       new ActeHeader(this),
       new ActeFolderClick(this),
+      new InboxClick(this),
+      new UnsentMailHighlight(this),
+      new AttachmentsPreview(this),
       new PersonPickerButtons(this),
       new AgendaFilterButton(this),
       new UiDiagnostic(plugin),

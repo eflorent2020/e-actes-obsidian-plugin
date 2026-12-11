@@ -1,3 +1,5 @@
+import { migrateMessageIdKey } from "./import";
+import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { LcmSettings, LcmSettingTab } from "./settings";
 import { ActionType, AgendaItem, DelaiType, actionFromFrontmatter, delaiFromFrontmatter, uniqueActions } from "./agenda";
@@ -9,6 +11,7 @@ import { PluginState, Store } from "./core/store";
 import { SyncEngine } from "./sync";
 import { registerCommands } from "./actions/commands";
 import { registerFileMenus } from "./actions/file-menu";
+import { registerAutoOcr } from "./ocr";
 import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
@@ -55,6 +58,7 @@ export default class FallkastenPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    registerAutoOcr(this); // OCR de chaque nouvelle pièce si une clé d'API est renseignée (src/ocr.ts)
 
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)
@@ -69,6 +73,10 @@ export default class FallkastenPlugin extends Plugin {
       this.sync.resetInterval();
       // courriels envoyés pendant qu'Obsidian était fermé (seulement si Outlook est ouvert)
       window.setTimeout(() => void checkSent(this, false), 15000);
+      // ancienne propriété des courriels importés : outlook_message_id → message_id (hors archives)
+      void migrateMessageIdKey(this);
+      // dossiers de la messagerie (A classer, Importés, A envoyer) : créés s'ils manquent, une fois par configuration
+      window.setTimeout(() => void ensureMailFolders(this, "startup"), 20000);
     });
   }
 
@@ -92,6 +100,16 @@ export default class FallkastenPlugin extends Plugin {
   /** Ajoute une ligne à journal.log (dossier du plugin). */
   log(level: LogLevel, context: string, message: string, err?: unknown): Promise<void> {
     return this.journal.log(level, context, message, err);
+  }
+
+  /** Dossiers de la messagerie (A classer, Importés, A envoyer) créés s'ils manquent (src/mail-folders.ts). */
+  ensureMailFolders(reason: EnsureReason): Promise<void> {
+    return ensureMailFolders(this, reason);
+  }
+
+  /** Même chose, groupé une seconde après un changement dans les réglages. */
+  scheduleMailFolders(): void {
+    scheduleEnsureMailFolders(this);
   }
 
   scheduleSync(): void {

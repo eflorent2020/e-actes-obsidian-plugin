@@ -7,6 +7,65 @@ import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
  * ils sont fixes, dans src/arborescence.ts ; LcmSettings les inclut (toujours égaux à ARBORESCENCE) pour que le code
  * les lise au même endroit (`settings.casesFolder`…).
  */
+/** Moyen d'envoi et de réception des courriels : Outlook classique piloté sous Windows, ou serveur IMAP/SMTP. */
+export type MailBackend = "outlook" | "imap";
+export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
+  { value: "outlook", label: "Microsoft Outlook local" },
+  { value: "imap", label: "IMAP / SMTP" },
+];
+
+/** Moyen de messagerie des réglages ; valeur inconnue (data.json modifié à la main) → Outlook. (fonction pure, testée) */
+export function mailBackendOf(s: Pick<LcmSettings, "mailBackend">): MailBackend {
+  return MAIL_BACKENDS.some((b) => b.value === s.mailBackend) ? s.mailBackend : "outlook";
+}
+
+/** Sécurité de la connexion à un serveur de messagerie : TLS dès la connexion, STARTTLS, ou aucune (en clair). */
+export type MailSecurity = "tls" | "starttls" | "none";
+export type MailServer = "imap" | "smtp";
+export const MAIL_SECURITIES: { value: MailSecurity; label: string; ports: Record<MailServer, number> }[] = [
+  { value: "tls", label: "SSL/TLS", ports: { imap: 993, smtp: 465 } },
+  { value: "starttls", label: "STARTTLS", ports: { imap: 143, smtp: 587 } },
+  { value: "none", label: "Aucune (non chiffré)", ports: { imap: 143, smtp: 25 } },
+];
+
+/** Sécurité lue dans les réglages ; valeur inconnue → SSL/TLS. (fonction pure, testée) */
+export function mailSecurityOf(v: unknown): MailSecurity {
+  return MAIL_SECURITIES.some((x) => x.value === v) ? (v as MailSecurity) : "tls";
+}
+
+/** Port usuel d'un serveur pour une sécurité donnée. (fonction pure, testée) */
+export function defaultPort(server: MailServer, security: MailSecurity): number {
+  return (MAIL_SECURITIES.find((x) => x.value === security) ?? MAIL_SECURITIES[0]).ports[server];
+}
+
+/**
+ * Port après un changement de sécurité : si le port était le port usuel de l'ancienne sécurité, il devient celui de
+ * la nouvelle ; un port personnalisé est conservé. (fonction pure, testée)
+ */
+export function portAfterSecurityChange(server: MailServer, port: number, from: MailSecurity, to: MailSecurity): number {
+  return port === defaultPort(server, from) ? defaultPort(server, to) : port;
+}
+
+/** Dossier à importer par défaut : sous la boîte de réception en IMAP, à la racine des dossiers Outlook. (fonction pure, testée) */
+export function defaultImportFolder(backend: MailBackend): string {
+  return backend === "imap" ? "INBOX/a_classer" : "A classer";
+}
+
+/**
+ * Dossier à importer après un changement de messagerie : la valeur par défaut de la nouvelle messagerie si l'ancienne
+ * valeur était la valeur par défaut de l'autre (ou vide) ; une valeur personnalisée est conservée. (fonction pure, testée)
+ */
+export function importFolderAfterSwitch(current: string, from: MailBackend, to: MailBackend): string {
+  return !current.trim() || current === defaultImportFolder(from) ? defaultImportFolder(to) : current;
+}
+
+/** Port TCP saisi dans les réglages (1 à 65535), sinon null. (fonction pure, testée) */
+export function parsePort(v: string): number | null {
+  if (!/^\s*\d+\s*$/.test(v)) return null;
+  const n = parseInt(v, 10);
+  return n >= 1 && n <= 65535 ? n : null;
+}
+
 export interface LcmSettings extends Arborescence {
   /** Chemin de LibreOffice pour l'export PDF hors Windows (vide = détection). */
   sofficePath: string;
@@ -20,11 +79,33 @@ export interface LcmSettings extends Arborescence {
   icsAnonymize: boolean;
   hearingDurationMinutes: number;
   alsaceMoselle: boolean;
+  /** Moyen de messagerie utilisé par les commandes de courriel (envoi, vérification, import). */
+  mailBackend: MailBackend;
+  /** Serveur IMAP (réception, import). */
+  imapHost: string;
+  imapPort: number;
+  imapSecurity: MailSecurity;
+  /** Serveur SMTP (envoi). */
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecurity: MailSecurity;
+  /** Identifiant commun IMAP et SMTP. */
+  mailUser: string;
+  /** Mot de passe, ENREGISTRÉ EN CLAIR dans data.json (provisoire). */
+  mailPassword: string;
+  /** Adresse d'expédition SMTP (« Me Dupont <dupont@cabinet.fr> ») ; vide = l'identifiant s'il est une adresse. */
+  mailFrom: string;
   outlookScript: string;
   mailMaxMb: number;
   mailWaitMinutes: number;
+  /** Dossier de messagerie (Outlook ou IMAP) dont les courriels sont importés dans « 00 A classer ». */
   importFolder: string;
+  /** Sous-dossier de `importFolder` où les courriels importés sont déplacés. */
   importDoneSubfolder: string;
+  /** Dossier de messagerie (Outlook ou IMAP) où les courriels préparés attendent l'envoi par l'utilisateur (vide = aucun). */
+  toSendFolder: string;
+  /** IMAP : dossier où une copie de chaque courriel envoyé par SMTP est déposée ; vide = pas de copie. */
+  sentFolder: string;
   /** Fiche de 40 Personnes/Avocats proposée comme `avocat_charge` des nouveaux dossiers (nom de la fiche ; vide = aucune). */
   avocatParDefaut: string;
   /** Valeurs proposées pour `mode_honoraires` des dossiers, une par ligne. */
@@ -47,6 +128,11 @@ export interface LcmSettings extends Arborescence {
   outlookCalendarSync: boolean;
   /** Nom du sous-calendrier Outlook (sous le calendrier par défaut). */
   outlookCalendarName: string;
+  /** Clé d'API du service d'OCR ocr.e-actes.app, ENREGISTRÉE EN CLAIR dans data.json. */
+  ocrApiKey: string;
+  /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
+  pisteClientId: string;
+  pisteClientSecret: string;
 }
 
 export const DEFAULT_SETTINGS: LcmSettings = {
@@ -62,11 +148,23 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   icsAnonymize: false,
   hearingDurationMinutes: 60,
   alsaceMoselle: false,
+  mailBackend: "outlook",
+  imapHost: "",
+  imapPort: 993, // IMAP sur TLS
+  imapSecurity: "tls",
+  smtpHost: "",
+  smtpPort: 465, // SMTP sur TLS (587 = STARTTLS)
+  smtpSecurity: "tls",
+  mailUser: "",
+  mailPassword: "",
+  mailFrom: "",
   outlookScript: "", // vide = script fourni avec le plugin (scripts/windows/outlook-envoi.ps1)
   mailMaxMb: 20,
   mailWaitMinutes: 30,
-  importFolder: "EXPORT",
+  importFolder: "A classer",
   importDoneSubfolder: "Importés",
+  toSendFolder: "A envoyer",
+  sentFolder: "INBOX/envoyés",
   avocatParDefaut: "",
   modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
   paused: false,
@@ -78,6 +176,9 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   propertiesCollapsed: true,
   outlookCalendarSync: true,
   outlookCalendarName: "Fallkasten",
+  ocrApiKey: "",
+  pisteClientId: "",
+  pisteClientSecret: "",
 };
 
 /** Lignes non vides d'un réglage « une valeur par ligne », sans doublon. (fonction pure, testée) */
@@ -248,24 +349,65 @@ export class LcmSettingTab extends PluginSettingTab {
       })
     );
 
-    new Setting(containerEl).setName("Courriels (Outlook)").setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: "Le plugin prépare le message dans Outlook classique (compte par défaut). L'envoi se fait toujours en cliquant sur Envoyer dans Outlook.",
-    });
-    this.text(
-      "Script Outlook",
-      "Script PowerShell qui pilote Outlook. Laisser vide pour celui fourni avec le plugin (scripts/windows/outlook-envoi.ps1) ; sinon, chemin dans le coffre.",
-      s.outlookScript,
-      (v) => (s.outlookScript = v),
+    this.mailSettings(save);
+
+    if (mailBackendOf(s) === "outlook") this.outlookCalendarSettings(save); // agenda Outlook : seulement avec Outlook local
+
+    new Setting(containerEl).setName("OCR (ocr.e-actes.app)").setHeading();
+    this.secret(
+      "Clé d'API",
+      "Clé fournie par ocr.e-actes.app pour la reconnaissance de texte des documents. Clé renseignée : le fichier principal de chaque nouvelle pièce est envoyé automatiquement au service et le texte reconnu écrit dans sa note. ⚠ ne pas partager.",
+      s.ocrApiKey,
+      (v) => (s.ocrApiKey = v),
       save
     );
-    this.num("Taille max. des pièces jointes (Mo)", "Au-delà, une confirmation est demandée.", s.mailMaxMb, (n) => (s.mailMaxMb = n), save);
-    this.num("Attente de l'envoi (minutes)", "Durée pendant laquelle le plugin guette l'envoi après avoir ouvert le message.", s.mailWaitMinutes, (n) => (s.mailWaitMinutes = n), save);
-    this.importSettings(save);
 
-    new Setting(containerEl).setName("Agenda dans Outlook").setHeading();
-    new Setting(containerEl)
+    new Setting(containerEl).setName("PISTE (piste.gouv.fr)").setHeading();
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Identifiants de l'application créée sur piste.gouv.fr (accès aux API publiques, dont Légifrance). ⚠ ne pas partager.",
+    });
+    this.text("Client ID", "Identifiant OAuth de l'application PISTE (« client_id »).", s.pisteClientId, (v) => (s.pisteClientId = v), save);
+    this.secret("Client secret", "Secret OAuth de l'application PISTE (« client_secret »).", s.pisteClientSecret, (v) => (s.pisteClientSecret = v), save);
+
+    this.plugin.ui.settingsSection(containerEl, save); // pause + masquage du clic droit (si actif dans le code)
+  }
+
+  /** Section « Courriels » : choix Outlook / IMAP, puis les réglages du moyen choisi (l'écran est redessiné au changement). */
+  private mailSettings(save: () => Promise<void>): void {
+    const { containerEl } = this;
+    const s = this.plugin.settings;
+    const backend = mailBackendOf(s);
+    new Setting(containerEl).setName("Courriels").setHeading();
+    const choice = new Setting(containerEl)
+      .setName("Messagerie")
+      .setDesc("Utilisée par les commandes de courriel : préparation de l'envoi, vérification des envois, import dans la boîte de réception.");
+    const group = choice.controlEl.createDiv({ cls: "lcm-radio-group", attr: { role: "radiogroup" } });
+    for (const b of MAIL_BACKENDS) {
+      const label = group.createEl("label", { cls: "lcm-radio" });
+      const input = label.createEl("input", { attr: { type: "radio", name: "lcm-mail-backend", value: b.value } });
+      input.checked = b.value === backend;
+      label.appendText(b.label);
+      input.addEventListener("change", async () => {
+        if (!input.checked) return;
+        s.importFolder = importFolderAfterSwitch(s.importFolder, backend, b.value);
+        s.mailBackend = b.value;
+        await save();
+        this.display(); // affiche les réglages du moyen choisi
+        this.plugin.scheduleMailFolders(); // dossiers de la nouvelle messagerie
+      });
+    }
+
+    if (backend === "imap") this.imapSettings(save);
+    else this.outlookMailSettings(save);
+    this.mailFolderSettings(save);
+    this.num("Taille max. des pièces jointes (Mo)", "Au-delà, une confirmation est demandée.", s.mailMaxMb, (n) => (s.mailMaxMb = n), save);
+  }
+
+  private outlookCalendarSettings(save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    new Setting(this.containerEl).setName("Agenda dans Outlook").setHeading();
+    new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
         "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export » s'applique aussi."
@@ -277,14 +419,147 @@ export class LcmSettingTab extends PluginSettingTab {
         })
       );
     this.text("Nom du calendrier Outlook", "Sous-calendrier créé sous le calendrier par défaut. Seuls les rendez-vous créés par le plugin y sont modifiés ou retirés.", s.outlookCalendarName, (v) => (s.outlookCalendarName = v || "Fallkasten"), save);
-    this.plugin.ui.settingsSection(containerEl, save); // pause + masquage du clic droit (si actif dans le code)
   }
 
-  private importSettings(save: () => Promise<void>): void {
+  private outlookMailSettings(save: () => Promise<void>): void {
     const s = this.plugin.settings;
-    new Setting(this.containerEl).setName("Import depuis Outlook").setHeading();
-    this.text("Dossier Outlook à importer", "Nom du dossier Outlook dont le contenu est importé (cherché dans tous les comptes).", s.importFolder, (v) => (s.importFolder = v), save);
-    this.text("Sous-dossier « importés »", "Les messages importés y sont déplacés, à l'intérieur du dossier ci-dessus. Rien n'est supprimé.", s.importDoneSubfolder, (v) => (s.importDoneSubfolder = v), save);
+    this.containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Le plugin prépare le message dans Outlook classique (compte par défaut, Windows). L'envoi se fait toujours en cliquant sur Envoyer dans Outlook.",
+    });
+    this.text(
+      "Script Outlook",
+      "Script PowerShell qui pilote Outlook. Laisser vide pour celui fourni avec le plugin (scripts/windows/outlook-envoi.ps1) ; sinon, chemin dans le coffre.",
+      s.outlookScript,
+      (v) => (s.outlookScript = v),
+      save
+    );
+    this.num("Attente de l'envoi (minutes)", "Durée pendant laquelle le plugin guette l'envoi après avoir ouvert le message.", s.mailWaitMinutes, (n) => (s.mailWaitMinutes = n), save);
+  }
+
+  private imapSettings(save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    this.containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Envoi et réception par IMAP / SMTP. Les commandes de courriel et la synchronisation de l'agenda ne passent plus par Outlook.",
+    });
+    this.text("Serveur IMAP", "Réception et import, ex. imap.exemple.fr.", s.imapHost, (v) => (s.imapHost = v), save);
+    this.security("Sécurité IMAP", "imap", save);
+    this.port("Port IMAP", "Usuel : 993 en SSL/TLS, 143 en STARTTLS ou sans chiffrement.", s.imapPort, (n) => (s.imapPort = n), save);
+    this.text("Serveur SMTP", "Envoi, ex. smtp.exemple.fr.", s.smtpHost, (v) => (s.smtpHost = v), save);
+    this.security("Sécurité SMTP", "smtp", save);
+    this.port("Port SMTP", "Usuel : 465 en SSL/TLS, 587 en STARTTLS, 25 sans chiffrement.", s.smtpPort, (n) => (s.smtpPort = n), save);
+    this.text("Identifiant", "Nom d'utilisateur, souvent l'adresse électronique ; commun à IMAP et SMTP.", s.mailUser, (v) => (s.mailUser = v), save);
+    new Setting(this.containerEl)
+      .setName("Mot de passe")
+      .setDesc("⚠ ne pas partager!")
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.inputEl.autocomplete = "off";
+        t.setValue(s.mailPassword).onChange(async (v) => {
+          s.mailPassword = v; // pas de trim : un mot de passe peut commencer ou finir par une espace
+          await save();
+        });
+      });
+    this.text(
+      "Adresse d'expédition",
+      "Expéditeur des courriels envoyés, ex. « Me Dupont <dupont@cabinet.fr> ». Vide : l'identifiant, s'il est une adresse électronique.",
+      s.mailFrom,
+      (v) => (s.mailFrom = v),
+      save
+    );
+  }
+
+  /** Choix de la sécurité d'un serveur ; le port usuel suit (port personnalisé conservé), écran redessiné. */
+  private security(name: string, server: MailServer, save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    const key = server === "imap" ? "imapSecurity" : "smtpSecurity";
+    const portKey = server === "imap" ? "imapPort" : "smtpPort";
+    const current = mailSecurityOf(s[key]);
+    new Setting(this.containerEl)
+      .setName(name)
+      .setDesc(current === "none" ? "⚠ Identifiant, mot de passe et messages circulent en clair sur le réseau." : "")
+      .addDropdown((d) => {
+        for (const x of MAIL_SECURITIES) d.addOption(x.value, x.label);
+        d.setValue(current).onChange(async (v) => {
+          const next = mailSecurityOf(v);
+          s[portKey] = portAfterSecurityChange(server, s[portKey], current, next);
+          s[key] = next;
+          await save();
+          this.display(); // port et avertissement mis à jour
+        });
+      });
+  }
+
+  private port(name: string, desc: string, value: number, set: (n: number) => void, save: () => Promise<void>): void {
+    new Setting(this.containerEl)
+      .setName(name)
+      .setDesc(desc)
+      .addText((t) => {
+        t.inputEl.type = "number";
+        t.setValue(String(value)).onChange(async (v) => {
+          const n = parsePort(v);
+          if (n !== null) {
+            set(n);
+            await save();
+          }
+        });
+      });
+  }
+
+  /** Dossiers de la messagerie, communs à Outlook et IMAP : import vers « 00 A classer », courriels à envoyer. */
+  private mailFolderSettings(save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    const where = mailBackendOf(s) === "imap" ? `Dossier IMAP, chemin complet avec « / » (par défaut ${defaultImportFolder("imap")})` : `Dossier Outlook, cherché dans tous les comptes (par défaut ${defaultImportFolder("outlook")})`;
+    new Setting(this.containerEl).setName("Dossiers de la messagerie").setHeading();
+    this.containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Créés dans la messagerie s'ils manquent : à la modification d'un nom ci-dessous, au démarrage (une fois par configuration) et à l'import. Rien n'est jamais renommé ni supprimé.",
+    });
+    this.folderText("Dossier à importer", `${where}. Ses courriels sont copiés dans « ${s.inboxFolder} ».`, s.importFolder, (v) => (s.importFolder = v), save);
+    this.folderText("Sous-dossier « importés »", "Les courriels importés y sont déplacés, à l'intérieur du dossier ci-dessus. Rien n'est supprimé.", s.importDoneSubfolder, (v) => (s.importDoneSubfolder = v), save);
+    this.folderText(
+      "Dossier des courriels à envoyer",
+      "Les courriels préparés depuis Obsidian y sont enregistrés comme brouillons et y restent tant que tu ne les as pas envoyés. Vide = aucun dossier (Outlook : simple fenêtre de rédaction).",
+      s.toSendFolder,
+      (v) => (s.toSendFolder = v),
+      save
+    );
+    if (mailBackendOf(s) === "imap")
+      this.folderText(
+        "Dossier des courriels envoyés",
+        "Dossier IMAP où une copie de chaque courriel envoyé depuis Obsidian est déposée (marquée lue), pour la retrouver dans ta messagerie. Vide = pas de copie.",
+        s.sentFolder,
+        (v) => (s.sentFolder = v),
+        save
+      );
+    new Setting(this.containerEl)
+      .setName("Vérifier les dossiers")
+      .setDesc(mailBackendOf(s) === "imap" ? "Se connecte au serveur IMAP (teste aussi l'identifiant et le mot de passe) et crée les dossiers manquants." : "Ouvre Outlook au besoin et crée les dossiers manquants.")
+      .addButton((b) =>
+        b.setButtonText("Créer les dossiers manquants").onClick(async () => {
+          b.setDisabled(true);
+          try {
+            await this.plugin.ensureMailFolders("manual");
+          } finally {
+            b.setDisabled(false);
+          }
+        })
+      );
+  }
+
+  /** Nom de dossier de la messagerie : enregistré à la frappe, dossiers vérifiés quand on quitte le champ. */
+  private folderText(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {
+    new Setting(this.containerEl)
+      .setName(name)
+      .setDesc(desc)
+      .addText((t) => {
+        t.setValue(value).onChange(async (v) => {
+          set(v.trim());
+          await save();
+        });
+        t.inputEl.addEventListener("change", () => this.plugin.scheduleMailFolders());
+      });
   }
 
   private num(name: string, desc: string, value: number, set: (n: number) => void, save: () => Promise<void>): void {
@@ -312,6 +587,21 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
         })
       );
+  }
+
+  /** Champ masqué (clé d'API, secret) : pas d'autocomplétion, espaces de début et de fin retirées. */
+  private secret(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {
+    new Setting(this.containerEl)
+      .setName(name)
+      .setDesc(desc)
+      .addText((t) => {
+        t.inputEl.type = "password";
+        t.inputEl.autocomplete = "off";
+        t.setValue(value).onChange(async (v) => {
+          set(v.trim());
+          await save();
+        });
+      });
   }
 
   private list(name: string, value: number[], set: (v: number[]) => void, save: () => Promise<void>): void {

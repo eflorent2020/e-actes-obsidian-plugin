@@ -1,15 +1,16 @@
 import { Command, Notice } from "obsidian";
 import { isActive } from "../agenda";
-import { importFromOutlook } from "../import";
+import { importMails, mailImportAvailable } from "../import";
 import { resolveBundle, startClassement } from "../classer";
-import { NewMailModal, checkSent, isOutgoingEmail, isSent, outlookAvailable, prepareInOutlook } from "../mail";
+import { canSendBySmtp, sendBySmtp } from "../smtp";
+import { AttachPiecesModal, canAttachPieces, NewMailModal, checkSent, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { NewCaseModal } from "../dossier";
 import { FixLinksModal } from "../checks";
 import { syncOutlookCalendar } from "../outlook-calendar";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
-import { acteNoteOf, NewModeleModal, openActeWizard } from "../modeles";
+import { acteNoteOf, NewModeleModal, openActeWizard, updateModeleViews } from "../modeles";
 import { exportActe } from "../export";
 import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPicker, openValuePicker } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
@@ -71,11 +72,12 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
-      name: "Mettre à jour les vues liées (personnes, juridictions, matières, actes des procédures)",
+      name: "Mettre à jour les vues liées (personnes, juridictions, matières, actes des procédures, modèles)",
       callback: async () => {
         const r = await updateLinkedViews(p);
         const q = await updateProcedureViews(p);
-        new Notice(`Vues liées : ${r.changed + q.changed} note(s) mise(s) à jour sur ${r.total + q.total}.`);
+        const m = await updateModeleViews(p);
+        new Notice(`Vues liées : ${r.changed + q.changed + m.changed} note(s) mise(s) à jour sur ${r.total + q.total + m.total}.`);
       },
     },
     // catalogues (actions, délais, personnes, juridictions : src/catalogues.ts)
@@ -97,13 +99,16 @@ export function registerCommands(plugin: FallkastenPlugin): void {
     { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },
     { id: "ouvrir-aujourdhui", name: "Ouvrir l'agenda (tableau de bord)", callback: () => void p.activateView() },
     { id: "exporter-ics", name: "Exporter l'agenda (.ics)", callback: () => void p.sync.exportIcs(true) },
-    when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => outlookAvailable(), () => void syncOutlookCalendar(p, true)),
+    when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => localOutlookEnabled(p), () => void syncOutlookCalendar(p, true)),
 
     // courriels (Outlook : envoi par l'utilisateur seulement, règle 10)
     { id: "nouveau-courriel", name: "Nouveau courriel", callback: () => new NewMailModal(p, activeCase(p)).open() },
-    when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return outlookAvailable() && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
-    when("verifier-envois-outlook", "Vérifier les envois Outlook", () => outlookAvailable(), () => void checkSent(p, true)),
-    when("importer-outlook", "Importer le dossier Outlook (EXPORT) dans la boîte de réception", () => outlookAvailable(), () => void importFromOutlook(p)),
+    when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return localOutlookEnabled(p) && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
+    when("envoyer-courriel-smtp", "Envoyer le courriel (SMTP)…", () => { const f = active(); return canSendBySmtp(p, f) && f; }, (f) => void sendBySmtp(p, f)),
+    when("joindre-pieces-courriel", "Ajouter une pièce jointe au courriel…", () => { const f = active(); return canAttachPieces(p, f) && f; }, (f) => new AttachPiecesModal(p, f).open()),
+    when("verifier-envois-outlook", "Vérifier les envois Outlook", () => localOutlookEnabled(p), () => void checkSent(p, true)),
+    // id historique conservé (raccourcis clavier) : Outlook ou IMAP selon les réglages
+    when("importer-outlook", "Importer les courriels de la messagerie dans la boîte de réception", () => mailImportAvailable(p), () => void importMails(p)),
     when("classer-courriel", "Classer ce courriel dans un dossier…", () => { const f = active(); return f && resolveBundle(p, f); }, (b) => void startClassement(p, [b])),
 
     // images

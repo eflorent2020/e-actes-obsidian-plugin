@@ -13,12 +13,17 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 const s = { ...DEFAULT_SETTINGS };
 const D = "10 Dossiers/2026-014 Dupont c. Dupont";
 
-test("actes dans le dossier : <dossier>/Actes/<acte>/ (plus d'ancien emplacement)", () => {
-  assert.deepEqual(actesFolderOf(`${D}/Actes/2026-03-12 Conclusions n°1 (nous)/x.pdf`, s), { caseFolder: "2026-014 Dupont c. Dupont", root: `${D}/Actes` });
-  assert.equal(actesFolderOf(`${D}/Procédures/2026-02-20 Divorce - JAF Lyon/Actes/a/a.md`, s), null);
+test("actes : dossier Actes du dossier ou d'une procédure", () => {
+  assert.deepEqual(actesFolderOf(`${D}/Actes/2026-03-12 Conclusions n°1 (nous)/x.pdf`, s), { caseFolder: "2026-014 Dupont c. Dupont", root: `${D}/Actes`, procFolder: null });
+  assert.deepEqual(actesFolderOf(`${D}/Procédures/2026-02-20 Divorce - JAF Lyon/Actes/a/a.md`, s), {
+    caseFolder: "2026-014 Dupont c. Dupont",
+    root: `${D}/Procédures/2026-02-20 Divorce - JAF Lyon/Actes`,
+    procFolder: "2026-02-20 Divorce - JAF Lyon",
+  });
+  assert.equal(actesFolderOf(`${D}/Procédures/2026-02-20 Divorce - JAF Lyon/_Procédure.md`, s), null);
   assert.equal(actesFolderOf(`${D}/Pièces/x/_Piece.md`, s), null);
   assert.ok(DOSSIER_SUBFOLDERS.includes("Actes"));
-  assert.deepEqual(PROCEDURE_SUBFOLDERS, []);
+  assert.deepEqual(PROCEDURE_SUBFOLDERS, ["Actes"], "une procédure a son dossier Actes");
 });
 
 test("type attendu : ancien format (note plate, sous-dossier <acte>.md) plus reconnu", () => {

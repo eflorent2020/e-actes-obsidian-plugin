@@ -1,11 +1,14 @@
-import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Notice, Platform, Setting, TFile, normalizePath } from "obsidian";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
 import type FallkastenPlugin from "./main";
-import { caseOfPath, createUniqueFile, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
+import { caseLinkFull, caseOfPath, ensureFolder, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { formatDate, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
-import { acteSources } from "./bordereau";
+import { acteSources, casePieces } from "./bordereau";
+import { mainFileCandidate, pieceFilesOf } from "./pieces";
+import { LcmSettings, mailBackendOf } from "./settings";
+import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
 
 // ------------------------------------------------------------------ helpers
 
@@ -16,6 +19,26 @@ const linkPath = (s: string): string | null => {
   const m = /^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(s.trim());
   return m ? m[1] : null;
 };
+
+/**
+ * Adresses tapées librement : séparées par virgule, point-virgule ou espace ; « Nom <adresse> » → adresse.
+ * (fonction pure, testée)
+ */
+export function splitAddresses(text: string): { valid: string[]; invalid: string[] } {
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const chunk of text.split(/[,;\n]/)) {
+    const bracket = /<([^<>]*)>/.exec(chunk); // « Jean Dupont <jean@x.fr> » : l'adresse entre chevrons
+    const parts = bracket ? [bracket[1]] : chunk.split(/\s+/);
+    for (const part of parts) {
+      const a = part.trim().replace(/^mailto:/i, "");
+      if (!a) continue;
+      if (isEmail(a)) valid.push(a);
+      else invalid.push(bracket ? chunk.trim() : a);
+    }
+  }
+  return { valid, invalid };
+}
 
 const isEmail = (s: string): boolean => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 
@@ -49,18 +72,135 @@ export function markdownToHtml(md: string): string {
   return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${out.join("\n")}</div>`;
 }
 
-/** Text of the "## Message" section of a note. */
+/** Taille lisible : « 12 Ko », « 3.4 Mo ». (fonction pure, testée) */
+export function formatSize(bytes: number): string {
+  return bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} Ko` : `${(bytes / 1048576).toFixed(1)} Mo`;
+}
+
+// ------------------------------------------------------------------ sections Objet / Message (fonctions pures, testées)
+
+/** Corps de la note, sans les propriétés. */
+const bodyOf = (content: string): string => content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, "");
+
+/** Texte comparable : sans accents, minuscules, sans « : » ni « ** » autour. */
+const normTitle = (t: string): string =>
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\*+/g, "").replace(/\s*:\s*$/, "").trim().toLowerCase();
+
+/** Titre `#`, `##` ou `###` reconnu comme section `name` (« objet », « message »), casse, accents et « : » final indifférents. */
+function isSectionHeading(line: string, name: string): boolean {
+  const m = /^#{1,3}\s+(.+?)\s*$/.exec(line);
+  return !!m && normTitle(m[1]) === name;
+}
+
+interface Section {
+  /** Ligne du titre. */
+  heading: number;
+  /** Lignes du contenu : [from, to[. */
+  from: number;
+  to: number;
+}
+
+/** Section `name` du corps (lignes) : du titre jusqu'au titre `#`/`##` suivant ou à l'autre section connue. */
+function findSection(lines: string[], name: string): Section | null {
+  const heading = lines.findIndex((l) => isSectionHeading(l, name));
+  if (heading < 0) return null;
+  let to = heading + 1;
+  while (to < lines.length && !/^#{1,2}\s/.test(lines[to]) && !isSectionHeading(lines[to], name === "objet" ? "message" : "objet")) to++;
+  return { heading, from: heading + 1, to };
+}
+
+/** Ligne « Objet : … » (hors section Message), à défaut de section `## Objet`. */
+const INLINE_SUBJECT = /^\s*\**\s*objet\s*\**\s*:\s*\**\s*(.*?)\s*$/i;
+
+function inlineSubjectLine(lines: string[]): number {
+  const msg = findSection(lines, "message");
+  return lines.findIndex((l, i) => (!msg || i < msg.heading || i >= msg.to) && INLINE_SUBJECT.test(l.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+}
+
+export interface SubjectInfo {
+  /** Objet (première ligne non vide de la section, ou texte de la ligne « Objet : »). */
+  subject: string;
+  /** Section `## Objet` ou ligne « Objet : » trouvée. */
+  found: boolean;
+  /** Plusieurs lignes non vides dans la section : seule la première est l'objet. */
+  multiline: boolean;
+}
+
+/** Objet d'un courriel ou courrier sortant, lu dans le corps de la note. (fonction pure, testée) */
+export function extractSubject(content: string): SubjectInfo {
+  const lines = bodyOf(content).split(/\r?\n/);
+  const sec = findSection(lines, "objet");
+  if (sec) {
+    const filled = lines.slice(sec.from, sec.to).map((l) => l.trim()).filter(Boolean);
+    return { subject: (filled[0] ?? "").replace(/\s+/g, " "), found: true, multiline: filled.length > 1 };
+  }
+  const i = inlineSubjectLine(lines);
+  if (i < 0) return { subject: "", found: false, multiline: false };
+  const m = INLINE_SUBJECT.exec(lines[i].normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  // texte d'origine (avec accents) : même position que dans la ligne normalisée, à partir du « : »
+  const raw = lines[i].slice(lines[i].indexOf(":") + 1).replace(/\*+/g, "").trim();
+  return { subject: m ? raw.replace(/\s+/g, " ") : "", found: true, multiline: false };
+}
+
+/** Texte de la section « Message » (seule partie envoyée) ; "" si la section manque. (fonction pure, testée) */
 export function extractMessage(content: string): string {
-  const body = content.replace(/^---\n[\s\S]*?\n---\n?/, "");
-  const m = /^##\s+Message\s*$/m.exec(body);
-  if (!m) return "";
-  const rest = body.slice(m.index + m[0].length);
-  const next = /^#{1,2}\s+/m.exec(rest);
-  return (next ? rest.slice(0, next.index) : rest).trim();
+  const lines = bodyOf(content).split(/\r?\n/);
+  const sec = findSection(lines, "message");
+  return sec ? lines.slice(sec.from, sec.to).join("\n").trim() : "";
+}
+
+/** La note a-t-elle une section « Message » ? (fonction pure, testée) */
+export function hasMessageSection(content: string): boolean {
+  return !!findSection(bodyOf(content).split(/\r?\n/), "message");
+}
+
+/**
+ * Remet les titres manquants sans toucher au texte : `## Objet` (avec l'objet de la propriété, s'il existe) avant le
+ * message, ou sous le titre « # … » ; `## Message` juste après la ligne d'objet (le texte qui suit devient le message).
+ * (fonction pure, testée)
+ */
+export function repairOutgoing(content: string, fallbackSubject: string): { content: string; changes: string[] } {
+  const body = bodyOf(content);
+  const head = content.slice(0, content.length - body.length);
+  const lines = body.split(/\r?\n/);
+  const changes: string[] = [];
+  let subjectLine = -1; // dernière ligne de l'objet (après laquelle insérer « ## Message »)
+
+  const sec = findSection(lines, "objet");
+  const inline = sec ? -1 : inlineSubjectLine(lines);
+  if (sec) {
+    const filledAt = lines.slice(sec.from, sec.to).findIndex((l) => l.trim());
+    subjectLine = filledAt < 0 ? sec.heading : sec.from + filledAt;
+  } else if (inline >= 0) subjectLine = inline;
+  else {
+    const msg = findSection(lines, "message");
+    const title = lines.findIndex((l) => /^#\s/.test(l));
+    const at = msg ? msg.heading : title >= 0 ? title + 1 : 0;
+    const block = ["## Objet", fallbackSubject.trim(), ""];
+    if (at > 0 && lines[at - 1].trim()) block.unshift("");
+    lines.splice(at, 0, ...block);
+    subjectLine = at + block.length - 2;
+    changes.push("section « ## Objet » ajoutée");
+  }
+
+  if (!findSection(lines, "message")) {
+    lines.splice(subjectLine + 1, 0, "", "## Message");
+    changes.push("section « ## Message » ajoutée");
+  }
+  return { content: head + lines.join("\n"), changes };
 }
 
 export function outlookAvailable(): boolean {
   return Platform.isDesktopApp && Platform.isWin;
+}
+
+/**
+ * Outlook local : messagerie « Microsoft Outlook local » choisie dans les réglages ET Outlook utilisable (Windows,
+ * application de bureau). Faux en mode IMAP : les commandes Outlook (préparer, vérifier, importer, synchroniser
+ * l'agenda) disparaissent.
+ */
+export function localOutlookEnabled(plugin: FallkastenPlugin): boolean {
+  return mailBackendOf(plugin.settings) === "outlook" && outlookAvailable();
 }
 
 interface Person {
@@ -82,16 +222,20 @@ function listPeople(plugin: FallkastenPlugin): Person[] {
 
 // ------------------------------------------------------------------ outlook bridge
 
+export type ScriptMode = "prepare" | "check" | "import" | "calendar" | "folders";
+
 export interface ScriptResult {
   status: "sent" | "not_sent" | "pending" | "error" | "ok" | "outlook_closed" | "not_found";
   id?: string;
   sentOn?: string;
   msgPath?: string | null;
   message?: string;
+  /** prepare : brouillon resté dans le dossier « à envoyer » (fenêtre fermée sans envoi). */
+  kept?: boolean;
   results?: ScriptResult[];
 }
 
-export function runScript<T = ScriptResult>(plugin: FallkastenPlugin, mode: "prepare" | "check" | "import" | "calendar", payload: unknown): Promise<T> {
+export function runScript<T = ScriptResult>(plugin: FallkastenPlugin, mode: ScriptMode, payload: unknown): Promise<T> {
   return runScriptRaw(plugin, mode, payload) as unknown as Promise<T>;
 }
 
@@ -100,7 +244,7 @@ export { isEmail, asList };
 /** Script Outlook livré avec le plugin, relatif au dossier du plugin. */
 export const BUNDLED_OUTLOOK_SCRIPT = "scripts/windows/outlook-envoi.ps1";
 
-async function runScriptRaw(plugin: FallkastenPlugin, mode: "prepare" | "check" | "import" | "calendar", payload: unknown): Promise<ScriptResult> {
+async function runScriptRaw(plugin: FallkastenPlugin, mode: ScriptMode, payload: unknown): Promise<ScriptResult> {
   const fs = require("fs") as typeof import("fs");
   const os = require("os") as typeof import("os");
   const path = require("path") as typeof import("path");
@@ -148,10 +292,46 @@ export function isSent(app: App, file: TFile): boolean {
 
 const pending = new Set<string>();
 
-export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): Promise<void> {
-  const { app, settings } = plugin;
-  if (!outlookAvailable()) return void new Notice("L'envoi via Outlook n'est disponible que sur Windows (Outlook classique).");
-  if (pending.has(file.path)) return void new Notice("Un message Outlook est déjà ouvert pour cette note.");
+/** Note d'une correspondance-dossier (Correspondance/<correspondance>/_Correspondance.md). */
+export function isFolderNote(file: TFile): boolean {
+  return file.name === CORRESPONDANCE_FOLDER_NOTE && !!file.parent;
+}
+
+/** Message d'origine ou copie envoyée (`original.msg`, `original (2).msg`…) : jamais joint à un envoi. (fonction pure, testée) */
+export function isOriginalMessage(name: string): boolean {
+  return new RegExp(`^${ORIGINAL_MESSAGE}( \\(\\d+\\))?\\.(eml|msg)$`, "i").test(name);
+}
+
+/** Pièces jointes d'un envoi : les fichiers déposés dans le dossier de la correspondance (hors notes et message d'origine). */
+export function folderAttachments(file: TFile): TFile[] {
+  return (file.parent?.children ?? [])
+    .filter((c): c is TFile => c instanceof TFile && c.extension !== "md" && !isOriginalMessage(c.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Dossier où ranger la copie du message envoyé : celui de la correspondance (ancienne note seule : pièces jointes/). */
+export function sentCopyDir(file: TFile): string {
+  return isFolderNote(file) ? file.parent?.path ?? "" : `${file.parent?.path ?? ""}/pièces jointes`;
+}
+
+/** Contenu d'un courriel sortant, lu dans sa note : destinataires résolus, objet, message, fichiers joints. */
+export interface OutgoingMail {
+  to: string[];
+  cc: string[];
+  subject: string;
+  /** Section « ## Message » (Markdown). */
+  message: string;
+  attachments: TFile[];
+  totalBytes: number;
+  errors: string[];
+  /** Avertissements non bloquants (objet sur plusieurs lignes…). */
+  warnings: string[];
+  /** Section Objet ou Message introuvable : la note peut être réparée (repairOutgoing). */
+  repairable: boolean;
+}
+
+/** Lit et vérifie un courriel sortant (adresses tirées des fiches, pièces jointes = fichiers du dossier de la correspondance). */
+export async function collectOutgoing(app: App, file: TFile): Promise<OutgoingMail> {
   const fm = app.metadataCache.getFileCache(file)?.frontmatter ?? {};
   const errors: string[] = [];
 
@@ -174,28 +354,47 @@ export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): P
   const to = resolveRecipients("a");
   const cc = resolveRecipients("cc");
   if (!to.length && !errors.some((e) => e.startsWith("a :"))) errors.push("Aucun destinataire (propriété « a »).");
-  const subject = String(fm.objet ?? "").trim();
-  if (!subject) errors.push("Objet manquant (propriété « objet »).");
+  const content = await app.vault.read(file);
+  const warnings: string[] = [];
+  const subj = extractSubject(content);
+  const subject = subj.subject;
+  if (!subj.found) errors.push("Section « ## Objet » introuvable dans la note.");
+  else if (!subject) errors.push("Objet vide (section « ## Objet »).");
+  if (subj.multiline) warnings.push(`Objet sur plusieurs lignes : seule la première est utilisée (« ${subject} »).`);
 
-  const attachments: string[] = [];
-  let totalBytes = 0;
-  for (const v of asList(fm.pieces_jointes)) {
-    const lp = linkPath(v) ?? v;
-    const dest = app.metadataCache.getFirstLinkpathDest(lp, file.path);
-    if (!dest) errors.push(`Pièce jointe introuvable : ${lp}`);
-    else {
-      attachments.push(absPath(app, dest.path));
-      totalBytes += dest.stat.size;
+  const attachments: TFile[] = [];
+  if (isFolderNote(file)) attachments.push(...folderAttachments(file)); // correspondance-dossier : les fichiers déposés dans son dossier
+  else
+    for (const v of asList(fm.pieces_jointes)) {
+      const lp = linkPath(v) ?? v;
+      const dest = app.metadataCache.getFirstLinkpathDest(lp, file.path);
+      if (dest) attachments.push(dest);
+      else errors.push(`Pièce jointe introuvable : ${lp}`);
     }
-  }
+  const totalBytes = attachments.reduce((n, f) => n + f.stat.size, 0);
 
-  const message = extractMessage(await app.vault.read(file));
-  if (!message) errors.push("Section « ## Message » vide ou absente.");
+  const message = extractMessage(content);
+  const hasMessage = hasMessageSection(content);
+  if (!hasMessage) errors.push("Section « ## Message » introuvable dans la note : rien n'est envoyé (jamais la note entière).");
+  else if (!message) errors.push("Message vide (section « ## Message »).");
+  return { to, cc, subject, message, attachments, totalBytes, errors, warnings, repairable: !subj.found || !hasMessage };
+}
 
-  if (errors.length) {
-    new Notice("Envoi impossible :\n• " + errors.join("\n• "), 12000);
-    return;
-  }
+/** Liens `pieces_jointes` écrits dans la note : ce qui part avec le message. */
+export function attachmentLinks(files: TFile[]): string[] {
+  return files.map((x) => `[[${x.path}|${x.name}]]`);
+}
+
+export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): Promise<void> {
+  const { app, settings } = plugin;
+  if (mailBackendOf(plugin.settings) !== "outlook") return void new Notice("Messagerie IMAP choisie dans les réglages : l'envoi via Outlook est désactivé.");
+  if (!outlookAvailable()) return void new Notice("L'envoi via Outlook n'est disponible que sur Windows (Outlook classique).");
+  if (pending.has(file.path)) return void new Notice("Un message Outlook est déjà ouvert pour cette note.");
+  const mail = await collectOutgoing(app, file);
+  if (mail.errors.length) return void new OutgoingErrorsModal(plugin, file, mail).open();
+  if (mail.warnings.length) new Notice(mail.warnings.join("\n"), 8000);
+  const { to, cc, subject, message, attachments: files, totalBytes } = mail;
+  const attachments = files.map((f) => absPath(app, f.path));
   const mb = totalBytes / 1048576;
   if (mb > settings.mailMaxMb) {
     const ok = await confirmModal(app, `Les pièces jointes pèsent ${mb.toFixed(1)} Mo (limite conseillée : ${settings.mailMaxMb} Mo). Le message risque d'être refusé. Continuer ?`);
@@ -207,10 +406,11 @@ export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): P
   await app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
     f.outlook_id = id;
     f.outlook_prepare_le = preparedAt;
+    f.objet = subject; // reflet de la section « ## Objet »
+    if (isFolderNote(file)) f.pieces_jointes = attachmentLinks(files); // ce qui part avec le message
   });
 
-  const msgDir = absPath(app, `${file.parent?.path ?? ""}/pièces jointes`);
-  const title = file.basename.replace(/^\d{4}-\d{2}-\d{2}\s+/, "");
+  const msgDir = absPath(app, sentCopyDir(file));
   pending.add(file.path);
   new Notice("Outlook : le message est prêt. Relis-le, puis clique sur Envoyer dans Outlook.", 10000);
   plugin.refreshMailStatus();
@@ -223,8 +423,9 @@ export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): P
     html: markdownToHtml(message),
     attachments,
     msgDir,
-    title,
+    msgName: `${ORIGINAL_MESSAGE}.msg`,
     waitMinutes: settings.mailWaitMinutes,
+    toSendFolder: settings.toSendFolder,
   });
   pending.delete(file.path);
   plugin.refreshMailStatus();
@@ -234,42 +435,48 @@ export async function prepareInOutlook(plugin: FallkastenPlugin, file: TFile): P
 async function handleResult(plugin: FallkastenPlugin, file: TFile, res: ScriptResult): Promise<void> {
   await plugin.log(res.status === "error" ? "error" : "info", "envoi outlook", `${file.path} : ${res.status}${res.message ? ` - ${res.message}` : ""}`);
   if (res.status === "sent" && res.sentOn) await markSent(plugin, file, res);
-  else if (res.status === "not_sent") new Notice(`Message non envoyé (fenêtre Outlook fermée) : ${file.basename}`);
+  else if (res.status === "not_sent")
+    new Notice(
+      res.kept
+        ? `Message non envoyé : brouillon conservé dans le dossier Outlook « ${plugin.settings.toSendFolder} ». Son envoi sera repéré plus tard (« Vérifier les envois Outlook »). ${file.basename}`
+        : `Message non envoyé (fenêtre Outlook fermée) : ${file.basename}`,
+      res.kept ? 10000 : 5000
+    );
   else if (res.status === "pending")
     new Notice(`Pas encore d'envoi détecté pour « ${file.basename} ». Lance « Vérifier les envois Outlook » plus tard.`, 10000);
   else if (res.status === "error") new Notice(`Outlook : ${res.message ?? "erreur inconnue"}`, 12000);
 }
 
-async function markSent(plugin: FallkastenPlugin, file: TFile, res: ScriptResult): Promise<void> {
+export async function markSent(plugin: FallkastenPlugin, file: TFile, res: Pick<ScriptResult, "sentOn" | "msgPath">): Promise<void> {
   const { app } = plugin;
   const sentDate = (res.sentOn ?? "").slice(0, 10);
   const msgName = res.msgPath ? res.msgPath.split(/[\\/]/).pop() ?? "" : "";
-  const folder = file.parent?.path ?? "";
+  const copyDir = sentCopyDir(file);
 
   await app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
     f.envoye = true;
-    f.date_envoi = sentDate;
+    f.date_envoi = (res.sentOn ?? "").slice(0, 16) || sentDate; // date et heure d'envoi (datetime)
     f.envoye_le = res.sentOn;
-    if (msgName) f.copie_msg = `[[${folder}/pièces jointes/${msgName}|${msgName}]]`;
+    if (msgName) f.copie_msg = `[[${copyDir}/${msgName}|${msgName}]]`;
   });
 
-  // keep the file name date in line with the sending date
-  let current = file;
-  const m = /^(\d{4}-\d{2}-\d{2})\s+(.*)$/.exec(file.basename);
-  if (m && m[1] !== sentDate) {
-    let target = normalizePath(`${folder}/${sentDate} ${m[2]}.md`);
-    for (let i = 2; app.vault.getAbstractFileByPath(target); i++) target = normalizePath(`${folder}/${sentDate} ${m[2]} (${i}).md`);
-    await app.fileManager.renameFile(file, target);
-    const renamed = app.vault.getAbstractFileByPath(target);
-    if (renamed instanceof TFile) current = renamed;
+  // date du nom en accord avec la date d'envoi : celui du dossier de la correspondance (ancienne note seule : la note)
+  const item = isFolderNote(file) ? file.parent : file;
+  const m = item ? /^(\d{4}-\d{2}-\d{2})\s+(.*?)(\.md)?$/.exec(item.name) : null;
+  if (item && item.parent && m && m[1] !== sentDate) {
+    const ext = m[3] ?? "";
+    const parent = item.parent.path === "/" ? "" : `${item.parent.path}/`;
+    let target = normalizePath(`${parent}${sentDate} ${m[2]}${ext}`);
+    for (let i = 2; app.vault.getAbstractFileByPath(target); i++) target = normalizePath(`${parent}${sentDate} ${m[2]} (${i})${ext}`);
+    await app.fileManager.renameFile(item, target);
   }
 
-  new Notice(`✉ Courriel envoyé le ${formatDate(sentDate)} : ${current.basename}${msgName ? " (copie .msg enregistrée)" : ""}`, 8000);
+  new Notice(`✉ Courriel envoyé le ${formatDate(sentDate)} : ${isFolderNote(file) ? file.parent?.name : file.basename}${msgName ? ` (copie ${msgName} enregistrée)` : ""}`, 8000);
 }
 
 /** Looks in Outlook's Sent Items for prepared but unconfirmed emails. */
 export async function checkSent(plugin: FallkastenPlugin, manual: boolean): Promise<void> {
-  if (!outlookAvailable()) return;
+  if (!localOutlookEnabled(plugin)) return;
   const { app } = plugin;
   const todo: { file: TFile; id: string; since: string }[] = [];
   for (const f of app.vault.getMarkdownFiles()) {
@@ -285,8 +492,8 @@ export async function checkSent(plugin: FallkastenPlugin, manual: boolean): Prom
     items: todo.map((t) => ({
       id: t.id,
       since: t.since,
-      msgDir: absPath(app, `${t.file.parent?.path ?? ""}/pièces jointes`),
-      title: t.file.basename.replace(/^\d{4}-\d{2}-\d{2}\s+/, ""),
+      msgDir: absPath(app, sentCopyDir(t.file)),
+      msgName: `${ORIGINAL_MESSAGE}.msg`,
     })),
   });
   if (res.status === "outlook_closed") {
@@ -311,7 +518,7 @@ export function pendingCount(): number {
 
 // ------------------------------------------------------------------ modals
 
-function confirmModal(app: App, text: string): Promise<boolean> {
+export function confirmModal(app: App, text: string): Promise<boolean> {
   return new Promise((resolve) => {
     const m = new Modal(app);
     let answered = false;
@@ -336,13 +543,162 @@ function confirmModal(app: App, text: string): Promise<boolean> {
 /** Support d'une correspondance sortante : courriel (préparé dans Outlook) ou courrier postal (imprimé, posté). */
 export type OutgoingSupport = "email" | "courrier postal";
 
+/**
+ * Envoi impossible : liste des problèmes ; si une section Objet / Message manque, bouton « Réparer la note » (titres
+ * remis, texte intact, objet repris de la propriété `objet` s'il existe). Rien n'est envoyé.
+ */
+export class OutgoingErrorsModal extends Modal {
+  constructor(private plugin: FallkastenPlugin, private file: TFile, private mail: Pick<OutgoingMail, "errors" | "repairable">) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.setTitle("Envoi impossible");
+    const ul = this.contentEl.createEl("ul");
+    for (const e of this.mail.errors) ul.createEl("li", { text: e });
+    const bar = new Setting(this.contentEl);
+    if (this.mail.repairable)
+      bar.setDesc("« Réparer la note » remet les titres manquants (## Objet, ## Message) sans modifier ton texte. Vérifie ensuite la note, puis relance l'envoi.").addButton((b) =>
+        b
+          .setButtonText("Réparer la note")
+          .setCta()
+          .onClick(async () => {
+            const fallback = String(this.app.metadataCache.getFileCache(this.file)?.frontmatter?.objet ?? "");
+            let changes: string[] = [];
+            await this.app.vault.process(this.file, (c) => {
+              const r = repairOutgoing(c, fallback);
+              changes = r.changes;
+              return r.content;
+            });
+            this.close();
+            await this.app.workspace.getLeaf(false).openFile(this.file);
+            new Notice(changes.length ? `Note réparée (${changes.join(", ")}). Vérifie l'objet et le message, puis relance l'envoi.` : "Rien à réparer.", 10000);
+          })
+      );
+    bar.addButton((b) => b.setButtonText("Fermer").onClick(() => this.close()));
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ------------------------------------------------------------------ pièces du dossier jointes à un courriel
+
+/**
+ * Choix de pièces du dossier (uniquement) : puces des pièces choisies (× pour retirer) + liste déroulante des autres.
+ * `selected` (chemins des notes `_Piece.md`) est modifié sur place ; `rerender` redessine la fenêtre.
+ */
+export function pieceChips(el: HTMLElement, app: App, s: LcmSettings, caseFolder: string, selected: string[], rerender: () => void): void {
+  const all = casePieces(app, s, caseFolder);
+  const set = new Setting(el)
+    .setName("Pièces jointes")
+    .setDesc(all.length ? "Pièces du dossier : leur fichier principal est copié dans le dossier du courriel (la pièce reste intacte)." : "Aucune pièce dans ce dossier.");
+  const chips = set.descEl.createDiv({ cls: "lcm-chips" });
+  for (const path of selected) {
+    const chip = chips.createSpan({ cls: "lcm-chip", text: all.find((x) => x.note.path === path)?.folder ?? path });
+    chip.createSpan({ cls: "lcm-chip-x", text: "×" }).onclick = () => {
+      selected.splice(selected.indexOf(path), 1);
+      rerender();
+    };
+  }
+  const free = all.filter((p) => !selected.includes(p.note.path));
+  if (free.length)
+    set.addDropdown((d) => {
+      d.addOption("", "+ pièce du dossier…");
+      for (const p of free) d.addOption(p.note.path, p.folder);
+      d.onChange((v) => {
+        if (v) selected.push(v);
+        rerender();
+      });
+    });
+}
+
+/** Fichier à joindre d'une pièce : son `fichier_principal`, sinon le fichier proposé par défaut (premier PDF…). */
+export function pieceMainFile(app: App, notePath: string): TFile | null {
+  const note = app.vault.getAbstractFileByPath(notePath);
+  if (!(note instanceof TFile)) return null;
+  const v = String(app.metadataCache.getFileCache(note)?.frontmatter?.fichier_principal ?? "").trim();
+  const lp = v ? linkPath(v) ?? v : "";
+  const main = lp ? app.metadataCache.getFirstLinkpathDest(lp, note.path) : null;
+  return main ?? mainFileCandidate(pieceFilesOf(app, note.parent?.path ?? ""));
+}
+
+/** Copie le fichier principal des pièces dans `dir` (noms uniques : « … (2) ») ; pièces sans fichier : `missing`. */
+export async function copyPiecesInto(app: App, notePaths: string[], dir: string): Promise<{ copies: TFile[]; missing: string[] }> {
+  const copies: TFile[] = [];
+  const missing: string[] = [];
+  for (const path of notePaths) {
+    const src = pieceMainFile(app, path);
+    if (!src) {
+      missing.push(path.split("/").slice(-2, -1)[0] ?? path);
+      continue;
+    }
+    let target = normalizePath(`${dir}/${src.name}`);
+    for (let i = 2; app.vault.getAbstractFileByPath(target); i++) target = normalizePath(`${dir}/${src.basename} (${i}).${src.extension}`);
+    copies.push(await app.vault.copy(src, target));
+  }
+  return { copies, missing };
+}
+
+/** Courriel sortant non envoyé, dossier-correspondance d'une affaire : on peut y joindre des pièces. */
+export function canAttachPieces(plugin: FallkastenPlugin, file: TFile | null): file is TFile {
+  return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && isFolderNote(file) && !!caseOfPath(file.path, plugin.settings);
+}
+
+/** « Ajouter une pièce jointe… » : pièces du dossier copiées dans le dossier du courriel, `pieces_jointes` mis à jour. */
+export class AttachPiecesModal extends Modal {
+  private selected: string[] = [];
+
+  constructor(private plugin: FallkastenPlugin, private note: TFile) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.setTitle("Ajouter des pièces jointes");
+    this.render();
+  }
+
+  private render(): void {
+    const el = this.contentEl;
+    el.empty();
+    const caseFolder = caseOfPath(this.note.path, this.plugin.settings) ?? "";
+    pieceChips(el, this.app, this.plugin.settings, caseFolder, this.selected, () => this.render());
+    new Setting(el).addButton((b) =>
+      b
+        .setButtonText("Joindre")
+        .setCta()
+        .setDisabled(!this.selected.length)
+        .onClick(async () => {
+          b.setDisabled(true);
+          const { copies, missing } = await copyPiecesInto(this.app, this.selected, this.note.parent?.path ?? "");
+          await this.app.fileManager.processFrontMatter(this.note, (f: Record<string, unknown>) => (f.pieces_jointes = attachmentLinks(folderAttachments(this.note))));
+          this.close();
+          if (copies.length) {
+            const prepared = !!this.app.metadataCache.getFileCache(this.note)?.frontmatter?.outlook_id;
+            new Notice(
+              `📎 Joint : ${copies.map((c) => c.name).join(", ")}${prepared ? " — le brouillon déjà préparé dans Outlook n'est pas modifié : relance « Préparer l'envoi dans Outlook »." : ""}`,
+              prepared ? 10000 : 5000
+            );
+          }
+          if (missing.length) new Notice(`Pièce sans fichier, non jointe : ${missing.join(", ")}`, 10000);
+        })
+    );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 export class NewMailModal extends Modal {
   private caseFolder: string | null;
   private acte: string | null = null;
   private to: string[] = [];
   private cc: string[] = [];
   private objet = "";
-  private selected = new Set<string>();
+  /** Notes `_Piece.md` des pièces du dossier à joindre (leur fichier principal est copié dans la correspondance). */
+  private pieces: string[] = [];
   private people: Person[] = [];
   private body!: HTMLElement;
 
@@ -381,27 +737,6 @@ export class NewMailModal extends Modal {
     return `${title}${rg ? ` - RG ${rg}` : ""} - `;
   }
 
-  /** Fichiers joignables : pièces du dossier (un sous-dossier chacune), actes (un dossier par acte), pièces jointes. */
-  private caseFiles(): { group: string; files: TFile[] }[] {
-    if (!this.caseFolder) return [];
-    const s = this.plugin.settings;
-    const root = `${s.casesFolder}/${this.caseFolder}`;
-    const filesIn = (path: string, deep: boolean): TFile[] => {
-      const folder = this.app.vault.getAbstractFileByPath(normalizePath(path));
-      if (!(folder instanceof TFolder)) return [];
-      const out: TFile[] = [];
-      for (const c of folder.children) {
-        if (c instanceof TFile && c.extension !== "md" && !/\.ocr\.json$/i.test(c.name)) out.push(c); // pas les résultats d'OCR
-        else if (deep && c instanceof TFolder) out.push(...filesIn(c.path, false));
-      }
-      return out.sort((a, b) => a.path.localeCompare(b.path));
-    };
-    const groups: { group: string; files: TFile[] }[] = [{ group: "Pièces du dossier", files: filesIn(`${root}/Pièces`, true) }];
-    groups.push({ group: "Actes du dossier", files: filesIn(`${root}/Actes`, true) });
-    groups.push({ group: "Correspondance/pièces jointes", files: filesIn(`${root}/Correspondance/pièces jointes`, false) });
-    return groups;
-  }
-
   private render(): void {
     const el = this.body;
     el.empty();
@@ -412,8 +747,8 @@ export class NewMailModal extends Modal {
       d.setValue(this.caseFolder ?? "").onChange((v) => {
         this.caseFolder = v || null;
         this.acte = null;
+        this.pieces = [];
         this.objet = this.defaultSubject();
-        this.selected.clear();
         this.render();
       });
     });
@@ -435,25 +770,33 @@ export class NewMailModal extends Modal {
       t.inputEl.style.width = "100%";
     });
 
-    const groups = this.caseFiles();
-    if (groups.some((g) => g.files.length)) {
-      el.createEl("h6", { text: this.postal ? "Pièces jointes (annexes)" : "Pièces jointes" });
-      for (const g of groups) {
-        if (!g.files.length) continue;
-        el.createDiv({ cls: "lcm-muted", text: g.group });
-        for (const f of g.files) {
-          const row = el.createEl("label", { cls: "lcm-attach" });
-          const cb = row.createEl("input", { type: "checkbox" });
-          cb.checked = this.selected.has(f.path);
-          cb.onchange = () => (cb.checked ? this.selected.add(f.path) : this.selected.delete(f.path));
-          row.appendText(` ${f.name} (${(f.stat.size / 1024).toFixed(0)} Ko)`);
-        }
-      }
-    } else if (this.caseFolder) {
-      el.createDiv({ cls: "lcm-muted", text: "Aucun fichier dans Pièces/, dans les actes des procédures, ni dans pièces jointes/ de ce dossier." });
-    }
+    if (this.caseFolder && !this.postal) pieceChips(el, this.app, this.plugin.settings, this.caseFolder, this.pieces, () => this.render());
+
+    el.createDiv({
+      cls: "lcm-muted",
+      text: `La correspondance est un dossier de ${CORRESPONDANCE_DIR}/ (note ${CORRESPONDANCE_FOLDER_NOTE}) : dépose-y les fichiers à joindre${this.postal ? " (annexes)" : " ; ils partent avec le message"}.`,
+    });
 
     new Setting(el).addButton((b) => b.setButtonText("Créer la note").setCta().onClick(() => void this.submit()));
+  }
+
+  /** Texte saisi mais pas encore ajouté, par champ (À / Cc) : gardé d'un redessin à l'autre, ajouté à la création. */
+  private pending: Record<string, string> = {};
+
+  /** Ajoute le texte saisi au champ (adresses séparées par , ; ou espace) ; false si une adresse est invalide (texte gardé). */
+  private commit(label: string, list: string[]): boolean {
+    const text = (this.pending[label] ?? "").trim();
+    if (!text) return true;
+    if (this.postal) {
+      if (!list.includes(text)) list.push(text);
+      this.pending[label] = "";
+      return true;
+    }
+    const { valid, invalid } = splitAddresses(text);
+    for (const a of valid) if (!list.some((x) => x.toLowerCase() === a.toLowerCase())) list.push(a);
+    this.pending[label] = invalid.join(", ");
+    if (invalid.length) new Notice(`${label} : adresse invalide : ${invalid.join(", ")}`);
+    return !invalid.length;
   }
 
   private recipients(el: HTMLElement, label: string, list: string[]): void {
@@ -477,21 +820,29 @@ export class NewMailModal extends Modal {
     });
     s.addText((t) => {
       t.setPlaceholder(this.postal ? "ou nom du destinataire" : "ou adresse@exemple.fr");
+      t.setValue(this.pending[label] ?? "");
+      t.onChange((v) => (this.pending[label] = v));
+      const add = () => {
+        const before = list.length;
+        this.commit(label, list);
+        if (list.length !== before) this.render();
+      };
       t.inputEl.onkeydown = (e: KeyboardEvent) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        const v = t.getValue().trim();
-        if (v && (this.postal || isEmail(v)) && !list.includes(v)) {
-          list.push(v);
-          this.render();
-        } else if (!this.postal) new Notice("Adresse email invalide.");
+        add();
       };
+      // en quittant le champ (Tab, clic ailleurs) : ajouté aussi, un peu plus tard pour ne pas avaler le clic en cours
+      // (ex. « Créer la note », qui prend de toute façon en compte le texte saisi)
+      t.inputEl.onblur = () => window.setTimeout(() => this.body.isConnected && add(), 250);
     });
   }
 
   private async submit(): Promise<void> {
     if (!this.caseFolder) return void new Notice("Choisis un dossier.");
-    if (!this.to.length) return void new Notice(`Ajoute au moins un destinataire (puis Entrée pour ${this.postal ? "un nom" : "une adresse"}).`);
+    // adresses tapées sans Entrée : prises en compte
+    if (!this.commit("À", this.to) || (!this.postal && !this.commit("Cc", this.cc))) return void this.render();
+    if (!this.to.length) return void new Notice(`Ajoute au moins un destinataire (fiche ou ${this.postal ? "nom" : "adresse"}).`);
     const objet = this.objet.trim();
     if (!objet) return void new Notice("Objet manquant.");
 
@@ -501,15 +852,11 @@ export class NewMailModal extends Modal {
     const greeting = person?.role === "avocat" ? "Mon cher Confrère," : "Madame, Monsieur,";
     const closing = person?.role === "avocat" ? "Bien confraternellement," : "Je vous prie d'agréer l'expression de mes salutations distinguées.";
     const yamlList = (l: string[]) => (l.length ? "\n" + l.map((x) => `  - ${q(x)}`).join("\n") : " []");
-    const attach = [...this.selected].map((p) => {
-      const name = p.split("/").pop() ?? p;
-      return `[[${p}|${name}]]`;
-    });
 
     const content = [
       "---",
       "type: correspondance",
-      `dossier: "[[${this.caseFolder}/_Dossier|${this.caseFolder.split(" ")[0]}]]"`,
+      `dossier: ${caseLinkFull(this.caseFolder)}`, // numéro + nom
       ...(this.acte ? [`acte: "[[${this.acte}|${this.acte.split("/").pop()?.replace(/\.md$/, "")}]]"`] : []),
       `support: ${this.support}`,
       "sens: sortant",
@@ -519,11 +866,14 @@ export class NewMailModal extends Modal {
       "de: nous",
       `a:${yamlList(this.to)}`,
       ...(this.postal ? [] : [`cc:${yamlList(this.cc)}`]),
-      `objet: ${q(objet)}`,
-      `pieces_jointes:${yamlList(attach)}`,
+      `objet: ${q(objet)}`, // reflet de la section « ## Objet » (recopié par le plugin)
+      "pieces_jointes: []",
       "---",
       "",
       `# ${this.kindLabel} à ${firstName}`,
+      "",
+      "## Objet",
+      objet,
       "",
       "## Message",
       "",
@@ -533,21 +883,28 @@ export class NewMailModal extends Modal {
       "",
       closing,
       "",
-      "## Résumé",
-      "",
-      "## Actions à mener",
-      "- [ ] ",
-      "",
     ].join("\n");
 
-    const folder = `${this.plugin.settings.casesFolder}/${this.caseFolder}/Correspondance`;
-    const file = await createUniqueFile(this.app, folder, sanitizeFileName(`${todayISO()} ${this.kindLabel} à ${firstName}`), content);
+    // une correspondance = un dossier (Correspondance/<date> Courriel à <qui>/) avec sa note _Correspondance.md
+    const corr = `${this.plugin.settings.casesFolder}/${this.caseFolder}/${CORRESPONDANCE_DIR}`;
+    const wanted = sanitizeFileName(`${todayISO()} ${this.kindLabel} à ${firstName}`);
+    let dir = normalizePath(`${corr}/${wanted}`);
+    for (let i = 2; this.app.vault.getAbstractFileByPath(dir); i++) dir = normalizePath(`${corr}/${wanted} (${i})`);
+    await ensureFolder(this.app, dir);
+    const file = await this.app.vault.create(`${dir}/${CORRESPONDANCE_FOLDER_NOTE}`, content);
+    if (this.pieces.length) {
+      const { copies, missing } = await copyPiecesInto(this.app, this.pieces, dir);
+      if (copies.length) await this.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => (f.pieces_jointes = attachmentLinks(copies)));
+      if (missing.length) new Notice(`Pièce sans fichier, non jointe : ${missing.join(", ")}`, 10000);
+    }
     this.close();
     await this.app.workspace.getLeaf(false).openFile(file);
     new Notice(
       this.postal
-        ? "Rédige le courrier sous « ## Message » ; à l'envoi, renseigne date_envoi (et le nom du fichier si la date change)."
-        : "Rédige le message sous « ## Message », puis lance « Préparer l'envoi dans Outlook ».",
+        ? "Rédige le courrier sous « ## Message » ; dépose les annexes dans son dossier ; à l'envoi, renseigne date_envoi (date et heure, et le nom du dossier si la date change)."
+        : mailBackendOf(this.plugin.settings) === "imap"
+          ? "Rédige le message sous « ## Message », dépose les pièces jointes dans son dossier, puis clic droit → « Envoyer le courriel… »."
+          : "Rédige le message sous « ## Message », dépose les pièces jointes dans son dossier, puis lance « Préparer l'envoi dans Outlook ».",
       8000
     );
   }

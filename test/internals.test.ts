@@ -14,6 +14,8 @@ import {
   menuItemTitle,
   menuItems,
   menuSections,
+  openSettingsTab,
+  hasSettingsModal,
   pluginManager,
   setVaultConfig,
 } from "../src/core/obsidian-internals";
@@ -52,6 +54,24 @@ test("réglages du coffre : lecture / écriture ; API absente → undefined, éc
   assert.ok(!hasVaultConfig(b));
   assert.equal(getVaultConfig(b, "x"), undefined);
   assert.throws(() => setVaultConfig(b, "x", 1), /vault\.setConfig/);
+});
+
+test("réglages : ouverture sur l'onglet d'un plugin (open puis openTabById, avec le bon this) ; API absente → false", () => {
+  const calls: string[] = [];
+  const setting = {
+    prefix: "ok:",
+    open(this: { prefix: string }) { calls.push(this.prefix + "open"); },
+    openTabById(this: { prefix: string }, id: string) { calls.push(this.prefix + id); },
+  };
+  const a = app({ setting });
+  assert.ok(hasSettingsModal(a));
+  assert.equal(openSettingsTab(a, "fallkasten"), true);
+  assert.deepEqual(calls, ["ok:open", "ok:fallkasten"], "la fenêtre est ouverte avant de choisir l'onglet");
+  const none = app({});
+  assert.ok(!hasSettingsModal(none));
+  assert.equal(openSettingsTab(none, "fallkasten"), false);
+  assert.ok(!hasSettingsModal(app({ setting: { open: () => {} } })), "openTabById seul ne suffit pas");
+  assert.equal(openSettingsTab(app({ setting: { open: () => {} } }), "fallkasten"), false);
 });
 
 test("menus : entrées, libellé, sections ; API absente → null", () => {

@@ -6,14 +6,26 @@
                 body, attachments, default signature) and then waits until the
                 USER clicks Send in Outlook. Once the message shows up in Sent
                 Items, it saves a .msg copy and reports the sending date.
+                With "toSendFolder" (e.g. "A envoyer"), the message is first
+                saved as a draft in that folder (created under the default
+                mailbox if missing): closing the window without sending keeps
+                it there, ready to be sent later ("check" finds it then).
     - check   : looks in Sent Items for messages prepared earlier (read-only,
                 only if Outlook is already running), and saves their .msg copy.
     - import  : copies every email of a given Outlook folder (e.g. EXPORT) into
-                the vault inbox: one sub-folder per email with the .msg original
-                and the attachments (signature images skipped). Each imported
+                the vault inbox: one folder per email (shape of a correspondence)
+                with original.msg and the attachments, flat (images embedded in
+                the body and attachments of attached emails too). An attachment
+                that cannot be saved (cloud attachment) is reported, the email
+                is still imported. Each imported
                 email is then MOVED to a sub-folder (e.g. EXPORT/Importes) of
                 the source folder. Nothing is deleted, nothing is sent.
                 The plugin writes the Markdown note from the returned data.
+    - folders : creates the mail folders used by the plugin if they are
+                missing: the import folder (searched in all accounts, else
+                created at the root of the default mailbox), its "imported"
+                sub-folder and the "to send" folder. Never renames or deletes.
+                Without "launch", does nothing if Outlook is not running.
     - calendar: synchronises the vault agenda into a dedicated sub-calendar of
                 the default calendar (e.g. "Fallkasten"): creates,
                 updates and removes ONLY the appointments it created itself
@@ -24,7 +36,7 @@
   Input and output are JSON files whose paths are given by the plugin.
 #>
 param(
-  [Parameter(Mandatory)][ValidateSet('prepare', 'check', 'import', 'calendar')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('prepare', 'check', 'import', 'calendar', 'folders')][string]$Mode,
   [Parameter(Mandatory)][string]$JsonPath,
   [Parameter(Mandatory)][string]$ResultPath
 )
@@ -64,14 +76,12 @@ function Find-InOutbox($folder, [string]$id) {
   return $null
 }
 
-function Save-MsgCopy($item, [string]$dir, [string]$title, [datetime]$sentOn) {
+# Copy of the sent message, in the correspondence folder: $name (e.g. original.msg), then "original (2).msg"...
+function Save-MsgCopy($item, [string]$dir, [string]$name) {
   if (-not $dir) { return $null }
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-  $clean = ($title -replace '[\\/:*?"<>|]', '-').Trim()
-  $base = '{0} {1}' -f $sentOn.ToString('yyyy-MM-dd'), $clean
-  $path = Join-Path $dir "$base.msg"
-  $k = 2
-  while (Test-Path -LiteralPath $path) { $path = Join-Path $dir "$base ($k).msg"; $k++ }
+  if (-not $name) { $name = 'original.msg' }
+  $path = Get-UniquePath $dir $name
   $item.SaveAs($path, 9)  # 9 = olMSGUnicode
   return $path
 }
@@ -79,7 +89,7 @@ function Save-MsgCopy($item, [string]$dir, [string]$title, [datetime]$sentOn) {
 function Get-SentResult($item, $req) {
   $sentOn = [datetime]$item.SentOn
   $msg = $null
-  try { $msg = Save-MsgCopy $item $req.msgDir $req.title $sentOn } catch { $msg = $null }
+  try { $msg = Save-MsgCopy $item $req.msgDir ([string]$req.msgName) } catch { $msg = $null }
   return @{ status = 'sent'; id = $req.id; sentOn = $sentOn.ToString('yyyy-MM-ddTHH:mm:ss'); msgPath = $msg }
 }
 
@@ -112,12 +122,38 @@ function Find-FolderByName($folder, [string]$name, [int]$depth) {
   return $null
 }
 
-function Test-InlineImage($a) {
-  try { if ($a.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x7FFE000B')) { return $true } } catch {}
-  $cid = $null
-  try { $cid = [string]$a.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x3712001F') } catch {}
-  $ext = ([IO.Path]::GetExtension([string]$a.FileName)).ToLower()
-  return [bool]($cid -and (@('.png', '.jpg', '.jpeg', '.gif', '.bmp') -contains $ext) -and $a.Size -lt 204800)
+
+# Free path in $dir for $name: "name.ext", then "name (2).ext"...
+function Get-UniquePath([string]$dir, [string]$name) {
+  $p = Join-Path $dir $name
+  $j = 2
+  while (Test-Path -LiteralPath $p) {
+    $p = Join-Path $dir ('{0} ({1}){2}' -f [IO.Path]::GetFileNameWithoutExtension($name), $j, [IO.Path]::GetExtension($name)); $j++
+  }
+  return $p
+}
+
+# Saves the attachments of an item into $dir (images embedded in the body too, like any attachment). An attached email is
+# saved as .msg and its own attachments are extracted too (up to 3 levels). An attachment that cannot be saved
+# (cloud attachment, unreadable...) is recorded in $script:missing and does not stop the others.
+function Save-Attachments($attachments, [string]$dir, [int]$depth) {
+  foreach ($a in $attachments) {
+    $label = [string]$a.FileName
+    try {
+      $n = Get-CleanName ([string]$a.FileName) 80
+      if (-not $n) { $n = 'piece-jointe' }
+      if ($a.Type -eq 5 -and -not $n.ToLower().EndsWith('.msg')) { $n += '.msg' }   # 5 = olEmbeddeditem
+      $p = Get-UniquePath $dir $n
+      $a.SaveAsFile($p)
+      $script:atts += (Split-Path $p -Leaf)
+      if ($a.Type -eq 5 -and $depth -lt 3) {
+        $inner = $script:ns.OpenSharedItem($p)
+        try { Save-Attachments $inner.Attachments $dir ($depth + 1) } finally { try { $inner.Close(1) } catch {} }   # 1 = olDiscard
+      }
+    } catch {
+      $script:missing += ('{0} : {1}' -f $label, $_.Exception.Message)
+    }
+  }
 }
 
 function Get-DisplayName($o) {
@@ -127,10 +163,42 @@ function Get-DisplayName($o) {
   return $e
 }
 
+# Folder for prepared messages: found by name in the default mailbox, created at its root if missing.
+function Get-ToSendFolder($ns, [string]$name) {
+  $root = $ns.GetDefaultFolder(6).Parent    # olFolderInbox -> mailbox root
+  $f = Find-FolderByName $root $name 0
+  if (-not $f) { $f = $root.Folders.Add($name) }
+  return $f
+}
+
+# True while an Outlook window shows the message carrying our id.
+function Test-OpenInInspector($ol, [string]$id) {
+  foreach ($insp in $ol.Inspectors) {
+    try { if ((Get-LcmId $insp.CurrentItem) -eq $id) { return $true } } catch {}
+  }
+  return $false
+}
+
+# Import folder: searched by name in all accounts, else created at the root of the default mailbox.
+# $script:createdFolders receives the names of the folders created.
+function Get-ImportFolder($ns, [string]$name) {
+  foreach ($store in $ns.Stores) {
+    $f = Find-FolderByName $store.GetRootFolder() $name 0
+    if ($f) { return $f }
+  }
+  $script:createdFolders += $name
+  return $ns.GetDefaultFolder(6).Parent.Folders.Add($name)
+}
+
+function Ensure-SubFolder($parent, [string]$name, [string]$label) {
+  try { $f = $parent.Folders.Item($name) } catch { $f = $null }
+  if (-not $f) { $f = $parent.Folders.Add($name); $script:createdFolders += $label }
+  return $f
+}
+
 function Move-ToDone($item) {
   if (-not $script:done) {
-    try { $script:done = $script:src.Folders.Item([string]$script:req.doneSubfolder) } catch { $script:done = $null }
-    if (-not $script:done) { $script:done = $script:src.Folders.Add([string]$script:req.doneSubfolder) }
+    $script:done = Ensure-SubFolder $script:src ([string]$script:req.doneSubfolder) ('{0}/{1}' -f $script:req.folderName, $script:req.doneSubfolder)
   }
   [void]$item.Move($script:done)
 }
@@ -142,12 +210,8 @@ try {
     $ol = Get-RunningOutlook
     if (-not $ol) { Write-Result @{ status = 'outlook_closed' }; exit 0 }
     $ns = $ol.GetNamespace('MAPI')
-    $script:src = $null
-    foreach ($store in $ns.Stores) {
-      $script:src = Find-FolderByName $store.GetRootFolder() ([string]$req.folderName) 0
-      if ($script:src) { break }
-    }
-    if (-not $script:src) { Write-Result @{ status = 'error'; message = "Outlook folder not found: $($req.folderName)" }; exit 0 }
+    $script:createdFolders = @()
+    $script:src = Get-ImportFolder $ns ([string]$req.folderName)   # created if missing (then empty)
     $script:done = $null
 
     $mine = @()
@@ -179,16 +243,12 @@ try {
         }
         if ($isOut) { $when = [datetime]$it.SentOn } else { $when = [datetime]$it.ReceivedTime }
         $date = $when.ToString('yyyy-MM-dd')
-        if ($isOut) {
-          $who = 'destinataire'
-          if ($to.Count) { $who = Get-DisplayName $to[0] }
-          $label = [string]$req.labelTo
-        } else {
-          $who = Get-DisplayName @{ name = [string]$it.SenderName; email = $senderEmail }
-          $label = [string]$req.labelFrom
-        }
-        $base = Get-CleanName ('{0} {1} {2}' -f $date, $label, $who) 40
-        $subj = Get-CleanName ([string]$it.Subject) 30
+        # name: "<date> <address> - <subject>" (sender, or first recipient for a sent email)
+        if ($isOut) { $addr = ''; if ($to.Count) { $addr = [string]$to[0].email; if (-not $addr) { $addr = [string]$to[0].name } } }
+        else { $addr = $senderEmail; if (-not $addr) { $addr = [string]$it.SenderName } }
+        if (-not $addr) { $addr = 'expéditeur inconnu' }
+        $base = Get-CleanName ('{0} {1}' -f $date, $addr) 70
+        $subj = Get-CleanName ([string]$it.Subject) 60
         $folderName = $base
         if ($subj) { $folderName = "$base - $subj" }
         $dir = Join-Path $req.destRoot $folderName
@@ -197,25 +257,19 @@ try {
         $folderName = Split-Path $dir -Leaf
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
 
-        $msgName = "$date original.msg"
-        $it.SaveAs((Join-Path $dir $msgName), 9)
-        $atts = @()
-        foreach ($a in $it.Attachments) {
-          if (Test-InlineImage $a) { continue }
-          $n = Get-CleanName ([string]$a.FileName) 80
-          if (-not $n) { $n = 'piece-jointe' }
-          if ($a.Type -eq 5 -and -not $n.ToLower().EndsWith('.msg')) { $n += '.msg' }
-          $p = Join-Path $dir $n
-          $j = 2
-          while (Test-Path -LiteralPath $p) {
-            $p = Join-Path $dir ('{0} ({1}){2}' -f [IO.Path]::GetFileNameWithoutExtension($n), $j, [IO.Path]::GetExtension($n)); $j++
-          }
-          $a.SaveAsFile($p)
-          $atts += (Split-Path $p -Leaf)
+        $msgName = 'original.msg'
+        $script:atts = @(); $script:missing = @()
+        try {
+          $it.SaveAs((Join-Path $dir $msgName), 9)
+          Save-Attachments $it.Attachments $dir 0
+        } catch {
+          # incomplete sub-folder removed: the email stays in the import folder and is retried next time
+          Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+          throw
         }
 
         $imported += @{
-          messageId = $mid; folder = $folderName; msg = $msgName; attachments = $atts
+          messageId = $mid; folder = $folderName; msg = $msgName; attachments = $script:atts; missing = $script:missing
           subject = [string]$it.Subject; senderName = [string]$it.SenderName; senderEmail = $senderEmail
           to = $to; cc = $cc; when = $when.ToString('yyyy-MM-ddTHH:mm:ss'); outgoing = $isOut; body = [string]$it.Body
         }
@@ -224,7 +278,7 @@ try {
         $errors += ('{0} : {1}' -f [string]$it.Subject, $_.Exception.Message)
       }
     }
-    Write-Result @{ status = 'ok'; folderPath = [string]$script:src.FolderPath; imported = $imported; duplicates = $dup; ignored = $ignored; errors = $errors }
+    Write-Result @{ status = 'ok'; folderPath = [string]$script:src.FolderPath; imported = $imported; duplicates = $dup; ignored = $ignored; errors = $errors; createdFolders = $script:createdFolders }
     exit 0
   }
 
@@ -240,6 +294,27 @@ try {
       if ($it) { $results += (Get-SentResult $it $r) } else { $results += @{ status = 'not_found'; id = $r.id } }
     }
     Write-Result @{ status = 'ok'; results = $results }
+    exit 0
+  }
+
+  # ---- folders ----
+  if ($Mode -eq 'folders') {
+    $ol = Get-RunningOutlook
+    if (-not $ol) {
+      if ($req.launch) { $ol = New-Object -ComObject Outlook.Application }
+      else { Write-Result @{ status = 'outlook_closed' }; exit 0 }
+    }
+    $ns = $ol.GetNamespace('MAPI')
+    $script:createdFolders = @()
+    if ([string]$req.folderName) {
+      $src = Get-ImportFolder $ns ([string]$req.folderName)
+      if ([string]$req.doneSubfolder) { $null = Ensure-SubFolder $src ([string]$req.doneSubfolder) ('{0}/{1}' -f $req.folderName, $req.doneSubfolder) }
+    }
+    if ([string]$req.toSendFolder) {
+      $root = $ns.GetDefaultFolder(6).Parent
+      if (-not (Find-FolderByName $root ([string]$req.toSendFolder) 0)) { $null = $root.Folders.Add([string]$req.toSendFolder); $script:createdFolders += [string]$req.toSendFolder }
+    }
+    Write-Result @{ status = 'ok'; created = $script:createdFolders }
     exit 0
   }
 
@@ -321,15 +396,22 @@ try {
   foreach ($f in @($req.attachments)) { if ($f) { [void]$mail.Attachments.Add([string]$f) } }
   $mail.PropertyAccessor.SetProperty($PROP, [string]$req.id)
 
-  # Display first so that Outlook inserts the default signature, then put our
-  # text right after <body>, above the signature.
-  $mail.Display($false)
+  # Get the inspector (draft mode) or display (plain mode) first so that Outlook
+  # inserts the default signature, then put our text right after <body>, above it.
+  $toSendName = [string]$req.toSendFolder
+  if ($toSendName) { $null = $mail.GetInspector } else { $mail.Display($false) }
   $current = [string]$mail.HTMLBody
   $re = New-Object System.Text.RegularExpressions.Regex('(<body[^>]*>)', 'IgnoreCase')
   if ($re.IsMatch($current)) {
     $mail.HTMLBody = $re.Replace($current, ('$1' + ([string]$req.html).Replace('$', '$$')), 1)
   } else {
     $mail.HTMLBody = [string]$req.html + $current
+  }
+  if ($toSendName) {
+    # draft kept in the "to send" folder until the user sends it
+    $mail.Save()
+    $mail = $mail.Move((Get-ToSendFolder $ns $toSendName))
+    $mail.Display($false)
   }
 
   $sentFolder = $ns.GetDefaultFolder(5)
@@ -340,15 +422,19 @@ try {
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 3
     if (-not $closedAt) {
-      # After Send (or close without saving) the item object becomes invalid.
+      # After Send the item object becomes invalid (also after closing an unsaved message).
       try { $null = $mail.Subject } catch { $closedAt = Get-Date }
+    }
+    if (-not $closedAt -and $toSendName -and -not (Test-OpenInInspector $ol $req.id)) {
+      # draft window closed: sent (on its way to Outbox / Sent Items) or kept in the folder
+      $closedAt = Get-Date
     }
     if ($closedAt) {
       $it = Find-ById $sentFolder $req.id $start.AddMinutes(-1) 'SentOn'
       if ($it) { Write-Result (Get-SentResult $it $req); exit 0 }
       $inOutbox = Find-InOutbox $outbox $req.id
       if (-not $inOutbox -and ((Get-Date) - $closedAt).TotalSeconds -gt 90) {
-        Write-Result @{ status = 'not_sent'; id = $req.id }
+        Write-Result @{ status = 'not_sent'; id = $req.id; kept = [bool]$toSendName }
         exit 0
       }
     }

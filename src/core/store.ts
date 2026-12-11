@@ -12,9 +12,11 @@ export interface PluginState {
   lastExportTemplate: string;
   /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
   vaultConfigApplied: string[];
+  /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
+  mailFoldersSignature: string;
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [] };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "" };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -39,6 +41,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
+    mailFoldersSignature: str(st.mailFoldersSignature),
   };
 }
 

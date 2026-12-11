@@ -5,6 +5,7 @@ import { appLocale } from "../locale";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { procFolderFromLink, procOfPath } from "../procedure";
 import { casePieces } from "../bordereau";
+import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { CORRESPONDANCE_DE_L_ECHEANCE, PIECES_DE_L_ECHEANCE, withLinkedView } from "../vues-liees";
 import type FallkastenPlugin from "../main";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "../vocabulaire";
@@ -114,16 +115,17 @@ class EcheanceLinkPicker extends SuggestModal<EcheanceCandidate> {
   }
 }
 
-/** Correspondances du dossier (notes `type: correspondance` de Correspondance/). */
+/** Correspondances du dossier : la note _Correspondance.md de chaque dossier de Correspondance/ (libellé : nom du dossier). */
 function correspondanceCandidates(app: App, casesFolder: string, caseFolder: string): EcheanceCandidate[] {
-  const dir = app.vault.getAbstractFileByPath(normalizePath(`${casesFolder}/${caseFolder}/Correspondance`));
+  const dir = app.vault.getAbstractFileByPath(normalizePath(`${casesFolder}/${caseFolder}/${CORRESPONDANCE_DIR}`));
   if (!(dir instanceof TFolder)) return [];
   const out: EcheanceCandidate[] = [];
-  for (const c of dir.children) {
-    if (!(c instanceof TFile) || c.extension !== "md") continue;
-    const fm = app.metadataCache.getFileCache(c)?.frontmatter;
-    if (fm?.type !== "correspondance") continue;
-    out.push({ label: c.basename, sub: String(fm.objet ?? ""), file: c });
+  for (const sub of dir.children) {
+    if (!(sub instanceof TFolder)) continue;
+    const c = sub.children.find((x): x is TFile => x instanceof TFile && x.name === CORRESPONDANCE_FOLDER_NOTE);
+    const fm = c ? app.metadataCache.getFileCache(c)?.frontmatter : undefined;
+    if (!c || fm?.type !== "correspondance") continue;
+    out.push({ label: sub.name, sub: String(fm.objet ?? ""), file: c });
   }
   return out.sort((a, b) => a.label.localeCompare(b.label, appLocale()));
 }

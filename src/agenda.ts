@@ -285,4 +285,9 @@ export function caseLink(caseFolder: string | null): string {
   return `"[[${caseFolder}/_Dossier|${num}]]"`;
 }
 
+/** Lien vers le dossier affiché avec le numéro ET le nom (« 2026-014 Dupont c. Dupont ») : propriété `dossier` d'une correspondance. (fonction pure, testée) */
+export function caseLinkFull(caseFolder: string | null): string {
+  return caseFolder ? `"[[${caseFolder}/_Dossier|${caseFolder}]]"` : "";
+}
+
 export const q = (s: string): string => JSON.stringify(s);

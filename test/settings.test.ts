@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, knownSettings, parseNumberList, persistedSettings } from "../src/settings";
+import { DEFAULT_SETTINGS, knownSettings, defaultPort, mailBackendOf, mailSecurityOf, parseNumberList, portAfterSecurityChange, parsePort, persistedSettings } from "../src/settings";
 import { ARBORESCENCE, systemPathMoved } from "../src/arborescence";
 import { migrateSettings } from "../src/core/store";
 
@@ -40,4 +40,56 @@ test("migration : ancien nom du calendrier Outlook → Fallkasten ; nom personna
   const t = { ...DEFAULT_SETTINGS, outlookCalendarName: "Mon agenda" };
   migrateSettings(t);
   assert.equal(t.outlookCalendarName, "Mon agenda");
+});
+
+test("messagerie : Outlook par défaut (ancien data.json) ; IMAP conservé ; valeur inconnue → Outlook", () => {
+  const old = knownSettings({ icsPath: "x.ics" });
+  assert.equal(mailBackendOf(old), "outlook");
+  assert.equal(old.imapPort, 993);
+  assert.equal(old.smtpPort, 465);
+  const imap = knownSettings({ mailBackend: "imap", imapHost: "imap.exemple.fr", mailPassword: " secret " });
+  assert.equal(mailBackendOf(imap), "imap");
+  assert.equal(persistedSettings(imap).imapHost, "imap.exemple.fr");
+  assert.equal(persistedSettings(imap).mailPassword, " secret ", "mot de passe enregistré tel quel");
+  assert.equal(mailBackendOf(knownSettings({ mailBackend: "pop3" })), "outlook");
+});
+
+test("port : entier de 1 à 65535, sinon null", () => {
+  assert.equal(parsePort("993"), 993);
+  assert.equal(parsePort(" 587 "), 587);
+  assert.equal(parsePort("0"), null);
+  assert.equal(parsePort("70000"), null);
+  assert.equal(parsePort("99a"), null);
+  assert.equal(parsePort(""), null);
+  assert.equal(parsePort("-1"), null);
+});
+
+test("sécurité : SSL/TLS par défaut ; port usuel suivi au changement, port personnalisé conservé", () => {
+  const old = knownSettings({});
+  assert.equal(old.imapSecurity, "tls");
+  assert.equal(old.smtpSecurity, "tls");
+  assert.equal(mailSecurityOf("ssl"), "tls", "valeur inconnue");
+  assert.equal(defaultPort("smtp", "starttls"), 587);
+  assert.equal(portAfterSecurityChange("smtp", 465, "tls", "starttls"), 587);
+  assert.equal(portAfterSecurityChange("imap", 993, "tls", "starttls"), 143);
+  assert.equal(portAfterSecurityChange("imap", 143, "starttls", "none"), 143);
+  assert.equal(portAfterSecurityChange("smtp", 2525, "tls", "starttls"), 2525, "port personnalisé");
+});
+
+test("dossiers de la messagerie : import et « à envoyer » par défaut, valeur enregistrée conservée", () => {
+  const old = knownSettings({ importFolder: "EXPORT" });
+  assert.equal(old.importFolder, "EXPORT");
+  assert.equal(old.toSendFolder, "A envoyer");
+  assert.equal(persistedSettings(knownSettings({ toSendFolder: "" })).toSendFolder, "", "vide = aucun dossier");
+});
+
+import { defaultImportFolder, importFolderAfterSwitch } from "../src/settings";
+
+test("dossier à importer par défaut : INBOX/a_classer en IMAP, A classer avec Outlook ; valeur personnalisée gardée au changement", () => {
+  assert.equal(defaultImportFolder("imap"), "INBOX/a_classer");
+  assert.equal(defaultImportFolder("outlook"), "A classer");
+  assert.equal(importFolderAfterSwitch("A classer", "outlook", "imap"), "INBOX/a_classer");
+  assert.equal(importFolderAfterSwitch("INBOX/a_classer", "imap", "outlook"), "A classer");
+  assert.equal(importFolderAfterSwitch("", "outlook", "imap"), "INBOX/a_classer");
+  assert.equal(importFolderAfterSwitch("INBOX/Clients", "imap", "outlook"), "INBOX/Clients");
 });

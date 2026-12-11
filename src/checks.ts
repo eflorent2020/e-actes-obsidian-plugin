@@ -1,12 +1,12 @@
 import { App, MarkdownView, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type FallkastenPlugin from "./main";
-import { caseLink, caseOfPath, inFolder } from "./agenda";
+import { caseLink, caseLinkFull, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
 import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
 import { LcmSettings } from "./settings";
 import { proposedValues } from "./catalogues";
-import { NewProcedureModal, listProcedures, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
+import { NewProcedureModal, listProcedures, procFolderFromLink, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 
 /**
@@ -35,6 +35,13 @@ export interface Anomaly {
 const WITH_DOSSIER = new Set(["procedure", "acte", "bordereau", "piece", "echeance", "audience", "correspondance", "note", "chronologie", "facturation"]);
 
 /** Type(s) attendu(s) d'après l'emplacement de la note, ou null si l'emplacement n'impose rien. */
+/** Notes d'un dossier d'acte : _Acte.md (acte), Bordereau des pièces.md (bordereau) ; Correspondances.md et le reste : libres. */
+function acteNoteTypes(name: string): NoteType[] | null {
+  if (name === ACTE_NOTE) return ["acte"];
+  if (name === BORDEREAU_NOTE) return ["bordereau"];
+  return null;
+}
+
 export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
   const name = path.split("/").pop() as string;
   const caseFolder = caseOfPath(path, s);
@@ -45,21 +52,17 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
     if (rel === "Chronologie.md") return ["chronologie"];
     if (parts[0] === PROCEDURES_DIR) {
       if (parts.length === 3 && name === "_Procédure.md") return ["procedure"];
+      // Procédures/<procédure>/Actes/<acte>/ : actes de la procédure
+      if (parts.length === 5 && parts[2] === ACTES_DIR) return acteNoteTypes(name);
       return null;
     }
-    // Actes/<acte>/ : _Acte.md (acte), Bordereau des pièces.md (bordereau), Correspondances.md (libre)
-    if (parts[0] === ACTES_DIR) {
-      if (parts.length === 3) {
-        if (name === ACTE_NOTE) return ["acte"];
-        if (name === BORDEREAU_NOTE) return ["bordereau"];
-        if (name === CORRESPONDANCE_NOTE) return null;
-      }
-      return null;
-    }
+    // Actes/<acte>/ : actes du dossier
+    if (parts[0] === ACTES_DIR) return parts.length === 3 ? acteNoteTypes(name) : null;
     // Pièces/<pièce>/_Piece.md = pièce ; autres notes du sous-dossier (OCR en markdown…) libres
     if (parts[0] === PIECES_DIR) return parts.length === 3 && name === PIECE_NOTE ? ["piece"] : null;
     if (parts[0] === s.agendaSubfolder) return / Audience - /.test(` ${name}`) ? ["audience"] : / Échéance - /.test(` ${name}`) ? ["echeance"] : ["echeance", "audience"];
-    if (parts[0] === "Correspondance" && parts.length === 2) return ["correspondance"];
+    // Correspondance/<correspondance>/_Correspondance.md = correspondance ; autres notes du dossier libres
+    if (parts[0] === CORRESPONDANCE_DIR) return parts.length === 3 && name === CORRESPONDANCE_FOLDER_NOTE ? ["correspondance"] : null;
     if (parts[0] === "Notes") return ["note"];
     if (parts[0] === "Facturation") return ["facturation"];
     return null;
@@ -182,7 +185,7 @@ function dossierNoteChecks(c: LocCtx): Anomaly[] {
 
 /** `dossier` : le _Dossier.md de l'affaire où se trouve la note. */
 function dossierLinkChecks(c: LocCtx): Anomaly[] {
-  const D = { file: c.f, key: "dossier", caseFolder: c.caseFolder, fix: { dossier: unquote(caseLink(c.caseFolder)) } };
+  const D = { file: c.f, key: "dossier", caseFolder: c.caseFolder, fix: { dossier: unquote(c.type === "correspondance" ? caseLinkFull(c.caseFolder) : caseLink(c.caseFolder)) } };
   const v = c.fm.dossier;
   if (empty(v)) return [{ ...D, message: "« dossier » vide." }];
   if (!linkPathOf(v)) return [{ ...D, message: `« dossier » n'est pas un lien (« ${str(v)} »).` }];
@@ -253,6 +256,17 @@ function correspondanceActeChecks(c: LocCtx): Anomaly[] {
   return target && caseOfPath(target.path, c.s) !== c.caseFolder ? [{ file: c.f, key: "acte", caseFolder: c.caseFolder, message: "« acte » pointe vers un acte d'un autre dossier." }] : [];
 }
 
+/**
+ * Acte rangé dans le dossier (<dossier>/Actes/) alors que sa propriété `procedure` est remplie : il devrait être dans
+ * le dossier Actes de sa procédure. Pas de correction automatique (règle 1 d'AGENTS.md : on ne touche pas à un acte).
+ */
+function actePlacementChecks(c: LocCtx): Anomaly[] {
+  if (procOfPath(c.f.path, c.s) || empty(c.fm.procedure)) return [];
+  const proc = procFolderFromLink(c.fm.procedure);
+  const where = proc ? `${PROCEDURES_DIR}/${proc}/${ACTES_DIR}/` : `le dossier ${ACTES_DIR} de sa procédure`;
+  return [{ file: c.f, key: "emplacement", caseFolder: c.caseFolder, message: `Acte rattaché à une procédure mais rangé dans le dossier : déplace son dossier dans ${where}.` }];
+}
+
 /** Anomalie « procedure » de base : correction (procédure où se trouve la note) ou choix (procédures de l'affaire). */
 function procedureAnomaly(c: LocCtx, inProc: { procFolder: string } | null): Anomaly {
   const P: Anomaly = { file: c.f, key: "procedure", caseFolder: c.caseFolder, message: "" };
@@ -307,6 +321,7 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
   if (type === "piece") out.push(...pieceChecks(c));
   out.push(...echeanceLinkChecks(c));
   if (NO_PROCEDURE.has(type)) return out;
+  if (type === "acte") out.push(...actePlacementChecks(c));
   if (type === "bordereau") out.push(...bordereauChecks(c));
   out.push(...correspondanceActeChecks(c), ...procedureLinkChecks(c));
   return out;

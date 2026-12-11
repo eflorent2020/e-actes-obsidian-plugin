@@ -3,14 +3,20 @@ import type FallkastenPlugin from "./main";
 import { inFolder, listCases, q } from "./agenda";
 import { todayISO } from "./dates";
 import { absPath } from "./core/paths";
+import { Platform } from "obsidian";
 import { asList, outlookAvailable, runScript } from "./mail";
-import { caseRgs, listProcedures } from "./procedure";
+import { fetchImapMails } from "./imap-import";
+import { mailBackendOf } from "./settings";
+import { listProcedures } from "./procedure";
+import { CORRESPONDANCE_FOLDER_NOTE, toDatetime } from "./schema";
 
 export interface ImportedMail {
   messageId: string;
   folder: string;
   msg: string;
   attachments: string[];
+  /** Pièces jointes non enregistrées (pièce jointe « cloud » d'Outlook, illisible…) : « nom : raison ». */
+  missing?: string[];
   subject: string;
   senderName: string;
   senderEmail: string;
@@ -21,7 +27,7 @@ export interface ImportedMail {
   body: string;
 }
 
-interface ImportResult {
+export interface ImportResult {
   status: "ok" | "error" | "outlook_closed";
   message?: string;
   folderPath?: string;
@@ -29,15 +35,19 @@ interface ImportResult {
   duplicates?: number;
   ignored?: number;
   errors?: string[] | string;
+  /** Dossiers de la messagerie créés avant l'import (manquants). */
+  createdFolders?: string[] | string;
 }
+
+/** Rôle d'une personne dans une affaire (fiche liée dans _Dossier.md ou une procédure). */
+export type CaseRole = "client" | "avocat adverse" | "partie adverse" | "tiers";
 
 export interface CaseCandidate {
   folder: string;
-  number: string;
-  /** Numéros RG de toutes les procédures de l'affaire. */
-  rgs: string[];
-  surnames: string[];
-  personNames: string[]; // basenames of linked person notes (client, avocat adverse...)
+  /** Statut du dossier différent de « clos ». */
+  open: boolean;
+  /** Personnes liées (nom de la fiche de 40 Personnes) → rôle : client(s), avocat adverse (dossier et procédures), parties adverses, tiers. */
+  contacts: Map<string, CaseRole>;
 }
 
 export interface ImportContext {
@@ -45,70 +55,81 @@ export interface ImportContext {
   emailToPerson: Map<string, string>; // lowercase email -> person note basename
   cases: CaseCandidate[];
   today: string;
+  /** Date et heure de l'import (AAAA-MM-JJTHH:mm), propriété `importe_le`. */
+  now: string;
 }
+
+/** Propriété anti-doublon des courriels importés : en-tête MIME `Message-ID` (RFC 5322), commun à Outlook et IMAP. */
+export const MESSAGE_ID_KEY = "message_id";
+/** Ancien nom (versions antérieures), encore lu ; renommé au démarrage hors archives (migrateMessageIdKey). */
+export const LEGACY_MESSAGE_ID_KEY = "outlook_message_id";
 
 // ------------------------------------------------------------------ pure helpers (tested)
 
-const norm = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/**
+ * Renomme une propriété sans changer sa place (modifie `fm` sur place) ; si la nouvelle existe déjà, elle est gardée
+ * et l'ancienne retirée. (fonction pure, testée)
+ */
+export function renameKeyInPlace(fm: Record<string, unknown>, from: string, to: string): void {
+  if (!(from in fm)) return;
+  const entries = Object.entries(fm);
+  for (const k of Object.keys(fm)) delete fm[k];
+  for (const [k, v] of entries) {
+    if (k === from) {
+      if (!entries.some(([x]) => x === to)) fm[to] = v;
+    } else fm[k] = v;
+  }
+}
 
+
+/**
+ * Destinataire ou expéditeur tel qu'écrit dans la note : lien vers sa fiche de 40 Personnes, sinon l'adresse
+ * d'origine (`Nom <adresse>`). Le cabinet (`me`) garde son adresse d'origine : pas de « nous » dans `a` / `cc`
+ * d'un courriel importé (on voit ainsi à quelle adresse du cabinet il a été envoyé).
+ */
 function personRef(p: { name: string; email: string; me?: boolean }, ctx: ImportContext): string {
-  if (p.me) return "nous";
+  if (p.me) return originalAddress(p);
   const person = ctx.emailToPerson.get((p.email ?? "").toLowerCase());
   if (person) return `[[${person}]]`;
+  return originalAddress(p);
+}
+
+function originalAddress(p: { name: string; email: string }): string {
   if (p.name && p.email && p.name !== p.email) return `${p.name} <${p.email}>`;
   return p.email || p.name || "";
 }
 
-/** Suggests the case an email belongs to, with the reason. */
-export function suggestCase(mail: ImportedMail, ctx: ImportContext): { folder: string; reason: string } | null {
-  const subject = norm(mail.subject);
-  const body = norm(mail.body.slice(0, 20000));
-  const people = new Set(
-    [mail.senderEmail, ...mail.to.map((t) => t.email), ...mail.cc.map((c) => c.email)]
-      .map((e) => ctx.emailToPerson.get((e ?? "").toLowerCase()))
-      .filter((x): x is string => !!x)
-  );
+export interface CaseMatch {
+  folder: string;
+  /** Personne reconnue et son rôle, ex. « Me Martin (avocat adverse) ». */
+  reason: string;
+  role: CaseRole;
+}
 
-  let best: { folder: string; score: number; reasons: string[] } | null = null;
-  let tie = false;
-  for (const c of ctx.cases) {
-    let score = 0;
-    const reasons: string[] = [];
-    for (const raw of c.rgs) {
-      const rg = norm(raw);
-      if (rg && (subject.includes(rg) || body.includes(rg))) {
-        score += 6;
-        reasons.push(`n° RG ${raw}`);
-        break;
-      }
-    }
-    if (c.number && (subject.includes(c.number) || body.includes(c.number))) {
-      score += 6;
-      reasons.push(`n° de dossier ${c.number}`);
-    }
-    const linked = c.personNames.filter((p) => people.has(p));
-    if (linked.length) {
-      score += 3 * linked.length;
-      reasons.push(`correspondant ${linked.join(", ")}`);
-    }
-    for (const s of c.surnames) {
-      const re = new RegExp(`\\b${norm(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
-      if (re.test(subject)) {
-        score += 3;
-        reasons.push(`« ${s} » dans l'objet`);
-      } else if (re.test(body)) {
-        score += 1;
-        reasons.push(`« ${s} » dans le message`);
-      }
-    }
-    if (score < 3) continue;
-    if (!best || score > best.score) {
-      best = { folder: c.folder, score, reasons };
-      tie = false;
-    } else if (score === best.score) tie = true;
+/**
+ * Affaires où figure l'une des personnes `people` (noms de fiches) : dossiers ouverts d'abord, puis les plus
+ * récents (numéro décroissant). (fonction pure, testée)
+ */
+export function matchCases(people: string[], cases: CaseCandidate[]): CaseMatch[] {
+  const out: (CaseMatch & { open: boolean })[] = [];
+  for (const c of cases) {
+    const who = people.find((p) => c.contacts.has(p));
+    if (who) out.push({ folder: c.folder, role: c.contacts.get(who) as CaseRole, reason: `${who} (${c.contacts.get(who)})`, open: c.open });
   }
-  if (!best || tie) return null;
-  return { folder: best.folder, reason: best.reasons.join(", ") };
+  out.sort((x, y) => Number(y.open) - Number(x.open) || y.folder.localeCompare(x.folder));
+  return out.map(({ folder, reason, role }) => ({ folder, reason, role }));
+}
+
+/** Correspondants qui désignent l'affaire : l'expéditeur d'un courriel reçu, les destinataires d'un courriel envoyé. (fonction pure, testée) */
+export function keyCorrespondents(mail: Pick<ImportedMail, "outgoing" | "senderEmail" | "to" | "cc">, emailToPerson: Map<string, string>): string[] {
+  const emails = mail.outgoing ? [...mail.to, ...mail.cc].map((p) => p.email) : [mail.senderEmail];
+  return [...new Set(emails.map((e) => emailToPerson.get((e ?? "").toLowerCase())).filter((x): x is string => !!x))];
+}
+
+/** Dossier suggéré pour un courriel : d'après l'adresse de l'expéditeur (destinataire si envoyé). (fonction pure, testée) */
+export function suggestCase(mail: ImportedMail, ctx: ImportContext): { folder: string; reason: string } | null {
+  const m = matchCases(keyCorrespondents(mail, ctx.emailToPerson), ctx.cases)[0];
+  return m ? { folder: m.folder, reason: `${mail.outgoing ? "destinataire" : "expéditeur"} ${m.reason}` } : null;
 }
 
 function quoteBody(body: string): string {
@@ -138,8 +159,9 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
     "dossier:",
     "support: email",
     `sens: ${mail.outgoing ? "sortant" : "entrant"}`,
-    `date_reception: ${mail.outgoing ? "" : date}`,
-    `date_envoi: ${mail.outgoing ? date : ""}`,
+    // date et heure (propriétés datetime) : réception pour un courriel reçu, envoi pour un courriel envoyé
+    `date_reception: ${mail.outgoing ? "" : mail.when.slice(0, 16)}`,
+    `date_envoi: ${mail.outgoing ? mail.when.slice(0, 16) : ""}`,
   ];
   if (mail.outgoing) fm.push("envoye: true");
   fm.push(
@@ -151,8 +173,8 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
     `copie_msg: ${link(mail.msg)}`,
     `dossier_suggere: ${sugg ? q(`[[${sugg.folder}/_Dossier|${sugg.folder.split(" ")[0]}]]`) : ""}`,
     `raison_suggestion: ${sugg ? q(sugg.reason) : ""}`,
-    `outlook_message_id: ${q(mail.messageId)}`,
-    `importe_le: ${ctx.today}`,
+    `${MESSAGE_ID_KEY}: ${q(mail.messageId)}`,
+    `importe_le: ${ctx.now}`,
     "---",
     "",
     `# ${mail.subject || "(sans objet)"}`,
@@ -163,20 +185,19 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
     ""
   );
   if (sugg) fm.push(`> [!tip] Dossier suggéré : [[${sugg.folder}/_Dossier|${sugg.folder}]] (${sugg.reason})`, "");
-  fm.push(
-    "## Résumé",
-    "",
-    "## Actions à mener",
-    "- [ ] ",
-    "",
-    "## Pièces jointes",
-    mail.attachments.length ? mail.attachments.map((a) => `- [[${dir}/${a}|${a}]]`).join("\n") : "Aucune.",
-    "",
-    "## Message d'origine",
-    "",
-    quoteBody(mail.body),
-    ""
-  );
+  // en tête, hors de « ## Pièces jointes » (réécrite au classement) : l'avertissement reste après le classement
+  const missing = mail.missing ?? [];
+  if (missing.length)
+    fm.push(
+      "> [!warning] Pièces jointes non enregistrées",
+      "> Elles restent dans le message d'origine (et dans la messagerie) :",
+      ...missing.map((m) => `> - ${m}`),
+      ""
+    );
+
+  // ordre : message d'origine en tête, pièces jointes en bas (section réécrite au classement)
+  fm.push("## Message d'origine", "", quoteBody(mail.body), "");
+  fm.push("## Pièces jointes", mail.attachments.length ? mail.attachments.map((a) => `- [[${dir}/${a}|${a}]]`).join("\n") : "Aucune.", "");
   return fm.join("\n");
 }
 
@@ -190,31 +211,64 @@ function buildContext(plugin: FallkastenPlugin): ImportContext {
     const email = String(app.metadataCache.getFileCache(f)?.frontmatter?.email ?? "").trim().toLowerCase();
     if (email) emailToPerson.set(email, f.basename);
   }
-  const cases: CaseCandidate[] = listCases(app, settings).map((c) => {
-    const fm = (c.caseNote ? app.metadataCache.getFileCache(c.caseNote)?.frontmatter : undefined) ?? {};
-    const title = c.folder.replace(/^\d{4}-\d{3}\s+/, "");
-    const surnames = [...new Set(title.split(/\s+c\.\s+|\s+contre\s+|\s+v\.\s+/i).map((s) => s.trim()).filter((s) => s.length > 2))];
-    const personNames = ["client", "partie_adverse", "avocat_adverse"]
-      .flatMap((k) => asList(fm[k]))
-      .map((v) => /^\[\[([^\]|]+)/.exec(v)?.[1]?.split("/").pop() ?? "")
-      .filter(Boolean);
-    // avocat adverse : celui du dossier et ceux des procédures (il peut changer en appel)
-    for (const p of listProcedures(app, settings, c.folder)) {
-      const m = /^\[\[([^\]|]+)/.exec(String(p.fm.avocat_adverse ?? ""));
-      if (m) personNames.push(m[1].split("/").pop() ?? "");
-    }
-    return { folder: c.folder, number: c.folder.split(" ")[0], rgs: caseRgs(app, settings, c.folder, fm), surnames, personNames };
-  });
-  return { inbox: normalizePath(settings.inboxFolder), emailToPerson, cases, today: todayISO() };
+  return { inbox: normalizePath(settings.inboxFolder), emailToPerson, cases: caseCandidates(plugin), today: todayISO(), now: toDatetime(new Date()) };
 }
 
+/** Nom de fiche d'un lien (« [[40 Personnes/Avocats/Me Martin|Me Martin]] » → « Me Martin »), sinon "". */
+export function linkedName(v: unknown): string {
+  return /^\[\[([^\]|]+)/.exec(String(v ?? "").trim())?.[1]?.split("/").pop() ?? "";
+}
+
+/** Affaires de « 10 Dossiers » avec leurs personnes liées (client(s), avocat adverse du dossier et des procédures, parties adverses, tiers). */
+export function caseCandidates(plugin: FallkastenPlugin): CaseCandidate[] {
+  const { app, settings } = plugin;
+  return listCases(app, settings).map((c) => {
+    const fm = (c.caseNote ? app.metadataCache.getFileCache(c.caseNote)?.frontmatter : undefined) ?? {};
+    const contacts = new Map<string, CaseRole>();
+    const add = (keys: string[], role: CaseRole, from: Record<string, unknown> = fm) => {
+      for (const k of keys) for (const v of asList(from[k])) {
+        const n = linkedName(v);
+        if (n && !contacts.has(n)) contacts.set(n, role);
+      }
+    };
+    add(["client", "clients_associes"], "client");
+    add(["avocat_adverse"], "avocat adverse");
+    // avocat adverse des procédures (il peut changer en appel)
+    for (const p of listProcedures(app, settings, c.folder)) add(["avocat_adverse"], "avocat adverse", p.fm);
+    add(["partie_adverse", "autres_adverses"], "partie adverse");
+    add(["tiers"], "tiers");
+    return { folder: c.folder, open: String(fm.statut ?? "") !== "clos", contacts };
+  });
+}
+
+
+/** Message-ID des courriels déjà importés (archives comprises ; ancienne propriété encore lue). */
 function knownMessageIds(plugin: FallkastenPlugin): string[] {
   const ids: string[] = [];
   for (const f of plugin.app.vault.getMarkdownFiles()) {
-    const id = plugin.app.metadataCache.getFileCache(f)?.frontmatter?.outlook_message_id;
-    if (id) ids.push(String(id));
+    const fm = plugin.app.metadataCache.getFileCache(f)?.frontmatter;
+    for (const k of [MESSAGE_ID_KEY, LEGACY_MESSAGE_ID_KEY]) if (fm?.[k]) ids.push(String(fm[k]));
   }
   return ids;
+}
+
+/**
+ * Notes importées par une version antérieure : `outlook_message_id` → `message_id`, à la même place dans les
+ * propriétés. Au démarrage ; jamais dans les archives (règle 2 de AGENTS.md : l'ancienne propriété y reste, elle est
+ * encore lue pour l'anti-doublon). Renvoie le nombre de notes modifiées.
+ */
+export async function migrateMessageIdKey(plugin: FallkastenPlugin): Promise<number> {
+  const { app, settings } = plugin;
+  let n = 0;
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (inFolder(f.path, settings.archivesFolder)) continue;
+    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+    if (!fm || !(LEGACY_MESSAGE_ID_KEY in fm)) continue;
+    await app.fileManager.processFrontMatter(f, (front: Record<string, unknown>) => renameKeyInPlace(front, LEGACY_MESSAGE_ID_KEY, MESSAGE_ID_KEY));
+    n++;
+  }
+  if (n) await plugin.log("info", "migration", `${n} note(s) : ${LEGACY_MESSAGE_ID_KEY} → ${MESSAGE_ID_KEY}`);
+  return n;
 }
 
 let running = false;
@@ -229,16 +283,17 @@ export function toArray<T>(v: T | T[] | null | undefined): T[] {
 
 /** Courriel tel que renvoyé par le script, listes rétablies (pièces jointes, destinataires). (fonction pure, testée) */
 export function normalizeMail(m: ImportedMail): ImportedMail {
-  return { ...m, attachments: toArray(m.attachments), to: toArray(m.to), cc: toArray(m.cc) };
+  return { ...m, attachments: toArray(m.attachments), missing: toArray(m.missing), to: toArray(m.to), cc: toArray(m.cc) };
 }
 
 /** Résumé de l'import (morceaux de la notice et du journal). (fonction pure, testée) */
-export function importSummary(r: { created: number; suggested: number; duplicates: number; ignored: number; errors: number; inbox: string; importFolder: string }): string[] {
+export function importSummary(r: { created: number; suggested: number; duplicates: number; ignored: number; errors: number; inbox: string; importFolder: string; source?: string }): string[] {
+  const source = r.source ?? "Outlook";
   const parts = [`${r.created} courriel(s) importé(s) dans ${r.inbox}`];
   if (r.suggested) parts.push(`${r.suggested} avec un dossier suggéré`);
   if (r.duplicates) parts.push(`${r.duplicates} déjà importé(s), ignoré(s)`);
-  if (r.ignored) parts.push(`${r.ignored} élément(s) qui ne sont pas des courriels, laissé(s) dans Outlook`);
-  if (!r.created && !r.duplicates && !r.ignored && !r.errors) parts[0] = `Le dossier Outlook « ${r.importFolder} » est vide`;
+  if (r.ignored) parts.push(`${r.ignored} élément(s) qui ne sont pas des courriels, laissé(s) dans ${source}`);
+  if (!r.created && !r.duplicates && !r.ignored && !r.errors) parts[0] = `Le dossier ${source} « ${r.importFolder} » est vide`;
   return parts;
 }
 
@@ -249,7 +304,7 @@ async function writeImportedMails(plugin: FallkastenPlugin, ctx: ImportContext, 
   for (const raw of mails) {
     const m = normalizeMail(raw);
     if (suggestCase(m, ctx)) suggested++;
-    const path = normalizePath(`${ctx.inbox}/${m.folder}/${m.folder}.md`);
+    const path = normalizePath(`${ctx.inbox}/${m.folder}/${CORRESPONDANCE_FOLDER_NOTE}`);
     try {
       await plugin.app.vault.adapter.write(path, buildImportNote(m, ctx));
       created.push(path);
@@ -261,9 +316,9 @@ async function writeImportedMails(plugin: FallkastenPlugin, ctx: ImportContext, 
 }
 
 /** Notice de fin d'import (clic : ouvre le premier courriel importé), journal, notice d'erreurs. */
-async function reportImport(plugin: FallkastenPlugin, parts: string[], created: string[], errors: string[]): Promise<void> {
+async function reportImport(plugin: FallkastenPlugin, source: string, parts: string[], created: string[], errors: string[]): Promise<void> {
   const app = plugin.app;
-  const n = new Notice(`✉ Import Outlook : ${parts.join(" · ")}.${created.length ? " Clique pour ouvrir le premier courriel." : ""}`, 15000);
+  const n = new Notice(`✉ Import ${source} : ${parts.join(" · ")}.${created.length ? " Clique pour ouvrir le premier courriel." : ""}`, 15000);
   if (created.length) {
     n.messageEl.addClass("lcm-notice");
     n.messageEl.onclick = () => {
@@ -272,11 +327,11 @@ async function reportImport(plugin: FallkastenPlugin, parts: string[], created: 
       if (first instanceof TFile) void app.workspace.getLeaf(false).openFile(first);
     };
   }
-  await plugin.log(errors.length ? "warn" : "info", "import outlook", `${parts.join(" · ")}${errors.length ? ` | erreurs : ${errors.join(" ; ")}` : ""}`);
-  if (errors.length) new Notice(`Import Outlook, ${errors.length} erreur(s) :\n• ${errors.join("\n• ")}`, 0);
+  await plugin.log(errors.length ? "warn" : "info", `import ${source.toLowerCase()}`, `${parts.join(" · ")}${errors.length ? ` | erreurs : ${errors.join(" ; ")}` : ""}`);
+  if (errors.length) new Notice(`Import ${source}, ${errors.length} erreur(s) :\n• ${errors.join("\n• ")}`, 0);
 }
 
-/** Lance le script Outlook d'import (courriels du dossier `importFolder` copiés dans « À classer »). */
+/** Lance le script Outlook d'import (courriels du dossier de messagerie `importFolder` copiés dans « À classer »). */
 async function runImportScript(plugin: FallkastenPlugin, ctx: ImportContext): Promise<ImportResult> {
   const emailNames: Record<string, string> = {};
   ctx.emailToPerson.forEach((name, email) => (emailNames[email] = name));
@@ -286,27 +341,36 @@ async function runImportScript(plugin: FallkastenPlugin, ctx: ImportContext): Pr
     destRoot: absPath(plugin.app, ctx.inbox),
     knownIds: knownMessageIds(plugin),
     emailNames,
-    labelFrom: "Courriel de",
-    labelTo: "Courriel à",
   });
 }
 
-export async function importFromOutlook(plugin: FallkastenPlugin): Promise<void> {
-  if (!outlookAvailable()) return void new Notice("L'import Outlook n'est disponible que sur Windows (Outlook classique).");
-  if (running) return void new Notice("Un import Outlook est déjà en cours.");
-  running = true;
+/** Import possible avec la messagerie choisie : Outlook local (Windows) ou IMAP (application de bureau). */
+export function mailImportAvailable(plugin: FallkastenPlugin): boolean {
+  return mailBackendOf(plugin.settings) === "imap" ? Platform.isDesktopApp : outlookAvailable();
+}
+
+/** Importe dans « 00 A classer » les courriels du dossier `importFolder` de la messagerie choisie (Outlook ou IMAP). */
+export async function importMails(plugin: FallkastenPlugin): Promise<void> {
   const settings = plugin.settings;
-  const working = new Notice(`Import du dossier Outlook « ${settings.importFolder} » en cours…`, 0);
+  const imap = mailBackendOf(settings) === "imap";
+  const source = imap ? "IMAP" : "Outlook";
+  if (imap && !Platform.isDesktopApp) return void new Notice("L'import IMAP n'est disponible que dans l'application de bureau.");
+  if (!imap && !outlookAvailable()) return void new Notice("L'import Outlook n'est disponible que sur Windows (Outlook classique).");
+  if (running) return void new Notice(`Un import ${source} est déjà en cours.`);
+  running = true;
+  const working = new Notice(`Import du dossier ${source} « ${settings.importFolder} » en cours…`, 0);
   try {
     const ctx = buildContext(plugin);
-    const res = await runImportScript(plugin, ctx);
+    const res = imap ? await fetchImapMails(plugin, ctx, knownMessageIds(plugin)) : await runImportScript(plugin, ctx);
     working.hide();
     if (res.status === "outlook_closed") return void new Notice("Ouvre Outlook avant de lancer l'import.");
     if (res.status === "error") {
-      await plugin.log("error", "import outlook", res.message ?? "erreur inconnue");
-      return void new Notice(`Import Outlook : ${res.message ?? "erreur inconnue"}`, 12000);
+      await plugin.log("error", `import ${source.toLowerCase()}`, res.message ?? "erreur inconnue");
+      return void new Notice(`Import ${source} : ${res.message ?? "erreur inconnue"}`, 12000);
     }
     const errors = toArray(res.errors);
+    const createdFolders = toArray(res.createdFolders);
+    if (createdFolders.length) new Notice(`📁 Dossiers créés dans ${source} : ${createdFolders.map((c) => `« ${c} »`).join(", ")}`, 8000);
     const { created, suggested } = await writeImportedMails(plugin, ctx, toArray(res.imported), errors);
     const parts = importSummary({
       created: created.length,
@@ -316,8 +380,9 @@ export async function importFromOutlook(plugin: FallkastenPlugin): Promise<void>
       errors: errors.length,
       inbox: ctx.inbox,
       importFolder: settings.importFolder,
+      source,
     });
-    await reportImport(plugin, parts, created, errors);
+    await reportImport(plugin, source, parts, created, errors);
   } finally {
     working.hide();
     running = false;

@@ -4,6 +4,7 @@ import type { AgendaItem } from "./agenda";
 import { CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
 import { diffDays, todayISO } from "./dates";
 import { outlookAvailable, runScript } from "./mail";
+import { mailBackendOf } from "./settings";
 
 /**
  * Synchronisation de l'agenda vers Outlook classique (Windows) : les échéances et audiences actives (et celles des
@@ -78,6 +79,10 @@ let running = false;
  */
 export async function syncOutlookCalendar(plugin: FallkastenPlugin, manual: boolean): Promise<void> {
   const s = plugin.settings;
+  if (mailBackendOf(s) !== "outlook") {
+    if (manual) new Notice("Messagerie IMAP choisie dans les réglages : la synchronisation de l'agenda avec Outlook est désactivée.");
+    return;
+  }
   if (!outlookAvailable()) {
     if (manual) new Notice("La synchronisation avec Outlook n'est disponible qu'avec Outlook classique sous Windows.");
     return;

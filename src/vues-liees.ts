@@ -8,7 +8,8 @@
  *   - à la création d'une note : `linkedViewSection(vue)` dans son corps ;
  *   - sur des notes existantes : `withLinkedView(texte, vue, anciensTitres)` remplace la section (ou l'ajoute à la fin).
  * Utilisé par : fiches de personnes (DOSSIERS_LIES), fiches de juridictions (PROCEDURES_LIEES) — src/annuaire.ts ;
- * matières (ACTES_LIES) — src/catalogues.ts ; _Procédure.md (ACTES_DE_LA_PROCEDURE) — src/procedure.ts.
+ * matières (ACTES_LIES) — src/catalogues.ts ; _Procédure.md (ACTES_DE_LA_PROCEDURE) — src/procedure.ts ;
+ * modèles d'actes (ACTES_DU_MODELE) — src/modeles.ts.
  * L'import REDACTES (DATAMODEL/redactes_import.js) écrit les mêmes blocs : les garder alignés.
  */
 
@@ -110,6 +111,32 @@ export const ACTES_LIES = linkedView({
   sort: [{ property: "code", direction: "ASC" }],
 });
 
+/**
+ * Actes qui citent le modèle (propriété facultative `modele`, posée par « Appliquer un modèle à l'acte »).
+ * Modèles d'actes (60 Documentation/Modèles/Actes/, src/modeles.ts). Titre distinct de « Actes » : le corps d'un
+ * modèle peut contenir des titres de document ; la section est retirée du corps appliqué à l'acte (`templateBody`).
+ */
+export const ACTES_DU_MODELE = linkedView({
+  heading: "Actes liés",
+  name: "Actes liés",
+  type: "acte",
+  formulas: { acte: 'file.asLink(file.folder.split("/").slice(-1).join(""))' },
+  labels: { "formula.acte": "Acte", date: "Date", nature: "Nature", partie: "Partie", dossier: "Dossier" },
+  order: ["formula.acte", "date", "nature", "partie", "dossier"],
+  sort: [{ property: "date", direction: "DESC" }],
+});
+
+/** Modèles d'actes qui citent l'acte type (propriété facultative `acte_type`). Notes du catalogue des actes types. */
+export const MODELES_LIES = linkedView({
+  heading: "Modèles",
+  name: "Modèles liés",
+  type: "documentation",
+  formulas: { modele: "file.asLink()" },
+  labels: { "formula.modele": "Modèle", nature: "Nature" },
+  order: ["formula.modele", "nature"],
+  sort: [{ property: "file.name", direction: "ASC" }],
+});
+
 /** Correspondances rattachées à l'acte (propriété facultative `acte` de la correspondance). */
 const CORRESPONDANCE_ACTE_SPEC: LinkedViewSpec = {
   heading: "Correspondance",
@@ -155,6 +182,20 @@ export const PIECES_DE_L_ECHEANCE = linkedView({
 
 /** Ligne d'une ancienne liste générée (« - [[…/_Dossier|…]] »), sans rien d'autre. (fonction pure) */
 export const isGeneratedListLine = (line: string): boolean => /^- \[\[[^\]|]+\/_Dossier\|[^\]]+\]\]$/.test(line.trim());
+
+/**
+ * Retire la section d'une vue liée (titre `## …`, bloc et annotations, jusqu'au titre suivant) : le corps d'un
+ * modèle ne doit pas emporter sa vue « Actes liés » dans l'acte généré. Texte inchangé si la section est absente.
+ * (fonction pure)
+ */
+export function stripLinkedView(md: string, v: LinkedView): string {
+  const lines = md.split("\n");
+  const start = lines.findIndex((l) => l.trim() === `## ${v.heading}`);
+  if (start < 0) return md;
+  let end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l));
+  if (end < 0) end = lines.length;
+  return [...lines.slice(0, start), ...lines.slice(end)].join("\n");
+}
 
 /**
  * Remplace la section de la vue (titre `## <heading>` ou l'un des `oldHeadings`) par le titre + le bloc ; l'ajoute à la

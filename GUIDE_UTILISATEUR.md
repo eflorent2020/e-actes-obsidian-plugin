@@ -1,117 +1,86 @@
 # Guide utilisateur — Fallkasten
 
-Ce guide décrit l'utilisation au quotidien du plugin. Les conventions du coffre (nommage, propriétés) sont dans
-`AGENTS.md` (racine du coffre) et `DICTIONNAIRE.md` ; le fonctionnement interne dans `DESIGN.md`.
+Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 
 ## Structure du coffre (dossiers système)
 
-Au démarrage, le plugin vérifie que les dossiers système existent et **crée ceux qui manquent**, avec leur
-contenu par défaut. Sur un coffre vide, toute l'arborescence est donc installée au premier lancement.
+L'arborescence est installée au premier lancement:
 
-| Dossier | Contenu créé s'il manque |
+| Dossier | Utilisation |
 |---|---|
-| `00 A classer` | — |
-| `10 Dossiers` | — |
-| `20 Tableaux de bord` | `Agenda.base`, `Rôle.base`, `Procédures.base`, `Échéances.base`, `Audiences.base`, `Correspondance.base` |
-| `30 Agenda Cabinet` | — |
-| `40 Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
-| `50 Juridictions` | — |
-| `60 Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
-| `70 Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) ; dossiers vides, aucun fichier n'est jamais créé dedans |
+| `A classer` | ici arrivent les emails ou les fichiers importés depuis la boite email ou un dossier crée a cet effet et disponible dans l'explorateur de fichier de l'appareil |
+| `Dossiers` | Les dossiers, affaires, en cours |
+| `Tableaux de bord` | voir plus bas |
+| `Agenda Cabinet` | Pour saisir les événements hors-dossier |
+| `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
+| `Juridictions` | — |
+| `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
-- **Rien d'existant n'est modifié** : un tableau de bord ou une vue de catalogue personnalisé est conservé tel quel. Pour
-  revenir au modèle d'origine, déplacer le fichier dans `00 A classer/` puis relancer la commande ci-dessous. Les délais
-  de départ ne sont créés que si le dossier `Délais/` n'existe pas : un délai supprimé n'est jamais recréé.
 
-### Catalogues (délais, actions, matières, actes, personnes, juridictions)
+## Dossier:  Procédure, Actes et Pièces
 
-Une note par élément dans `60 Documentation/Délais/`, `Actions/`, `Matières/`, `Actes/` et les sous-dossiers de
-`40 Personnes/` (Clients, Parties adverses, Avocats, Experts et intervenants) et dans `50 Juridictions/`. Dans l'explorateur, ces dossiers ne
-listent pas leurs notes : **un clic sur le dossier ouvre sa vue** (tableau ; Ctrl+clic = nouvel onglet). Une fiche se
-retrouve aussi par la recherche (Ctrl+O) ou par les liens des dossiers.
-- Dans la vue : le **code** (le **nom** pour une personne) est un lien vers la note ; bouton **« Nouveau délai »,
-  « Nouvelle action », « Nouveau client »…** (les boutons Groupe, Filtre, Propriétés et « + Nouveau » d'Obsidian sont
-  masqués). Personnes : colonnes email, téléphone, cabinet, adresse et nombre de notes liées ; juridictions : ville, greffe,
-  adresse, téléphone, email, alias REDACTES et nombre de notes liées.
-- Dans une note : barre en haut avec **retour à la liste** et **« Supprimer … »** (confirmation avec les notes
-  concernées : échéances pour un délai ou une action, notes qui citent la fiche pour une personne ou une juridiction ; corbeille d'Obsidian).
-- Aussi : Ctrl+P → « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; clic droit.
+- Un dossier peut contenir une ou plusieurs procédures.
+
+- Un acte est **un répertoire** `Actes/<acte>/` contenant :
+  - `_Acte.md` a alors des propriétés et contenu. Le contenu peut etre généré à partir d'un modèle en utilisant les propriétées de la procédure ou du dossier.
+  - `Bordereau des pièces.md` : le bordereau, créé vide automatiquement. Il est alimenter par la fonction disponible sur click droit, communiquer des pièces.
+  -  `Correspondances.md` récapitules les correspondances liées a cet acte. Un click droit sur un acte propose de créer une nouvelle correspondance liée.
+
+- Un acte relève d'une procédure ou du dossier :
+  - acte d'une procédure (assignation, conclusions, ordonnance…) : rangé dans `Procédures/<procédure>/Actes/<acte>/` ;
+    sa propriété `procedure` est cette procédure (le contrôle la corrige si elle est vide ou différente) ;
+  - acte hors procédure (mise en demeure, convention, amiable…) : rangé dans `Actes/<acte>/` du dossier.
+- Chaque nouvelle procédure a son dossier `Actes`. « Nouvel acte » range l'acte d'après la procédure choisie dans la
+  fenêtre ; clic droit sur une procédure (ou son dossier `Actes`) : la procédure est pré-remplie.
+- Un acte resté dans `Actes/` du dossier alors que sa propriété `procedure` est remplie est signalé : déplacez son
+  dossier dans le dossier `Actes` de sa procédure (le plugin ne déplace jamais un acte lui-même).
+
+### Tableaux de bord
+
+Tableaux Bases de `Tableaux de bord/`, recalculés en direct depuis les notes :
+
+- `Agenda` : échéances et audiences (dossiers et cabinet), par période.
+- `Rôle` : les dossiers en cours, par urgence et échéances en retard.
+- `Échéances` : toutes les échéances, dossiers et cabinet.
+- `Audiences` : toutes les audiences des dossiers.
+- `Correspondance` : courriels et courriers des dossiers, reçus et envoyés.
+
+### Documentation (délais, actions, matières, actes, personnes, juridictions)
+
+La documentation fait office de catalogue, de Thesaurus.
+
+- clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
 - Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
-- Une fiche de personne affiche ses **dossiers liés** (section « Dossiers »), une fiche de juridiction ses **procédures**
-  (section « Procédures ») : tableaux recalculés en direct (tout dossier qui cite la fiche, archives comprises). Ctrl+P →
-  « Mettre à jour les vues liées » les remet dans les fiches qui n'en ont pas.
-- Une notice liste ce qui a été créé (aussi écrit dans `journal.log`). Rien ne s'affiche si tout est déjà là.
+  Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
+  des modèles de `60 Documentation/Modèles/Actes/`).
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
-- L'initialisation active aussi le réglage d'Obsidian **« Détecter tous les types de fichiers »** (Paramètres → Fichiers et
-  liens) : les fichiers Word (`.docx`, modèles et exports), Outlook (`.msg`) et autres sont visibles dans l'explorateur.
-  Au démarrage, c'est fait une seule fois par coffre : si vous le désactivez ensuite, il n'est réactivé que par la commande.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
   Obsidian, une notice le signale : remettez-le en place, sinon le plugin le recréera vide au démarrage suivant.
-- Plugin en pause : pas de création au démarrage (la commande reste disponible).
 
-## Clic droit dans un dossier
 
-Le menu « Fallkasten » dépend de l'endroit cliqué dans `10 Dossiers/<dossier>/` :
 
-| Où | Entrées |
-|---|---|
-| Le dossier lui-même, `_Dossier.md` | Nouvelle procédure, Nouvel acte, Nouvelle action, Nouvelle audience (si le dossier a une procédure), Nouveau courriel sortant |
-| `Agenda/` et son contenu | Nouvelle audience (si le dossier a une procédure), Nouvelle action |
-| `Actes/` et son contenu | Nouvel acte (procédure facultative) ; « Communiquer des pièces » sur un acte |
-| `Correspondance/` et son contenu | Nouveau courriel sortant, Nouveau courrier sortant |
-| `Facturation/` et son contenu | Nouvelle facture |
-| `Notes/` et son contenu | Nouvelle note |
-| `Pièces/` et son contenu | — |
-| `Procédures/` et son contenu | Nouvelle procédure, Nouvel acte (rattaché à la procédure cliquée) |
 
-S'y ajoutent les entrées propres à l'élément cliqué (marquer une échéance faite, préparer l'envoi d'un courriel…).
-« Nouvelle action » crée une échéance (avec sa propriété « action ») ; le compte rendu de rendez-vous reste
-disponible par Ctrl+P → « Nouveau compte rendu de rendez-vous ».
+## Claudian (plugin recommandé)
 
-**Actes, pièces et procédures.** Un acte est **un dossier** `Actes/<acte>/` contenant `_Acte.md` (propriétés + contenu),
-`Bordereau des pièces.md` (le bordereau, créé vide automatiquement), `Correspondances.md` (la base des courriers/courriels
-rattachés) et le fichier propre (PDF des conclusions, jugement…, même nom que le dossier ; pas une pièce, non numéroté).
-Le **bordereau** est la note `Bordereau des pièces.md` : liste `pieces` + tableau numéroté « ## Pièces », posés par
-« Communiquer des pièces … » (clic droit sur l'acte, son dossier ou son fichier, ou Ctrl+P). Règle 3 inchangée : dans une
-procédure (ou, hors procédure, dans le dossier), une pièce garde son numéro, une nouvelle prend le suivant.
-Une **pièce** peut servir plusieurs actes et procédures (ses liens `actes` / `procedures` sont calculés automatiquement).
-La propriété `procedure` d'un acte est **facultative** (mise en demeure, convention, amiable…). `_Procédure.md` affiche
-ses actes (« Actes ») et ses pièces (« Pièces »), recalculés en direct. Une **correspondance** peut être rattachée à un
-acte (lien `acte` facultatif, proposé à la création d'un courriel sortant), à un dossier et à une procédure (au plus un
-chacun). Ctrl+P → « Mettre à jour les vues liées » rafraîchit les sections des anciennes procédures.
+Fallkasten vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
 
-## Claudian (plugin requis)
-
-Fallkasten utilise le plugin **Claudian** (assistant). Obsidian ne gère pas les dépendances entre
-plugins : la vérification est faite au démarrage, avec Templater (voir ci-dessous).
-
-- **Claudian non installé ou désactivé** : une fenêtre propose de **l'installer et de l'activer**
-  (téléchargement de la dernière version publiée sur GitHub, puis activation). « Plus tard » : une notice reste
-  affichée ; un clic ouvre sa page dans la boutique d'Obsidian pour l'installer à la main.
-- **Reprise automatique** : dès que Claudian et Templater sont opérationnels — même installés ou activés à la main
-  dans Paramètres → Plugins communautaires — Fallkasten le constate (quelques secondes), retire l'avertissement et
-  le note dans son journal.
-- **Rien n'est bloqué** : le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
-- **Bouton robot** (en bas du volet de gauche, à côté du bouton pause) : **ouvre ou ferme le panneau** de Claudian,
+- Un **Bouton robot** en bas du volet de gauche, à côté du bouton pause : **ouvre ou ferme le panneau** de Claudian,
   en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
   bouton ouvre sa page dans la boutique.
-- **Ouvrir Claudian comme une note** (onglet principal plutôt que volet de droite) : Paramètres → Claudian →
-  emplacement du panneau de discussion → onglet principal. Le bouton robot suit ce réglage (il ferme alors l'onglet).
-- Plugin en pause : pas de vérification ni d'installation au démarrage (le bouton robot reste utilisable).
 
 ## Templater (plugin requis)
 
 Fallkasten utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
-**génération automatique d'actes à partir de modèles** (`60 Documentation/Modèles/Actes/`). Même vérification au
-démarrage que Claudian, dans la même fenêtre :
+**génération automatique d'actes à partir de modèles** (`Documentation/Modèles/Actes/`). 
 
-- **Templater non installé ou désactivé** : la fenêtre propose de l'installer et de l'activer ; « Plus tard » :
+- **Templater non installé ou désactivé** : une fenêtre propose de l'installer et de l'activer ; « Plus tard » :
   notice persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
 - **Rien n'est bloqué** : le reste de Fallkasten fonctionne quand même (agenda, rappels, contrôles…).
-- Plugin en pause : pas de vérification ni d'installation au démarrage.
+
 
 ## Modèles d'actes (assistant « baguette »)
 
@@ -122,7 +91,8 @@ Pour générer un acte à partir d'un modèle du cabinet :
 2. Cliquez : la fenêtre liste les modèles du dossier **Modèles d'actes**
    (`60 Documentation/Modèles/Actes/`). Choisissez-en un.
 3. Confirmez (« Remplacer le corps ») : le **corps de l'acte est remplacé** par le texte du modèle ; les
-   **propriétés de la note sont conservées**. Le contenu précédent du corps est perdu : vérifiez avant de confirmer.
+   **propriétés de la note sont conservées** et le lien facultatif `modele` vers le modèle est posé (voir « Lien
+   acte ↔ modèle » ci-dessous). Le contenu précédent du corps est perdu : vérifiez avant de confirmer.
 
 **Variables :** le modèle utilise les **fiches du dossier** — client (propriété `client` de `_Dossier.md`) et
 partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes variables préfixées `adverse_`, ex.
@@ -150,11 +120,25 @@ modèle, selon la langue d'Obsidian (le plugin s'appuie dessus pour le format de
 **Créer un modèle :** clic droit sur le dossier **Modèles d'actes** (`60 Documentation/Modèles/Actes/`) →
 **« Nouveau modèle d'acte … »** (ou commande « Nouveau modèle d'acte ») : choisissez le **nom** de la note (ex.
 « ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON ») et la **nature**
-de l'acte (liste des natures du dictionnaire ; propriété `nature` du modèle, descriptive — elle n'est pas copiée
-dans l'acte). La note est créée vide (`type: documentation`, `tags: []`) dans le dossier des modèles et ouverte :
+de l'acte (liste des natures du schéma ; propriété `nature` du modèle, descriptive — elle n'est pas copiée
+dans l'acte), et l'**acte type** du catalogue auquel il se rattache (facultatif, propriété `acte_type` ; voir
+ci-dessous). La note est créée (`type: documentation`, `tags: []`) dans le dossier des modèles, avec sa section
+« Actes liés » (voir ci-dessous), et ouverte :
 écrivez le texte du document dans son corps, avec les variables des fiches client et partie adverse (tableau ci-dessus).
 Le frontmatter du modèle n'est pas copié dans l'acte. Le rendu est fait directement par le plugin ; Templater
 servira aux modèles avancés (prévu).
+
+**Lien acte ↔ modèle (facultatif) :** de la même façon que les matières et leurs actes types, un acte cite son
+modèle (propriété `modele`) et un modèle affiche ses actes : section **« Actes liés »** en bas de la note du modèle,
+recalculée en direct (tout acte qui le cite). La section est posée à la création du modèle ; Ctrl+P → « Mettre à jour
+les vues liées » l'ajoute aux modèles existants. Le lien `modele` peut être vidé ou saisi à la main dans les
+propriétés de l'acte ; le contrôle vérifie qu'il pointe vers une note de `60 Documentation/Modèles/Actes/`. La
+section « Actes liés » n'est jamais copiée dans l'acte.
+
+**Lien modèle ↔ acte type (facultatif) :** de même, un modèle peut citer son **acte type** du catalogue
+`60 Documentation/Actes/` (propriété `acte_type`, choisie à la création du modèle ou saisie à la main) ; l'acte
+type affiche ses modèles : section **« Modèles »** de sa note, recalculée en direct — comme une matière affiche
+ses actes. « Mettre à jour les vues liées » pose la section dans les actes types existants.
 
 ## Personnes d'un dossier : choix dans l'annuaire
 
@@ -192,7 +176,7 @@ n'importe quelle note du dossier — utile si la ligne de la propriété n'exist
 
 ## Ouvrir un acte depuis l'explorateur
 
-Un clic sur le dossier d'un acte (`Actes/<acte>/`) ouvre sa note `_Acte.md` et déplie le dossier (bordereau,
+Un clic sur le dossier d'un acte (`Actes/<acte>/`, du dossier ou d'une procédure) ouvre sa note `_Acte.md` et déplie le dossier (bordereau,
 correspondances, fichier de l'acte). Ctrl+clic : la note s'ouvre dans un nouvel onglet. La petite flèche à gauche du
 dossier garde son rôle habituel : replier ou déplier sans rien ouvrir.
 
@@ -267,6 +251,11 @@ La barre au-dessus de l'explorateur contient, avant « Révéler automatiquement
 
 Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (il réapparaît quand le plugin est en pause).
 
+En bas du volet, l'icône **Paramètres** (engrenage) ouvre les réglages **directement sur l'onglet Fallkasten**
+(les autres onglets restent accessibles dans la fenêtre). Le bouton **Aide (?)**, juste à côté, ouvre **ce guide**
+dans une fenêtre (au lieu de l'aide d'Obsidian). Quand le plugin est en pause, ces deux boutons retrouvent leur
+comportement normal.
+
 Le contenu de `10 Dossiers` est trié de **Z à A** (dossier le plus récent en haut) ; le reste de l'explorateur
 garde l'ordre choisi dans Obsidian (réglage « Dossiers en ordre alphabétique inversé »).
 
@@ -340,13 +329,142 @@ besoin, puis : clic droit sur la note → **« Confirmer la date calculée »**,
 
 C'est **toujours toi** qui confirmes : l'assistant de code ne retire jamais ce marqueur (règle 9 de `AGENTS.md`).
 
+## Courriels
+
+Le plugin **importe** tes courriels dans le coffre et **prépare** tes envois. Il n'envoie jamais rien lui-même :
+c'est toujours toi qui cliques sur Envoyer.
+
+### Choisir sa messagerie
+
+Paramètres → Fallkasten → **Courriels → Messagerie** :
+
+| Choix | Pour qui | Ce qui change |
+|---|---|---|
+| **Microsoft Outlook local** | Windows avec Outlook classique (pas le « nouvel Outlook ») | Envoi préparé dans Outlook, import, synchronisation de l'agenda dans Outlook |
+| **IMAP / SMTP** | Toute autre messagerie (OVH, Gandi, Infomaniak, Gmail…), Mac, Linux | Import depuis le serveur, envoi par SMTP depuis Obsidian ; pas d'agenda Outlook (l'export `agenda.ics` reste disponible) |
+
+En **IMAP**, renseigne les informations que te donne ton hébergeur (souvent page « configurer un logiciel de
+messagerie ») :
+
+- **Serveur IMAP** (réception) et **serveur SMTP** (envoi), ex. `imap.exemple.fr` / `smtp.exemple.fr`.
+- **Sécurité** : garde **SSL/TLS** sauf indication contraire ; le port se règle tout seul (993 / 465). STARTTLS :
+  143 / 587. Évite « Aucune » : le mot de passe circulerait en clair.
+- **Identifiant** : le plus souvent ton adresse complète.
+- **Mot de passe** : ⚠ enregistré **en clair** dans le fichier `data.json` du plugin. Ne mets pas le coffre dans un
+  cloud partagé sans y penser. Avec Gmail ou Microsoft 365, il faut un « mot de passe d'application ».
+- **Adresse d'expédition** : l'expéditeur des courriels envoyés, ex. `Me Dupont <dupont@cabinet.fr>`. Vide :
+  l'identifiant est utilisé s'il est une adresse.
+
+### Les dossiers de la messagerie
+
+| Réglage | Par défaut | Rôle |
+|---|---|---|
+| Dossier à importer | `INBOX/a_classer` en IMAP (sous-dossier « a_classer » de la boîte de réception), `A classer` avec Outlook | Glisse-y (depuis ta messagerie) les courriels à verser au coffre |
+| Sous-dossier « importés » | `Importés` (dans le précédent) | Les courriels déjà importés y sont rangés : rien n'est supprimé |
+| Dossier des courriels à envoyer | `A envoyer` | Les messages préparés depuis Obsidian y attendent ton envoi |
+| Dossier des courriels envoyés (IMAP seulement) | `INBOX/envoyés` | Copie de chaque courriel envoyé depuis Obsidian |
+
+Ils sont **créés tout seuls** s'ils n'existent pas : quand tu changes un nom, au démarrage (une fois après chaque
+changement de réglage) et au moment de l'import. Le bouton **« Créer les dossiers manquants »** le fait tout de
+suite ; en IMAP, il sert aussi de **test de connexion** (identifiant, mot de passe, serveur).
+
+**Importer toute la boîte de réception** (au lieu d'un dossier dédié) : en IMAP, mets `INBOX` dans « Dossier à
+importer » (c'est le nom de la boîte de réception sur tous les serveurs) ; avec Outlook, son nom affiché,
+ex. `Boîte de réception`. Attention : tout ce qui s'y trouve sera importé, puis rangé dans `Importés`.
+Un sous-dossier IMAP s'écrit avec `/`, ex. `INBOX/a_classer` (valeur par défaut). En changeant de messagerie, le
+dossier par défaut de l'autre messagerie est remplacé ; un nom choisi par toi est gardé.
+
+### Importer des courriels
+
+1. Dans ta messagerie, déplace les courriels à verser au coffre dans le dossier à importer (**a_classer** sous
+   la boîte de réception en IMAP, **A classer** avec Outlook).
+2. Dans Obsidian : **clic sur `00 A classer`** dans l'explorateur (l'import part tout seul, au plus une fois
+   toutes les 30 secondes), ou clic droit → « Importer le dossier … », ou Ctrl+P → « Importer les courriels de la
+   messagerie dans la boîte de réception ». Outlook doit être ouvert en mode Outlook.
+3. Chaque courriel devient un dossier de `00 A classer`, nommé `date adresse - objet` : la note
+   `_Correspondance.md` (message, expéditeur, destinataires, objet), le message d'origine (`original.eml`, ou
+   `original.msg` avec Outlook) et toutes les pièces jointes, à plat : images du corps et pièces d'un courriel
+   transféré joint comprises.
+   Une pièce jointe qui ne peut pas être enregistrée (pièce jointe « cloud » OneDrive d'Outlook…) n'empêche pas
+   l'import : un encadré **« Pièces jointes non enregistrées »** la signale en tête de la note ; elle reste
+   dans le message d'origine.
+4. Clic droit sur la note → **« Classer dans un dossier… »** :
+   - **Dossier** : suggéré d'après l'**adresse de l'expéditeur** (du destinataire pour un courriel que tu as
+     envoyé), reconnue dans les fiches liées au dossier : client, avocat adverse, parties adverses, tiers. Les
+     dossiers reconnus sont en tête de liste (★), ouverts et récents d'abord. L'adresse doit figurer dans la
+     propriété `email` de la fiche de la personne.
+   - Le dossier du courriel est déplacé **tel quel** dans **`Correspondance/`** du dossier.
+   - **Pièces** : coche les pièces jointes qui deviennent des pièces du dossier (aperçu 👁 des PDF et images,
+     « Notre pièce » / « Pièce adverse »). La note de la pièce reprend les métadonnées du fichier quand il en a :
+     date (prise de vue d'une photo, création d'un PDF — à vérifier), coordonnées GPS, appareil ou logiciel,
+     date de modification, auteur, et une **empreinte** SHA-256 qui prouve que le fichier n'a pas changé.
+     Pour voir ces métadonnées avant de classer : clic droit sur le fichier dans `00 A classer` →
+     **« Métadonnées du fichier… »** (lecture seule, rien n'est enregistré).
+     Elles vont dans `Pièces/`, sans numéro : tu les numérotes ensuite
+     dans le bordereau d'un acte. C'est une **copie** : l'original reste dans le dossier du courriel. Les fichiers techniques (`winmail.dat`, invitation `.ics`, carte `.vcf`,
+     signature `.p7s`) ne sont jamais proposés.
+
+Un courriel déjà importé n'est jamais importé deux fois, même si tu changes de messagerie entre-temps.
+
+### Envoyer un courriel (Outlook)
+
+1. Clic droit sur `Correspondance/` du dossier → **« Nouveau courriel sortant … »** : destinataires (fiches de
+   `40 Personnes`), objet et, si besoin, **pièces jointes choisies parmi les pièces du dossier** (« + pièce du
+   dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte). Le plugin
+   crée le dossier `date Courriel à …` avec sa note `_Correspondance.md`.
+2. L'objet s'écrit sous **`## Objet`** (une ligne) et le texte sous **`## Message`** (seule partie envoyée ; une autre
+   section ajoutée à la note reste interne). La propriété `objet` recopie l'objet toute seule (tableaux de bord). Pour joindre d'autres fichiers, **dépose-les dans le dossier** de la correspondance (glisser-déposer).
+   Tant qu'il n'est pas envoyé, clic droit sur le courriel → **« Ajouter une pièce jointe… »** pour joindre d'autres
+   pièces du dossier. Un courriel pas encore envoyé apparaît **en orange** dans l'explorateur.
+
+Sous chaque note de correspondance, le plugin affiche un **aperçu des pièces jointes** du dossier (vignettes ;
+PDF : première page). Clic sur une vignette : le fichier s'ouvre dans un onglet. Clic sur « Pièces jointes » :
+replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit dans la note.
+3. Clic droit sur la note → **« Préparer l'envoi dans Outlook »** : le message s'ouvre, avec ta signature et les
+   fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
+4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
+   enregistrée dans le dossier (`original.msg`).
+
+Un **courrier postal** (« Nouveau courrier sortant … ») est organisé de la même façon : un dossier, sa note, les
+annexes (ou le scan) déposées dedans.
+
+Fermé sans envoyer ? Le brouillon reste dans **A envoyer** ; envoie-le quand tu veux, le plugin le repère
+(Ctrl+P → « Vérifier les envois Outlook », fait aussi à chaque démarrage).
+
+### Envoyer un courriel (IMAP / SMTP)
+
+1. Comme avec Outlook : « Nouveau courriel sortant … », texte sous `## Message`, fichiers à joindre déposés dans
+   le dossier de la correspondance.
+2. Clic droit sur le dossier (ou la note) → **« Envoyer le courriel… »** (ou Ctrl+P → « Envoyer le courriel
+   (SMTP)… »). Un **aperçu** montre le message final : expéditeur, destinataires, objet, Message-ID, pièces jointes
+   et texte. Rien ne part tant que tu n'as pas cliqué sur **Envoyer**.
+3. Après l'envoi, la note passe à `envoye: true` avec la date et l'heure, et porte le `message_id` ; le message
+   tel qu'envoyé est enregistré dans le dossier (`original.eml`).
+
+Une copie est aussi déposée (marquée lue) dans le dossier IMAP **`INBOX/envoyés`** (réglage « Dossier des
+courriels envoyés », créé s'il manque ; vide = pas de copie), pour retrouver le message dans ta messagerie. Si cette
+copie échoue, le courriel est quand même parti : un message te le signale.
+
+**Signature** : ajoutée automatiquement à la fin du message (visible dans l'aperçu). Elle se modifie dans la note
+`60 Documentation/Modèles/Courriels/Signature.md`, fournie à l'initialisation du coffre (texte Markdown ; le
+commentaire `%% … %%` n'est pas envoyé). Note vidée = pas de signature. Avec Outlook, c'est la signature d'Outlook
+qui s'applique, pas celle-ci.
+
+**Titre « Objet » ou « Message » abîmé ?** Le plugin tolère les variantes (`# objet`, `### Message :`…). S'il
+ne trouve pas l'une des deux sections, il **refuse d'envoyer** (il n'envoie jamais la note entière) et propose
+**« Réparer la note »**, qui remet les titres sans toucher à ton texte. Le courriel est aussi signalé par un bandeau
+en haut de la note.
+
+### En cas de problème
+
+- Les messages d'erreur indiquent la cause (mot de passe refusé, serveur introuvable, port ou sécurité à revoir).
+- Le détail est écrit dans `journal.log`, dans le dossier du plugin : à transmettre à ton informaticien.
+
 ## Après une mise à jour d'Obsidian
 
 Certaines fonctions de l'interface (tri et œil de `10 Dossiers`, repli, barre de l'explorateur, propriétés
-repliées, boutons pause / Claudian, masquage du clic droit) reposent sur des éléments **internes** d'Obsidian, qui
-peuvent changer sans prévenir. Deux contrôles le détectent.
-
-### Au démarrage (automatique)
+repliées, boutons pause / Claudian, icône Paramètres → onglet Fallkasten, bouton Aide (?) → ce guide, masquage du
+clic droit) reposent sur des éléments **internes** d'Obsidian, qui peuvent changer sans prévenir. Deux contrôles le détectent.
 
 Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces éléments sont toujours là.
 
@@ -358,25 +476,7 @@ Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces él�
   ✓ ok, ✗ absent, – non vérifiable (élément pas affiché en ce moment : explorateur fermé, aucune note à
   propriétés ouverte, mode source…).
 
-Rien ne plante quand un élément manque : la fonction concernée cesse simplement d'agir (ex. ordre normal dans
+Rien ne casse quand un élément manque : la fonction concernée cesse simplement d'agir (ex. ordre normal dans
 `10 Dossiers`, propriétés dépliées).
 
-### Hors Obsidian (`npm run check-obsidian`)
-
-Dans un terminal, depuis le dossier du plugin (`.obsidian/plugins/fallkasten`) :
-
-| Commande | Ce qui est vérifié |
-|---|---|
-| `npm run check-obsidian` | la version d'Obsidian installée sur ce poste (la plus récente trouvée) |
-| `npm run check-obsidian -- --all` | toutes les versions trouvées sur ce poste |
-| `npm run check-obsidian -- --latest` | la dernière version publiée, **avant** de mettre à jour (téléchargée depuis GitHub) |
-| `npm run check-obsidian -- --version 1.15.1` | une version publiée précise (téléchargée) |
-| `npm run check-obsidian -- <chemin>\obsidian-x.y.z.asar` | une archive précise |
-
-Le script cherche dans le code d'Obsidian les noms dont dépend le plugin (liste :
-`scripts/obsidian-internals.json`) et affiche `OK` ou `ABSENT` avec la fonction touchée et le fichier source à
-adapter. Code de sortie : 0 = tout est présent, 1 = au moins un élément absent, 2 = Obsidian introuvable.
-
-Limite : il détecte qu'un nom a **disparu**, pas qu'il a changé de comportement ; le diagnostic au démarrage teste,
-lui, la version réellement lancée. Aucune donnée du coffre n'est envoyée (`--latest` et `--version` ne font que
-télécharger l'archive publique d'Obsidian).
+Pour rétablir il vous faudras mettre à jour le Plugin Fallkasten

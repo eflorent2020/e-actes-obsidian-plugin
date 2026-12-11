@@ -6,7 +6,7 @@ import { linkPathOf } from "./checks";
 import { appLocale } from "./locale";
 import { procFolderFromLink, procedureLink } from "./procedure";
 import { actesRoot, piecesRoot } from "./pieces";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, PIECE_NOTE, pieceLink } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, PIECE_NOTE, PROCEDURES_DIR, pieceLink } from "./schema";
 
 /**
  * Bordereau d'un acte : seulement le tableau numéroté du corps de la note d'acte (+ liste ORDONNÉE `pieces`, son
@@ -36,25 +36,28 @@ export interface ActeRef {
 export const bordereauTarget = (ref: ActeRef): TFile => ref.bordereauNote ?? ref.acteNote;
 
 /**
- * Dossier « Actes » qui contient ce chemin et l'affaire : <dossier>/Actes, ou null. (fonction pure, testée)
+ * Dossier « Actes » qui contient ce chemin, l'affaire, et la procédure s'il s'agit du dossier Actes d'une procédure :
+ * <dossier>/Actes ou <dossier>/Procédures/<procédure>/Actes, sinon null. (fonction pure, testée)
  */
-export function actesFolderOf(path: string, s: LcmSettings): { caseFolder: string; root: string } | null {
+export function actesFolderOf(path: string, s: LcmSettings): { caseFolder: string; root: string; procFolder: string | null } | null {
   const cases = normalizePath(s.casesFolder);
   if (!path.startsWith(cases + "/")) return null;
   const parts = path.slice(cases.length + 1).split("/");
-  if (parts[1] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0]) };
+  if (parts[1] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0]), procFolder: null };
+  if (parts[1] === PROCEDURES_DIR && parts[2] && parts[3] === ACTES_DIR) return { caseFolder: parts[0], root: actesRoot(s, parts[0], parts[2]), procFolder: parts[2] };
   return null;
 }
 
 /** Construit un ActeRef depuis la note d'acte _Acte.md (null si son type n'est pas « acte ») ; retrouve la note
   * bordereau du dossier. Partagé par acteOfPath et acteSources pour garantir la cohérence. */
-function acteRefFromNote(app: App, note: TFile, folder: string, acteName: string, caseFolder: string): ActeRef | null {
+function acteRefFromNote(app: App, note: TFile, folder: string, acteName: string, caseFolder: string, locatedProc: string | null = null): ActeRef | null {
   const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
   if (fm.type !== "acte") return null;
   const bord = app.vault.getAbstractFileByPath(`${folder}/${BORDEREAU_NOTE}`);
   return {
     caseFolder,
-    procFolder: procFolderFromLink(fm.procedure),
+    // procédure : la propriété `procedure` ; à défaut, celle où l'acte est rangé
+    procFolder: procFolderFromLink(fm.procedure) ?? locatedProc,
     acteName, acteNote: note, partie: String(fm.partie ?? "nous").trim() || "nous",
     folder, bordereauNote: bord instanceof TFile ? bord : null,
   };
@@ -69,21 +72,26 @@ export function acteOfPath(app: App, s: LcmSettings, path: string): ActeRef | nu
   if (!rest[0]) return null;
   const folder = `${where.root}/${rest[0]}`;
   const acteNote = app.vault.getAbstractFileByPath(`${folder}/${ACTE_NOTE}`);
-  return acteNote instanceof TFile ? acteRefFromNote(app, acteNote, folder, rest[0], where.caseFolder) : null;
+  return acteNote instanceof TFile ? acteRefFromNote(app, acteNote, folder, rest[0], where.caseFolder, where.procFolder) : null;
 }
 
-/** Tous les actes d'une affaire : les dossiers Actes/<acte>/ contenant _Acte.md. */
+/** Tous les actes d'une affaire : dossiers Actes/<acte>/ (contenant _Acte.md) du dossier et de chaque procédure. */
 export function acteSources(app: App, s: LcmSettings, caseFolder: string): ActeRef[] {
   const out: ActeRef[] = [];
-  const root = app.vault.getAbstractFileByPath(actesRoot(s, caseFolder));
-  if (!(root instanceof TFolder)) return out;
-  for (const c of root.children) {
-    if (!(c instanceof TFolder)) continue;
-    const note = app.vault.getAbstractFileByPath(`${c.path}/${ACTE_NOTE}`);
-    if (!(note instanceof TFile)) continue;
-    const ref = acteRefFromNote(app, note, c.path, c.name, caseFolder);
-    if (ref) out.push(ref);
-  }
+  const scan = (rootPath: string, locatedProc: string | null) => {
+    const root = app.vault.getAbstractFileByPath(rootPath);
+    if (!(root instanceof TFolder)) return;
+    for (const c of root.children) {
+      if (!(c instanceof TFolder)) continue;
+      const note = app.vault.getAbstractFileByPath(`${c.path}/${ACTE_NOTE}`);
+      if (!(note instanceof TFile)) continue;
+      const ref = acteRefFromNote(app, note, c.path, c.name, caseFolder, locatedProc);
+      if (ref) out.push(ref);
+    }
+  };
+  scan(actesRoot(s, caseFolder), null);
+  const procs = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/${PROCEDURES_DIR}`));
+  if (procs instanceof TFolder) for (const p of procs.children) if (p instanceof TFolder) scan(actesRoot(s, caseFolder, p.name), p.name);
   return out;
 }
 

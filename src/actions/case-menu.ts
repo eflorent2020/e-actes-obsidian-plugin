@@ -9,6 +9,7 @@ import { NewCaseNoteModal } from "../notes";
 import { NewInvoiceModal } from "../facturation";
 import { NewActeModal } from "../pieces";
 import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
+import { acteOfPath } from "../bordereau";
 
 /**
  * Clic droit dans un dossier d'affaire (10 Dossiers/<dossier>/…) : un menu par ZONE du dossier.
@@ -107,7 +108,9 @@ export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
   facturation: (c) => [{ title: "Nouvelle facture …", icon: "receipt", run: () => new NewInvoiceModal(c.plugin, c.caseFolder).open() }],
   notes: (c) => [{ title: "Nouvelle note …", icon: "notebook-pen", run: () => new NewCaseNoteModal(c.plugin, c.caseFolder, "note").open() }],
   pieces: () => [],
-  procedures: (c) => [procedureEntry(c), acteEntry(c)],
+  // procédure (ou son dossier Actes/) : « Nouvel acte » avec la procédure pré-remplie ; pas à l'intérieur d'un acte
+  // précis (il a ses entrées propres, file-menu.ts via acteOfPath)
+  procedures: (c) => [procedureEntry(c), ...(acteOfPath(c.plugin.app, c.plugin.settings, c.path) ? [] : [acteEntry(c)])],
 };
 
 /** Entrées du menu d'un chemin cliqué dans un dossier d'affaire (vide ailleurs). */

@@ -1,13 +1,13 @@
 /**
- * Schéma des propriétés (frontmatter) par type de note.
- * Miroir exécutable de DICTIONNAIRE.md ; AGENTS.md du coffre reste la règle.
+ * Schéma des propriétés (frontmatter) par type de note — la référence des propriétés.
+ * AGENTS.md du coffre reste la règle.
  * Une valeur autorisée se désigne par « type.propriété » (ex. `dossier.statut`) : le même nom de clé
  * peut avoir un vocabulaire différent selon le type de note (statut d'un dossier ≠ statut d'une échéance).
  */
 
 import { STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_PROCEDURE } from "./vocabulaire";
 
-export type FieldKind = "text" | "enum" | "date" | "link" | "list" | "number" | "checkbox";
+export type FieldKind = "text" | "enum" | "date" | "datetime" | "link" | "list" | "number" | "checkbox";
 
 /** H = saisie humaine, P = calculée par le plugin, I = posée à l'import. */
 export type Owner = "H" | "P" | "I";
@@ -26,7 +26,7 @@ export interface FieldDef {
    * checks.ts, choisies par src/person-picker.ts et la fenêtre « Nouveau dossier ». */
   valuesCatalogue?: "matieres";
   /** Valeurs ou liens tirés des notes de ce dossier (clé de réglage, résolue à l'exécution). */
-  from?: "people" | "clients" | "adverses" | "avocats" | "intervenants" | "courts" | "actions";
+  from?: "people" | "clients" | "adverses" | "avocats" | "intervenants" | "courts" | "actions" | "modeles" | "actes";
   default?: string | number | boolean | string[] | number[];
   required?: boolean;
   /** Obligatoire seulement si une autre clé a l'une de ces valeurs (ex. identité d'une personne : client/adverse). */
@@ -42,9 +42,15 @@ export interface FieldDef {
 /**
  * Modèle : dossier (affaire) 1 ── 0..n procédure (1 procédure = 1 n° RG, une juridiction)
  *          dossier 1 ── 0..n pièce   : Pièces/<pièce>/ = un sous-dossier par pièce (note `piece` + PDF, image, OCR…), SANS numéro
- *          dossier 1 ── 0..n acte    : <dossier>/Actes/<acte>/ = UN DOSSIER par acte : _Acte.md (propriétés + contenu),
- *                                      Bordereau des pièces.md (bordereau), Correspondances.md (base), fichier propre (PDF…).
- *          procédure 0..1 ── 0..n acte : la propriété `procedure` de l'acte (facultative : acte hors procédure)
+ *          dossier 1 ── 0..n acte    : acte hors procédure, <dossier>/Actes/<acte>/ ;
+ *          procédure 1 ── 0..n acte  : acte de la procédure, <dossier>/Procédures/<procédure>/Actes/<acte>/ ; sa propriété
+ *                                      `procedure` est cette procédure (un acte de procédure rangé dans <dossier>/Actes/ est signalé).
+ *                                      UN DOSSIER par acte : _Acte.md (propriétés + contenu), Bordereau des pièces.md (bordereau),
+ *                                      Correspondances.md (base), fichier propre (PDF…).
+ *          acte 0..1 ── 1 modèle     : lien facultatif `modele` vers une note de 60 Documentation/Modèles/Actes (posé par
+ *                                      « Appliquer un modèle à l'acte ») ; le modèle affiche ses actes (vue liée « Actes liés »).
+ *          modèle 0..1 ── 1 acte type : lien facultatif `acte_type` vers le catalogue 60 Documentation/Actes ;
+ *                                      l'acte type affiche ses modèles (vue liée « Modèles »).
  *          acte 1 ── 0..n pièce      : BORDEREAU = `pieces` (liste ordonnée) + tableau numéroté « ## Pièces » de la note
  *                                      Bordereau des pièces.md, posé par « Communiquer des pièces… » (créé vide).
  *          pièce 0..n ── 0..n acte / procédure : propriétés CALCULÉES `actes` / `procedures` (une pièce sert plusieurs actes).
@@ -302,6 +308,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date: h("date", { required: true }),
     date_communication: h("date"), // notification RPVA, signification, dépôt
     mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
+    modele: h("link", { optional: true, from: "modeles" }), // facultatif : modèle du cabinet appliqué au corps (baguette) ; le modèle affiche ses actes (« Actes liés »)
     tags: TAGS,
   },
   /**
@@ -327,10 +334,14 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     dossier: h("link", { required: true }),
     partie: h("enum", { values: ["nous", "adverse"], required: true }), // qui produit la pièce
     description: h("text", { required: true }),
-    date_document: h("date"),
+    date_document: h("datetime"), // date et heure du document (AAAA-MM-JJTHH:mm) ; le nom du dossier de la pièce n'en garde que la date
     fichier_principal: h("link"), // le fichier communiqué / joint (en général le PDF) ; proposé par le contrôle
+    localisation: h("text", { optional: true }), // coordonnées GPS « latitude, longitude » lues dans les métadonnées (photo) ; facultative
+    outil_creation: h("text", { optional: true }), // appareil photo ou logiciel qui a créé / produit le PDF (métadonnées, xmp:CreatorTool)
+    date_modification: h("date", { optional: true }), // date de modification du fichier (métadonnées)
+    piece_auteur: h("text", { optional: true }), // auteur du PDF ou photographe (métadonnées)
+    empreinte: imp("text"), // « sha256:<hex> » du fichier à la création de la pièce : intégrité ; ne pas modifier
     echeance: h("link", { optional: true }), // échéance de l'agenda à laquelle la pièce est rattachée (la note d'échéance affiche ses pièces)
-    fichiers: p("list", { optional: false, default: [] }), // CALCULÉ : tous les fichiers du dossier de la pièce
     actes: p("list", { optional: false, default: [] }), // CALCULÉ : actes (note `acte`) dont le bordereau liste cette pièce — une pièce sert plusieurs actes
     procedures: p("list", { optional: false, default: [] }), // CALCULÉ : procédures de ces actes (dédoublonnées)
     tags: TAGS,
@@ -406,13 +417,13 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   },
   correspondance: {
     dossier: DOSSIER_LINK,
-    procedure: PROCEDURE_LINK, // renseignée si l'échange relève d'une procédure (greffe, confrère)
+    procedure: h("link", { optional: true }), // facultative (clé absente admise) : renseignée si l'échange relève d'une procédure (greffe, confrère)
     acte: h("link", { optional: true }), // facultatif : l'acte auquel l'échange se rattache (au plus un) ; une correspondance peut n'être liée à aucun acte. La note d'acte affiche ses correspondances
     echeance: h("link", { optional: true }), // facultatif : l'échéance de l'agenda à laquelle l'échange se rattache (au plus un)
     support: h("enum", { values: ["email", "courrier postal"], required: true }),
     sens: h("enum", { values: ["entrant", "sortant"], required: true }),
-    date_reception: h("date"),
-    date_envoi: h("date"),
+    date_reception: h("datetime"), // date et heure (AAAA-MM-JJTHH:mm)
+    date_envoi: h("datetime"),
     de: h("link", { allowText: true }), // personne, juridiction, `nous` ou adresse
     a: h("list"),
     cc: h("list", { optional: true }),
@@ -423,8 +434,8 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     outlook_prepare_le: p("text"),
     envoye_le: p("text"),
     copie_msg: p("link"),
-    outlook_message_id: imp("text"),
-    importe_le: imp("text"),
+    message_id: imp("text"), // en-tête MIME Message-ID (anti-doublon de l'import) ; ancien nom outlook_message_id, renommé au démarrage
+    importe_le: imp("datetime"),
     dossier_suggere: imp("text"),
     raison_suggestion: imp("text"),
     tags: TAGS,
@@ -445,8 +456,12 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     objet: h("text", { optional: true }),
     montant_ht: h("number", { optional: true }),
   },
-  /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai) */
-  documentation: {},
+  /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai).
+   *  Les modèles d'actes (Modèles/Actes/, src/modeles.ts) sont des notes `documentation` : `acte_type` facultatif
+   *  vers le catalogue des actes types ; l'acte type affiche ses modèles (vue liée « Modèles »). */
+  documentation: {
+    acte_type: h("link", { optional: true, from: "actes" }),
+  },
   /** Catalogue des actions : une note par action dans le dossier du dossier `actionsFolder` (src/arborescence.ts) (repris de REDACTES ACTION). */
   action: {
     code: h("text", { required: true }), // valeur stockée dans la propriété `action` des échéances ; unique
@@ -485,23 +500,36 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 export const PROCEDURES_DIR = "Procédures";
 /** Dossier des pièces de l'affaire (un sous-dossier par pièce). */
 export const PIECES_DIR = "Pièces";
-/** Dossier des actes de l'affaire : un DOSSIER par acte (Actes/<acte>/) ; procédure facultative, portée par _Acte.md. */
-export const ACTES_DIR = "Actes"; // <dossier>/Actes/ : un dossier par acte
+/**
+ * Dossier des actes : un DOSSIER par acte (Actes/<acte>/). Un acte relève soit du dossier (<dossier>/Actes/), soit
+ * d'une procédure (<dossier>/Procédures/<procédure>/Actes/) ; dans une procédure, sa propriété `procedure` est celle-là.
+ */
+export const ACTES_DIR = "Actes";
 
 /** Notes du dossier d'acte (Actes/<acte>/), au nom fixe (comme _Dossier.md, _Procédure.md, _Piece.md). */
 export const ACTE_NOTE = "_Acte.md"; // propriétés de l'acte + contenu (sans pieces, sans ## Pièces ni ## Correspondance)
 export const BORDEREAU_NOTE = "Bordereau des pièces.md"; // type bordereau : pieces + tableau numéroté (créé vide)
 export const CORRESPONDANCE_NOTE = "Correspondances.md"; // note libre : base des correspondances pointant vers _Acte.md (pas de titre : le nom de la note suffit)
 
-/** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
-export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, "Correspondance/pièces jointes", "Notes", "Facturation"];
+/**
+ * Correspondance d'une affaire : un DOSSIER par courriel ou courrier (Correspondance/<correspondance>/), avec sa note
+ * `_Correspondance.md`, le message d'origine (`original.eml` en IMAP, `original.msg` avec Outlook) et les pièces
+ * jointes (images comprises), à plat.
+ */
+export const CORRESPONDANCE_DIR = "Correspondance";
+export const CORRESPONDANCE_FOLDER_NOTE = "_Correspondance.md";
+/** Nom (sans extension) du message d'origine dans le dossier d'une correspondance. */
+export const ORIGINAL_MESSAGE = "original";
 
-/** Sous-dossiers d'une procédure (aucun : ses actes sont dans <dossier>/Actes/, reliés par leur propriété `procedure`). */
-export const PROCEDURE_SUBFOLDERS: string[] = [];
+/** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
+export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, CORRESPONDANCE_DIR, "Notes", "Facturation"];
+
+/** Sous-dossiers créés pour chaque procédure : ses actes (Procédures/<procédure>/Actes/<acte>/). */
+export const PROCEDURE_SUBFOLDERS: string[] = [ACTES_DIR];
 
 /** Nom du sous-dossier d'une pièce : « 2018-01-25 Livret de famille », « … (adverse) ». Pas de numéro. */
 export const pieceName = (partie: string, description: string, dateDocument?: string): string =>
-  `${dateDocument ? `${dateDocument} ` : ""}${description}${partie === "adverse" ? " (adverse)" : ""}`;
+  `${dateDocument ? `${dateDocument.slice(0, 10)} ` : ""}${description}${partie === "adverse" ? " (adverse)" : ""}`;
 
 /** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
 export const PIECE_NOTE = "_Piece.md";
@@ -509,8 +537,12 @@ export const PIECE_NOTE = "_Piece.md";
 /** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<pièce>]] ». */
 export const pieceLink = (caseFolder: string, pieceFolder: string): string => `[[${caseFolder}/${PIECES_DIR}/${pieceFolder}/_Piece|${pieceFolder}]]`;
 
-/** Lien vers la note d'acte _Acte.md (sans guillemets) : « [[<dossier>/Actes/<acte>/_Acte|<acte>]] ». */
-export const acteLink = (caseFolder: string, acteFolder: string): string => `[[${caseFolder}/${ACTES_DIR}/${acteFolder}/_Acte|${acteFolder}]]`;
+/**
+ * Lien vers la note d'acte _Acte.md (sans guillemets) : « [[<dossier>/Actes/<acte>/_Acte|<acte>]] », ou dans une
+ * procédure « [[<dossier>/Procédures/<procédure>/Actes/<acte>/_Acte|<acte>]] ».
+ */
+export const acteLink = (caseFolder: string, acteFolder: string, procFolder: string | null = null): string =>
+  `[[${caseFolder}/${procFolder ? `${PROCEDURES_DIR}/${procFolder}/` : ""}${ACTES_DIR}/${acteFolder}/_Acte|${acteFolder}]]`;
 
 /** Catégorie d'un fichier de pièce d'après son nom ; les conversions OCR sont nommées « *.ocr.json ». */
 export function fileFormat(name: string): "pdf" | "image" | "tableur" | "texte" | "ocr" | "autre" {
@@ -558,6 +590,15 @@ export interface FieldIssue {
 export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
   !f.requiredWhen || f.requiredWhen.values.map((v) => v.toLowerCase()).includes(String(values[f.requiredWhen.key] ?? "").trim().toLowerCase());
 
+/** Date et heure d'une propriété `datetime` (format d'Obsidian : AAAA-MM-JJTHH:mm, secondes admises). */
+export const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+
+/** Date et heure au format d'une propriété `datetime` (AAAA-MM-JJTHH:mm), heure locale. (fonction pure, testée) */
+export function toDatetime(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export function fieldIssues(type: NoteType, values: Record<string, unknown>): FieldIssue[] {
   const out: FieldIssue[] = [];
   const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
@@ -573,6 +614,7 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>): Fi
     if (f.kind === "enum" && f.values && !f.open && !f.values.includes(s))
       add(key, "enum", `« ${s} » n'est pas dans la liste (${f.values.length > 8 ? `choisis parmi ${f.values.length} valeurs` : f.values.join(", ")}).`);
     if (f.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(s)) add(key, "date", "date attendue au format AAAA-MM-JJ.");
+    if (f.kind === "datetime" && !DATETIME.test(s)) add(key, "date", "date et heure attendues au format AAAA-MM-JJTHH:mm.");
     if (f.kind === "number" && !isFinite(Number(s))) add(key, "number", "nombre attendu.");
     if (f.pattern && typeof v === "string" && !f.pattern.test(s)) add(key, "pattern", `format attendu ${f.patternHint ?? f.pattern.source}.`);
   }
@@ -618,6 +660,7 @@ function scalar(v: unknown, kind: FieldKind): string {
   const s = String(v);
   if (kind === "link" || /^\[\[/.test(s)) return JSON.stringify(s);
   if (kind === "date" && /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (kind === "datetime" && DATETIME.test(s)) return s; // sans guillemets : Obsidian la lit comme date et heure
   const needsQuotes =
     s !== s.trim() ||
     /^[-?:,[\]{}#&*!|>'"%@`]/.test(s) ||

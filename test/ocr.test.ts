@@ -1,0 +1,42 @@
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import { autoOcrFile, hasBody, ocrErrorMessage, ocrSupported, replaceBody } from "../src/ocr";
+
+test("OCR : formats acceptés par l'API (PDF, DOCX, images), pas les résultats d'OCR ni les tableurs", () => {
+  for (const n of ["a.pdf", "b.PDF", "c.docx", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
+  for (const n of ["scan.ocr.json", "x.xlsx", "y.doc", "z.heic", "original.eml", "sans-extension"]) assert.ok(!ocrSupported(n), n);
+});
+
+test("OCR : corps remplacé, propriétés conservées", () => {
+  const note = "---\ntype: piece\ndescription: \"Livret\"\n---\nObservations à contester\n\n## Ancien\n";
+  assert.equal(replaceBody(note, "# Titre\n\nTexte reconnu.\n\n"), "---\ntype: piece\ndescription: \"Livret\"\n---\n\n# Titre\n\nTexte reconnu.\n");
+  assert.equal(replaceBody("---\ntype: piece\n---\n", "Texte"), "---\ntype: piece\n---\n\nTexte\n");
+  assert.equal(replaceBody("---\ntype: piece\n---", "Texte"), "---\ntype: piece\n---\n\nTexte\n"); // sans saut final
+  assert.equal(replaceBody("---\r\ntype: piece\r\n---\r\nvieux", "neuf"), "---\r\ntype: piece\r\n---\r\n\nneuf\n");
+  assert.equal(replaceBody("---\ntype: piece\n---\nvieux\n", "  \n"), "---\ntype: piece\n---\n"); // rien de reconnu
+  assert.equal(replaceBody("pas de propriétés", "neuf"), "\nneuf\n");
+  // un « --- » dans le corps n'est pas la fin des propriétés
+  assert.equal(replaceBody("---\na: 1\n---\nx\n---\ny\n", "z"), "---\na: 1\n---\n\nz\n");
+});
+
+test("OCR : présence de texte sous les propriétés", () => {
+  assert.ok(!hasBody("---\ntype: piece\n---\n"));
+  assert.ok(!hasBody("---\ntype: piece\n---\n\n  \n"));
+  assert.ok(hasBody("---\ntype: piece\n---\nÀ contester\n"));
+});
+
+test("OCR : messages d'erreur de l'API en français", () => {
+  assert.match(ocrErrorMessage(401, { error: { code: "API_KEY_INVALID", message: "Invalid API key." } }), /clé d'API invalide/);
+  assert.match(ocrErrorMessage(402, { error: { code: "USAGE_LIMIT_EXCEEDED", message: "x" } }), /quota/);
+  assert.equal(ocrErrorMessage(418, { error: { code: "AUTRE", message: "Teapot" } }), "erreur 418 : Teapot");
+  assert.equal(ocrErrorMessage(502, null), "erreur 502");
+});
+
+test("OCR automatique : fichier principal s'il est accepté, sinon le premier fichier accepté", () => {
+  const f = (name: string) => ({ path: `P/${name}`, name });
+  const files = [f("a.xlsx"), f("b.jpg"), f("c.pdf"), f("scan.ocr.json")];
+  assert.equal(autoOcrFile(files, "P/c.pdf")?.name, "c.pdf");
+  assert.equal(autoOcrFile(files, "P/a.xlsx")?.name, "b.jpg"); // principal non accepté
+  assert.equal(autoOcrFile(files, null)?.name, "b.jpg");
+  assert.equal(autoOcrFile([f("a.xlsx"), f("x.ocr.json")], null), null);
+});

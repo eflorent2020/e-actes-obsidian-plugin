@@ -7,8 +7,8 @@ import agendaBase from "./templates/Agenda.base";
 import audiencesBase from "./templates/Audiences.base";
 import correspondanceBase from "./templates/Correspondance.base";
 import echeancesBase from "./templates/Échéances.base";
-import proceduresBase from "./templates/Procédures.base";
 import roleBase from "./templates/Rôle.base";
+import signatureNote from "./templates/Signature.md";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
@@ -49,14 +49,13 @@ export { delaiSeeds };
 /** Tableaux de bord créés à côté de celui de l'agenda (nom de fichier → modèle). */
 const DASHBOARDS: [string, string][] = [
   ["Rôle.base", roleBase],
-  ["Procédures.base", proceduresBase],
   ["Échéances.base", echeancesBase],
   ["Audiences.base", audiencesBase],
   ["Correspondance.base", correspondanceBase],
 ];
 
-/** Sous-dossiers de la documentation (créés vides). Modèles contient Présentations et Actes. */
-export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes"];
+/** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
+export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels"];
 
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
@@ -101,6 +100,8 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   const doc = dirOf(n(s.delaisFolder)) || "60 Documentation";
   folder(doc);
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
+  folder(dirOf(n(s.mailSignature)));
+  file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
   // contenu de départ (`seeds` : délais, matières, actes) seulement dans un dossier neuf (les actions viennent de l'import)
   for (const c of CATALOGUES) {
@@ -168,6 +169,18 @@ export function numberProperties(): string[] {
   return [...keys].sort();
 }
 
+/** Propriétés « date et heure » du schéma (type Obsidian « datetime »). (fonction pure, testée) */
+export function datetimeProperties(): string[] {
+  const keys = new Set<string>();
+  for (const fields of Object.values(SCHEMA)) for (const [k, f] of Object.entries(fields)) if (f.kind === "datetime") keys.add(k);
+  return [...keys].sort();
+}
+
+/** Propriétés dont le type Obsidian n'est pas encore « datetime ». (fonction pure, testée) */
+export function datetimeTypesToSet(current: (key: string) => string | undefined): string[] {
+  return datetimeProperties().filter((k) => current(k) !== "datetime");
+}
+
 /** Propriétés dont le type Obsidian n'est pas encore « number ». (fonction pure, testée) */
 export function numberTypesToSet(current: (key: string) => string | undefined): string[] {
   return numberProperties().filter((k) => current(k) !== "number");
@@ -181,9 +194,13 @@ export function ensurePropertyTypes(app: App): { changed: string[]; failed: stri
   if (!hasPropertyTypes(app)) return { changed: [], failed: ["types des propriétés (API d'Obsidian indisponible)"] };
   const changed: string[] = [];
   const failed: string[] = [];
-  for (const k of numberTypesToSet((key) => propertyType(app, key))) {
+  const wanted: [string, string][] = [
+    ...numberTypesToSet((key) => propertyType(app, key)).map((k): [string, string] => [k, "number"]),
+    ...datetimeTypesToSet((key) => propertyType(app, key)).map((k): [string, string] => [k, "datetime"]),
+  ];
+  for (const [k, type] of wanted) {
     try {
-      setPropertyType(app, k, "number");
+      setPropertyType(app, k, type);
       changed.push(k);
     } catch (e) {
       failed.push(`${k} (${(e as Error).message})`);

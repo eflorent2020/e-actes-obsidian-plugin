@@ -9,8 +9,15 @@ export const Platform = { isDesktop: true, isMobile: false, isWin: false, isMacO
 export const debounce = <T extends (...a: never[]) => unknown>(fn: T) => fn;
 export const setIcon = (): void => {};
 export const addIcon = (): void => {};
+export const sanitizeHTMLToDom = (_html: string): never => {
+  throw new Error("sanitizeHTMLToDom non disponible hors Obsidian");
+};
+export const loadPdfJs = async (): Promise<never> => {
+  throw new Error("pdf.js indisponible (tests)");
+};
 export const prepareFuzzySearch = (q: string) => (t: string) => (t.toLowerCase().includes(q.toLowerCase()) ? { score: 0, matches: [] } : null);
-export const requestUrl = async (): Promise<never> => {
+export const arrayBufferToBase64 = (b: ArrayBuffer): string => Buffer.from(b).toString("base64");
+export const requestUrl =async (): Promise<never> => {
   throw new Error("requestUrl : hors Obsidian");
 };
 export class App {}

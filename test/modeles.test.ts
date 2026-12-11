@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { frontmatterBlock, identityValues, resolvePlaceholders, templateBody, withPrefix, withTemplateBody } from "../src/modeles";
+import { ACTES_DU_MODELE, MODELES_LIES, linkedViewSection, stripLinkedView } from "../src/vues-liees";
+import { SCHEMA, renderFrontmatter, requiredKeys } from "../src/schema";
 
 // Modèles d'actes (src/modeles.ts) : le corps d'un acte est remplacé par le corps du modèle,
 // frontmatter conservé verbatim ; {{prenom}} {{nom}} viennent de la fiche client du dossier.
@@ -171,4 +173,53 @@ test("withTemplateBody : {{civilite}} {{date_naissance}} imprimés depuis la fic
   const r2 = withTemplateBody(ACTE, modele, identityValues({ civilite: "Monsieur", prenom: "Frédéric", nom: "BRICHE" }));
   assert.ok(r2.text.includes("né le {{date_naissance}} à BETHUNE"));
   assert.deepEqual(r2.unresolved, ["date_naissance"]);
+});
+
+// Lien acte ↔ modèle (comme matières ↔ actes types) : le modèle affiche ses actes (« Actes liés », vue liée) ;
+// cette section ne doit JAMAIS être copiée dans le corps de l'acte généré.
+const MODELE_AVEC_VUE = `${MODELE}\n${linkedViewSection(ACTES_DU_MODELE)}`;
+
+test("templateBody : la section « Actes liés » du modèle est retirée (jamais copiée dans l'acte)", () => {
+  const b = templateBody(MODELE_AVEC_VUE);
+  assert.ok(b.includes("ASSIGNATION EN DIVORCE"));
+  assert.ok(!b.includes("## Actes liés") && !b.includes("```base"));
+  const r = withTemplateBody(ACTE, MODELE_AVEC_VUE, { prenom: "Frédéric", nom: "BRICHE" });
+  assert.ok(!r.text.includes("```base") && !r.text.includes("file.hasLink"));
+  assert.ok(r.text.includes("Monsieur Frédéric BRICHE"));
+});
+
+test("stripLinkedView : section absente → texte inchangé ; section au milieu → seul son contenu retiré", () => {
+  assert.equal(stripLinkedView("L1\n\nL2\n", ACTES_DU_MODELE), "L1\n\nL2\n");
+  const md = `Avant\n\n${linkedViewSection(ACTES_DU_MODELE)}\n## Suite\n\nAprès\n`;
+  const out = stripLinkedView(md, ACTES_DU_MODELE);
+  assert.ok(out.includes("Avant") && out.includes("## Suite") && out.includes("Après"));
+  assert.ok(!out.includes("```base") && !out.includes("## Actes liés"));
+});
+
+test("vue « Actes liés » : actes citant le modèle (file.hasLink), nom du dossier d'acte en lien", () => {
+  assert.equal(ACTES_DU_MODELE.heading, "Actes liés");
+  const b = ACTES_DU_MODELE.block;
+  assert.ok(b.includes('type == "acte"') && b.includes("file.hasLink(this.file)"));
+  assert.ok(b.includes("file.asLink(file.folder"));
+});
+
+test("schéma acte : modele facultatif (absent des clés exigées), écrit seulement s'il a une valeur", () => {
+  assert.ok(!requiredKeys("acte").some(([k]) => k === "modele"));
+  assert.equal(SCHEMA.acte.modele.from, "modeles");
+  const fm = renderFrontmatter("acte", { nature: "conclusions", partie: "nous", date: "2026-12-08" });
+  assert.ok(!fm.includes("modele:"));
+  const fm2 = renderFrontmatter("acte", { modele: "[[60 Documentation/Modèles/Actes/Assignation|Assignation]]" });
+  assert.ok(fm2.includes('modele: "[[60 Documentation/Modèles/Actes/Assignation|Assignation]]"'));
+});
+
+test("lien modèle ↔ acte type : vue « Modèles » sur l'acte type, acte_type facultatif sur le modèle", () => {
+  assert.equal(MODELES_LIES.heading, "Modèles");
+  const b = MODELES_LIES.block;
+  assert.ok(b.includes('type == "documentation"') && b.includes("file.hasLink(this.file)"));
+  // propriété facultative du schéma documentation : pas exigée des notes existantes, écrite seulement si remplie
+  assert.ok(!requiredKeys("documentation").some(([k]) => k === "acte_type"));
+  assert.equal(SCHEMA.documentation.acte_type.from, "actes");
+  assert.ok(!renderFrontmatter("documentation", {}).includes("acte_type:"));
+  const fm = renderFrontmatter("documentation", { acte_type: "[[60 Documentation/Actes/Assignation en divorce|Assignation en divorce]]" });
+  assert.ok(fm.includes('acte_type: "[[60 Documentation/Actes/Assignation en divorce|Assignation en divorce]]"'));
 });

@@ -37,6 +37,8 @@ export interface Arborescence {
   modelesFolder: string;
   /** Modèles Word du cabinet (.docx / .dotx) proposés à l'export des actes (src/export/). */
   presentationsFolder: string;
+  /** Signature des courriels envoyés par SMTP (src/smtp.ts) ; modèle fourni à l'initialisation. Pas utilisée avec Outlook. */
+  mailSignature: string;
   /** Tableau de bord d'agenda (.base) ouvert par l'icône du ruban, la barre d'état, la commande et les rappels. */
   sidebarDashboard: string;
 }
@@ -55,6 +57,7 @@ export const ARBORESCENCE: Readonly<Arborescence> = Object.freeze({
   actesFolder: "60 Documentation/Actes",
   modelesFolder: "60 Documentation/Modèles/Actes",
   presentationsFolder: "60 Documentation/Modèles/Présentations",
+  mailSignature: "60 Documentation/Modèles/Courriels/Signature.md",
   sidebarDashboard: "20 Tableaux de bord/Agenda.base",
 });
 
