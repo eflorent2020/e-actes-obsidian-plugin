@@ -10,6 +10,13 @@
                 saved as a draft in that folder (created under the default
                 mailbox if missing): closing the window without sending keeps
                 it there, ready to be sent later ("check" finds it then).
+                With "reply" (answer to an email of the vault), the message is
+                created by Outlook as a real reply to the original email, found
+                in Outlook by its Message-ID (Inbox, Sent Items, import folder
+                and its "imported" sub-folder) or opened from its original.msg:
+                same conversation in Outlook, In-Reply-To / References headers
+                for the recipient. Original not found: a new message carrying
+                these headers (MAPI properties).
     - check   : looks in Sent Items for messages prepared earlier (read-only,
                 only if Outlook is already running), and saves their .msg copy.
     - import  : copies every email of a given Outlook folder (e.g. EXPORT) into
@@ -91,6 +98,66 @@ function Get-SentResult($item, $req) {
   $msg = $null
   try { $msg = Save-MsgCopy $item $req.msgDir ([string]$req.msgName) } catch { $msg = $null }
   return @{ status = 'sent'; id = $req.id; sentOn = $sentOn.ToString('yyyy-MM-ddTHH:mm:ss'); msgPath = $msg }
+}
+
+# ---------------------------------------------------------------- reply helpers
+
+$PR_INTERNET_MESSAGE_ID = 'http://schemas.microsoft.com/mapi/proptag/0x1035001F'
+$PR_IN_REPLY_TO_ID = 'http://schemas.microsoft.com/mapi/proptag/0x1042001F'
+$PR_INTERNET_REFERENCES = 'http://schemas.microsoft.com/mapi/proptag/0x1039001F'
+
+# Message carrying this Message-ID in a folder (DASL filter on PR_INTERNET_MESSAGE_ID), else $null.
+function Find-ByMessageId($folder, [string]$mid) {
+  if (-not $folder -or -not $mid) { return $null }
+  try {
+    $filter = '@SQL="' + $PR_INTERNET_MESSAGE_ID + '" = ''' + $mid.Replace("'", "''") + ''''
+    $found = $folder.Items.Restrict($filter)
+    if ($found.Count -gt 0) { return $found.Item(1) }
+  } catch {}
+  return $null
+}
+
+# Original email of a reply: in Outlook (by Message-ID, or by EntryID for an email imported without Message-ID),
+# else opened from its original.msg. Returns @{ item; shared } ($shared: opened from the file, to close), or $null.
+function Find-Original($ns, $reply) {
+  $mid = [string]$reply.messageId
+  if ($mid -and $mid -notmatch '@') {
+    try { return @{ item = $ns.GetItemFromID($mid); shared = $false } } catch {}
+  }
+  if ($mid) {
+    $folders = @($ns.GetDefaultFolder(6), $ns.GetDefaultFolder(5))   # Inbox, Sent Items
+    if ([string]$reply.importFolder) {
+      foreach ($store in $ns.Stores) {
+        try { $f = Find-FolderByName $store.GetRootFolder() ([string]$reply.importFolder) 0 } catch { $f = $null }
+        if ($f) {
+          $folders += $f
+          if ([string]$reply.doneSubfolder) { try { $folders += $f.Folders.Item([string]$reply.doneSubfolder) } catch {} }
+          break
+        }
+      }
+    }
+    foreach ($f in $folders) {
+      $it = Find-ByMessageId $f $mid
+      if ($it) { return @{ item = $it; shared = $false } }
+    }
+  }
+  $path = [string]$reply.msgPath
+  if ($path -and (Test-Path -LiteralPath $path)) {
+    try { return @{ item = $ns.OpenSharedItem($path); shared = $true } } catch {}
+  }
+  return $null
+}
+
+# In-Reply-To / References written on the message (used by Outlook when sending), if the Message-ID is a real one.
+function Set-ReplyHeaders($mail, [string]$mid) {
+  if ($mid -notmatch '@') { return }
+  if ($mid -notmatch '^<') { $mid = "<$mid>" }
+  try { $mail.PropertyAccessor.SetProperty($PR_IN_REPLY_TO_ID, $mid) } catch {}
+  try {
+    $refs = ''
+    try { $refs = [string]$mail.PropertyAccessor.GetProperty($PR_INTERNET_REFERENCES) } catch {}
+    if ($refs -notmatch [regex]::Escape($mid)) { $mail.PropertyAccessor.SetProperty($PR_INTERNET_REFERENCES, ("$refs $mid").Trim()) }
+  } catch {}
 }
 
 # ---------------------------------------------------------------- import helpers
@@ -388,7 +455,28 @@ try {
   $ns = $ol.GetNamespace('MAPI')
   $start = Get-Date
 
-  $mail = $ol.CreateItem(0)            # olMailItem, default account
+  # reply: real Outlook reply to the original email (same conversation), else a new message
+  $mail = $null
+  $html = [string]$req.html
+  $threaded = 'none'
+  if ($req.reply) {
+    $orig = Find-Original $ns $req.reply
+    if ($orig) {
+      try {
+        $mail = $orig.item.Reply()
+        $threaded = $(if ($orig.shared) { 'msg' } else { 'outlook' })
+        # Outlook quotes the original itself (below the signature): our text without its own quotation
+        if ([string]$req.reply.htmlNoQuote) { $html = [string]$req.reply.htmlNoQuote }
+      } catch { $mail = $null }
+      if ($orig.shared) { try { $orig.item.Close(1) } catch {} }   # 1 = olDiscard
+    }
+  }
+  if (-not $mail) { $mail = $ol.CreateItem(0) }   # olMailItem, default account
+  if ($req.reply) {
+    Set-ReplyHeaders $mail ([string]$req.reply.messageId)
+    if ($threaded -eq 'none' -and [string]$req.reply.messageId -match '@') { $threaded = 'headers' }
+  }
+  while ($mail.Recipients.Count -gt 0) { $mail.Recipients.Remove(1) }   # a reply comes with the sender: ours replace it
   foreach ($a in @($req.to)) { if ($a) { $r = $mail.Recipients.Add([string]$a); $r.Type = 1 } }
   foreach ($a in @($req.cc)) { if ($a) { $r = $mail.Recipients.Add([string]$a); $r.Type = 2 } }
   [void]$mail.Recipients.ResolveAll()
@@ -403,9 +491,9 @@ try {
   $current = [string]$mail.HTMLBody
   $re = New-Object System.Text.RegularExpressions.Regex('(<body[^>]*>)', 'IgnoreCase')
   if ($re.IsMatch($current)) {
-    $mail.HTMLBody = $re.Replace($current, ('$1' + ([string]$req.html).Replace('$', '$$')), 1)
+    $mail.HTMLBody = $re.Replace($current, ('$1' + $html.Replace('$', '$$')), 1)
   } else {
-    $mail.HTMLBody = [string]$req.html + $current
+    $mail.HTMLBody = $html + $current
   }
   if ($toSendName) {
     # draft kept in the "to send" folder until the user sends it
@@ -431,15 +519,15 @@ try {
     }
     if ($closedAt) {
       $it = Find-ById $sentFolder $req.id $start.AddMinutes(-1) 'SentOn'
-      if ($it) { Write-Result (Get-SentResult $it $req); exit 0 }
+      if ($it) { $res = Get-SentResult $it $req; $res.threaded = $threaded; Write-Result $res; exit 0 }
       $inOutbox = Find-InOutbox $outbox $req.id
       if (-not $inOutbox -and ((Get-Date) - $closedAt).TotalSeconds -gt 90) {
-        Write-Result @{ status = 'not_sent'; id = $req.id; kept = [bool]$toSendName }
+        Write-Result @{ status = 'not_sent'; id = $req.id; kept = [bool]$toSendName; threaded = $threaded }
         exit 0
       }
     }
   }
-  Write-Result @{ status = 'pending'; id = $req.id }
+  Write-Result @{ status = 'pending'; id = $req.id; threaded = $threaded }
   exit 0
 }
 catch {

@@ -96,6 +96,12 @@ test("clic droit : entrées usuelles (FR / EN) gardées partout", () => {
   assert.ok(shouldHide("Créer une copie", "action"));
 });
 
+test("clic droit : sous-menu « Copier le chemin » (section info.copy) gardé en entier", () => {
+  for (const t of ["Copier l'URL Obsidian", "Copier le chemin du fichier", "Copy Obsidian URL", "N'importe quoi"])
+    assert.ok(!shouldHide(t, "info.copy"), t);
+  assert.ok(shouldHide("Copier l'URL Obsidian", "info"));
+});
+
 import { expandFolder, foldersToExpand } from "../src/ui/explorer-api";
 
 test("recherche d'un dossier : ancêtres puis dossier dépliés, sans animation ; API absente → false", () => {

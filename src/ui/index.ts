@@ -12,10 +12,13 @@ import { SidebarButtons } from "./sidebar-buttons";
 import { PropertiesFold } from "./properties-fold";
 import { MainFileSuggest } from "./main-file-suggest";
 import { ActeHeader } from "./acte-header";
+import { MailHeader } from "./mail-header";
+import { PieceHeader } from "./piece-header";
 import { ActeFolderClick } from "./acte-folder-click";
 import { InboxClick } from "./inbox-click";
 import { UnsentMailHighlight } from "./unsent-mail";
 import { AttachmentsPreview } from "./attachments-preview";
+import { MailPreview } from "./mail-preview";
 import { PersonPickerButtons } from "./person-picker-buttons";
 import { UiDiagnostic } from "./diagnostic";
 import { AgendaFilterButton } from "./agenda-filter-button";
@@ -39,8 +42,11 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
  *   acte-header.ts       en-tête des notes d'acte : export Word / PDF (src/export/) et « baguette » (src/modeles.ts)
  *   acte-folder-click.ts  clic sur un dossier d'acte : ouvre _Acte.md et déplie le dossier
+ *   piece-header.ts      en-tête des notes de pièce : reconnaissance optique de caractères (src/ocr.ts)
+ *   mail-header.ts       en-tête des notes de courriel : Envoyer (non envoyé) ; Répondre / Répondre à tous (src/reply.ts)
  *   unsent-mail.ts       courriels sortants pas encore envoyés en orange dans l'explorateur
  *   attachments-preview.ts  aperçu des pièces jointes sous une note de correspondance (vignettes)
+ *   mail-preview.ts      aperçu d'un courriel (.eml, .reml, .msg, RFC 822 sans extension) sous une note de pièce
  *   person-picker-buttons.ts  _Dossier.md : bouton de choix dans l'annuaire (clients associés, tiers…)
  *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
@@ -74,8 +80,11 @@ export class UiControl implements UiContext {
       new ActeHeader(this),
       new ActeFolderClick(this),
       new InboxClick(this),
+      new MailHeader(this),
+      new PieceHeader(this),
       new UnsentMailHighlight(this),
       new AttachmentsPreview(this),
+      new MailPreview(this),
       new PersonPickerButtons(this),
       new AgendaFilterButton(this),
       new UiDiagnostic(plugin),

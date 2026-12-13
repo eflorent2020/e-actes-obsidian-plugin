@@ -1,6 +1,7 @@
 import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
+import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -130,6 +131,8 @@ export interface LcmSettings extends Arborescence {
   outlookCalendarName: string;
   /** Clé d'API du service d'OCR ocr.e-actes.app, ENREGISTRÉE EN CLAIR dans data.json. */
   ocrApiKey: string;
+  /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
+  ocrLanguage: string;
   /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
   pisteClientId: string;
   pisteClientSecret: string;
@@ -177,6 +180,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookCalendarSync: true,
   outlookCalendarName: "e-actes.app",
   ocrApiKey: "",
+  ocrLanguage: "fr",
   pisteClientId: "",
   pisteClientSecret: "",
 };
@@ -356,11 +360,21 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("OCR (ocr.e-actes.app)").setHeading();
     this.secret(
       "Clé d'API",
-      "Clé fournie par ocr.e-actes.app pour la reconnaissance de texte des documents. Clé renseignée : le fichier principal de chaque nouvelle pièce est envoyé automatiquement au service et le texte reconnu écrit dans sa note. ⚠ ne pas partager.",
+      "Clé fournie par ocr.e-actes.app pour la reconnaissance de texte des documents. Clé renseignée : le fichier principal de chaque nouvelle pièce est envoyé automatiquement au service et le texte reconnu écrit dans sa note. Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, même sans clé. ⚠ ne pas partager.",
       s.ocrApiKey,
       (v) => (s.ocrApiKey = v),
       save
     );
+    new Setting(containerEl)
+      .setName("Langue des documents")
+      .setDesc("Langue envoyée au service avec chaque document (OCR automatique des nouvelles pièces, et choix par défaut de la fenêtre d'OCR). Les langues latines partagent le même modèle : un document mixte français / anglais passe en « Français ».")
+      .addDropdown((d) => {
+        for (const l of OCR_LANGUAGES) d.addOption(l.code, l.label);
+        d.setValue(ocrLanguageOf(s.ocrLanguage)).onChange(async (v) => {
+          s.ocrLanguage = ocrLanguageOf(v);
+          await save();
+        });
+      });
 
     new Setting(containerEl).setName("PISTE (piste.gouv.fr)").setHeading();
     containerEl.createEl("p", {

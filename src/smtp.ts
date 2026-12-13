@@ -140,6 +140,9 @@ async function deliver(plugin: EActesPlugin, file: TFile, mail: OutgoingMail, fr
     html: markdownToHtml(mail.message),
     attachments,
     messageId,
+    // réponse : rattachée au fil de discussion du courriel d'origine
+    inReplyTo: mail.inReplyTo || undefined,
+    references: mail.inReplyTo || undefined,
     date: sentAt,
   })
     .compile()
@@ -225,6 +228,7 @@ class SendPreviewModal extends Modal {
     row("Cc", mail.cc.join(", "));
     row("Objet", mail.subject);
     row("Message-ID", this.messageId);
+    row("En réponse à", mail.inReplyTo);
 
     for (const w of mail.warnings) contentEl.createDiv({ cls: "lcm-mail-warning", text: `⚠ ${w}` });
 

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { autoOcrFile, hasBody, ocrErrorMessage, ocrSupported, replaceBody } from "../src/ocr";
+import { autoOcrFile, hasBody, ocrErrorMessage, ocrLanguageOf, ocrSupported, replaceBody } from "../src/ocr";
 
-test("OCR : formats acceptés par l'API (PDF, DOCX, images), pas les résultats d'OCR ni les tableurs", () => {
-  for (const n of ["a.pdf", "b.PDF", "c.docx", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
-  for (const n of ["scan.ocr.json", "x.xlsx", "y.doc", "z.heic", "original.eml", "sans-extension"]) assert.ok(!ocrSupported(n), n);
+test("OCR : formats acceptés par l'API (PDF, Word .doc / .docx, images), pas les résultats d'OCR ni les tableurs", () => {
+  for (const n of ["a.pdf", "b.PDF", "c.docx", "c2.doc", "c3.DOC", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
+  for (const n of ["scan.ocr.json", "x.xlsx", "y.odt", "y2.docm", "z.heic", "original.eml", "sans-extension"]) assert.ok(!ocrSupported(n), n);
 });
 
 test("OCR : corps remplacé, propriétés conservées", () => {
@@ -39,4 +39,17 @@ test("OCR automatique : fichier principal s'il est accepté, sinon le premier fi
   assert.equal(autoOcrFile(files, "P/a.xlsx")?.name, "b.jpg"); // principal non accepté
   assert.equal(autoOcrFile(files, null)?.name, "b.jpg");
   assert.equal(autoOcrFile([f("a.xlsx"), f("x.ocr.json")], null), null);
+});
+
+test("OCR : langue du document, « fr » à défaut", () => {
+  assert.equal(ocrLanguageOf("fr"), "fr");
+  assert.equal(ocrLanguageOf("nl"), "nl");
+  for (const v of [undefined, null, "", "FR", "zh", 3]) assert.equal(ocrLanguageOf(v), "fr", String(v));
+});
+
+test("OCR automatique : choix du fichier avec un filtre (courriels convertis localement)", () => {
+  const files = [{ path: "p/a.pdf", name: "a.pdf" }, { path: "p/m.eml", name: "m.eml" }];
+  assert.equal(autoOcrFile(files, "p/m.eml", () => true)?.name, "m.eml");
+  assert.equal(autoOcrFile(files, "p/m.eml")?.name, "a.pdf"); // par défaut : formats du service seulement
+  assert.equal(autoOcrFile(files, null, (f) => f.name.endsWith(".eml"))?.name, "m.eml");
 });

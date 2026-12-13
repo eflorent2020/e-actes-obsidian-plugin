@@ -55,13 +55,23 @@ function inline(s: string): string {
     .replace(/(^|\W)_([^_\s][^_]*)_(?=\W|$)/g, "$1<i>$2</i>");
 }
 
-/** Minimal Markdown → HTML for an email body (paragraphs, line breaks, lists, bold, italic). */
+/** Minimal Markdown → HTML for an email body (paragraphs, line breaks, lists, bold, italic, citation « > »). */
 export function markdownToHtml(md: string): string {
+  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${blocksToHtml(md)}</div>`;
+}
+
+const QUOTE_STYLE = "margin:0 0 1em 0;padding:0 0 0 1em;border-left:2px solid #999;color:#444";
+
+function blocksToHtml(md: string): string {
   const blocks = md.replace(/\r\n/g, "\n").trim().split(/\n\s*\n/);
   const out: string[] = [];
   for (const block of blocks) {
     const lines = block.split("\n");
-    if (lines.every((l) => /^\s*[-*]\s+/.test(l))) {
+    if (lines.every((l) => /^\s*>/.test(l))) {
+      // citation (réponse) : « > » retiré, échappements de l'import (\#, \---) annulés, contenu rendu à l'intérieur
+      const inner = lines.map((l) => l.replace(/^\s*> ?/, "").replace(/^(\s*)\\(#|---|===|\*\*\*)/, "$1$2")).join("\n");
+      out.push(`<blockquote style="${QUOTE_STYLE}">${blocksToHtml(inner)}</blockquote>`);
+    } else if (lines.every((l) => /^\s*[-*]\s+/.test(l))) {
       out.push("<ul>" + lines.map((l) => `<li>${inline(l.replace(/^\s*[-*]\s+/, ""))}</li>`).join("") + "</ul>");
     } else if (lines.every((l) => /^\s*\d+[.)]\s+/.test(l))) {
       out.push("<ol>" + lines.map((l) => `<li>${inline(l.replace(/^\s*\d+[.)]\s+/, ""))}</li>`).join("") + "</ol>");
@@ -69,7 +79,7 @@ export function markdownToHtml(md: string): string {
       out.push(`<p style="margin:0 0 1em 0">${lines.map(inline).join("<br>")}</p>`);
     }
   }
-  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${out.join("\n")}</div>`;
+  return out.join("\n");
 }
 
 /** Taille lisible : « 12 Ko », « 3.4 Mo ». (fonction pure, testée) */
@@ -232,6 +242,12 @@ export interface ScriptResult {
   message?: string;
   /** prepare : brouillon resté dans le dossier « à envoyer » (fenêtre fermée sans envoi). */
   kept?: boolean;
+  /**
+   * prepare d'une réponse : rattachement au fil de discussion. outlook = réponse Outlook au courriel retrouvé dans la
+   * messagerie ; msg = réponse au courriel ouvert depuis son original.msg ; headers = nouveau message avec les en-têtes
+   * In-Reply-To / References seulement ; none = pas de rattachement possible.
+   */
+  threaded?: "outlook" | "msg" | "headers" | "none";
   results?: ScriptResult[];
 }
 
@@ -328,6 +344,32 @@ export interface OutgoingMail {
   warnings: string[];
   /** Section Objet ou Message introuvable : la note peut être réparée (repairOutgoing). */
   repairable: boolean;
+  /** Réponse : Message-ID du courriel d'origine (`en_reponse_a` → sa propriété `message_id`), sinon "". */
+  inReplyTo: string;
+  /** Réponse : message d'origine enregistré par Outlook (`original.msg` du courriel d'origine), sinon null. */
+  replyMsg: TFile | null;
+}
+
+/** Copie Outlook du courriel d'origine : `original.msg` de son dossier (sinon `original (2).msg`…), ou null. */
+function originalMsgOf(note: TFile | null): TFile | null {
+  const files = (note?.parent?.children ?? []).filter((c): c is TFile => c instanceof TFile && c.extension.toLowerCase() === "msg" && isOriginalMessage(c.name));
+  return files.sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name))[0] ?? null;
+}
+
+/**
+ * Message sans la citation finale de la réponse (« Le …, X a écrit : » + lignes « > ») : avec Outlook, la réponse est
+ * créée par Outlook lui-même, qui ajoute sa propre citation du message d'origine. (fonction pure, testée)
+ */
+export function stripTrailingQuote(message: string): string {
+  const lines = message.replace(/\r\n/g, "\n").split("\n");
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1].trim()) end--;
+  const last = end;
+  while (end > 0 && /^\s*>/.test(lines[end - 1])) end--;
+  if (end === last) return message; // pas de citation à la fin
+  while (end > 0 && !lines[end - 1].trim()) end--;
+  if (end > 0 && /(a|avons|ont) écrit\s*:\s*$/i.test(lines[end - 1])) end--;
+  return lines.slice(0, end).join("\n").trimEnd();
 }
 
 /** Lit et vérifie un courriel sortant (adresses tirées des fiches, pièces jointes = fichiers du dossier de la correspondance). */
@@ -377,7 +419,12 @@ export async function collectOutgoing(app: App, file: TFile): Promise<OutgoingMa
   const hasMessage = hasMessageSection(content);
   if (!hasMessage) errors.push("Section « ## Message » introuvable dans la note : rien n'est envoyé (jamais la note entière).");
   else if (!message) errors.push("Message vide (section « ## Message »).");
-  return { to, cc, subject, message, attachments, totalBytes, errors, warnings, repairable: !subj.found || !hasMessage };
+  // réponse : Message-ID du courriel d'origine (fil de discussion, en-têtes In-Reply-To / References)
+  const origin = linkPath(String(fm.en_reponse_a ?? "")) ?? "";
+  const originNote = origin ? app.metadataCache.getFirstLinkpathDest(origin, file.path) : null;
+  const inReplyTo = originNote ? String(app.metadataCache.getFileCache(originNote)?.frontmatter?.message_id ?? "").trim() : "";
+  const replyMsg = originalMsgOf(originNote);
+  return { to, cc, subject, message, attachments, totalBytes, errors, warnings, repairable: !subj.found || !hasMessage, inReplyTo, replyMsg };
 }
 
 /** Liens `pieces_jointes` écrits dans la note : ce qui part avec le message. */
@@ -411,6 +458,7 @@ export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promi
   });
 
   const msgDir = absPath(app, sentCopyDir(file));
+  const isReply = !!(mail.inReplyTo || mail.replyMsg);
   pending.add(file.path);
   new Notice("Outlook : le message est prêt. Relis-le, puis clique sur Envoyer dans Outlook.", 10000);
   plugin.refreshMailStatus();
@@ -421,6 +469,17 @@ export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promi
     cc,
     subject,
     html: markdownToHtml(message),
+    // réponse : le script rattache le message au fil de discussion (vraie réponse Outlook au courriel d'origine,
+    // retrouvé par son Message-ID ou ouvert depuis son original.msg ; sinon en-têtes In-Reply-To / References)
+    reply: isReply
+        ? {
+            messageId: mail.inReplyTo,
+            msgPath: mail.replyMsg ? absPath(app, mail.replyMsg.path) : "",
+            importFolder: settings.importFolder,
+            doneSubfolder: settings.importDoneSubfolder,
+            htmlNoQuote: markdownToHtml(stripTrailingQuote(message)),
+          }
+        : null,
     attachments,
     msgDir,
     msgName: `${ORIGINAL_MESSAGE}.msg`,
@@ -429,6 +488,10 @@ export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promi
   });
   pending.delete(file.path);
   plugin.refreshMailStatus();
+  if (isReply) {
+    await plugin.log("info", "envoi outlook", `${file.path} : réponse rattachée au fil (${res.threaded ?? "?"})`);
+    if (res.threaded === "none") new Notice("Courriel d'origine introuvable dans Outlook (ni son Message-ID ni son original.msg) : la réponse n'est pas rattachée au fil de discussion.", 10000);
+  }
   await handleResult(plugin, file, res);
 }
 
@@ -641,14 +704,69 @@ export async function copyPiecesInto(app: App, notePaths: string[], dir: string)
   return { copies, missing };
 }
 
+// ------------------------------------------------------------------ fichiers de l'ordinateur joints à un courriel
+
+/** Nom de fichier libre dans `dir` : « nom.pdf », sinon « nom (2).pdf »… (`exists` : chemin déjà pris). (fonction pure, testée) */
+export function freeFileName(dir: string, name: string, exists: (path: string) => boolean): string {
+  const clean = sanitizeFileName(name) || "fichier";
+  const dot = clean.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [clean.slice(0, dot), clean.slice(dot)] : [clean, ""];
+  let target = normalizePath(`${dir}/${clean}`);
+  for (let i = 2; exists(target); i++) target = normalizePath(`${dir}/${base} (${i})${ext}`);
+  return target;
+}
+
+/**
+ * Fichiers choisis sur l'ordinateur : puces (× pour retirer) + bouton « Depuis l'ordinateur… » (sélecteur de fichiers
+ * du système, plusieurs possibles). `files` est modifié sur place ; `rerender` redessine la fenêtre.
+ */
+export function localFileChips(el: HTMLElement, files: File[], rerender: () => void, label = "Fichiers de l'ordinateur"): void {
+  const set = new Setting(el).setName(label).setDesc(files.length ? "" : "Copiés dans le dossier du courriel (l'original reste sur l'ordinateur).");
+  const chips = set.descEl.createDiv({ cls: "lcm-chips" });
+  for (const f of files) {
+    const chip = chips.createSpan({ cls: "lcm-chip", text: `${f.name} (${formatSize(f.size)})` });
+    chip.createSpan({ cls: "lcm-chip-x", text: "×" }).onclick = () => {
+      files.splice(files.indexOf(f), 1);
+      rerender();
+    };
+  }
+  set.addButton((b) =>
+    b
+      .setButtonText("Depuis l'ordinateur…")
+      .setIcon("upload")
+      .onClick(() => {
+        const input = createEl("input", { attr: { type: "file", multiple: "" } });
+        input.onchange = () => {
+          for (const f of Array.from(input.files ?? [])) if (!files.some((x) => x.name === f.name && x.size === f.size)) files.push(f);
+          rerender();
+        };
+        input.click();
+      })
+  );
+}
+
+/** Copie les fichiers de l'ordinateur dans `dir` (noms uniques). */
+export async function copyLocalFilesInto(app: App, files: File[], dir: string): Promise<TFile[]> {
+  const out: TFile[] = [];
+  for (const f of files) {
+    const target = freeFileName(dir, f.name, (p) => !!app.vault.getAbstractFileByPath(p));
+    out.push(await app.vault.createBinary(target, await f.arrayBuffer()));
+  }
+  return out;
+}
+
 /** Courriel sortant non envoyé, dossier-correspondance d'une affaire : on peut y joindre des pièces. */
 export function canAttachPieces(plugin: EActesPlugin, file: TFile | null): file is TFile {
   return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && isFolderNote(file) && !!caseOfPath(file.path, plugin.settings);
 }
 
-/** « Ajouter une pièce jointe… » : pièces du dossier copiées dans le dossier du courriel, `pieces_jointes` mis à jour. */
+/**
+ * « Ajouter une pièce jointe… » : pièces du dossier et/ou fichiers de l'ordinateur copiés dans le dossier du courriel,
+ * `pieces_jointes` mis à jour.
+ */
 export class AttachPiecesModal extends Modal {
   private selected: string[] = [];
+  private local: File[] = [];
 
   constructor(private plugin: EActesPlugin, private note: TFile) {
     super(plugin.app);
@@ -664,14 +782,17 @@ export class AttachPiecesModal extends Modal {
     el.empty();
     const caseFolder = caseOfPath(this.note.path, this.plugin.settings) ?? "";
     pieceChips(el, this.app, this.plugin.settings, caseFolder, this.selected, () => this.render());
+    localFileChips(el, this.local, () => this.render());
     new Setting(el).addButton((b) =>
       b
         .setButtonText("Joindre")
         .setCta()
-        .setDisabled(!this.selected.length)
+        .setDisabled(!this.selected.length && !this.local.length)
         .onClick(async () => {
           b.setDisabled(true);
-          const { copies, missing } = await copyPiecesInto(this.app, this.selected, this.note.parent?.path ?? "");
+          const dir = this.note.parent?.path ?? "";
+          const { copies, missing } = await copyPiecesInto(this.app, this.selected, dir);
+          copies.push(...(await copyLocalFilesInto(this.app, this.local, dir)));
           await this.app.fileManager.processFrontMatter(this.note, (f: Record<string, unknown>) => (f.pieces_jointes = attachmentLinks(folderAttachments(this.note))));
           this.close();
           if (copies.length) {
@@ -691,6 +812,23 @@ export class AttachPiecesModal extends Modal {
   }
 }
 
+/** Réponse à un courriel : fenêtre « Nouveau courriel » pré-remplie (src/reply.ts). */
+export interface ReplyDraft {
+  /** Note du courriel d'origine (lien `en_reponse_a`). */
+  source: TFile;
+  to: string[];
+  cc: string[];
+  objet: string;
+  /** Message d'origine cité (« Le …, X a écrit : » + lignes « > »), placé sous la formule finale. */
+  quote: string;
+  /** Chemin de la note d'acte du courriel d'origine, repris. */
+  acte: string | null;
+  /** Lien `procedure` du courriel d'origine, repris tel quel ("" si aucun). */
+  procedure: string;
+  /** Message-ID d'origine (information : l'envoi SMTP le relit via `en_reponse_a`). */
+  inReplyTo: string;
+}
+
 export class NewMailModal extends Modal {
   private caseFolder: string | null;
   private acte: string | null = null;
@@ -699,12 +837,19 @@ export class NewMailModal extends Modal {
   private objet = "";
   /** Notes `_Piece.md` des pièces du dossier à joindre (leur fichier principal est copié dans la correspondance). */
   private pieces: string[] = [];
+  /** Fichiers choisis sur l'ordinateur (copiés dans le dossier de la correspondance à la création). */
+  private local: File[] = [];
   private people: Person[] = [];
   private body!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, caseFolder: string | null, private support: OutgoingSupport = "email") {
+  constructor(private plugin: EActesPlugin, caseFolder: string | null, private support: OutgoingSupport = "email", private reply: ReplyDraft | null = null) {
     super(plugin.app);
     this.caseFolder = caseFolder;
+    if (reply) {
+      this.to = [...reply.to];
+      this.cc = [...reply.cc];
+      this.acte = reply.acte;
+    }
   }
 
   private get postal(): boolean {
@@ -717,9 +862,9 @@ export class NewMailModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText(this.postal ? "Nouveau courrier sortant" : "Nouveau courriel sortant");
+    this.titleEl.setText(this.reply ? `Répondre à « ${this.reply.source.parent?.name ?? this.reply.source.basename} »` : this.postal ? "Nouveau courrier sortant" : "Nouveau courriel sortant");
     this.people = listPeople(this.plugin);
-    this.objet = this.defaultSubject();
+    this.objet = this.reply?.objet ?? this.defaultSubject();
     this.body = this.contentEl.createDiv({ cls: "lcm-mail" });
     this.render();
   }
@@ -771,6 +916,8 @@ export class NewMailModal extends Modal {
     });
 
     if (this.caseFolder && !this.postal) pieceChips(el, this.app, this.plugin.settings, this.caseFolder, this.pieces, () => this.render());
+    localFileChips(el, this.local, () => this.render(), this.postal ? "Annexes de l'ordinateur" : "Fichiers de l'ordinateur");
+    if (this.reply?.quote) el.createDiv({ cls: "lcm-muted", text: "Le message d'origine est cité sous la formule finale (section « ## Message »)." });
 
     el.createDiv({
       cls: "lcm-muted",
@@ -858,6 +1005,9 @@ export class NewMailModal extends Modal {
       "type: correspondance",
       `dossier: ${caseLinkFull(this.caseFolder)}`, // numéro + nom
       ...(this.acte ? [`acte: "[[${this.acte}|${this.acte.split("/").pop()?.replace(/\.md$/, "")}]]"`] : []),
+      // réponse : procédure reprise (si même dossier), lien vers le courriel d'origine
+      ...(this.reply?.procedure && caseOfPath(this.reply.source.path, this.plugin.settings) === this.caseFolder ? [`procedure: ${q(this.reply.procedure)}`] : []),
+      ...(this.reply ? [`en_reponse_a: ${q(`[[${this.reply.source.path}|${this.reply.source.parent?.name ?? this.reply.source.basename}]]`)}`] : []),
       `support: ${this.support}`,
       "sens: sortant",
       ...(this.postal ? [] : ["envoye: false"]), // suivi d'envoi Outlook : courriel seulement
@@ -883,6 +1033,7 @@ export class NewMailModal extends Modal {
       "",
       closing,
       "",
+      ...(this.reply?.quote ? [this.reply.quote, ""] : []),
     ].join("\n");
 
     // une correspondance = un dossier (Correspondance/<date> Courriel à <qui>/) avec sa note _Correspondance.md
@@ -892,8 +1043,9 @@ export class NewMailModal extends Modal {
     for (let i = 2; this.app.vault.getAbstractFileByPath(dir); i++) dir = normalizePath(`${corr}/${wanted} (${i})`);
     await ensureFolder(this.app, dir);
     const file = await this.app.vault.create(`${dir}/${CORRESPONDANCE_FOLDER_NOTE}`, content);
-    if (this.pieces.length) {
+    if (this.pieces.length || this.local.length) {
       const { copies, missing } = await copyPiecesInto(this.app, this.pieces, dir);
+      copies.push(...(await copyLocalFilesInto(this.app, this.local, dir)));
       if (copies.length) await this.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => (f.pieces_jointes = attachmentLinks(copies)));
       if (missing.length) new Notice(`Pièce sans fichier, non jointe : ${missing.join(", ")}`, 10000);
     }

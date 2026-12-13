@@ -3,6 +3,7 @@ import { isActive } from "../agenda";
 import { importMails, mailImportAvailable } from "../import";
 import { resolveBundle, startClassement } from "../classer";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
+import { openReply, replyTarget } from "../reply";
 import { AttachPiecesModal, canAttachPieces, NewMailModal, checkSent, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { NewCaseModal } from "../dossier";
 import { FixLinksModal } from "../checks";
@@ -106,6 +107,8 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return localOutlookEnabled(p) && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
     when("envoyer-courriel-smtp", "Envoyer le courriel (SMTP)…", () => { const f = active(); return canSendBySmtp(p, f) && f; }, (f) => void sendBySmtp(p, f)),
     when("joindre-pieces-courriel", "Ajouter une pièce jointe au courriel…", () => { const f = active(); return canAttachPieces(p, f) && f; }, (f) => new AttachPiecesModal(p, f).open()),
+    when("repondre-courriel", "Répondre au courriel…", () => replyTarget(p, active()), (f) => void openReply(p, f, false)),
+    when("repondre-tous-courriel", "Répondre à tous…", () => replyTarget(p, active()), (f) => void openReply(p, f, true)),
     when("verifier-envois-outlook", "Vérifier les envois Outlook", () => localOutlookEnabled(p), () => void checkSent(p, true)),
     // id historique conservé (raccourcis clavier) : Outlook ou IMAP selon les réglages
     when("importer-outlook", "Importer les courriels de la messagerie dans la boîte de réception", () => mailImportAvailable(p), () => void importMails(p)),

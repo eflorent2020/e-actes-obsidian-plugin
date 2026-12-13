@@ -21,6 +21,7 @@ import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
 import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
+import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 
 /**
@@ -80,6 +81,11 @@ function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   else if (localOutlookEnabled(plugin) && isOutgoingEmail(app, note) && !isSent(app, note))
     out.push(entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, note)));
   if (canAttachPieces(plugin, note)) out.push(entry("Ajouter une pièce jointe…", "paperclip", () => new AttachPiecesModal(plugin, note).open()));
+  const reply = replyTarget(plugin, note);
+  if (reply) {
+    out.push(entry("Répondre…", "reply", () => void openReply(plugin, reply, false)));
+    out.push(entry("Répondre à tous…", "reply-all", () => void openReply(plugin, reply, true)));
+  }
   return out;
 }
 

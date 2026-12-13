@@ -429,6 +429,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     cc: h("list", { optional: true }),
     objet: h("text"),
     pieces_jointes: h("list", { optional: true }),
+    en_reponse_a: h("link", { optional: true }), // facultatif : courriel d'origine (sa note _Correspondance) d'une réponse, posé par « Répondre »
     envoye: p("checkbox"),
     outlook_id: p("text"),
     outlook_prepare_le: p("text"),

@@ -410,12 +410,15 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
 
 1. Clic droit sur `Correspondance/` du dossier → **« Nouveau courriel sortant … »** : destinataires (fiches de
    `40 Personnes`), objet et, si besoin, **pièces jointes choisies parmi les pièces du dossier** (« + pièce du
-   dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte). Le plugin
+   dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte) **ou sur
+   l'ordinateur** (bouton « Depuis l'ordinateur… » : le fichier est copié dans le dossier du courriel). Le plugin
    crée le dossier `date Courriel à …` avec sa note `_Correspondance.md`.
 2. L'objet s'écrit sous **`## Objet`** (une ligne) et le texte sous **`## Message`** (seule partie envoyée ; une autre
    section ajoutée à la note reste interne). La propriété `objet` recopie l'objet toute seule (tableaux de bord). Pour joindre d'autres fichiers, **dépose-les dans le dossier** de la correspondance (glisser-déposer).
    Tant qu'il n'est pas envoyé, clic droit sur le courriel → **« Ajouter une pièce jointe… »** pour joindre d'autres
-   pièces du dossier. Un courriel pas encore envoyé apparaît **en orange** dans l'explorateur.
+   pièces du dossier ou des fichiers de l'ordinateur. Un courriel pas encore envoyé a aussi un bouton **Envoyer**
+   (icône d'avion en papier) en haut à droite de sa note : il ouvre l'aperçu SMTP ou prépare le message dans
+   Outlook, selon la messagerie choisie (rien ne part sans ton clic sur Envoyer). Un courriel pas encore envoyé apparaît **en orange** dans l'explorateur.
 
 Sous chaque note de correspondance, le plugin affiche un **aperçu des pièces jointes** du dossier (vignettes ;
 PDF : première page). Clic sur une vignette : le fichier s'ouvre dans un onglet. Clic sur « Pièces jointes » :
@@ -424,6 +427,17 @@ replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit 
    fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
 4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
    enregistrée dans le dossier (`original.msg`).
+
+**Répondre à un courriel.** Sur un courriel d'un dossier (reçu, ou déjà envoyé pour une relance), boutons
+**Répondre** / **Répondre à tous** en haut à droite de la note (aussi au clic droit sur le courriel, et Ctrl+P →
+« Répondre au courriel… »). La fenêtre du nouveau courriel s'ouvre pré-remplie : destinataire = l'expéditeur
+(« à tous » : les autres destinataires en Cc, sans le cabinet), objet « RE: … », acte et procédure repris ; le
+message d'origine est cité sous la formule finale. La réponse est un nouveau courriel sortant du dossier, avec le
+lien `en_reponse_a` vers le courriel d'origine. Elle se range dans le même fil de discussion, chez toi comme chez le
+destinataire : en SMTP par les en-têtes de réponse ; avec Outlook, « Préparer l'envoi dans Outlook » crée une
+**vraie réponse Outlook** au courriel d'origine (retrouvé dans la messagerie, sinon ouvert depuis son
+`original.msg`) : Outlook ajoute alors lui-même la citation du message d'origine, sous ta signature (celle de la
+note n'est pas reprise, pour ne pas citer deux fois). Si l'original est introuvable, un avertissement s'affiche.
 
 Un **courrier postal** (« Nouveau courrier sortant … ») est organisé de la même façon : un dossier, sa note, les
 annexes (ou le scan) déposées dedans.

@@ -172,3 +172,12 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-attachment-size { font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .lcm-send-preview .lcm-mail-warning { color: var(--color-orange); font-size: var(--font-ui-small); margin: 4px 0 8px; }
 .lcm-send-attachments-head { margin-top: 12px; cursor: default; }
+
+/* aperçu d'un courriel sous une note de pièce (src/ui/mail-preview.ts) */
+.lcm-mail-preview { margin: 2em 0 1em; padding-top: 0.75em; border-top: 1px solid var(--background-modifier-border); }
+.lcm-mail-preview-item + .lcm-mail-preview-item { margin-top: 1.25em; }
+.lcm-mail-preview-headers { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0.6em 0; font-size: var(--font-ui-small); }
+.lcm-mail-preview-label { color: var(--text-muted); font-size: var(--font-ui-small); }
+.lcm-mail-preview-value { overflow-wrap: anywhere; }
+.lcm-mail-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.75em 1em; border-radius: var(--radius-s); background: var(--background-secondary); font-size: var(--font-text-size); user-select: text; }
+.lcm-mail-preview-attachments { margin: 0.25em 0 0; font-size: var(--font-ui-small); }

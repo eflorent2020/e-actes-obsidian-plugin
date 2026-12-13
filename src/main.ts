@@ -58,7 +58,7 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
-    registerAutoOcr(this); // OCR de chaque nouvelle pièce si une clé d'API est renseignée (src/ocr.ts)
+    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
 
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)

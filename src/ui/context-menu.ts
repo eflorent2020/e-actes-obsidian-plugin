@@ -10,7 +10,7 @@ import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections }
  *    décidées par actions/file-menu.ts selon l'endroit cliqué) ;
  *  - masquage des entrées natives d'Obsidian (règle fixe) : restent la section du plugin, les entrées usuelles de
  *    KEPT_NATIVE (nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher dans
- *    l'explorateur / dans le dossier) et, DANS « 10 Dossiers » et « 00 A classer » (pas sur ces dossiers eux-mêmes),
+ *    l'explorateur / dans le dossier), tout le sous-menu « Copier le chemin » (COPY_PATH_SECTION) et, DANS « 10 Dossiers » et « 00 A classer » (pas sur ces dossiers eux-mêmes),
  *    l'entrée native « Supprimer » (keepsNativeDelete) ; les séparateurs ne
  *    sont jamais retirés ;
  *  - séparateurs : une fois le menu dessiné, exactement un séparateur (élément `.menu-separator` d'Obsidian) entre la
@@ -21,6 +21,13 @@ import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections }
 
 /** Section de notre propre menu : jamais masquée. */
 export const OWN_MENU_SECTION = "gestion-dossiers";
+
+/**
+ * Section native du sous-menu « Copier le chemin » (Obsidian 1.x : `setSectionSubmenu("info.copy", …)`) : ses entrées
+ * (« Copier l'URL Obsidian », chemin dans le coffre, chemin système…) sont gardées en entier, sinon le sous-menu,
+ * vide, disparaît.
+ */
+export const COPY_PATH_SECTION = "info.copy";
 
 const TITLE_CLS = "lcm-menu-title";
 const ITEM_CLS = "lcm-menu-item";
@@ -104,6 +111,7 @@ export function keepsNativeDelete(path: string, folders: { casesFolder: string; 
  */
 export function shouldHide(title: string, section: string | undefined, inCase = false): boolean {
   if (section === OWN_MENU_SECTION) return false;
+  if (section === COPY_PATH_SECTION || section?.startsWith(COPY_PATH_SECTION + ".")) return false;
   if (inCase && isNativeDelete(title)) return false;
   return !KEPT_NATIVE.has(norm(title));
 }
