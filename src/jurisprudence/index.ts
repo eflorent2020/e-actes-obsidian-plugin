@@ -5,7 +5,11 @@ import { renderFrontmatter } from "../schema";
 import { catalogueCodes, catalogueFileName, catalogueFiles, parseCatalogueLinks } from "../catalogues";
 import type { Tool } from "../mcp/protocol";
 import { tool } from "../mcp/tools";
-import { FICHE_ACTION, buildFiche, fetchDecision, ficheMarkdownLink, isDecisionId, resolveDecisionId } from "./fiche";
+import { FICHE_ACTION, ficheMarkdownLink, isDecisionId, loadFiche, resolveSource } from "./fiche";
+import { caOf, cityOf, tjOf } from "./local";
+import * as jl from "../mcp/judilibre";
+import { fold } from "../references/parse";
+import { PROCEDURE_NOTE } from "../schema";
 
 /**
  * Fiches de jurisprudence du cabinet (catalogue « jurisprudence », 60 Documentation/Jurisprudence/) : une note par
@@ -26,14 +30,14 @@ export interface CreateResult {
   unknown: string[];
 }
 
-/** Crée la fiche de la décision `input` (id, pourvoi, ECLI, RG), ou renvoie celle qui existe déjà. */
+/** Crée la fiche de la décision `input` (id, pourvoi, ECLI, RG ; Conseil d'État : numéro ou CETATEXT), ou renvoie celle qui existe déjà. */
 export async function createFiche(plugin: EActesPlugin, input: string, matieres = "", commentaire = ""): Promise<CreateResult> {
   const { app, settings: s } = plugin;
   const client = plugin.droitMcp.client;
-  const id = await resolveDecisionId(client, input);
+  const { source, id } = await resolveSource(client, input);
   const existing = ficheOf(app, s.jurisprudenceFolder, id);
   if (existing) return { file: existing, created: false, unknown: [] };
-  const fiche = buildFiche(await fetchDecision(client, id), commentaire);
+  const fiche = await loadFiche(client, source, id, commentaire);
   const { links, unknown } = parseCatalogueLinks(matieres, s.matieresFolder, catalogueCodes(app, s.matieresFolder));
   const fm = renderFrontmatter("jurisprudence", { ...fiche.values, matieres: links, tags: [] });
   const file = await createUniqueFile(app, normalizePath(s.jurisprudenceFolder), catalogueFileName(fiche.code), `${fm}\n${fiche.body}`);
@@ -52,6 +56,7 @@ export function ficheLinkFor(plugin: EActesPlugin): (id: string) => string {
  * (ou trouve celle qui existe) et l'ouvre. Seul un identifiant Judilibre est accepté.
  */
 export function registerJurisprudence(plugin: EActesPlugin): void {
+  // identifiant Judilibre ou CETATEXT (Conseil d'État) seulement : un lien venu d'ailleurs ne peut rien faire d'autre
   plugin.registerObsidianProtocolHandler(FICHE_ACTION, async (params) => {
     if (!isDecisionId(params.id)) return void new Notice("Lien de fiche de jurisprudence invalide.");
     const notice = new Notice("Création de la fiche de jurisprudence…", 0);
@@ -83,7 +88,7 @@ export class NewJurisprudenceModal extends Modal {
     this.titleEl.setText("Nouvelle fiche de jurisprudence");
     new Setting(el)
       .setName("Décision")
-      .setDesc("Numéro de pourvoi (18-19.080), ECLI, RG de cour d'appel (21/01234) ou identifiant Judilibre.")
+      .setDesc("Numéro de pourvoi (18-19.080), ECLI, RG de cour d'appel (21/01234), identifiant Judilibre, ou décision du Conseil d'État (« CE 423456 », CETATEXT…).")
       .addText((t) => {
         t.onChange((v) => (this.input = v));
         window.setTimeout(() => t.inputEl.focus(), 0);
@@ -115,15 +120,46 @@ export class NewJurisprudenceModal extends Modal {
   }
 }
 
+/**
+ * Juridiction d'une procédure du coffre (`chemin` : la procédure, son _Procédure.md ou un fichier qu'elle contient)
+ * ou désignée par son nom (`juridiction` : fiche de 50 Juridictions, ou nom libre) → nom et ville.
+ */
+function juridictionOf(plugin: EActesPlugin, chemin?: string, juridiction?: string): { name: string; ville?: string } {
+  const { app, settings: s } = plugin;
+  const fmOf = (f: TFile) => app.metadataCache.getFileCache(f)?.frontmatter;
+  const courtNote = (text: string): TFile | null => {
+    const linked = app.metadataCache.getFirstLinkpathDest(text.replace(/^\[\[|\]\]$/g, "").split("|")[0], "");
+    if (linked) return linked;
+    return app.vault.getMarkdownFiles().find((f) => f.path.startsWith(`${normalizePath(s.courtsFolder)}/`) && fold(f.basename) === fold(text)) ?? null;
+  };
+  if (chemin) {
+    let f = app.vault.getAbstractFileByPath(normalizePath(chemin));
+    let proc: TFile | null = null;
+    for (let d = f instanceof TFile ? f.parent : f; d && d.path !== "/" && !proc; d = d.parent) {
+      const n = app.vault.getAbstractFileByPath(`${d.path}/${PROCEDURE_NOTE}`);
+      if (n instanceof TFile) proc = n;
+    }
+    if (!proc) throw new Error(`« ${chemin} » : aucune procédure (${PROCEDURE_NOTE}) trouvée.`);
+    const link = String(fmOf(proc)?.juridiction ?? "").trim();
+    if (!link) throw new Error("La procédure n'a pas de juridiction (propriété « juridiction »).");
+    f = courtNote(link);
+    const name = f instanceof TFile ? f.basename : link.replace(/^\[\[|\]\]$/g, "").split("|").pop()!;
+    return { name, ville: f instanceof TFile ? String(fmOf(f)?.ville ?? "") : undefined };
+  }
+  if (!juridiction?.trim()) throw new Error("Indiquer la procédure (chemin) ou la juridiction.");
+  const note = courtNote(juridiction);
+  return { name: note?.basename ?? juridiction, ville: note ? String(fmOf(note)?.ville ?? "") : undefined };
+}
+
 /** Outil MCP creer_fiche_jurisprudence. */
 export function jurisprudenceTools(plugin: EActesPlugin): Tool[] {
   return [
     tool<{ decision: string; matieres?: string; commentaire?: string }>(
       "creer_fiche_jurisprudence",
       "Créer une fiche de jurisprudence",
-      `Enregistre une décision de Judilibre comme fiche du cabinet dans ${plugin.settings.jurisprudenceFolder}/ (propriétés, sommaire, textes appliqués, texte intégral, lien), ou renvoie la fiche existante. À proposer pour une décision utile au cabinet ; les fiches se consultent ensuite sans appel à PISTE.`,
+      `Enregistre une décision (Judilibre, ou Conseil d'État via Légifrance) comme fiche du cabinet dans ${plugin.settings.jurisprudenceFolder}/ (propriétés, sommaire, textes appliqués, texte intégral, lien), ou renvoie la fiche existante. À proposer pour une décision utile au cabinet ; les fiches se consultent ensuite sans appel à PISTE.`,
       {
-        decision: { type: "string", required: true, description: "Identifiant Judilibre, numéro de pourvoi (18-19.080), ECLI ou RG de cour d'appel." },
+        decision: { type: "string", required: true, description: "Identifiant Judilibre, numéro de pourvoi (18-19.080), ECLI, RG de cour d'appel, ou Conseil d'État : « CE 423456 » ou identifiant CETATEXT…" },
         matieres: { type: "string", description: "Codes du catalogue des matières, séparés par des virgules." },
         commentaire: { type: "string", description: "Apport de la décision pour le cabinet (section « Notes du cabinet »), sans nom de client." },
       },
@@ -131,6 +167,25 @@ export function jurisprudenceTools(plugin: EActesPlugin): Tool[] {
         const r = await createFiche(plugin, a.decision, a.matieres ?? "", a.commentaire ?? "");
         const warn = r.unknown.length ? `\nMatières inconnues, ignorées : ${r.unknown.join(", ")}.` : "";
         return `${r.created ? "Fiche créée" : "Fiche déjà existante"} : ${r.file.path}${warn}`;
+      }
+    ),
+    tool<{ question: string; procedure?: string; juridiction?: string; date_debut?: string; taille?: number }>(
+      "jurisprudence_locale",
+      "Jurisprudence locale",
+      "Décisions de la cour d'appel et du tribunal judiciaire de la ville d'une procédure (ou d'une juridiction nommée) sur une question de droit : pratique locale des juges du fond. La procédure est lue dans le coffre ; seuls la juridiction (code Judilibre) et la question partent vers PISTE. Deux appels au plus (trois la première fois : liste des tribunaux). Question en mots-clés, sans nom ni fait du dossier.",
+      {
+        question: { type: "string", required: true, description: "Question de droit en mots-clés (ex. « prestation compensatoire durée du mariage »)." },
+        procedure: { type: "string", description: "Chemin de la procédure dans le coffre (son dossier ou _Procédure.md) : sa juridiction est utilisée." },
+        juridiction: { type: "string", description: "À défaut de procédure : nom de la fiche de juridiction (« JAF Lyon ») ou ville." },
+        date_debut: { type: "string", date: true },
+        taille: { type: "integer", minimum: 1, maximum: 20, description: "Décisions par juridiction (défaut 5)." },
+      },
+      async (a) => {
+        const j = juridictionOf(plugin, a.procedure, a.juridiction);
+        const ville = cityOf(j.name, j.ville);
+        const client = plugin.droitMcp.client;
+        const tj = tjOf(ville, await jl.tribunauxJudiciaires(client));
+        return jl.locale(client, { question: a.question, ville, ca: caOf(ville), tj, date_debut: a.date_debut, taille: a.taille });
       }
     ),
   ];

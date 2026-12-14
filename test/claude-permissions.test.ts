@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import { DEFAULT_SETTINGS } from "../src/settings";
+import { mergeDenyRules, sandboxDenyRules } from "../src/vault-init/claude-permissions";
+import { editorContent } from "../src/vault-init/agents";
+
+test("restriction Claudian : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
+  const rules = sandboxDenyRules({ ...DEFAULT_SETTINGS });
+  for (const f of ["00 A classer", "10 Dossiers", "20 Tableaux de bord", "30 Agenda Cabinet", "40 Personnes", "50 Juridictions", "70 Archives"]) {
+    assert.ok(rules.includes(`Read(./${f}/**)`), f);
+    assert.ok(rules.includes(`Edit(./${f}/**)`), f);
+  }
+  assert.ok(!rules.some((r) => r.includes("15 Bac à sable") || r.includes("60 Documentation")), "bac à sable et documentation accessibles");
+  for (const r of ["Read(./agenda.ics)", "Read(./.obsidian/**)", "Edit(./.obsidian/**)", "Read(./.git/**)", "Edit(./.git/**)"]) assert.ok(rules.includes(r), r);
+  for (const r of ["Bash", "WebFetch", "WebSearch"]) assert.ok(!rules.includes(r), `${r} permis (choix du cabinet)`);
+  assert.equal(new Set(rules).size, rules.length, "sans doublon");
+});
+
+test("restriction Claudian : règles du cabinet conservées, celles du plugin posées puis retirées proprement", () => {
+  const rules = ["Bash", "Read(./10 Dossiers/**)"];
+  const mine = JSON.stringify({ model: "opus", permissions: { allow: ["Read(./x)"], deny: ["Read(./secret)"] } });
+  const on = JSON.parse(mergeDenyRules(mine, rules, [])!);
+  assert.equal(on.model, "opus");
+  assert.deepEqual(on.permissions.allow, ["Read(./x)"]);
+  assert.deepEqual(on.permissions.deny, ["Read(./secret)", "Bash", "Read(./10 Dossiers/**)"]);
+  assert.equal(mergeDenyRules(JSON.stringify(on), rules, rules), null, "déjà en place : rien à écrire");
+  const off = JSON.parse(mergeDenyRules(JSON.stringify(on), [], rules)!);
+  assert.deepEqual(off.permissions.deny, ["Read(./secret)"], "seules les règles du plugin retirées");
+  const fresh = JSON.parse(mergeDenyRules(null, rules, [])!);
+  assert.deepEqual(fresh, { permissions: { deny: rules } });
+  assert.deepEqual(JSON.parse(mergeDenyRules(JSON.stringify(fresh), [], rules)!), {}, "fichier du plugin vidé");
+  assert.equal(mergeDenyRules(null, [], []), null, "désactivé sans fichier : rien créé");
+  const kept = JSON.parse(mergeDenyRules(JSON.stringify({ permissions: { deny: ["Bash"] } }), [], ["Bash"])!);
+  assert.deepEqual(kept, {}, "une règle identique à celle du plugin est retirée avec elle");
+  assert.throws(() => mergeDenyRules("[1]", rules, []), /pas un objet JSON/);
+  assert.throws(() => mergeDenyRules("{pas du json", rules, []));
+});
+
+test("restriction Claudian : section « Mode bac à sable » ajoutée à AGENTS.md seulement si active", () => {
+  assert.doesNotMatch(editorContent(false), /Mode bac à sable \(restriction active\)/);
+  const on = editorContent(true);
+  assert.match(on, /## Mode bac à sable \(restriction active\)/);
+  assert.match(on, /Interdit : utiliser Bash/);
+  assert.ok(on.startsWith(editorContent(false).trim()), "contenu de l'éditeur inchangé, section ajoutée à la fin");
+});
+
+test("restriction Claudian : activée par défaut pour un nouveau coffre", () => {
+  assert.equal(DEFAULT_SETTINGS.claudianSandboxOnly, true);
+});

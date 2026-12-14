@@ -92,6 +92,7 @@ test("vérification : cour d'appel filtrée par cour et date ; Conseil d'État v
   assert.deepEqual(v.map((x) => x.status), ["ok", "ok"]);
   for (const param of ["jurisdiction=ca", "location=ca_toulouse", "date_start=2023-10-20", "date_end=2023-10-20"]) assert.ok(f.seen[0].url.includes(param), param);
   assert.equal(v[1].url, "https://www.legifrance.gouv.fr/ceta/id/CETATEXT000041574412");
+  assert.equal(v[1].decisionId, "CETATEXT000041574412", "lien « créer la fiche » possible pour le Conseil d'État");
 });
 
 test("vérification : quota Légifrance dépassé (429) → articles suivants non vérifiés, Judilibre continue", async () => {
@@ -167,4 +168,26 @@ test("rapport : synthèse, tableaux par type (problèmes d'abord), barres échap
   assert.match(md, /## Jurisprudence\n[\s\S]*\| ❌ \| 18-19\.080 \| Aucune décision \|  \|/);
   assert.match(md, /\[!note\] Limites/);
   assert.match(renderReport([], { source: "s", date: "d", dateOrigin: "o", checkedAt: "c" }), /Aucune référence reconnue/);
+});
+
+import { delaiRow, renderDelaisReport, uniqueRefs } from "../src/references/delais-report";
+
+test("contrôle des délais : fondements du catalogue (formats réels), articles distincts, statut par délai", () => {
+  const D = (code: string, fondement: string) => ({ path: `60 Documentation/Délais/${code}.md`, code, libelle: `Délai ${code}`, fondement });
+  const delais = [D("appel", "Art. 538 CPC"), D("appel-2", "Art. 538 CPC"), D("ccl-intime", "Art. 909 CPC (À VÉRIFIER)"), D("vide", ""), D("libre", "À VÉRIFIER"), D("pourvoi", "Art. 612 CPC")];
+  const refs = uniqueRefs(delais);
+  assert.deepEqual(refs.map((r) => r.num), ["538", "909", "612"], "538 vérifié une seule fois");
+  const v = (num: string, status: "ok" | "error") => ({ ref: refs.find((r) => r.num === num)!, status, found: status === "ok" ? `Code de procédure civile, art. ${num} — vigueur` : undefined, notes: status === "error" ? ["Article introuvable."] : [], url: `https://l/${num}` });
+  const verdicts = [v("538", "ok"), v("909", "ok"), v("612", "error")];
+  const rows = delais.map((d) => delaiRow(d, verdicts));
+  assert.deepEqual(rows.map((r) => r.status), ["ok", "ok", "warn", "error", "warn", "error"]);
+  assert.match(rows[2].notes[0], /retirer la mention/);
+  assert.match(rows[3].notes[0], /Fondement absent/);
+  assert.match(rows[4].notes[0], /Aucun article de code reconnu/);
+  const md = renderDelaisReport(rows, { date: "2026-12-15", checkedAt: "c", articles: refs.length });
+  assert.match(md, /6 délai\(s\), 3 article\(s\) distinct\(s\)/);
+  assert.match(md, /\*\*✅ 2 · ⚠️ 2 · ❌ 2\*\*/);
+  const lines = md.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("|  |"));
+  assert.ok(lines[0].startsWith("| ❌"), "problèmes d'abord");
+  assert.match(md, /\| ✅ \| \[\[60 Documentation\/Délais\/appel\\\|appel\]\] — Délai appel \| Art\. 538 CPC \| ✅ art\. 538 : Code de procédure civile, art\. 538 — vigueur \| \[art\. 538\]\(https:\/\/l\/538\) \|/);
 });

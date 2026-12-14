@@ -1,6 +1,7 @@
 import { App, normalizePath } from "obsidian";
 import editorAgents from "./templates/AGENTS.md";
 import claudeNote from "./templates/CLAUDE.md";
+import sandboxSection from "./templates/AGENTS-bac-a-sable.md";
 
 /**
  * Instructions des assistants à la racine du coffre : `AGENTS.md` (contenu de l'ÉDITEUR, fourni par le plugin dans
@@ -55,13 +56,18 @@ const LABELS: Record<AgentsAction, string> = {
 };
 
 /** Crée ou met à jour AGENTS.md et crée CLAUDE.md s'il manque. Jamais d'exception. */
-export async function ensureAgents(app: App, pluginDir: string): Promise<{ changed: string[]; failed: string[] }> {
+/** Contenu de l'éditeur, avec la section « Mode bac à sable » si la restriction de Claudian est active. (fonction pure, testée) */
+export function editorContent(sandboxOnly: boolean): string {
+  return sandboxOnly ? `${editorAgents.trim()}\n\n${sandboxSection.trim()}\n` : editorAgents;
+}
+
+export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = false): Promise<{ changed: string[]; failed: string[] }> {
   const changed: string[] = [];
   const failed: string[] = [];
   try {
     const path = "AGENTS.md";
     const exists = await app.vault.adapter.exists(path);
-    const r = mergeAgents(exists ? await app.vault.adapter.read(path) : null, editorAgents);
+    const r = mergeAgents(exists ? await app.vault.adapter.read(path) : null, editorContent(sandboxOnly));
     if (r.previous !== undefined) await app.vault.adapter.write(normalizePath(`${pluginDir}/AGENTS.precedent.md`), r.previous);
     if (r.action !== "inchange") {
       await app.vault.adapter.write(path, r.content);

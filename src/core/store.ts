@@ -16,9 +16,11 @@ export interface PluginState {
   mailFoldersSignature: string;
   /** Jeton d'accès au serveur MCP du plugin (aléatoire, créé au premier démarrage ; recopié dans .mcp.json ; src/mcp/). */
   mcpToken: string;
+  /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
+  claudeRules: string[];
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "" };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [] };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -46,6 +48,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     mailFoldersSignature: str(st.mailFoldersSignature),
     // rangé dans les réglages par la première version du serveur MCP : repris pour garder .mcp.json inchangé
     mcpToken: str(pick("mcpToken")),
+    claudeRules: Array.isArray(st.claudeRules) ? st.claudeRules.filter((x): x is string => typeof x === "string") : [],
   };
 }
 

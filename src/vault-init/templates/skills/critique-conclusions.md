@@ -36,7 +36,8 @@ Pour chaque moyen important (pas tous : les plus décisifs) :
 1. cherche d'abord dans les fiches du cabinet, `60 Documentation/Jurisprudence/` (sans appel à PISTE) ;
 2. `jurisprudence_question` : la question de droit en mots-clés (notions, jamais de noms), avec la chambre si elle est évidente ;
 3. `judilibre_citant_article` pour le texte qui fonde le moyen (publication `b` pour commencer) : interprétation actuelle du texte ;
-4. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
+4. devant une juridiction du fond, `jurisprudence_locale` avec le chemin de la procédure : pratique de la cour d'appel et du tribunal de la ville (couverture de Judilibre encore récente pour ces juridictions) ;
+5. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
 
 Pour chaque décision retenue, indique : la référence et l'identifiant (n° de pourvoi), la solution (cassation / rejet), la publication (Bulletin ou inédit), sa date, et ce qu'elle apporte au moyen. Signale une décision plus récente qui contredit une décision citée.
 Budget : une dizaine d'appels PISTE au plus pour une critique ; après une erreur 429 (quota), n'insiste pas et signale ce qui n'a pas pu être vérifié. Propose `creer_fiche_jurisprudence` pour une décision utile au cabinet.

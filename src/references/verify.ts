@@ -20,7 +20,7 @@ export interface Verdict {
   /** Écarts et remarques (chambre, date, abrogation…). */
   notes: string[];
   url?: string;
-  /** Identifiant Judilibre de la décision trouvée : fiche de jurisprudence (src/jurisprudence/). */
+  /** Identifiant de la décision trouvée (Judilibre, ou CETATEXT du Conseil d'État) : fiche de jurisprudence (src/jurisprudence/). */
   decisionId?: string;
 }
 
@@ -110,7 +110,7 @@ async function verifyConseilEtat(client: PisteClient, ref: DecisionRef): Promise
   const res = (r.results ?? []).find((x) => (x.titles?.[0]?.title ?? "").includes(ref.number!));
   if (!res) return { ref, status: "warn", notes: ["Aucune décision du Conseil d'État avec ce numéro dans Légifrance."] };
   const t = res.titles?.[0] ?? {};
-  return { ref, status: "ok", found: t.title, notes: [], url: t.id ? lf.legifranceUrl(t.id) : undefined };
+  return { ref, status: "ok", found: t.title, notes: [], url: t.id ? lf.legifranceUrl(t.id) : undefined, decisionId: t.id };
 }
 
 /** API interrogée pour une référence (quotas distincts). */

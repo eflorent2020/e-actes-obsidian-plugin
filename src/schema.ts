@@ -526,6 +526,8 @@ export const PIECES_DIR = "Pièces";
 export const ACTES_DIR = "Actes";
 
 /** Notes du dossier d'acte (Actes/<acte>/), au nom fixe (comme _Dossier.md, _Procédure.md, _Piece.md). */
+/** Note d'une procédure (Procédures/<procédure>/), au nom fixe. */
+export const PROCEDURE_NOTE = "_Procédure.md";
 export const ACTE_NOTE = "_Acte.md"; // propriétés de l'acte + contenu (sans pieces, sans ## Pièces ni ## Correspondance)
 export const BORDEREAU_NOTE = "Bordereau des pièces.md"; // type bordereau : pieces + tableau numéroté (créé vide)
 export const CORRESPONDANCE_NOTE = "Correspondances.md"; // note libre : base des correspondances pointant vers _Acte.md (pas de titre : le nom de la note suffit)

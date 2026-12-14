@@ -97,6 +97,22 @@ e-actes.app vous propose d'utiliser le plugin **Claudian** assistant AI. Vous ut
   en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
   bouton ouvre sa page dans la boutique.
 
+### Restreindre Claudian au bac à sable
+
+Réglages → e-actes.app → section **Claudian** → **« Restreindre Claudian au bac à sable »**, **activé par défaut**.
+Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand il est activé :
+
+- Claudian ne peut plus **lire ni modifier** que `15 Bac à sable/` (copies anonymisées) et `60 Documentation/` ; tout
+  le reste (`10 Dossiers`, `00 A classer`, agenda, personnes, juridictions, archives, réglages d'Obsidian dont les
+  mots de passe) lui est refusé. C'est Claude Code qui applique ce refus (règles du fichier `.claude/settings.json` du
+  coffre ; vos propres règles y sont conservées, et celles du plugin retirées si vous désactivez le réglage).
+- Une section « Mode bac à sable » est ajoutée à `AGENTS.md` : l'assistant y apprend la restriction et **l'interdiction
+  d'utiliser Bash pour lire ailleurs**.
+- **Limites** : Bash, la recherche web et WebFetch restent permis. L'interdiction de lire par Bash est une consigne,
+  pas une barrière : un assistant qui ne la respecterait pas pourrait lire un dossier avec une commande. De même, une
+  commande tapée par **vous** avec `!` dans Claudian (si Claudian le propose) s'exécute sans ces règles. Pour
+  travailler sur un dossier, anonymisez-le (clic droit → « Anonymiser ») et donnez la copie à Claudian.
+
 ## Templater (plugin requis)
 
 e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
@@ -359,6 +375,13 @@ C'est **toujours toi** qui confirmes : l'assistant de code ne retire jamais ce m
 Le plugin **importe** tes courriels dans le coffre et **prépare** tes envois. Il n'envoie jamais rien lui-même :
 c'est toujours toi qui cliques sur Envoyer.
 
+**Depuis un acte** : clic droit sur l'acte → **« Nouvelle correspondance … »** (aussi Ctrl+P → « Nouvelle
+correspondance pour l'acte… »). La correspondance est rattachée à l'acte (elle apparaît dans sa section
+« Correspondance ») et à sa procédure ; l'objet est pré-rempli (dossier, RG de la procédure, nom de l'acte). Choisis
+**courriel** ou **courrier postal**, et coche **« Joindre le fichier de l'acte »** pour copier son PDF dans le dossier
+de la correspondance (l'acte n'est pas modifié). Des pièces du dossier et des fichiers de l'ordinateur peuvent être
+ajoutés comme d'habitude.
+
 ### Choisir sa messagerie
 
 Paramètres → e-actes.app → **Courriels → Messagerie** :
@@ -616,11 +639,27 @@ appliqués, un lien vers le site de la Cour de cassation, une section **Notes du
 intégral (replié). La vue `Jurisprudence.base` les liste, les plus récentes d'abord.
 
 - **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P),
-  puis le numéro de pourvoi (`18-19.080`), l'ECLI, le RG d'une cour d'appel (`21/01234`) ou l'identifiant Judilibre,
+  puis le numéro de pourvoi (`18-19.080`), l'ECLI, le RG d'une cour d'appel (`21/01234`), l'identifiant Judilibre,
+  ou pour le **Conseil d'État** son numéro (`CE 423456`, la décision est lue dans Légifrance),
   et éventuellement les matières. Claudian peut aussi en créer une (« enregistre cet arrêt dans nos fiches »), ou
   un clic sur « créer la fiche » dans un rapport de vérification des références.
 - Une décision qui a déjà sa fiche n'est pas recréée : la fiche existante s'ouvre.
 - L'assistant consulte ces fiches **avant** d'interroger Judilibre : sans quota, et avec vos notes.
+
+### Contrôler les fondements du catalogue des délais
+
+Clic droit sur `60 Documentation/Délais` → **« Contrôler les fondements (Légifrance) … »** (ou Ctrl+P → « Contrôler
+les fondements du catalogue des délais »). Les articles cités dans la propriété `fondement` de chaque délai
+(« Art. 538 CPC ») sont vérifiés dans leur version **en vigueur aujourd'hui** ; chaque article n'est interrogé qu'une
+fois. Le rapport `AAAA-MM-JJ Contrôle des fondements des délais` est créé dans `60 Documentation` :
+
+- ❌ fondement absent, ou article introuvable ;
+- ⚠️ article abrogé ou modifié, fondement non reconnu (texte libre), ou délai encore marqué « À VÉRIFIER » (si ses
+  articles sont en vigueur, le rapport invite à retirer la mention après avoir contrôlé la durée et le point de départ) ;
+- ✅ articles en vigueur.
+
+Les notes de délais ne sont jamais modifiées par ce contrôle : c'est à vous de corriger le catalogue. Le contrôle ne
+vérifie pas la durée du délai : relire le texte (lien) après une réforme.
 
 ### Critiquer des conclusions avec Claudian
 
@@ -654,7 +693,9 @@ et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian 
   « trouve des arrêts de la chambre sociale sur l'inaptitude publiés au Bulletin ». L'assistant dispose de :
   rechercher dans Légifrance, lire un article / un texte / une décision Légifrance, rechercher dans Judilibre,
   lire une décision Judilibre, lister les valeurs des filtres Judilibre (chambres, solutions…), trouver les
-  décisions rendues au visa d'un article, la jurisprudence (récente ou publiée) sur une question de droit, créer une
+  décisions rendues au visa d'un article, la jurisprudence (récente ou publiée) sur une question de droit, la
+  **jurisprudence locale** (cour d'appel et tribunal judiciaire de la ville d'une procédure : « que juge la cour d'appel
+  sur la prestation compensatoire dans cette procédure ? »), créer une
   fiche de jurisprudence, et **vérifier les références d'un acte ou d'une pièce** d'une copie anonymisée (« vérifie les références des
   conclusions n°2 dans la copie du dossier 2026-014 »).
 - **Confidentialité** : les recherches partent vers PISTE (service de l'État). L'assistant a pour consigne de n'y
@@ -666,6 +707,28 @@ et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian 
   propre au coffre. Si un autre logiciel utilise déjà ce port, `journal.log` l'indique : choisir un autre port dans
   les réglages, puis ouvrir une nouvelle conversation Claudian.
 - Le serveur ne fonctionne que tant qu'Obsidian est ouvert (application de bureau).
+
+## Sauvegarde (git)
+
+Le coffre entier est versionné avec **git**, sans rien installer (le plugin embarque git) : réglages → e-actes.app →
+section **Sauvegarde (git)**, **activée par défaut**.
+
+- **Au premier démarrage** : le coffre devient un dépôt git (dossier caché `.git`) et un fichier `.gitignore` est
+  créé (modifiable ; jamais réécrit).
+- **À chaque ouverture et à chaque fermeture d'Obsidian** : tous les changements (notes, PDF, pièces, courriels…)
+  sont enregistrés dans un *commit* (« Ouverture 2026-12-15 09:12 »), puis envoyés au **dépôt distant** s'il est
+  renseigné. À la fermeture, Obsidian peut se fermer avant la fin : rien n'est perdu, l'ouverture suivante reprend.
+- **Sauvegarder maintenant** : bouton dans les réglages.
+- **Exclus** : les mots de passe et clés du plugin (`data.json`), les fichiers techniques d'Obsidian et du plugin.
+- **Dépôt distant** : adresse HTTPS, utilisateur et jeton d'accès (avec droit d'écriture). SSH n'est pas pris en
+  charge. ⚠ Il reçoit **tous les dossiers clients** : serveur privé et de confiance uniquement (secret professionnel).
+  Il doit accepter les **gros fichiers** : GitHub refuse les fichiers de plus de 100 Mo (un serveur Gitea, Forgejo
+  ou GitLab du cabinet convient).
+- **Premier envoi d'un gros coffre** : par lots d'environ 200 Mo (un commit et un envoi par lot), avec une notice de
+  progression ; cela peut prendre longtemps (plusieurs Go). Obsidian reste utilisable ; s'il est fermé entre-temps,
+  la suite repart à l'ouverture suivante. Le dossier `.git` occupe à peu près la taille du coffre en plus sur le disque.
+- **Un seul poste** : si le dépôt distant a été modifié ailleurs (un autre poste qui sauvegarde aussi), l'envoi est
+  refusé (message dans le journal) ; la sauvegarde locale est faite, la réconciliation se fait avec un outil git.
 
 ## Après une mise à jour d'Obsidian
 

@@ -1,11 +1,11 @@
-import { App, Modal, Notice, Platform, Setting, TFile, normalizePath } from "obsidian";
+import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
 import type EActesPlugin from "./main";
 import { caseLinkFull, caseOfPath, ensureFolder, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { formatDate, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
-import { acteSources, casePieces } from "./bordereau";
+import { ActeRef, acteSources, casePieces } from "./bordereau";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 import { LcmSettings, mailBackendOf } from "./settings";
 import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
@@ -812,6 +812,27 @@ export class AttachPiecesModal extends Modal {
   }
 }
 
+// ------------------------------------------------------------------ correspondance créée depuis un acte
+
+/**
+ * Fichier propre d'un acte parmi les fichiers de son dossier : `<nom du dossier d'acte>.<ext>` (pas une note, pas un
+ * projet exporté « (projet) »), ou null. (fonction pure, testée)
+ */
+export function pickActeFile<T extends { basename: string; extension: string }>(folderName: string, files: T[]): T | null {
+  return files.find((f) => f.extension !== "md" && f.basename === folderName) ?? null;
+}
+
+/** Fichier propre (PDF…) de l'acte, ou null. */
+export function acteMainFile(app: App, acte: ActeRef): TFile | null {
+  const dir = app.vault.getAbstractFileByPath(acte.folder);
+  return dir instanceof TFolder ? pickActeFile(acte.acteName, dir.children.filter((c): c is TFile => c instanceof TFile)) : null;
+}
+
+/** Libellé d'un acte pour un objet : « Conclusions n°1 » (sans la date ni la partie). (fonction pure, testée) */
+export function acteSubjectLabel(acteName: string): string {
+  return acteName.replace(/^\d{4}-\d{2}-\d{2}\s+/, "").replace(/\s*\((?:nous|adverse|juridiction|tiers)\)\s*$/, "").trim();
+}
+
 /** Réponse à un courriel : fenêtre « Nouveau courriel » pré-remplie (src/reply.ts). */
 export interface ReplyDraft {
   /** Note du courriel d'origine (lien `en_reponse_a`). */
@@ -842,7 +863,18 @@ export class NewMailModal extends Modal {
   private people: Person[] = [];
   private body!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, caseFolder: string | null, private support: OutgoingSupport = "email", private reply: ReplyDraft | null = null) {
+  /** Correspondance créée depuis un acte : son fichier propre, joint si `attachActe`. */
+  private acteFile: TFile | null = null;
+  private attachActe = false;
+
+  constructor(
+    private plugin: EActesPlugin,
+    caseFolder: string | null,
+    private support: OutgoingSupport = "email",
+    private reply: ReplyDraft | null = null,
+    /** Clic droit sur un acte → « Nouvelle correspondance » : acte et procédure rattachés, fichier de l'acte proposé. */
+    private fromActe: ActeRef | null = null
+  ) {
     super(plugin.app);
     this.caseFolder = caseFolder;
     if (reply) {
@@ -850,6 +882,18 @@ export class NewMailModal extends Modal {
       this.cc = [...reply.cc];
       this.acte = reply.acte;
     }
+    if (fromActe) {
+      this.acte = fromActe.acteNote.path;
+      this.acteFile = acteMainFile(plugin.app, fromActe);
+      this.attachActe = !!this.acteFile;
+    }
+  }
+
+  /** Lien `procedure` à poser : celui du courriel d'origine (réponse, même dossier) ou de l'acte. */
+  private procedureLink(): string {
+    if (this.reply?.procedure && caseOfPath(this.reply.source.path, this.plugin.settings) === this.caseFolder) return this.reply.procedure;
+    if (this.fromActe) return String(this.app.metadataCache.getFileCache(this.fromActe.acteNote)?.frontmatter?.procedure ?? "").trim();
+    return "";
   }
 
   private get postal(): boolean {
@@ -862,7 +906,15 @@ export class NewMailModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText(this.reply ? `Répondre à « ${this.reply.source.parent?.name ?? this.reply.source.basename} »` : this.postal ? "Nouveau courrier sortant" : "Nouveau courriel sortant");
+    this.titleEl.setText(
+      this.reply
+        ? `Répondre à « ${this.reply.source.parent?.name ?? this.reply.source.basename} »`
+        : this.fromActe
+          ? `Nouvelle correspondance — ${this.fromActe.acteName}`
+          : this.postal
+            ? "Nouveau courrier sortant"
+            : "Nouveau courriel sortant"
+    );
     this.people = listPeople(this.plugin);
     this.objet = this.reply?.objet ?? this.defaultSubject();
     this.body = this.contentEl.createDiv({ cls: "lcm-mail" });
@@ -877,16 +929,33 @@ export class NewMailModal extends Modal {
   private defaultSubject(): string {
     if (!this.caseFolder) return "";
     const title = this.caseFolder.replace(/^\d{4}-\d{3}\s+/, "");
-    const proc = defaultProcedure(listProcedures(this.app, this.plugin.settings, this.caseFolder));
+    const procs = listProcedures(this.app, this.plugin.settings, this.caseFolder);
+    // depuis un acte : la procédure de l'acte (son RG), et l'acte nommé dans l'objet
+    const proc = (this.fromActe?.procFolder ? procs.find((p) => p.folder === this.fromActe!.procFolder) : null) ?? defaultProcedure(procs);
     const rg = String(proc?.fm.numero_rg ?? this.caseFm().numero_rg ?? "").trim();
-    return `${title}${rg ? ` - RG ${rg}` : ""} - `;
+    return `${title}${rg ? ` - RG ${rg}` : ""} - ${this.fromActe ? acteSubjectLabel(this.fromActe.acteName) : ""}`;
   }
 
   private render(): void {
     const el = this.body;
     el.empty();
 
-    new Setting(el).setName("Dossier").addDropdown((d) => {
+    if (this.fromActe) {
+      // depuis un acte : dossier et acte fixés ; choix du support et du fichier de l'acte
+      new Setting(el).setName("Support").addDropdown((d) => {
+        d.addOption("email", "Courriel");
+        d.addOption("courrier postal", "Courrier postal");
+        d.setValue(this.support).onChange((v) => {
+          this.support = v as OutgoingSupport;
+          this.render();
+        });
+      });
+      new Setting(el)
+        .setName("Joindre le fichier de l'acte")
+        .setDesc(this.acteFile ? `${this.acteFile.name} est copié dans le dossier de la correspondance (l'acte reste intact).` : "Aucun fichier de l'acte (PDF…) dans son dossier.")
+        .addToggle((t) => t.setValue(this.attachActe).setDisabled(!this.acteFile).onChange((v) => (this.attachActe = v)));
+    }
+    if (!this.fromActe) new Setting(el).setName("Dossier").addDropdown((d) => {
       d.addOption("", "— choisir —");
       for (const c of listCases(this.app, this.plugin.settings)) d.addOption(c.folder, c.folder);
       d.setValue(this.caseFolder ?? "").onChange((v) => {
@@ -898,7 +967,7 @@ export class NewMailModal extends Modal {
       });
     });
 
-    if (this.caseFolder) {
+    if (this.caseFolder && !this.fromActe) {
       const actes = acteSources(this.app, this.plugin.settings, this.caseFolder);
       new Setting(el).setName("Acte").setDesc("Facultatif : l'acte auquel ce courriel se rattache (il apparaîtra dans la note d'acte).").addDropdown((d) => {
         d.addOption("", "— aucun —");
@@ -1006,7 +1075,7 @@ export class NewMailModal extends Modal {
       `dossier: ${caseLinkFull(this.caseFolder)}`, // numéro + nom
       ...(this.acte ? [`acte: "[[${this.acte}|${this.acte.split("/").pop()?.replace(/\.md$/, "")}]]"`] : []),
       // réponse : procédure reprise (si même dossier), lien vers le courriel d'origine
-      ...(this.reply?.procedure && caseOfPath(this.reply.source.path, this.plugin.settings) === this.caseFolder ? [`procedure: ${q(this.reply.procedure)}`] : []),
+      ...(this.procedureLink() ? [`procedure: ${q(this.procedureLink())}`] : []),
       ...(this.reply ? [`en_reponse_a: ${q(`[[${this.reply.source.path}|${this.reply.source.parent?.name ?? this.reply.source.basename}]]`)}`] : []),
       `support: ${this.support}`,
       "sens: sortant",
@@ -1043,8 +1112,9 @@ export class NewMailModal extends Modal {
     for (let i = 2; this.app.vault.getAbstractFileByPath(dir); i++) dir = normalizePath(`${corr}/${wanted} (${i})`);
     await ensureFolder(this.app, dir);
     const file = await this.app.vault.create(`${dir}/${CORRESPONDANCE_FOLDER_NOTE}`, content);
-    if (this.pieces.length || this.local.length) {
+    if (this.pieces.length || this.local.length || (this.attachActe && this.acteFile)) {
       const { copies, missing } = await copyPiecesInto(this.app, this.pieces, dir);
+      if (this.attachActe && this.acteFile) copies.unshift(await this.app.vault.copy(this.acteFile, freeFileName(dir, this.acteFile.name, (p) => !!this.app.vault.getAbstractFileByPath(p))));
       copies.push(...(await copyLocalFilesInto(this.app, this.local, dir)));
       if (copies.length) await this.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => (f.pieces_jointes = attachmentLinks(copies)));
       if (missing.length) new Notice(`Pièce sans fichier, non jointe : ${missing.join(", ")}`, 10000);

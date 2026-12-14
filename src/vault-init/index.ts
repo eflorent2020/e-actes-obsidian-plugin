@@ -15,6 +15,7 @@ import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { ensureSkills } from "./skills";
+import { ensureClaudePermissions } from "./claude-permissions";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -260,6 +261,17 @@ export class VaultInit {
     });
   }
 
+  /** Réglage « Restreindre Claudian au bac à sable » modifié : règles et AGENTS.md mis à jour aussitôt. */
+  async applyClaudeRestriction(): Promise<void> {
+    const p = this.plugin;
+    const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
+    p.state.claudeRules = perms.rules;
+    await p.saveSettings();
+    await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    await p.log("info", "structure", p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable (.claude/settings.json)" : "restriction de Claudian retirée");
+    new Notice(p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable : ouvrir une nouvelle conversation." : "Restriction de Claudian retirée : ouvrir une nouvelle conversation.");
+  }
+
   /** `verbose` : notice même si rien n'a été créé (commande). */
   async run(verbose: boolean): Promise<void> {
     const p = this.plugin;
@@ -270,7 +282,17 @@ export class VaultInit {
     const types = ensurePropertyTypes(p.app);
     failed.push(...types.failed);
     if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
-    const agents = await ensureAgents(p.app, p.manifest.dir ?? "");
+    const agents = await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    try {
+      const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
+      if (perms.changed) created.push(p.settings.claudianSandboxOnly ? ".claude/settings.json : Claudian restreint au bac à sable" : ".claude/settings.json : restriction de Claudian retirée");
+      if (JSON.stringify(perms.rules) !== JSON.stringify(p.state.claudeRules)) {
+        p.state.claudeRules = perms.rules;
+        await p.saveSettings();
+      }
+    } catch (e) {
+      failed.push(`.claude/settings.json (${(e as Error).message})`);
+    }
     failed.push(...agents.failed);
     created.push(...agents.changed);
     const skills = await ensureSkills(p.app);

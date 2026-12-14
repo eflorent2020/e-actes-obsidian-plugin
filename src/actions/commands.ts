@@ -21,6 +21,7 @@ import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
 import { VerifyReferencesModal, verifiableNote } from "../references";
+import { CheckDelaisModal } from "../references/delais";
 import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
 /**
@@ -105,6 +106,7 @@ export function registerCommands(plugin: EActesPlugin): void {
 
     // courriels (Outlook : envoi par l'utilisateur seulement, règle 10)
     { id: "nouveau-courriel", name: "Nouveau courriel", callback: () => new NewMailModal(p, activeCase(p)).open() },
+    when("nouvelle-correspondance-acte", "Nouvelle correspondance pour l'acte…", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (a) => new NewMailModal(p, a.caseFolder, "email", null, a).open()),
     when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return localOutlookEnabled(p) && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
     when("envoyer-courriel-smtp", "Envoyer le courriel (SMTP)…", () => { const f = active(); return canSendBySmtp(p, f) && f; }, (f) => void sendBySmtp(p, f)),
     when("joindre-pieces-courriel", "Ajouter une pièce jointe au courriel…", () => { const f = active(); return canAttachPieces(p, f) && f; }, (f) => new AttachPiecesModal(p, f).open()),
@@ -116,6 +118,7 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("classer-courriel", "Classer ce courriel dans un dossier…", () => { const f = active(); return f && resolveBundle(p, f); }, (b) => void startClassement(p, [b])),
 
     // références juridiques (Légifrance, Judilibre) : rapport dans Notes/ du dossier
+    { id: "controler-fondements-delais", name: "Contrôler les fondements du catalogue des délais (Légifrance)…", callback: () => new CheckDelaisModal(p).open() },
     when("verifier-references", "Vérifier les références juridiques de la note…", () => { const f = active(); return f && verifiableNote(p, f.path); }, (f) => new VerifyReferencesModal(p, f).open()),
 
     // images

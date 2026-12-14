@@ -228,11 +228,21 @@ src/
                        « Vérification des références » dans Notes/ de la copie, outil MCP verifier_references). Testé :
                        test/references.test.ts, test/references-verify.test.ts
   jurisprudence/       fiches de jurisprudence (catalogue « jurisprudence », 60 Documentation/Jurisprudence) : fiche.ts
-                       (décision Judilibre retrouvée par pourvoi / ECLI / RG / id, mise en forme ; testé :
+                       (décision Judilibre retrouvée par pourvoi / ECLI / RG / id, ou Conseil d'État via Légifrance
+                       CETAT, mise en forme), local.ts (ville → codes Judilibre cour d'appel / tribunal judiciaire,
+                       outil MCP jurisprudence_locale ; testé :
                        test/jurisprudence.test.ts), index.ts (fenêtre « Nouvelle fiche », outil MCP
                        creer_fiche_jurisprudence ; anti-doublon par source_id)
+  backup/              sauvegarde git du coffre (isolé) : git.ts (isomorphic-git, sans « obsidian » : git init,
+                       .gitignore par défaut, changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
+                       dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
+  vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
+                       coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
+                       (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
   vault-init/skills.ts skills de l'assistant déposées dans .claude/skills/<nom>/SKILL.md du coffre (modèles :
                        vault-init/templates/skills/) ; réécrites si elles portent la marque de l'éditeur, jamais sinon
+  references/delais*   contrôle des fondements du catalogue des délais (Légifrance, version actuelle) : delais.ts
+                       (commande, rapport dans 60 Documentation), delais-report.ts (pur, testé)
   mcp/                 serveur MCP « droit français » pour Claudian (isolé) : Légifrance + Judilibre via PISTE, DANS
                        Obsidian (HTTP 127.0.0.1 + jeton, rien à installer), déclaré dans .mcp.json du coffre.
                        index.ts (démarrage, .mcp.json, transport requestUrl), http.ts (transport MCP),

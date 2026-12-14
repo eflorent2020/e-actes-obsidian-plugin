@@ -138,6 +138,7 @@ export function articlePhrase(num: string, code: string): string {
 
 /** Siège d'une juridiction à partir de son code Judilibre : « ca_aix_provence » → « Aix-Provence ». (fonction pure, testée) */
 export function siege(location: string): string {
+  if (/^tj[0-9a-z]+$/i.test(location)) return ""; // tribunaux judiciaires : code sans nom (« tj69123 »)
   return location
     .replace(/^(ca|tj|tcom)_/, "")
     .split("_")
@@ -245,6 +246,39 @@ export async function surQuestion(client: PisteClient, p: { question: string; ch
     block(`Décisions publiées au Bulletin les plus pertinentes (${pertinentes.total ?? 0} au total)`, pertinentes.results ?? []),
     block("Décisions les plus récentes (publiées ou non), hors doublons", nouvelles),
     "Lire une décision : judilibre_decision. Vérifier qu'une solution ancienne n'a pas été abandonnée : comparer avec les plus récentes.",
+  ].join("\n\n");
+}
+
+/** Tribunaux judiciaires connus de Judilibre : code (« tj69123 ») → libellé (« Tribunal judiciaire de Lyon »). */
+export async function tribunauxJudiciaires(client: PisteClient): Promise<Record<string, unknown>> {
+  const r = (await client.call(API, "GET", `${JUDILIBRE_PATH}/taxonomy`, { query: { id: "location", context_value: "tj" } })) as TaxonomyResponse | null;
+  const res = r?.result;
+  return res && typeof res === "object" && !Array.isArray(res) ? res : {};
+}
+
+/**
+ * Jurisprudence des juridictions d'une ville (cour d'appel et / ou tribunal judiciaire, codes Judilibre) sur une
+ * question de droit : un appel par juridiction, les plus pertinentes d'abord.
+ */
+export async function locale(client: PisteClient, p: { question: string; ville: string; ca?: string | null; tj?: string | null; date_debut?: string; taille?: number }): Promise<string> {
+  const taille = clampInt(p.taille, 1, 20, 5);
+  const blocks: string[] = [];
+  for (const [juridiction, location, label] of [
+    ["ca", p.ca, "Cour d'appel de"],
+    ["tj", p.tj, "Tribunal judiciaire de"],
+  ] as const) {
+    if (!location) continue;
+    const query = { ...searchQuery({ recherche: p.question, juridiction: [juridiction], tri: "score", date_debut: p.date_debut, taille }), location };
+    const r = ((await client.call(API, "GET", `${JUDILIBRE_PATH}/search`, { query })) ?? {}) as SearchResponse;
+    const list = r.results ?? [];
+    const ville = p.ville.replace(/(^|[\s-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+    blocks.push([`## ${label} ${ville} (${r.total ?? list.length} décision(s))`, ...(list.length ? list.flatMap((d, i) => formatResult(d, i + 1)) : ["(aucune)"])].join("\n"));
+  }
+  if (!blocks.length) return `Aucune cour d'appel ni aucun tribunal judiciaire de Judilibre ne correspond à « ${p.ville} » : préciser la ville (propriété « ville » de la fiche de juridiction).`;
+  return [
+    `Jurisprudence locale (${p.ville}) sur : « ${p.question} ». La couverture des cours d'appel et des tribunaux judiciaires dans Judilibre est partielle : l'absence de résultat ne prouve rien.`,
+    ...blocks,
+    "Lire une décision : judilibre_decision.",
   ].join("\n\n");
 }
 
