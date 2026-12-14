@@ -10,6 +10,8 @@ import personnesBase from "./vault-init/templates/Personnes.base";
 import juridictionsBase from "./vault-init/templates/Juridictions.base";
 import matieresBase from "./vault-init/templates/Matières.base";
 import actesBase from "./vault-init/templates/Actes types.base";
+import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
+import { NewJurisprudenceModal } from "./jurisprudence";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
@@ -262,6 +264,20 @@ export const CATALOGUES: CatalogueDef[] = [
         name: catalogueFileName(a.code),
         content: seedNote("type_acte", { code: a.code, description: a.description, matieres: a.matieres.map((m) => catalogueLink(s.matieresFolder, m)) }, `# ${a.code}\n\n${linkedViewSection(MODELES_LIES)}`),
       })),
+  },
+  // fiches de jurisprudence : créées depuis Judilibre (src/jurisprudence/), jamais à la main
+  {
+    id: "jurisprudence",
+    type: "jurisprudence",
+    folder: (s) => s.jurisprudenceFolder,
+    title: "Jurisprudence du cabinet",
+    newLabel: "Nouvelle fiche de jurisprudence",
+    deleteLabel: "Supprimer la fiche",
+    commandIds: { create: "nouvelle-fiche-jurisprudence", remove: "supprimer-fiche-jurisprudence" },
+    baseTemplate: jurisprudenceBase,
+    create: (plugin) => new NewJurisprudenceModal(plugin).open(),
+    usedBy: () => [],
+    usedByText: (n) => `Citée par ${n} note(s).`,
   },
   // fiches de personnes : un catalogue par sous-dossier de 40 Personnes/, fenêtres de l'annuaire (rôle = sous-dossier,
   // « Me » pour un avocat ; suppression avec les notes qui citent la fiche)

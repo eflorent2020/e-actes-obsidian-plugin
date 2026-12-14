@@ -9,7 +9,8 @@
     "check-obsidian": "node scripts/check-obsidian.mjs",
     "test": "node scripts/run-tests.mjs",
     "check-docs": "node scripts/check-doc-refs.mjs",
-    "smoke-export": "node scripts/smoke-export.mjs"
+    "smoke-export": "node scripts/smoke-export.mjs",
+    "smoke-piste": "node scripts/smoke-piste.mjs"
   },
   "license": "UNLICENSED",
   "devDependencies": {

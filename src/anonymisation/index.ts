@@ -37,6 +37,8 @@ import {
   unseal,
 } from "./core";
 import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline } from "./stella";
+import { digitizeAllPieces, isDigitized } from "../ocr";
+import { PIECE_NOTE } from "../schema";
 import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redactor";
 
 /**
@@ -193,13 +195,30 @@ function detectedPersons(pipeline: StellaPipeline, texts: string[]): string[] {
 }
 
 /** Clic droit sur un dossier d'affaire → « Anonymiser » : copie anonymisée dans le bac à sable. */
-export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Promise<void> {
+/** Pièces du dossier (notes `_Piece.md` de type piece) sans date de numérisation (`numerise_a`). */
+function undigitizedPieces(plugin: EActesPlugin, files: TFile[]): TFile[] {
+  return files.filter((f) => {
+    if (f.name !== PIECE_NOTE) return false;
+    const fm = plugin.app.metadataCache.getFileCache(f)?.frontmatter;
+    return fm?.type === "piece" && !isDigitized(fm);
+  });
+}
+
+/**
+ * Clic droit sur un dossier d'affaire → « Anonymiser » : vérifie d'abord que toutes les pièces ont une date de
+ * numérisation (sinon fenêtre : numériser, anonymiser quand même, annuler), puis fait la copie anonymisée.
+ */
+export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<void> {
   const { app, settings: s } = plugin;
   if (!canAnonymize(plugin, folder)) return void new Notice("Anonymisation : choisir un dossier d'affaire de « 10 Dossiers ».");
   const pw = password(plugin);
   if (!pw) return;
   const files = markdownFiles(folder);
   if (!files.length) return void new Notice(`« ${folder.name} » : aucune note Markdown à anonymiser.`);
+  if (!skipDigitizeCheck) {
+    const missing = undigitizedPieces(plugin, files);
+    if (missing.length) return void new UndigitizedModal(plugin, folder, missing).open();
+  }
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
   try {
     const pipeline = await stellaPipeline(pluginDir(plugin), ANON_LANGUAGE);
@@ -553,6 +572,46 @@ async function pendingNotes(plugin: EActesPlugin, root: TFolder): Promise<string
 /** Clic droit sur le dossier d'une copie → « Supprimer la copie » : confirmation, puis corbeille. */
 export function deleteCopy(plugin: EActesPlugin, root: TFolder): void {
   new DeleteCopyModal(plugin, root).open();
+}
+
+/** Pièces sans date de numérisation avant l'anonymisation : les numériser, anonymiser quand même, ou annuler. */
+class UndigitizedModal extends Modal {
+  constructor(private plugin: EActesPlugin, private folder: TFolder, private missing: TFile[]) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(`Anonymiser — ${this.folder.name}`);
+    const el = this.contentEl;
+    el.createEl("p", {
+      text: `${this.missing.length} pièce(s) sans date de numérisation (« numerise_a ») : leur texte ne sera pas dans la copie anonymisée. Les numériser d'abord ?`,
+    });
+    const d = el.createEl("details");
+    d.createEl("summary", { text: "Pièces non numérisées" });
+    const ul = d.createEl("ul");
+    for (const f of this.missing) ul.createEl("li", { text: f.parent?.name ?? f.path });
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
+      .addButton((b) =>
+        b.setButtonText("Anonymiser quand même").onClick(() => {
+          this.close();
+          void anonymizeCase(this.plugin, this.folder, true);
+        })
+      )
+      .addButton((b) =>
+        b
+          .setButtonText("Numériser les pièces…")
+          .setCta()
+          .onClick(() => {
+            this.close();
+            void digitizeAllPieces(this.plugin, this.folder.name);
+          })
+      );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
 }
 
 class DeleteCopyModal extends Modal {

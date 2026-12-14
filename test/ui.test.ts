@@ -54,6 +54,7 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
     ["60 Documentation/Délais", "60 Documentation/Délais.base", "delais"],
     ["60 Documentation/Matières", "60 Documentation/Matières.base", "matieres"],
     ["60 Documentation/Actes", "60 Documentation/Actes.base", "actes"],
+    ["60 Documentation/Jurisprudence", "60 Documentation/Jurisprudence.base", "jurisprudence"],
     ["40 Personnes/Clients", "40 Personnes/Clients.base", "personnes-client"],
     ["40 Personnes/Parties adverses", "40 Personnes/Parties adverses.base", "personnes-adverse"],
     ["40 Personnes/Avocats", "40 Personnes/Avocats.base", "personnes-avocat"],

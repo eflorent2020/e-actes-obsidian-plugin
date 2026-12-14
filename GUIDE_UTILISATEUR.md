@@ -18,6 +18,13 @@ L'arborescence est installée au premier lancement:
 | `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
+**Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur.
+`AGENTS.md` contient les règles de l'éditeur (classement, propriétés, actes, bac à sable…) : il est créé au premier
+lancement et mis à jour à chaque démarrage avec la version du plugin. Seul le texte entre les deux marques
+« e-actes.app » est remplacé ; vos propres instructions, **sous la marque de fin**, ne sont jamais modifiées. Un
+`AGENTS.md` écrit avant le plugin est conservé sous le contenu de l'éditeur. `CLAUDE.md` (renvoi vers `AGENTS.md`)
+est créé s'il manque.
+
 
 ## Dossier:  Procédure, Actes et Pièces
 
@@ -506,6 +513,7 @@ dans `15 Bac à sable`.
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
+- **Pièces non numérisées** : avant de copier, « Anonymiser » vérifie que toutes les pièces du dossier ont une date de numérisation (`numerise_a`). Sinon, une fenêtre les liste et propose « Numériser les pièces… » (puis relancer « Anonymiser »), « Anonymiser quand même » (le texte de ces pièces ne sera pas dans la copie) ou « Annuler ».
 - **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
   dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
@@ -532,6 +540,132 @@ dans `15 Bac à sable`.
   rare écrit autrement : relire la copie avant de la partager. La restauration est exacte (casse comprise).
 - **Installation** : le moteur est dans `node_modules` du dossier du plugin (`npm install`), sur ordinateur
   seulement (Windows x64, macOS, Linux x64/arm64).
+
+## Accès à Légifrance et Judilibre (API PISTE)
+
+Légifrance (textes, codes) et Judilibre (décisions de la Cour de cassation et des cours d'appel) sont accessibles par
+des API publiques, distribuées par la plateforme **PISTE** (piste.gouv.fr). L'accès est gratuit mais demande un compte
+et une « application » PISTE, dont les identifiants se reportent dans les réglages du plugin.
+
+1. **Créer un compte** sur [piste.gouv.fr](https://piste.gouv.fr) (« Créer un compte Piste »), puis se connecter.
+2. **Accepter les conditions d'utilisation (CGU) de chaque API** : menu **API** → **Consentement CGU API**. Dans la
+   liste (plusieurs pages : utiliser la recherche), cocher **JUDILIBRE** et **Légifrance** (environnement PROD), puis
+   **Valider mes choix CGU**. Une API dont les CGU sont acceptées apparaît cochée et grisée.
+3. **Créer l'application** : menu **APPLICATIONS** → **Créer une application** → environnement **Production**. Une
+   application « SANDBOX » existe aussi par défaut : ses identifiants ne fonctionnent qu'en bac à sable, pas avec le
+   plugin.
+4. **Abonner l'application aux API** : **APPLICATIONS** → cliquer sur le nom de l'application → **Modifier
+   l'application**. Dans le tableau « Sélectionner les API », cocher la colonne **Souscrite** sur les lignes
+   **JUDILIBRE** et **Légifrance** (une case grisée signifie que les CGU de l'étape 2 ne sont pas acceptées), puis
+   **Appliquer les modifications**.
+5. **Vérifier** : sur la page de l'application, la rubrique **API Souscrites** doit lister JUDILIBRE et Légifrance.
+   Si elle indique « Aucune API souscrite », les appels seront refusés (erreur 403) même avec des identifiants
+   corrects : reprendre l'étape 4. Le changement peut mettre quelques minutes à s'appliquer.
+6. **Recopier les identifiants** : sur la même page, rubrique **Identifiants Oauth**, copier le **Client ID** et,
+   via **Consulter le secret**, la **Secret key**.
+7. **Les reporter dans le plugin** : Paramètres → e-actes.app → section **API PISTE (piste.gouv.fr)** → champs
+   **Client ID** et **Client secret**.
+
+⚠ Ces identifiants sont enregistrés **en clair** dans `data.json` (dossier du plugin) : ne pas partager ce fichier.
+En cas de fuite, régénérer le secret depuis la page de l'application sur PISTE et le reporter dans les réglages.
+
+### Vérifier les références d'un acte ou d'une pièce (bac à sable)
+
+La vérification se fait **uniquement dans une copie anonymisée** du bac à sable (voir « Bac à sable : anonymiser un
+dossier ») : clic droit sur le dossier d'affaire → « Anonymiser », puis, dans la copie de `15 Bac à sable/`, clic droit
+sur un **acte** ou une **pièce** (son dossier ou un fichier qu'il contient) → **« Vérifier les références juridiques
+… »** (aussi Ctrl+P → « Vérifier les références juridiques de la note… »). Pour une pièce, c'est le texte reconnu par
+l'OCR (note `_Piece.md`) qui est lu : numériser la pièce d'abord.
+
+1. La fenêtre liste les références repérées dans la note et le nombre d'appels à PISTE. **Seules ces références
+   partent** (numéro d'article et code, numéro de décision), jamais le texte de la note.
+2. **Date de référence** : par défaut la date de l'acte (propriété `date`) ou du document (pièce, `date_document`) ;
+   les articles sont contrôlés dans leur version applicable à cette date. Modifiable (par exemple : date des faits).
+3. **« Vérifier et créer le rapport »** : une note `AAAA-MM-JJ Vérification des références - <acte ou pièce>` est
+   créée dans `Notes/` **de la copie**, puis ouverte ; « Dé-anonymiser » la ramène dans le dossier, comme toute note
+   ajoutée dans la copie. L'acte ou la pièce n'est jamais modifié.
+
+Le rapport classe chaque référence : ✅ vérifiée · ⚠️ écart à regarder (chambre ou date différente de celle citée,
+article abrogé…) · ❌ introuvable · ⏸️ non vérifiée (texte non reconnu, quota atteint). Chaque ligne a un lien vers
+Légifrance ou le site de la Cour de cassation.
+
+Pour une décision trouvée dans Judilibre, la colonne Source propose aussi **« créer la fiche »** : un clic crée la fiche
+de jurisprudence de la décision dans `60 Documentation/Jurisprudence/` et l'ouvre (voir « Fiches de jurisprudence »).
+Si la décision a déjà sa fiche, le lien **« fiche »** l'ouvre directement.
+
+Ce qui est reconnu :
+
+| Type | Exemples |
+|---|---|
+| Articles de codes | `art. 1240 C. civ.` · `article L. 1132-1 du code du travail` · `articles 1103 et 1104 du code civil` · `art. 700 CPC` · `C. civ., art. 1240` |
+| Cour de cassation | `Cass. 2e civ., 23 janv. 2020, n° 18-19.080` · `Soc., 8 oct. 2014, n° 13-11.789` · `Civ. 1re, 12/05/2021, pourvoi n° 19-20.123` · ECLI |
+| Cours d'appel | `CA Lyon, 12 janv. 2023, n° 21/01234` (la cour doit être nommée) |
+| Conseil d'État | `CE, 10 févr. 2020, n° 423456` |
+
+Limites : une décision citée sans numéro (« Cass. soc., 8 oct. 2014 ») ou un article de loi cité sans code (« art. 3
+de la loi du 6 juillet 1989 ») n'est pas vérifié ; les arrêts d'appel anciens peuvent manquer dans Judilibre. Le
+contrôle porte sur l'existence et la concordance des références, pas sur leur pertinence. Les réponses de PISTE sont
+gardées une semaine sur l'ordinateur (base `piste-cache.sqlite`, dossier du plugin) : vérifier deux fois le même acte ne
+consomme pas le quota.
+
+### Fiches de jurisprudence
+
+`60 Documentation/Jurisprudence/` réunit les décisions utiles au cabinet : une note par décision, avec ses
+propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, matières), le sommaire, les textes
+appliqués, un lien vers le site de la Cour de cassation, une section **Notes du cabinet** à compléter et le texte
+intégral (replié). La vue `Jurisprudence.base` les liste, les plus récentes d'abord.
+
+- **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P),
+  puis le numéro de pourvoi (`18-19.080`), l'ECLI, le RG d'une cour d'appel (`21/01234`) ou l'identifiant Judilibre,
+  et éventuellement les matières. Claudian peut aussi en créer une (« enregistre cet arrêt dans nos fiches »), ou
+  un clic sur « créer la fiche » dans un rapport de vérification des références.
+- Une décision qui a déjà sa fiche n'est pas recréée : la fiche existante s'ouvre.
+- L'assistant consulte ces fiches **avant** d'interroger Judilibre : sans quota, et avec vos notes.
+
+### Critiquer des conclusions avec Claudian
+
+Le plugin fournit à Claudian une marche à suivre, **« critique-conclusions »** (fichier
+`.claude/skills/critique-conclusions/SKILL.md` du coffre, mis à jour avec le plugin). Il suffit de demander, par
+exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
+
+L'assistant :
+1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
+2. contrôle la structure (prétentions, moyens, pièces, dispositif) ;
+3. vérifie toutes les références citées (comme « Vérifier les références juridiques … ») ;
+4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
+   contraire**, et les décisions rendues au visa des textes invoqués ;
+5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
+6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
+
+L'acte n'est jamais modifié ; vers PISTE ne partent que des questions de droit et des références. Pour adapter la
+marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre nom : votre copie
+n'est jamais réécrite.
+
+### Légifrance et Judilibre dans Claudian
+
+Avec ces identifiants, l'assistant **Claudian** peut chercher et lire lui-même les textes et la jurisprudence, pour
+vérifier ce qu'il cite. **Rien à installer** : le plugin fait tourner un petit serveur (dit « MCP ») dans Obsidian,
+et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian lit à l'ouverture d'une conversation.
+
+- **Activer** : réglages → section **API PISTE** → **Serveur MCP pour Claudian** (activé par défaut). Puis ouvrir
+  une **nouvelle conversation** dans Claudian. À la première utilisation, Claudian peut demander d'autoriser le
+  serveur `e-actes-droit` : accepter.
+- **Utiliser** : demander simplement, par exemple « vérifie l'article 1240 du Code civil sur Légifrance » ou
+  « trouve des arrêts de la chambre sociale sur l'inaptitude publiés au Bulletin ». L'assistant dispose de :
+  rechercher dans Légifrance, lire un article / un texte / une décision Légifrance, rechercher dans Judilibre,
+  lire une décision Judilibre, lister les valeurs des filtres Judilibre (chambres, solutions…), trouver les
+  décisions rendues au visa d'un article, la jurisprudence (récente ou publiée) sur une question de droit, créer une
+  fiche de jurisprudence, et **vérifier les références d'un acte ou d'une pièce** d'une copie anonymisée (« vérifie les références des
+  conclusions n°2 dans la copie du dossier 2026-014 »).
+- **Confidentialité** : les recherches partent vers PISTE (service de l'État). L'assistant a pour consigne de n'y
+  mettre aucun nom ni fait d'un dossier ; le journal du plugin (`journal.log`) ne garde que le nom de l'outil
+  appelé et sa durée, jamais la recherche.
+- **Quotas** : PISTE limite le nombre d'appels par application. En cas de dépassement, l'assistant affiche
+  « quota dépassé » et le délai avant un nouvel essai (parfois plusieurs heures) : il faut alors attendre.
+- **Port** : le serveur écoute uniquement sur l'ordinateur (`127.0.0.1`, port 31780 par défaut) et exige un jeton
+  propre au coffre. Si un autre logiciel utilise déjà ce port, `journal.log` l'indique : choisir un autre port dans
+  les réglages, puis ouvrir une nouvelle conversation Claudian.
+- Le serveur ne fonctionne que tant qu'Obsidian est ouvert (application de bureau).
 
 ## Après une mise à jour d'Obsidian
 

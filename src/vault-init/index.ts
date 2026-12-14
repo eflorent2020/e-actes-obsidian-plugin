@@ -13,6 +13,8 @@ import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
+import { ensureAgents } from "./agents";
+import { ensureSkills } from "./skills";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -25,6 +27,9 @@ import { SCHEMA } from "../schema";
  * `templates/` (embarqués dans main.js) ; `{{casesFolder}}` et `{{officeFolder}}` y sont remplacés par les réglages.
  * « 70 Archives » : le dossier et ses sous-dossiers vides (Agenda Cabinet, Dossiers, Personnes/<catégories>) ;
  * jamais de fichier dedans (règle 2 d'AGENTS.md).
+ *
+ * Instructions des assistants (AGENTS.md, contenu de l'éditeur, et CLAUDE.md) : créées ou mises à jour à chaque
+ * passage (src/vault-init/agents.ts) ; les instructions propres au cabinet, sous la marque de fin, sont conservées.
  *
  * Réglages d'Obsidian dont le plugin dépend (VAULT_CONFIG, ex. « Détecter tous les types de fichiers » pour voir les
  * .docx exportés et les .msg) : appliqués une fois par coffre au démarrage (clé retenue dans l'état `vaultConfigApplied`,
@@ -265,6 +270,13 @@ export class VaultInit {
     const types = ensurePropertyTypes(p.app);
     failed.push(...types.failed);
     if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
+    const agents = await ensureAgents(p.app, p.manifest.dir ?? "");
+    failed.push(...agents.failed);
+    created.push(...agents.changed);
+    const skills = await ensureSkills(p.app);
+    failed.push(...skills.failed);
+    created.push(...skills.changed);
+    if (skills.kept.length) await p.log("info", "structure", `skill modifiée par le cabinet, conservée : ${skills.kept.join(" ; ")}`);
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);
     if (config.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${config.changed.join(" ; ")}`);
     if (failed.length) await p.log("warn", "structure", `non créé : ${failed.join(" ; ")}`);

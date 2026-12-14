@@ -18,6 +18,8 @@ import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
+import { DroitMcp } from "./mcp";
+import { registerJurisprudence } from "./jurisprudence";
 
 /**
  * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -41,6 +43,8 @@ export default class EActesPlugin extends Plugin {
   claudian = new Claudian(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
+  /** Serveur MCP Légifrance / Judilibre pour Claudian, dans Obsidian (src/mcp/). */
+  droitMcp = new DroitMcp(this);
 
   async onload(): Promise<void> {
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
@@ -58,6 +62,8 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    this.droitMcp.register();
+    registerJurisprudence(this); // lien « créer la fiche » des rapports de vérification des références
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
 
     this.app.workspace.onLayoutReady(async () => {

@@ -1,0 +1,140 @@
+{
+ "id": "5fca5db8be79ae407b0af0ae",
+ "source": "jurinet",
+ "text": "CIV. 2\n\nCM\n\n\n\nCOUR DE CASSATION\n______________________\n\n\nAudience publique du 23 janvier 2020\n\n\n\n\nRejet\n\n\nM. PIREYRE, président\n\n\n\nArrêt n° 85 F-P+B+I\n\nPourvoi n° M 18-19.080\n\nAide juridictionnelle totale en défense\nau profit de Mme T... A....\nAdmission du bureau d'aide juridictionnelle\nprès la Cour de cassation\nen date du 22 novembre 2018.\n\n\n\n\n\nR É P U B L I Q U E F R A N Ç A I S E\n\n_________________________\n\nAU NOM DU PEUPLE FRANÇAIS\n_________________________\n\n\nARRÊT DE LA COUR DE CASSATION, DEUXIÈME CHAMBRE CIVILE, DU 23 JANVIER 2020\n\nM. C... Y..., domicilié [...] , a formé le pourvoi n° M 18-19.080 contre l'arrêt rendu le 7 décembre 2017 par la cour d'appel de Metz (chambre sociale), dans le litige l'opposant :\n\n1°/ à la caisse primaire d'assurance maladie (CPAM) de Moselle, dont le siège est [...] ,\n\n2°/ à Mme T... A..., domiciliée [...] ,\n\n3°/ à Mme H... R..., domiciliée [...] , pris en qualité de mandataire ad'hoc de la société Bati général,\n\n4°/ à la société Mutuelles du Mans assurance IARD, dont le siège est [...] ,\n\n5°/ à M. B... J..., domicilié [...] ,\n\n6°/ au ministre des affaires sociales et de la santé, dont le siège est [...] ,\n\ndéfendeurs à la cassation.\n\nLe demandeur invoque, à l'appui de son pourvoi, les moyens de cassation annexés au présent arrêt.\n\nLe dossier a été communiqué au procureur général.\n\nSur le rapport de Mme Palle, conseiller référendaire, les observations de la SCP Lyon-Caen et Thiriez, avocat de M. Y..., de la SCP Foussard et Froger, avocat de la caisse primaire d'assurance maladie de Moselle, de la SCP Garreau, Bauer-Violas et Feschotte-Desbois, avocat de Mme A..., de la SCP Boré, Salve de Bruneton et Mégret, avocat de la société Mutuelles du Mans assurance Iard, et l'avis de Mme Ceccaldi, avocat général, après débats en l'audience publique du 11 décembre 2019 où étaient présents M. Pireyre, président, Mme Palle, conseiller référendaire rapporteur, M. Prétot, conseiller doyen, et Mme Besse, greffier de chambre.\n\nla deuxième chambre civile de la Cour de cassation, composée des président et conseillers précités, après en avoir délibéré conformément à la loi, a rendu le présent arrêt ; \n\nAttendu, selon l'arrêt attaqué (Metz, 7 décembre 2017), que chargée d'un chantier de réfection de bâtiments, la société Bati général, dont le gérant était M. Y..., avait sous-traité les travaux de couverture à M. J... ; que, le 27 novembre 2008, M... A... a été victime d'un accident mortel causé par sa chute de la toiture du bâtiment sur laquelle il effectuait ces travaux ; que, le 22 février 2012, Mme A..., mère de la victime, a saisi une juridiction de sécurité sociale en reconnaissance de la faute inexcusable de l'employeur ;\n\nSur le premier moyen :\n\nAttendu que M. Y... fait grief à l'arrêt de dire que l'action en reconnaissance de la faute inexcusable n'est pas prescrite et de le condamner, solidairement avec M. J..., à rembourser à la caisse primaire d'assurance maladie de Moselle la somme qu'elle est tenue de verser à la mère…",
+ "chamber": "civ2",
+ "decision_date": "2020-01-23",
+ "decision_datetime": "2020-01-22T23:00:00.000Z",
+ "ecli": "ECLI:FR:CCASS:2020:C200085",
+ "jurisdiction": "cc",
+ "number": "18-19.080",
+ "numbers": [
+  "18-19.080"
+ ],
+ "publication": [
+  "b"
+ ],
+ "solution": "rejet",
+ "type": "other",
+ "formation": "frh",
+ "update_date": "2024-02-28",
+ "update_datetime": "2024-02-28T17:59:35.223Z",
+ "summary": "Si elle ne peut être retenue que pour autant que l'accident survenu à la victime revêt le caractère d'un accident du travail, la reconnaissance de la faute inexcusable de l'employeur, qui est indépendante de la prise en charge au titre de la législation professionnelle, n'implique pas que l'accident ait été préalablement déclaré à la caisse par la victime ou ses représentants dans le délai de deux ans prévu au second alinéa de l'article L. 441-2 du code de la sécurité sociale",
+ "themes": [
+  "securite sociale, accident du travail",
+  "faute inexcusable de l'employeur",
+  "procédure",
+  "action des ayants droit",
+  "reconnaissance de la faute inexcusable",
+  "conditions",
+  "exclusion",
+  "déclaration de l'accident par les ayants-droits dans un délai de deux ans"
+ ],
+ "nac": null,
+ "portalis": null,
+ "files": [],
+ "zones": {
+  "introduction": [
+   {
+    "start": 0,
+    "end": 1980
+   }
+  ],
+  "expose": [
+   {
+    "start": 2157,
+    "end": 2693
+   }
+  ],
+  "moyens": [
+   {
+    "start": 2693,
+    "end": 4552
+   },
+   {
+    "start": 6046,
+    "end": 7881
+   }
+  ],
+  "motivations": [
+   {
+    "start": 4552,
+    "end": 6046
+   },
+   {
+    "start": 7881,
+    "end": 9079
+   }
+  ],
+  "dispositif": [
+   {
+    "start": 9081,
+    "end": 9738
+   }
+  ],
+  "annexes": [
+   {
+    "start": 9738,
+    "end": 26150
+   }
+  ]
+ },
+ "contested": {
+  "date": "2017-12-07",
+  "title": "Cour d'appel de Metz",
+  "jurisdiction": "Cour d'appel de Metz",
+  "number": "14/02319"
+ },
+ "forward": null,
+ "timeline": [
+  {
+   "date": "2017-12-07",
+   "title": "Cour d'appel de Metz",
+   "jurisdiction": "Cour d'appel de Metz",
+   "number": "14/02319"
+  },
+  {
+   "date": "2020-01-23",
+   "title": "Cour de cassation\nDeuxième chambre civile",
+   "jurisdiction": "Cour de cassation",
+   "chamber": "Deuxième chambre civile",
+   "solution": "Rejet",
+   "number": "M1819080"
+  }
+ ],
+ "partial": false,
+ "visa": [
+  {
+   "title": "Article L. <a href=\"https://www.legifrance.gouv.fr/search/code?tab_selection=code&searchField=ALL&query=431-2+code+de+la+s%C3%A9curit%C3%A9+sociale&page=1&init=true\" target=\"_blank\">431-2</a> et L. <a href=\"https://www.legifrance.gouv.fr/search/code?tab_selection=code&searchField=ALL&query=441-2+code+de+la+s%C3%A9curit%C3%A9+sociale&page=1&init=true\" target=\"_blank\">441-2</a> du code de la sécurité sociale."
+  }
+ ],
+ "rapprochements": [],
+ "legacy": {},
+ "titlesAndSummaries": [
+  {
+   "titles": [
+    "SECURITE SOCIALE, ACCIDENT DU TRAVAIL",
+    "Faute inexcusable de l'employeur",
+    "Procédure",
+    "Action des ayants droit",
+    "Reconnaissance de la faute inexcusable",
+    "Conditions",
+    "Exclusion",
+    "Déclaration de l'accident par les ayants-droits dans un délai de deux ans"
+   ],
+   "summary": "Si elle ne peut être retenue que pour autant que l'accident survenu à la victime revêt le caractère d'un accident du travail, la reconnaissance de la faute inexcusable de l'employeur, qui est indépendante de la prise en charge au titre de la législation professionnelle, n'implique pas que l'accident ait été préalablement déclaré à la caisse par la victime ou ses représentants dans le délai de deux ans prévu au second alinéa de l'article L. 441-2 du code de la sécurité sociale",
+   "secondaryTitles": [
+    [
+     "PRESCRIPTION CIVILE",
+     "Prescription biennale",
+     "Sécurité sociale",
+     "Accident du travail",
+     "Article L. 431-2 du code de la sécurité sociale",
+     "Reconnaissance de la faute inexcusable",
+     "Absence d'influence"
+    ]
+   ]
+  }
+ ],
+ "particularInterest": false
+}

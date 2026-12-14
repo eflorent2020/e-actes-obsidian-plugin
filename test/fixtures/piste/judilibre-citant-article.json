@@ -1,0 +1,117 @@
+{
+ "page": 0,
+ "page_size": 2,
+ "query": {
+  "query": "L. 452-1 du code de la sécurité sociale",
+  "jurisdiction": [
+   "cc"
+  ],
+  "publication": [
+   "b"
+  ],
+  "field": [
+   "visa"
+  ],
+  "operator": "exact",
+  "sort": "date",
+  "order": "desc",
+  "page": 0,
+  "page_size": 2,
+  "type": [],
+  "theme": [],
+  "chamber": [],
+  "formation": [],
+  "location": [],
+  "solution": []
+ },
+ "total": 93,
+ "previous_page": null,
+ "next_page": "query=L.+452-1+du+code+de+la+s%C3%A9curit%C3%A9+sociale&jurisdiction=cc&publication=b&field=visa&operator=exact&sort=date&order=desc&page=1&page_size=2",
+ "took": 8,
+ "max_score": 1096.9065,
+ "results": [
+  {
+   "score": 0.5191824462704888,
+   "highlights": {
+    "visa": [
+     "tab_selection=<em>code</em>&searchField=ALL&query=1353+<em>code</em>+de+la+<em>securite</em>+<em>sociale</em>&page=<em>1</em>&init=true\" target",
+     "tab_selection=<em>code</em>&searchField=ALL&query=<em>452</em>-<em>1</em>+<em>code</em>+de+la+<em>securite</em>+<em>sociale</em>&page=<em>1</em>&init=true\" target",
+     "blank\"><em>452</em>-<em>1</em></a> du <em>code</em> de la <em>securite</em> <em>sociale</em>, L",
+     "tab_selection=<em>code</em>&searchField=ALL&query=4121-<em>1</em>+<em>code</em>+du+travail&page=<em>1</em>&init=true\" target=\"_blank\">",
+     "tab_selection=<em>code</em>&searchField=ALL&query=4121-2+<em>code</em>+du+travail&page=<em>1</em>&init=true\" target=\"_blank\">"
+    ]
+   },
+   "id": "6b1a7f0b6c2e177812d81a3e",
+   "jurisdiction": "cc",
+   "chamber": "civ2",
+   "number": "24-13.945",
+   "numbers": [
+    "24-13.945",
+    "24-13.945"
+   ],
+   "ecli": "ECLI:FR:CCASS:2026:C201344",
+   "formation": "fs",
+   "publication": [
+    "b",
+    "r"
+   ],
+   "decision_date": "2026-12-10",
+   "solution": "annulation",
+   "type": "other",
+   "files": [],
+   "titlesAndSummaries": [],
+   "particularInterest": false
+  },
+  {
+   "score": 0.6425038961844058,
+   "highlights": {
+    "visa": [
+     "<a href=\"https://www.legifrance.gouv.fr/search/<em>code</em>",
+     "tab_selection=<em>code</em>&searchField=ALL&query=<em>452</em>-3+<em>code</em>+de+la+<em>securite</em>+<em>sociale</em>+et+le+principe+de+la+reparation",
+     "integrale+sans+perte+ni+profit+pour+la+victime&page=<em>1</em>&init=true\" target=\"_blank\"><em>452</em>-3</a> du <em>code</em> de",
+     "la <em>securite</em> <em>sociale</em> et le principe de la reparation integrale sans perte ni profit pour la victime",
+     "Article 4 du <em>code</em> de procedure civile"
+    ]
+   },
+   "id": "6af561336c2e17781288f282",
+   "jurisdiction": "cc",
+   "chamber": "civ2",
+   "number": "24-14.016",
+   "numbers": [
+    "24-14.016",
+    "24-14.040",
+    "24-14.016",
+    "24-14.040",
+    "24-14.016",
+    "24-14.040",
+    "24-14.016",
+    "24-14.040"
+   ],
+   "ecli": "ECLI:FR:CCASS:2026:C201167",
+   "formation": "frh",
+   "publication": [
+    "b"
+   ],
+   "decision_date": "2026-11-12",
+   "solution": "cassation",
+   "type": "other",
+   "themes": [
+    "securite sociale, accident du travail"
+   ],
+   "files": [],
+   "titlesAndSummaries": [
+    {
+     "titles": [
+      "SECURITE SOCIALE, ACCIDENT DU TRAVAIL"
+     ],
+     "summary": null,
+     "secondaryTitles": []
+    }
+   ],
+   "particularInterest": false
+  }
+ ],
+ "relaxed": false,
+ "searchQuery": "{\"index\":\"judilibre_0\",\"preference\":\"preventbouncingresults\",\"explain\":false,\"from\":0,\"size\":2,\"_source\":true,\"body\":{\"track_scores\":true,\"query\":{\"function_score\":{\"query\":{\"bool\":{\"filter\":[{\"terms\":{\"publication\":[\"b\"]}},{\"terms\":{\"jurisdiction\":[\"cc\"]}}],\"must\":{\"simple_query_string\":{\"query\":\"L. 452-1 du code de la sécurité sociale\",\"fields\":[\"visa^10\"],\"default_operator\":\"AND\",\"auto_generate_synonyms_phrase_query\":false,\"fuzzy_max_expansions\":0,\"fuzzy_transpositions\":false}}}},\"boost\":5,\"score_mode\":\"max\",\"boost_mode\":\"multiply\"}},\"sort\":[{\"decision_date\":\"desc\"}],\"highlight\":{\"fields\":{\"visa\":{}}}}}",
+ "date": "2026-12-14T20:37:13.975Z"
+}

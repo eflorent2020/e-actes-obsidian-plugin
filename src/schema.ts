@@ -74,7 +74,8 @@ export type NoteType =
   | "action"
   | "delai"
   | "matiere"
-  | "type_acte";
+  | "type_acte"
+  | "jurisprudence";
 
 export type TypeSchema = Record<string, FieldDef>;
 
@@ -483,6 +484,21 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   type_acte: {
     code: h("text", { required: true }), // nom de l'acte (ex. « Assignation en divorce ») ; ≠ note `acte` (acte déposé)
     description: h("text"),
+    matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
+    tags: TAGS,
+  },
+  /** Fiches de jurisprudence : une note par décision dans `jurisprudenceFolder` (src/arborescence.ts), créée depuis Judilibre (src/jurisprudence/). */
+  jurisprudence: {
+    code: h("text", { required: true }), // référence courte « Cass. 2e civ., 2020-01-23, n° 18-19.080 » ; unique
+    juridiction: h("text"),
+    chambre: h("text"),
+    date: h("date"),
+    numero: h("text"), // pourvoi ou RG
+    ecli: h("text"),
+    solution: h("text"),
+    publication: h("text"),
+    source_id: h("text"), // identifiant Judilibre (anti-doublon) ; ne pas modifier
+    lien: h("text"),
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,
   },

@@ -136,6 +136,10 @@ export interface LcmSettings extends Arborescence {
   /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
   pisteClientId: string;
   pisteClientSecret: string;
+  /** Serveur MCP « droit français » (Légifrance, Judilibre) pour Claudian, dans Obsidian (src/mcp/). */
+  mcpEnabled: boolean;
+  /** Port local (127.0.0.1) du serveur MCP. */
+  mcpPort: number;
   /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
   anonymisationPassword: string;
 }
@@ -185,6 +189,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   ocrLanguage: "fr",
   pisteClientId: "",
   pisteClientSecret: "",
+  mcpEnabled: true,
+  mcpPort: 31780,
   anonymisationPassword: "1234",
 };
 
@@ -379,13 +385,37 @@ export class LcmSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl).setName("PISTE (piste.gouv.fr)").setHeading();
+    new Setting(containerEl).setName("API PISTE (piste.gouv.fr)").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "Identifiants de l'application créée sur piste.gouv.fr (accès aux API publiques, dont Légifrance). ⚠ ne pas partager.",
     });
     this.text("Client ID", "Identifiant OAuth de l'application PISTE (« client_id »).", s.pisteClientId, (v) => (s.pisteClientId = v), save);
     this.secret("Client secret", "Secret OAuth de l'application PISTE (« client_secret »).", s.pisteClientSecret, (v) => (s.pisteClientSecret = v), save);
+    new Setting(containerEl)
+      .setName("Serveur MCP pour Claudian")
+      .setDesc(
+        "Donne à l'assistant (Claudian) l'accès à Légifrance et Judilibre avec ces identifiants, sans rien installer : serveur local dans Obsidian, déclaré dans .mcp.json à la racine du coffre. Ouvrir une nouvelle conversation Claudian après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.mcpEnabled).onChange(async (v) => {
+          s.mcpEnabled = v;
+          await save();
+          await this.plugin.droitMcp.apply();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Port du serveur MCP")
+      .setDesc("Port local (127.0.0.1). À changer seulement si un autre logiciel l'utilise déjà.")
+      .addText((t) =>
+        t.setValue(String(s.mcpPort)).onChange(async (v) => {
+          const port = parsePort(v);
+          if (port === null) return;
+          s.mcpPort = port;
+          await save();
+          this.plugin.droitMcp.scheduleApply();
+        })
+      );
 
     new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
     this.secret(

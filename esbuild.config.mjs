@@ -7,7 +7,7 @@ const prod = process.argv[2] === "production";
 const context = await esbuild.context({
   entryPoints: ["src/main.ts"],
   bundle: true,
-  external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtins, ...builtins.map((m) => `node:${m}`)], // node:* : imapflow, mailparser
+  external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", "node:sqlite", ...builtins, ...builtins.map((m) => `node:${m}`)], // node:* : imapflow, mailparser
   format: "cjs",
   target: "es2018",
   logLevel: "info",

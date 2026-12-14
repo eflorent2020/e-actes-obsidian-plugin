@@ -1,0 +1,34 @@
+filters:
+  and:
+    - type == "jurisprudence"
+    - file.inFolder("{{catalogueFolder}}")
+formulas:
+  decision: file.asLink(code)
+properties:
+  formula.decision:
+    displayName: Décision
+  date:
+    displayName: Date
+  juridiction:
+    displayName: Juridiction
+  chambre:
+    displayName: Chambre
+  solution:
+    displayName: Solution
+  publication:
+    displayName: Publication
+  matieres:
+    displayName: Matières
+views:
+  - type: table
+    name: Toutes les décisions
+    order:
+      - formula.decision
+      - date
+      - chambre
+      - solution
+      - publication
+      - matieres
+    sort:
+      - property: date
+        direction: DESC

@@ -59,6 +59,7 @@ Then enable **e-actes.app** in Obsidian (Settings → Community plugins).
 | `npm test` | unit tests of the pure functions (`test/`) |
 | `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
 | `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
+| `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 
 GitHub Actions (`.github/workflows/build.yml`) runs `npm run build` on every push and pull request.

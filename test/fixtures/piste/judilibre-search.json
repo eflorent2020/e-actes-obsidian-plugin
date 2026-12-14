@@ -1,0 +1,141 @@
+{
+ "page": 0,
+ "page_size": 2,
+ "query": {
+  "query": "faute inexcusable",
+  "jurisdiction": [
+   "cc"
+  ],
+  "chamber": [
+   "civ2"
+  ],
+  "publication": [
+   "b"
+  ],
+  "operator": "and",
+  "sort": "scorepub",
+  "order": "desc",
+  "page": 0,
+  "page_size": 2,
+  "field": [],
+  "type": [],
+  "theme": [],
+  "formation": [],
+  "location": [],
+  "solution": []
+ },
+ "total": 440,
+ "previous_page": null,
+ "next_page": "query=faute+inexcusable&jurisdiction=cc&chamber=civ2&publication=b&operator=and&sort=scorepub&order=desc&page=1&page_size=2",
+ "took": 18,
+ "max_score": 3078.7449,
+ "results": [
+  {
+   "score": 1,
+   "highlights": {
+    "text": [
+     "<em>inexcusable</em>, la qualité d'employeur de l'auteur prétendu de la <em>faute</em> <em>inexcusable</em> à l'origine de l'accident",
+     "revêt le caractère d'un accident du travail, la reconnaissance de la <em>faute</em> <em>inexcusable</em> n'implique pas",
+     "<em>faute</em> <em>inexcusable</em> : Madame T",
+     "Sur la <em>faute</em> <em>inexcusable</em> : Le fait que Mme A... ait évoqué l'existence d'une <em>faute</em> « lourde » aux lieu",
+     "<em>inexcusable</em>, la qualité d'employeur de l'auteur prétendu de la <em>faute</em> <em>inexcusable</em> à l'origine de l'accident"
+    ]
+   },
+   "id": "5fca5db8be79ae407b0af0ae",
+   "jurisdiction": "cc",
+   "chamber": "civ2",
+   "number": "18-19.080",
+   "numbers": [
+    "18-19.080"
+   ],
+   "ecli": "ECLI:FR:CCASS:2020:C200085",
+   "formation": "frh",
+   "publication": [
+    "b"
+   ],
+   "decision_date": "2020-01-23",
+   "solution": "rejet",
+   "type": "other",
+   "summary": "Si elle ne peut être retenue que pour autant que l'accident survenu à la victime revêt le caractère d'un accident du travail, la reconnaissance de la faute inexcusable de l'employeur, qui est indépendante de la prise en charge au titre de la législation professionnelle, n'implique pas que l'accident ait été préalablement déclaré à la caisse par la victime ou ses représentants dans le délai de deux ans prévu au second alinéa de l'article L. 441-2 du code de la sécurité sociale",
+   "themes": [
+    "securite sociale, accident du travail",
+    "faute inexcusable de l'employeur",
+    "procédure",
+    "action des ayants droit",
+    "reconnaissance de la faute inexcusable",
+    "conditions",
+    "exclusion",
+    "déclaration de l'accident par les ayants-droits dans un délai de deux ans"
+   ],
+   "files": [],
+   "titlesAndSummaries": [
+    {
+     "titles": [
+      "SECURITE SOCIALE, ACCIDENT DU TRAVAIL",
+      "Faute inexcusable de l'employeur",
+      "Procédure",
+      "Action des ayants droit",
+      "Reconnaissance de la faute inexcusable",
+      "Conditions",
+      "Exclusion",
+      "Déclaration de l'accident par les ayants-droits dans un délai de deux ans"
+     ],
+     "summary": "Si elle ne peut être retenue que pour autant que l'accident survenu à la victime revêt le caractère d'un accident du travail, la reconnaissance de la faute inexcusable de l'employeur, qui est indépendante de la prise en charge au titre de la législation professionnelle, n'implique pas que l'accident ait été préalablement déclaré à la caisse par la victime ou ses représentants dans le délai de deux ans prévu au second alinéa de l'article L. 441-2 du code de la sécurité sociale",
+     "secondaryTitles": [
+      [
+       "PRESCRIPTION CIVILE",
+       "Prescription biennale",
+       "Sécurité sociale",
+       "Accident du travail",
+       "Article L. 431-2 du code de la sécurité sociale",
+       "Reconnaissance de la faute inexcusable",
+       "Absence d'influence"
+      ]
+     ]
+    }
+   ],
+   "particularInterest": false
+  },
+  {
+   "score": 0.9957819174950155,
+   "highlights": {
+    "text": [
+     "…... a saisi une juridiction de sécurité sociale d'une action en reconnaissance de la <em>faute</em> <em>inexcusable</em>",
+     "de son employeur, la société Choisy ; qu'après un premier arrêt reconnaissant la <em>faute</em> <em>inexcusable</em> de",
+     "…\nAttendu que, pour déclarer ce dernier irrecevable à invoquer la <em>faute</em> <em>inexcusable</em> de l'employeur",
+     "…... n'est pas recevable à invoquer la <em>faute</em> <em>inexcusable</em> de l'employeur dans la rechute de l'accident",
+     "<em>inexcusable</em> de l'employeur\nQu'en statuant ainsi, alors qu'en cas de <em>faute</em> <em>inexcusable</em> de l'employeur"
+    ]
+   },
+   "id": "607980e59ba5988459c4a365",
+   "jurisdiction": "cc",
+   "chamber": "civ2",
+   "number": "14-10.584",
+   "numbers": [
+    "14-10.584"
+   ],
+   "ecli": "ECLI:FR:CCASS:2015:C200088",
+   "publication": [
+    "b"
+   ],
+   "decision_date": "2015-01-22",
+   "solution": "cassation",
+   "type": "arret",
+   "summary": "En cas de faute inexcusable de l'employeur, l'indemnisation complémentaire à laquelle la victime a droit en application de l'article L. 452-1 du code de la sécurité sociale, s'étend aux conséquences d'une rechute de l'accident du travail initial.\nViole les dispositions de ce texte, la cour d'appel qui, alors qu'elle avait par un précédent arrêt reconnu la faute inexcusable de l'employeur dans la survenance de l'accident du travail et ordonné avant-dire droit une mesure d'expertise, devant statuer sur le montant des indemnités dues à la victime, déclare cette dernière irrecevable à invoquer la faute inexcusable de l'employeur dans la rechute de l'accident du travail et refuse de l'indemniser des conséquences de la rechute",
+   "themes": [
+    "securite sociale, accident du travail",
+    "faute inexcusable de l'employeur",
+    "indemnisations complémentaires",
+    "etendue",
+    "conséquences d'une rechute de l'accident du travail initial",
+    "portée"
+   ],
+   "files": [],
+   "titlesAndSummaries": [],
+   "particularInterest": false
+  }
+ ],
+ "relaxed": false,
+ "searchQuery": "{\"index\":\"judilibre_0\",\"preference\":\"preventbouncingresults\",\"explain\":false,\"from\":0,\"size\":2,\"_source\":true,\"body\":{\"track_scores\":true,\"query\":{\"function_score\":{\"query\":{\"bool\":{\"filter\":[{\"terms\":{\"publication\":[\"b\"]}},{\"terms\":{\"chamber\":[\"civ2\"]}},{\"terms\":{\"jurisdiction\":[\"cc\"]}}],\"must\":{\"simple_query_string\":{\"query\":\"faute inexcusable\",\"fields\":[\"text\"],\"default_operator\":\"AND\",\"auto_generate_synonyms_phrase_query\":true,\"fuzzy_max_expansions\":50,\"fuzzy_transpositions\":true}}}},\"boost\":5,\"functions\":[{\"filter\":{\"match\":{\"publication\":\"b\"}},\"weight\":50},{\"filter\":{\"match\":{\"publication\":\"r\"}},\"weight\":10},{\"filter\":{\"match\":{\"publication\":\"c\"}},\"weight\":5},{\"filter\":{\"match\":{\"publication\":\"l\"}},\"weight\":2},{\"filter\":{\"match\":{\"publication\":\"n\"}},\"weight\":0.1},{\"filter\":{\"match\":{\"lowInterest\":true}},\"weight\":0.1},{\"filter\":{\"match\":{\"jurisdiction\":\"ca\"}},\"weight\":0.1},{\"filter\":{\"match\":{\"jurisdiction\":\"tj\"}},\"weight\":0.1},{\"filter\":{\"match\":{\"jurisdiction\":\"tcom\"}},\"weight\":0.1},{\"filter\":{\"match\":{\"jurisdiction\":\"cph\"}},\"weight\":0.1}],\"score_mode\":\"max\",\"boost_mode\":\"multiply\"}},\"sort\":[{\"_score\":\"desc\"},{\"decision_date\":\"desc\"}],\"highlight\":{\"fields\":{\"text\":{}}}}}",
+ "date": "2026-12-14T20:37:13.576Z"
+}

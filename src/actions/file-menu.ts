@@ -15,6 +15,7 @@ import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewModeleModal } from "../modeles";
 import { NewCaseModal } from "../dossier";
 import { menuSection } from "../ui/context-menu";
+import { VerifyReferencesModal, verifiableNote } from "../references";
 import type EActesPlugin from "../main";
 import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-actions";
 import { caseMenuEntries } from "./case-menu";
@@ -168,10 +169,14 @@ function fixEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   return count ? [entry(`Corriger les propriétés (${count}) …`, "list-checks", () => new FixLinksModal(plugin, caseFolder).open())] : [];
 }
 
-/** Acte : son bordereau (numérotation des pièces, règle 3). */
+/** Acte : son bordereau (numérotation des pièces, règle 3) ; acte ou note d'un dossier : vérifier ses références. */
 function acteEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  const out: MenuEntry[] = [];
   const acte = acteOfPath(plugin.app, s, file.path);
-  return acte ? [entry("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open())] : [];
+  if (acte) out.push(entry("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open()));
+  const note = verifiableNote(plugin, file.path);
+  if (note) out.push(entry("Vérifier les références juridiques …", "scale", () => new VerifyReferencesModal(plugin, note).open()));
+  return out;
 }
 
 /** Dans un dossier d'affaire : menu de la zone cliquée (racine, Agenda, Correspondance…), voir case-menu.ts. */

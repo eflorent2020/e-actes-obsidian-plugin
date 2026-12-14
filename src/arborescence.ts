@@ -35,6 +35,8 @@ export interface Arborescence {
   matieresFolder: string;
   /** Catalogue des actes types, liés à leurs matières. */
   actesFolder: string;
+  /** Fiches de jurisprudence du cabinet (une note par décision, créée depuis Judilibre ; src/jurisprudence/). */
+  jurisprudenceFolder: string;
   /** Modèles d'actes : notes appliquées au corps d'un acte (baguette, src/modeles.ts). */
   modelesFolder: string;
   /** Modèles Word du cabinet (.docx / .dotx) proposés à l'export des actes (src/export/). */
@@ -58,6 +60,7 @@ export const ARBORESCENCE: Readonly<Arborescence> = Object.freeze({
   actionsFolder: "60 Documentation/Actions",
   matieresFolder: "60 Documentation/Matières",
   actesFolder: "60 Documentation/Actes",
+  jurisprudenceFolder: "60 Documentation/Jurisprudence",
   modelesFolder: "60 Documentation/Modèles/Actes",
   presentationsFolder: "60 Documentation/Modèles/Présentations",
   mailSignature: "60 Documentation/Modèles/Courriels/Signature.md",

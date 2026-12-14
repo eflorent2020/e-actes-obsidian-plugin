@@ -14,9 +14,11 @@ export interface PluginState {
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
   mailFoldersSignature: string;
+  /** Jeton d'accès au serveur MCP du plugin (aléatoire, créé au premier démarrage ; recopié dans .mcp.json ; src/mcp/). */
+  mcpToken: string;
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "" };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "" };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -42,6 +44,8 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     lastExportTemplate: str(pick("lastExportTemplate")),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
+    // rangé dans les réglages par la première version du serveur MCP : repris pour garder .mcp.json inchangé
+    mcpToken: str(pick("mcpToken")),
   };
 }
 

@@ -221,6 +221,26 @@ src/
                        @stll/anonymize depuis node_modules, non empaqueté)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
+  references/          vérification des références juridiques d'un acte ou d'une pièce, SEULEMENT dans une copie du
+                       bac à sable (target.ts : acte / pièce de la copie, date de référence) (isolé) : parse.ts (repérage local des
+                       articles et décisions ; codes.ts : codes, chambres, cours d'appel), verify.ts (Légifrance,
+                       Judilibre, arrêt par API sur quota), report.ts (rapport Markdown), index.ts (fenêtre, note
+                       « Vérification des références » dans Notes/ de la copie, outil MCP verifier_references). Testé :
+                       test/references.test.ts, test/references-verify.test.ts
+  jurisprudence/       fiches de jurisprudence (catalogue « jurisprudence », 60 Documentation/Jurisprudence) : fiche.ts
+                       (décision Judilibre retrouvée par pourvoi / ECLI / RG / id, mise en forme ; testé :
+                       test/jurisprudence.test.ts), index.ts (fenêtre « Nouvelle fiche », outil MCP
+                       creer_fiche_jurisprudence ; anti-doublon par source_id)
+  vault-init/skills.ts skills de l'assistant déposées dans .claude/skills/<nom>/SKILL.md du coffre (modèles :
+                       vault-init/templates/skills/) ; réécrites si elles portent la marque de l'éditeur, jamais sinon
+  mcp/                 serveur MCP « droit français » pour Claudian (isolé) : Légifrance + Judilibre via PISTE, DANS
+                       Obsidian (HTTP 127.0.0.1 + jeton, rien à installer), déclaré dans .mcp.json du coffre.
+                       index.ts (démarrage, .mcp.json, transport requestUrl), http.ts (transport MCP),
+                       protocol.ts (JSON-RPC MCP), tools.ts (liste des outils), legifrance.ts / judilibre.ts
+                       (paramètres, requêtes, mise en forme), args.ts (paramètres déclarés une fois : schéma +
+                       contrôle), piste.ts (OAuth, transport injecté), config.ts, cache.ts (réponses PISTE : base SQLite piste-cache.sqlite, node:sqlite), text.ts ; tout sauf index.ts est
+                       sans « obsidian » et testé (test/mcp.test.ts, sur des réponses réelles de
+                       test/fixtures/piste/ enregistrées par scripts/smoke-piste.mjs)
   templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
   vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
   ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature
