@@ -11,7 +11,6 @@ import {
   CarteFichier,
   RETURN_LABELS,
   ReturnStatus,
-  bracketPlaceholders,
   buildManifestNote,
   caseNumberForms,
   caseNumberOf,
@@ -284,7 +283,7 @@ function originalRel(c: OpenCopy, rel: string, entry: CarteFichier | undefined):
     entry?.source ??
     rel
       .split("/")
-      .map((part) => safeSegment(restore(c.session, c.variantes, bracketPlaceholders(part, c.manifest.session))))
+      .map((part) => safeSegment(restore(c.session, c.manifest.session, c.variantes, part)))
       .join("/")
   );
 }
@@ -350,7 +349,7 @@ export async function returnToCase(plugin: EActesPlugin, target: TAbstractFile):
       const rel = originalRel(c, relCopy, entry ?? undefined);
       const targetPath = normalizePath(`${caseFolder.path}/${rel}`);
       const copyText = await app.vault.read(copy);
-      const text = restore(c.session, c.variantes, copyText);
+      const text = restore(c.session, c.manifest.session, c.variantes, copyText);
       const tf = app.vault.getAbstractFileByPath(targetPath);
       const hashCible = tf instanceof TFile ? sha256(await app.vault.read(tf)) : tf ? "dossier" : null;
       const hashCopie = sha256(copyText);

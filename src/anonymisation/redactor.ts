@@ -1,4 +1,4 @@
-import { NameToken, applyReplacements, findNameDetections, keepSpans, restoreVariants, subtractSpans, withCaseVariants } from "./core";
+import { NameToken, applyReplacements, findNameDetections, fromDisplay, keepSpans, restoreVariants, subtractSpans, toDisplay, withCaseVariants } from "./core";
 import { StellaOperators, StellaSession, restoreWithSession } from "./stella";
 
 /**
@@ -42,7 +42,8 @@ function commitWithVariants(r: Redactor, plan: { commit(): void }, items: { text
 }
 
 /**
- * Anonymise une chaîne dans la session (texte ou nom de fichier) ; renvoie le texte et le nombre de remplacements.
+ * Anonymise une chaîne dans la session (texte ou nom de fichier) ; renvoie le texte (jetons au format du bac à sable,
+ * `PERSON_7_k3f9` : toDisplay) et le nombre de remplacements.
  *
  * Seules les personnes sont remplacées (opérateurs `keep` pour le reste : organisations, dates, adresses…).
  * 1. Stella sur le texte entier (ses détections + les noms fournis).
@@ -72,17 +73,17 @@ export function redact(r: Redactor, text: string, idPrefix: string): { text: str
     ...frags.map(([a, b]) => ({ offset: a, fullText: text.slice(a, b), detections: findNameDetections(text.slice(a, b), r.tokens, `${idPrefix}k${a}.`) })),
     ...findNameDetections(masked, r.tokens, `${idPrefix}r`).map((d) => ({ offset: d.start, fullText: text.slice(d.start, d.end), detections: [{ ...d, start: 0, end: d.end - d.start }] })),
   ];
-  if (!inputs.length) return { text: applyReplacements(text, reps), count: reps.length };
+  if (!inputs.length) return { text: toDisplay(applyReplacements(text, reps), r.sid), count: reps.length };
   const plan2 = r.session.planTextBatchWithCallerDetections({ inputs: inputs.map(({ fullText, detections }) => ({ fullText, detections })), operators: r.operators });
   const reps2 = commitWithVariants(
     r,
     plan2,
     plan2.blocks.map((b, i) => ({ text: inputs[i].fullText, reps: b.replacements, offset: inputs[i].offset }))
   );
-  return { text: applyReplacements(text, [...reps, ...reps2]), count: reps.length + reps2.length };
+  return { text: toDisplay(applyReplacements(text, [...reps, ...reps2]), r.sid), count: reps.length + reps2.length };
 }
 
-/** Restaure une chaîne : variantes de casse (carte), puis stella. */
-export function restore(session: StellaSession, variantes: Record<string, string>, text: string): string {
-  return restoreWithSession(session, restoreVariants(text, variantes));
+/** Restaure une chaîne : jetons du bac à sable → format de stella, variantes de casse (carte), puis stella. */
+export function restore(session: StellaSession, sid: string, variantes: Record<string, string>, text: string): string {
+  return restoreWithSession(session, restoreVariants(fromDisplay(text, sid), variantes));
 }

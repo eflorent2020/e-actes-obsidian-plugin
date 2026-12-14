@@ -2,7 +2,8 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import {
   applyReplacements,
-  bracketPlaceholders,
+  toDisplay,
+  fromDisplay,
   buildManifestNote,
   countPlaceholders,
   deriveKeys,
@@ -90,13 +91,17 @@ test("anonymisation : remplacements appliqués", () => {
 test("anonymisation : identifiant de session, jetons dans les noms de fichiers", () => {
   const sid = newSessionId();
   assert.match(sid, /^[a-z][a-z0-9]{3}$/);
-  assert.equal(safeSegment("2026-014 [PERSON_ab12_1] c. [PERSON_ab12_1]"), "2026-014 (PERSON_ab12_1) c. (PERSON_ab12_1)");
-  assert.equal(safeSegment("a: b/c?. "), "a- b-c-");
+  assert.equal(safeSegment("2026-014 PERSON_1_ab12 c. PERSON_2_ab12"), "2026-014 PERSON_1_ab12 c. PERSON_2_ab12");
+  assert.equal(safeSegment("a: b/c?. [x]"), "a- b-c-. (x)");
   assert.equal(safeSegment("   "), "_");
-  assert.equal(bracketPlaceholders("2026-014 (PERSON_ab12_1) c. (EMAIL_ADDRESS_ab12_2)", "ab12"), "2026-014 [PERSON_ab12_1] c. [EMAIL_ADDRESS_ab12_2]");
-  assert.equal(bracketPlaceholders("de (PERSON_ab12_7_3)3sau", "ab12"), "de [PERSON_ab12_7_3]3sau", "chiffres collés : sans ambiguïté");
-  assert.equal(bracketPlaceholders("(nous) (PERSON_zz99_1)", "ab12"), "(nous) (PERSON_zz99_1)", "parenthèses ordinaires / autre session");
-  assert.equal(countPlaceholders("[PERSON_ab12_1] et [ADDRESS_ab12_3], [PERSON_x_1]", "ab12"), 2);
+  // jetons du bac à sable, sans crochets
+  assert.equal(toDisplay("[PERSON_ab12_7] et [PERSON_ab12_1_2], [PERSON_zz99_1]", "ab12"), "PERSON_7_ab12 et PERSON_1_2_ab12, [PERSON_zz99_1]");
+  assert.equal(fromDisplay("PERSON_7_ab12 et PERSON_1_2_ab12", "ab12"), "[PERSON_ab12_7] et [PERSON_ab12_1_2]");
+  assert.equal(fromDisplay("de PERSON_7_ab123sau ; carole_PERSON_3_ab12 ; SAUV_PERSON_1_ab12__1.eml", "ab12"), "de [PERSON_ab12_7]3sau ; carole_[PERSON_ab12_3] ; SAUV_[PERSON_ab12_1]__1.eml", "collé à des chiffres, des lettres, des soulignés");
+  assert.equal(fromDisplay("PERSON_7_zz99 ; XPERSON_7_ab12", "ab12"), "PERSON_7_zz99 ; XPERSON_7_ab12", "autre session ; lettre avant le jeton");
+  assert.equal(fromDisplay("(PERSON_ab12_7) [PERSON_ab12_8]", "ab12"), "[PERSON_ab12_7] [PERSON_ab12_8]", "copies antérieures (parenthèses, crochets)");
+  for (const t of ["Le client [PERSON_ab12_7] écrit à [PERSON_ab12_2_3].", "[EMAIL_ADDRESS_ab12_1]"]) assert.equal(fromDisplay(toDisplay(t, "ab12"), "ab12"), t);
+  assert.equal(countPlaceholders("[PERSON_ab12_1] et ADDRESS_3_ab12, [PERSON_x_1]", "ab12"), 2);
 });
 
 test("anonymisation : horodatages", () => {
@@ -151,7 +156,6 @@ test("anonymisation : variantes de casse (même jeton stella, textes différents
   assert.deepEqual(v, { "[PERSON_ab12_1_2]": "DUPONT", "[PERSON_ab12_1_3]": "dupont" });
   assert.equal(restoreVariants("[PERSON_ab12_1_3] puis [PERSON_ab12_1_2] et [PERSON_ab12_1]", v), "dupont puis DUPONT et [PERSON_ab12_1]");
   assert.equal(countPlaceholders("[PERSON_ab12_1_2] [PERSON_ab12_1]", "ab12"), 2);
-  assert.equal(bracketPlaceholders("x (PERSON_ab12_1_2) y", "ab12"), "x [PERSON_ab12_1_2] y");
 });
 
 test("anonymisation : numéro de dossier conservé (écritures, positions, morceaux autour)", () => {

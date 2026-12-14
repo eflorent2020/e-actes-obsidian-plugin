@@ -484,10 +484,9 @@ dans `15 Bac à sable`.
   Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`.
   Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
   savoir de quel dossier on parle. **Seuls les noms de
-  personnes** sont remplacés, par des jetons comme `[PERSON_k3f9_1]` ; les organisations, dates, adresses,
+  personnes** sont remplacés, par des jetons comme `PERSON_1_k3f9` (sans crochets : rien ne gêne le Markdown ni les propriétés) ; les organisations, dates, adresses,
   courriels, téléphones et autres numéros restent tels quels (un nom de personne qui y figure, par exemple dans une
-  adresse électronique ou le nom d'une société, est tout de même remplacé). Dans
-  les noms de fichiers, le jeton s'écrit `(PERSON_k3f9_1)`. La même personne garde le même jeton dans tout le dossier. Les noms connus du
+  adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
@@ -512,8 +511,7 @@ dans `15 Bac à sable`.
   touché. La fenêtre signale les notes modifiées ou ajoutées dans la copie qui n'ont pas encore été dé-anonymisées
   (elles seraient perdues).
 - **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize`) et peut laisser passer un nom
-  rare écrit autrement : relire la copie avant de la partager. Les propriétés de la copie peuvent s'afficher
-  bizarrement (un jeton entre crochets est lu comme une liste) ; la restauration, elle, est exacte.
+  rare écrit autrement : relire la copie avant de la partager. La restauration est exacte (casse comprise).
 - **Installation** : le moteur est dans `node_modules` du dossier du plugin (`npm install`), sur ordinateur
   seulement (Windows x64, macOS, Linux x64/arm64).
 

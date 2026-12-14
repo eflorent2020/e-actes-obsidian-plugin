@@ -13,7 +13,7 @@
 /** Nom de la note du dictionnaire, à la racine de chaque copie anonymisée. */
 export const ANON_NOTE = "_Anonymisation.md";
 /** Version du format de la note `_Anonymisation.md`. */
-export const ANON_FORMAT = 2;
+export const ANON_FORMAT = 3;
 /** Langue des documents pour stella. */
 export const ANON_LANGUAGE = "fr";
 
@@ -272,7 +272,7 @@ export function restoreVariants(text: string, variantes: Record<string, string>)
 
 // ------------------------------------------------------------------ jetons et noms de fichiers
 
-/** Identifiant de session : 4 caractères (lettre puis lettres / chiffres), repris dans chaque jeton (`[PERSON_k3f9_1]`). */
+/** Identifiant de session : 4 caractères (lettre puis lettres / chiffres), repris dans chaque jeton (`PERSON_1_k3f9`). */
 export function newSessionId(rand: () => number = Math.random): string {
   const letters = "abcdefghijkmnpqrstuvwxyz";
   const chars = letters + "23456789";
@@ -281,18 +281,53 @@ export function newSessionId(rand: () => number = Math.random): string {
   return id;
 }
 
-/** Jetons d'une session dans un texte : `[PERSON_k3f9_1]`. */
+/** Jetons d'une session au format de stella : `[PERSON_k3f9_1]` (variante de casse : `[PERSON_k3f9_1_2]`). */
 export const placeholderRe = (sid: string) => new RegExp(`\\[([A-Z][A-Z_]*)_${escapeRe(sid)}_(\\d+)(?:_\\d+)?\\]`, "g");
 
-/** Nombre de jetons de la session restés dans un texte (jetons inconnus après restauration). (fonction pure, testée) */
-export function countPlaceholders(text: string, sid: string): number {
-  return (text.match(placeholderRe(sid)) ?? []).length;
+/** Étiquettes des jetons de stella (en capitales) : délimitent un jeton sans crochets (displayRe). */
+const LABEL_KEYS = [
+  "PERSON", "ORGANIZATION", "PHONE_NUMBER", "ADDRESS", "COUNTRY", "EMAIL_ADDRESS", "DATE_OF_BIRTH", "DATE",
+  "BANK_ACCOUNT_NUMBER", "IBAN", "TAX_IDENTIFICATION_NUMBER", "IDENTITY_CARD_NUMBER", "BIRTH_NUMBER",
+  "NATIONAL_IDENTIFICATION_NUMBER", "SOCIAL_SECURITY_NUMBER", "REGISTRATION_NUMBER", "CASE_NUMBER",
+  "CREDIT_CARD_NUMBER", "PASSPORT_NUMBER", "CRYPTO", "MONETARY_AMOUNT", "LAND_PARCEL", "MISC", "IP_ADDRESS",
+  "MAC_ADDRESS", "URL",
+];
+
+/**
+ * Jetons écrits dans le bac à sable : `PERSON_7_k3f9` (variante de casse : `PERSON_7_2_k3f9`), sans crochets ni
+ * caractère spécial pour Markdown ou YAML (les soulignés à l'intérieur d'un mot ne font ni gras ni italique).
+ * L'identifiant de session, en fin de jeton, le termine sans ambiguïté, même collé à des chiffres ou des lettres.
+ */
+const displayRe = (sid: string) =>
+  new RegExp(`(?<![A-Za-z0-9])(${LABEL_KEYS.join("|")})_(\\d+)(?:_(\\d+))?_${escapeRe(sid)}`, "g");
+
+/** Jetons de stella → jetons du bac à sable : `[PERSON_k3f9_7]` → `PERSON_7_k3f9`. (fonction pure, testée) */
+export function toDisplay(text: string, sid: string): string {
+  return text.replace(placeholderRe(sid), (m) => {
+    const x = new RegExp(`^\\[([A-Z][A-Z_]*)_${escapeRe(sid)}_(\\d+)(?:_(\\d+))?\\]$`).exec(m);
+    return x ? `${x[1]}_${x[2]}${x[3] ? `_${x[3]}` : ""}_${sid}` : m;
+  });
 }
 
 /**
- * Nom de fichier ou de dossier anonymisé : jetons entre parenthèses (`(PERSON_k3f9_1)`, les crochets sont interdits
- * dans un nom de fichier lié par Obsidian), autres caractères interdits (Windows, liens Obsidian) remplacés.
- * (fonction pure, testée)
+ * Jetons du bac à sable → jetons de stella (avant la restauration) : `PERSON_7_k3f9` → `[PERSON_k3f9_7]` ; anciens
+ * noms de fichiers entre parenthèses `(PERSON_k3f9_7)` → `[PERSON_k3f9_7]` ; les jetons déjà entre crochets (copies
+ * des versions précédentes) restent tels quels. (fonction pure, testée)
+ */
+export function fromDisplay(text: string, sid: string): string {
+  return text
+    .replace(displayRe(sid), (_m, label: string, n: string, k: string | undefined) => `[${label}_${sid}_${n}${k ? `_${k}` : ""}]`)
+    .replace(new RegExp(`\\(([A-Z][A-Z_]*_${escapeRe(sid)}_\\d+(?:_\\d+)?)\\)`, "g"), "[$1]");
+}
+
+/** Nombre de jetons de la session restés dans un texte (jetons inconnus après restauration), tous formats. (fonction pure, testée) */
+export function countPlaceholders(text: string, sid: string): number {
+  return (fromDisplay(text, sid).match(placeholderRe(sid)) ?? []).length;
+}
+
+/**
+ * Nom de fichier ou de dossier anonymisé (jetons déjà au format du bac à sable, `PERSON_1_k3f9`) : caractères
+ * interdits (Windows, liens Obsidian) remplacés ; crochets restants en parenthèses. (fonction pure, testée)
  */
 export function safeSegment(seg: string): string {
   const s = seg
@@ -303,11 +338,6 @@ export function safeSegment(seg: string): string {
     .trim()
     .replace(/[. ]+$/, "");
   return s || "_";
-}
-
-/** Nom de fichier anonymisé → texte où les jetons ont retrouvé leurs crochets (pour la restauration). (fonction pure, testée) */
-export function bracketPlaceholders(seg: string, sid: string): string {
-  return seg.replace(new RegExp(`\\(([A-Z][A-Z_]*_${escapeRe(sid)}_\\d+(?:_\\d+)?)\\)`, "g"), "[$1]");
 }
 
 /** Horodatage local pour un nom de dossier : « 2026-12-14 08h30 ». (fonction pure, testée) */
@@ -509,7 +539,7 @@ export function buildManifestNote(m: AnonManifest): string {
     "",
     `Copie anonymisée du dossier ${m.numeroDossier || "(sans numéro)"} le ${m.dateAnonymisation} (${m.nombreFichiers} fichier(s), ${m.nombreRemplacements} remplacement(s)).`,
     "Le numéro de dossier est conservé en clair ; le reste du nom du dossier est anonymisé.",
-    `Chaque jeton (\`[PERSON_${m.session}_1]\`…) remplace le nom d'une personne du dossier d'origine ; organisations, dates, adresses et numéros sont conservés.`,
+    `Chaque jeton (\`PERSON_1_${m.session}\`…) remplace le nom d'une personne du dossier d'origine ; organisations, dates, adresses et numéros sont conservés.`,
     "",
     "Dictionnaire de dé-anonymisation ci-dessous : chiffré avec le mot de passe des réglages du plugin (« Anonymisation »).",
     "**Ne pas modifier ni supprimer ce bloc** : sans lui, la copie ne peut plus être dé-anonymisée.",
