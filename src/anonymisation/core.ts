@@ -13,7 +13,17 @@
 /** Nom de la note du dictionnaire, à la racine de chaque copie anonymisée. */
 export const ANON_NOTE = "_Anonymisation.md";
 /** Version du format de la note `_Anonymisation.md`. */
-export const ANON_FORMAT = 3;
+export const ANON_FORMAT = 5;
+/**
+ * Sous-dossier de la copie : fiches de « 40 Personnes » liées au dossier, anonymisées, pour le contexte. Jamais
+ * restituées dans le dossier d'affaire (isContextPath).
+ */
+export const PEOPLE_DIR = "_Personnes liées";
+
+/** Chemin (relatif à la copie) dans les fiches de personnes de contexte ? (fonction pure, testée) */
+export function isContextPath(rel: string): boolean {
+  return rel === PEOPLE_DIR || rel.startsWith(`${PEOPLE_DIR}/`);
+}
 /** Langue des documents pour stella. */
 export const ANON_LANGUAGE = "fr";
 
@@ -272,7 +282,7 @@ export function restoreVariants(text: string, variantes: Record<string, string>)
 
 // ------------------------------------------------------------------ jetons et noms de fichiers
 
-/** Identifiant de session : 4 caractères (lettre puis lettres / chiffres), repris dans chaque jeton (`PERSON_1_k3f9`). */
+/** Identifiant de session : 4 caractères (lettre puis lettres / chiffres), dans les jetons de stella (`[PERSON_k3f9_1]`). */
 export function newSessionId(rand: () => number = Math.random): string {
   const letters = "abcdefghijkmnpqrstuvwxyz";
   const chars = letters + "23456789";
@@ -284,7 +294,7 @@ export function newSessionId(rand: () => number = Math.random): string {
 /** Jetons d'une session au format de stella : `[PERSON_k3f9_1]` (variante de casse : `[PERSON_k3f9_1_2]`). */
 export const placeholderRe = (sid: string) => new RegExp(`\\[([A-Z][A-Z_]*)_${escapeRe(sid)}_(\\d+)(?:_\\d+)?\\]`, "g");
 
-/** Étiquettes des jetons de stella (en capitales) : délimitent un jeton sans crochets (displayRe). */
+/** Étiquettes des jetons de stella (en capitales) : jetons des copies au format 3 (`PERSON_7_k3f9`, legacyRe). */
 const LABEL_KEYS = [
   "PERSON", "ORGANIZATION", "PHONE_NUMBER", "ADDRESS", "COUNTRY", "EMAIL_ADDRESS", "DATE_OF_BIRTH", "DATE",
   "BANK_ACCOUNT_NUMBER", "IBAN", "TAX_IDENTIFICATION_NUMBER", "IDENTITY_CARD_NUMBER", "BIRTH_NUMBER",
@@ -292,41 +302,109 @@ const LABEL_KEYS = [
   "CREDIT_CARD_NUMBER", "PASSPORT_NUMBER", "CRYPTO", "MONETARY_AMOUNT", "LAND_PARCEL", "MISC", "IP_ADDRESS",
   "MAC_ADDRESS", "URL",
 ];
+const legacyRe = (sid: string) => new RegExp(`(?<![A-Za-z0-9])(${LABEL_KEYS.join("|")})_(\\d+)(?:_(\\d+))?_${escapeRe(sid)}`, "g");
 
 /**
- * Jetons écrits dans le bac à sable : `PERSON_7_k3f9` (variante de casse : `PERSON_7_2_k3f9`), sans crochets ni
- * caractère spécial pour Markdown ou YAML (les soulignés à l'intérieur d'un mot ne font ni gras ni italique).
- * L'identifiant de session, en fin de jeton, le termine sans ambiguïté, même collé à des chiffres ou des lettres.
+ * Jetons écrits dans le bac à sable : trigramme de la personne + numéro, `EFL_2` (Emmanuel FLORENT), variante de
+ * casse `EFL_2b`, `EFL_2c`… Copies du format 4 : `PERSONNE_2`, toujours lues.
  */
-const displayRe = (sid: string) =>
-  new RegExp(`(?<![A-Za-z0-9])(${LABEL_KEYS.join("|")})_(\\d+)(?:_(\\d+))?_${escapeRe(sid)}`, "g");
+const displayRe = /(PERSONNE|[A-Z]{3})_(\d+)([a-z]*)(_?)/g;
 
-/** Jetons de stella → jetons du bac à sable : `[PERSON_k3f9_7]` → `PERSON_7_k3f9`. (fonction pure, testée) */
-export function toDisplay(text: string, sid: string): string {
-  return text.replace(placeholderRe(sid), (m) => {
-    const x = new RegExp(`^\\[([A-Z][A-Z_]*)_${escapeRe(sid)}_(\\d+)(?:_(\\d+))?\\]$`).exec(m);
-    return x ? `${x[1]}_${x[2]}${x[3] ? `_${x[3]}` : ""}_${sid}` : m;
+/**
+ * Trigramme d'un nom : initiale du premier mot + deux premières lettres du dernier (« Emmanuel FLORENT » → EFL),
+ * trois premières lettres d'un nom seul (« Dupont » → DUP) ; civilités et particules retirées, sans accents ; un
+ * mot ne donne jamais toutes ses lettres ; complété par X. (fonction pure, testée)
+ */
+export function trigram(name: string): string {
+  const words = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[\s,;()"«»]+/)
+    .map((w) => w.replace(/[^A-Za-z]/g, ""))
+    .filter((w) => w && !CIVILITES.has(w.toLowerCase()) && !PARTICULES.has(w.toLowerCase()))
+    .map((w) => w.toUpperCase());
+  // un mot ne donne jamais toutes ses lettres (« Bnp » → BNX, « Li » → LXX) : le trigramme ne révèle pas un nom court
+  const part = (w: string, n: number) => w.slice(0, Math.min(n, Math.max(1, w.length - 1)));
+  const t = words.length >= 2 ? words[0][0] + part(words[words.length - 1], 2) : part(words[0] ?? "", 3);
+  return (t + "XXX").slice(0, 3);
+}
+
+/** Numéro de variante (2, 3…) ↔ lettres (b, c… z, aa, ab…). (fonctions pures, testées) */
+function variantLetters(k: number): string {
+  let s = "";
+  for (let n = k; n > 0; n = Math.floor(n / 26)) {
+    n--;
+    s = String.fromCharCode(97 + (n % 26)) + s;
+  }
+  return s;
+}
+function variantNumber(letters: string): number {
+  let n = 0;
+  for (const c of letters) n = n * 26 + (c.charCodeAt(0) - 96);
+  return n;
+}
+
+/**
+ * Jetons de stella → jetons du bac à sable : `[PERSON_k3f9_7]` → `EFL_7`, variante `[PERSON_k3f9_7_2]` → `EFL_7b`
+ * (`tri` : trigramme de la personne du jeton n°). Sans crochets ni caractère spécial pour Markdown ou YAML. Un jeton
+ * suivi d'une lettre, d'un chiffre ou d'un souligné reçoit un `_` de séparation (`EFL_7_2024`, `EFL_7__1.eml`),
+ * retiré à la restauration : la lecture reste sans ambiguïté. Les autres étiquettes (non remplacées : personsOnly)
+ * restent au format de stella. (fonction pure, testée)
+ */
+export function toDisplay(text: string, sid: string, tri: (n: string) => string): string {
+  const re = new RegExp(`\\[PERSON_${escapeRe(sid)}_(\\d+)(?:_(\\d+))?\\]`, "g");
+  return text.replace(re, (m: string, n: string, k: string | undefined, offset: number, whole: string) => {
+    const next = whole.charAt(offset + m.length);
+    return `${tri(n)}_${n}${k ? variantLetters(Number(k)) : ""}${/[\p{L}\p{N}_]/u.test(next) ? "_" : ""}`;
   });
 }
 
 /**
- * Jetons du bac à sable → jetons de stella (avant la restauration) : `PERSON_7_k3f9` → `[PERSON_k3f9_7]` ; anciens
- * noms de fichiers entre parenthèses `(PERSON_k3f9_7)` → `[PERSON_k3f9_7]` ; les jetons déjà entre crochets (copies
- * des versions précédentes) restent tels quels. (fonction pure, testée)
+ * Jetons du bac à sable → jetons de stella (avant la restauration) : `EFL_7` → `[PERSON_k3f9_7]`, `EFL_7b` →
+ * `[PERSON_k3f9_7_2]` (le `_` de séparation éventuel est retiré). `expect` : trigramme attendu pour un jeton de la
+ * session (null s'il est inconnu) ; un jeton inconnu, ou dont le trigramme ne correspond pas (texte d'origine
+ * « IMG_1234 », jeton venu d'une autre copie), reste tel quel. `PERSONNE_7` (format 4) : numéro seul vérifié.
+ * Formats antérieurs : `PERSON_7_k3f9`, `(PERSON_k3f9_7)`, `[PERSON_k3f9_7]`. (fonction pure, testée)
  */
-export function fromDisplay(text: string, sid: string): string {
+export function fromDisplay(text: string, sid: string, expect: (placeholder: string) => string | null): string {
   return text
-    .replace(displayRe(sid), (_m, label: string, n: string, k: string | undefined) => `[${label}_${sid}_${n}${k ? `_${k}` : ""}]`)
+    .replace(displayRe, (m: string, label: string, n: string, letters: string) => {
+      const k = letters ? variantNumber(letters) : 0;
+      if (letters && (k < 2 || variantLetters(k) !== letters)) return m;
+      const ph = `[PERSON_${sid}_${n}${k ? `_${k}` : ""}]`;
+      const t = expect(ph);
+      return t !== null && (label === "PERSONNE" || label === t) ? ph : m;
+    })
+    .replace(legacyRe(sid), (_m, label: string, n: string, k: string | undefined) => `[${label}_${sid}_${n}${k ? `_${k}` : ""}]`)
     .replace(new RegExp(`\\(([A-Z][A-Z_]*_${escapeRe(sid)}_\\d+(?:_\\d+)?)\\)`, "g"), "[$1]");
 }
 
-/** Nombre de jetons de la session restés dans un texte (jetons inconnus après restauration), tous formats. (fonction pure, testée) */
+/**
+ * Trigramme attendu pour un jeton de stella : `originals` = jeton de base → texte d'origine (dictionnaire de la
+ * session) ; un jeton de variante doit figurer dans `variantes`. (fonction pure, testée)
+ */
+export function expectedTrigram(originals: ReadonlyMap<string, string>, variantes: { has(k: string): boolean }): (ph: string) => string | null {
+  return (ph) => {
+    const base = ph.replace(/^(\[PERSON_[^_\]]+_\d+)_\d+\]$/, "$1]");
+    if (base !== ph && !variantes.has(ph)) return null;
+    const orig = originals.get(base);
+    return orig === undefined ? null : trigram(orig);
+  };
+}
+
+/** Nombre de jetons restés dans un texte restauré (jetons inconnus) : `PERSONNE_n` et formats antérieurs. (fonction pure, testée) */
 export function countPlaceholders(text: string, sid: string): number {
-  return (fromDisplay(text, sid).match(placeholderRe(sid)) ?? []).length;
+  const nouveaux = (text.match(/PERSONNE_\d+/g) ?? []).length;
+  return nouveaux + (fromDisplay(text, sid, () => null).match(placeholderRe(sid)) ?? []).length;
+}
+
+/** Le texte d'origine contient-il une chaîne lue comme un jeton de la session au retour (`EFL_3` déjà présent) ? */
+export function hasDisplayToken(text: string, sid: string, expect: (placeholder: string) => string | null): boolean {
+  return fromDisplay(text, sid, expect) !== text;
 }
 
 /**
- * Nom de fichier ou de dossier anonymisé (jetons déjà au format du bac à sable, `PERSON_1_k3f9`) : caractères
+ * Nom de fichier ou de dossier anonymisé (jetons déjà au format du bac à sable, `EFL_1`) : caractères
  * interdits (Windows, liens Obsidian) remplacés ; crochets restants en parenthèses. (fonction pure, testée)
  */
 export function safeSegment(seg: string): string {
@@ -511,6 +589,8 @@ export interface AnonManifest {
   /** Numéro de dossier du cabinet (conservé en clair dans la copie), ou vide. */
   numeroDossier: string;
   nombreFichiers: number;
+  /** Fiches de personnes liées copiées dans `_Personnes liées/` (absent : copie antérieure). */
+  personnesLiees?: number;
   nombreRemplacements: number;
   kdf: KdfParams;
   /** Archive chiffrée de la session stella (`toEncryptedArchive`), base64. */
@@ -538,8 +618,9 @@ export function buildManifestNote(m: AnonManifest): string {
     "# Anonymisation",
     "",
     `Copie anonymisée du dossier ${m.numeroDossier || "(sans numéro)"} le ${m.dateAnonymisation} (${m.nombreFichiers} fichier(s), ${m.nombreRemplacements} remplacement(s)).`,
+    ...(m.personnesLiees ? [`Les fiches des personnes liées au dossier (${m.personnesLiees}) sont dans \`${PEOPLE_DIR}/\`, anonymisées, pour le contexte : elles ne sont jamais restituées.`] : []),
     "Le numéro de dossier est conservé en clair ; le reste du nom du dossier est anonymisé.",
-    `Chaque jeton (\`PERSON_1_${m.session}\`…) remplace le nom d'une personne du dossier d'origine ; organisations, dates, adresses et numéros sont conservés.`,
+    `Chaque jeton (\`EFL_1\` : trigramme et numéro de la personne ; variante de casse \`EFL_1b\`…) remplace le nom d'une personne du dossier d'origine ; organisations, dates, adresses et numéros sont conservés.`,
     "",
     "Dictionnaire de dé-anonymisation ci-dessous : chiffré avec le mot de passe des réglages du plugin (« Anonymisation »).",
     "**Ne pas modifier ni supprimer ce bloc** : sans lui, la copie ne peut plus être dé-anonymisée.",

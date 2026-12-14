@@ -6,6 +6,10 @@ import {
   fromDisplay,
   buildManifestNote,
   countPlaceholders,
+  trigram,
+  expectedTrigram,
+  isContextPath,
+  hasDisplayToken,
   deriveKeys,
   findNameDetections,
   folderStamp,
@@ -91,17 +95,39 @@ test("anonymisation : remplacements appliqués", () => {
 test("anonymisation : identifiant de session, jetons dans les noms de fichiers", () => {
   const sid = newSessionId();
   assert.match(sid, /^[a-z][a-z0-9]{3}$/);
-  assert.equal(safeSegment("2026-014 PERSON_1_ab12 c. PERSON_2_ab12"), "2026-014 PERSON_1_ab12 c. PERSON_2_ab12");
+  assert.equal(safeSegment("2026-014 EFL_1 c. DUP_2b"), "2026-014 EFL_1 c. DUP_2b");
   assert.equal(safeSegment("a: b/c?. [x]"), "a- b-c-. (x)");
   assert.equal(safeSegment("   "), "_");
-  // jetons du bac à sable, sans crochets
-  assert.equal(toDisplay("[PERSON_ab12_7] et [PERSON_ab12_1_2], [PERSON_zz99_1]", "ab12"), "PERSON_7_ab12 et PERSON_1_2_ab12, [PERSON_zz99_1]");
-  assert.equal(fromDisplay("PERSON_7_ab12 et PERSON_1_2_ab12", "ab12"), "[PERSON_ab12_7] et [PERSON_ab12_1_2]");
-  assert.equal(fromDisplay("de PERSON_7_ab123sau ; carole_PERSON_3_ab12 ; SAUV_PERSON_1_ab12__1.eml", "ab12"), "de [PERSON_ab12_7]3sau ; carole_[PERSON_ab12_3] ; SAUV_[PERSON_ab12_1]__1.eml", "collé à des chiffres, des lettres, des soulignés");
-  assert.equal(fromDisplay("PERSON_7_zz99 ; XPERSON_7_ab12", "ab12"), "PERSON_7_zz99 ; XPERSON_7_ab12", "autre session ; lettre avant le jeton");
-  assert.equal(fromDisplay("(PERSON_ab12_7) [PERSON_ab12_8]", "ab12"), "[PERSON_ab12_7] [PERSON_ab12_8]", "copies antérieures (parenthèses, crochets)");
-  for (const t of ["Le client [PERSON_ab12_7] écrit à [PERSON_ab12_2_3].", "[EMAIL_ADDRESS_ab12_1]"]) assert.equal(fromDisplay(toDisplay(t, "ab12"), "ab12"), t);
-  assert.equal(countPlaceholders("[PERSON_ab12_1] et ADDRESS_3_ab12, [PERSON_x_1]", "ab12"), 2);
+  // jetons du bac à sable : trigramme + numéro, EFL_7 ; variante de casse EFL_7b
+  assert.equal(trigram("Emmanuel FLORENT"), "EFL");
+  assert.equal(trigram("Me Jean-Pierre de La Tour"), "JTO");
+  assert.equal(trigram("Dupont"), "DUP");
+  assert.equal(trigram("Émilie Ôzil"), "EOZ");
+  assert.equal(trigram("Li"), "LXX", "nom court : jamais en entier");
+  assert.equal(trigram("Bnp"), "BNX");
+  assert.equal(trigram("Jean Li"), "JLX");
+  assert.equal(trigram("J Dupont"), "JDU");
+  assert.equal(trigram(""), "XXX");
+  const originals = new Map([["[PERSON_ab12_1]", "Emmanuel FLORENT"], ["[PERSON_ab12_2]", "Dupont"], ["[PERSON_ab12_3]", "Carole Martin"], ["[PERSON_ab12_4]", "Xavier"], ["[PERSON_ab12_5]", "Paul Bert"], ["[PERSON_ab12_6]", "Anne Roux"], ["[PERSON_ab12_7]", "Jean Valjean"], ["[PERSON_ab12_9]", "Hugo"]]);
+  const vars = new Set(["[PERSON_ab12_1_2]", "[PERSON_ab12_1_27]", "[PERSON_ab12_4_2]"]);
+  const expect = expectedTrigram(originals, vars);
+  const tri = (n: string) => trigram(originals.get(`[PERSON_ab12_${n}]`) ?? "");
+  assert.equal(toDisplay("[PERSON_ab12_7] et [PERSON_ab12_1_2], [PERSON_ab12_1_27] ; [PERSON_zz99_1]", "ab12", tri), "JVA_7 et EFL_1b, EFL_1aa ; [PERSON_zz99_1]");
+  assert.equal(fromDisplay("JVA_7 et EFL_1b, EFL_1aa", "ab12", expect), "[PERSON_ab12_7] et [PERSON_ab12_1_2], [PERSON_ab12_1_27]");
+  // séparateur devant une lettre, un chiffre, un souligné ; rien devant une ponctuation ou un autre jeton
+  const glued = "de [PERSON_ab12_7]3sau ; carole_[PERSON_ab12_3] ; SAUV_[PERSON_ab12_1]__1.eml ; [PERSON_ab12_2]bertrand ; [PERSON_ab12_4_2]x ; [PERSON_ab12_5][PERSON_ab12_6]. X[PERSON_ab12_2]";
+  assert.equal(toDisplay(glued, "ab12", tri), "de JVA_7_3sau ; carole_CMA_3 ; SAUV_EFL_1___1.eml ; DUP_2_bertrand ; XAV_4b_x ; PBE_5ARO_6. XDUP_2");
+  for (const t of [glued, "Le client [PERSON_ab12_7] écrit à [PERSON_ab12_1_2].", "[EMAIL_ADDRESS_ab12_1]", "[PERSON_ab12_9]é [PERSON_ab12_9]2024"])
+    assert.equal(fromDisplay(toDisplay(t, "ab12", tri), "ab12", expect), t);
+  // laissés tels quels : numéro inconnu, trigramme qui ne correspond pas, variante inconnue ou invalide
+  assert.equal(fromDisplay("JVA_7 ; XYZ_99 ; IMG_1 ; DUP_7 ; EFL_1c ; JVA_7a", "ab12", expect), "[PERSON_ab12_7] ; XYZ_99 ; IMG_1 ; DUP_7 ; EFL_1c ; JVA_7a");
+  // copies du format 4 (PERSONNE_7) et antérieures (format 3, parenthèses, crochets)
+  assert.equal(fromDisplay("PERSONNE_7 et PERSONNE_1b ; PERSONNE_99", "ab12", expect), "[PERSON_ab12_7] et [PERSON_ab12_1_2] ; PERSONNE_99");
+  assert.equal(fromDisplay("PERSON_7_ab12 et PERSON_1_2_ab12 ; PERSON_7_zz99", "ab12", expect), "[PERSON_ab12_7] et [PERSON_ab12_1_2] ; PERSON_7_zz99");
+  assert.equal(fromDisplay("(PERSON_ab12_7) [PERSON_ab12_8]", "ab12", expect), "[PERSON_ab12_7] [PERSON_ab12_8]");
+  assert.equal(countPlaceholders("[PERSON_ab12_1] et PERSONNE_3b, ADDRESS_3_ab12, [PERSON_x_1]", "ab12"), 3);
+  assert.equal(hasDisplayToken("voir EFL_1 et IMG_1234", "ab12", expect), true);
+  assert.equal(hasDisplayToken("IMG_1234, ABC_1", "ab12", expect), false);
 });
 
 test("anonymisation : horodatages", () => {
@@ -203,4 +229,12 @@ test("anonymisation : notes perdues à la suppression d'une copie (modifiées ou
   ];
   const current = new Map([["a.md", "A"], ["b.md", "B2"], ["c.md", "x"], ["Notes/ia.md", "N"]]);
   assert.deepEqual(unreturnedNotes(fichiers, current), ["Notes/ia.md", "b.md"]);
+});
+
+test("anonymisation : fiches de personnes liées (contexte), jamais restituées", () => {
+  assert.equal(isContextPath("_Personnes liées/Clients/PERSONNE_1.md"), true);
+  assert.equal(isContextPath("_Personnes liées"), true);
+  assert.equal(isContextPath("_Personnes liées bis/x.md"), false);
+  assert.equal(isContextPath("Notes/_Personnes liées/x.md"), false);
+  assert.equal(isContextPath("_Dossier.md"), false);
 });

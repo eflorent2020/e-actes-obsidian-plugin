@@ -4,6 +4,8 @@ import { inFolder } from "../agenda";
 import { absPath } from "../core/paths";
 import {
   ANON_FORMAT,
+  PEOPLE_DIR,
+  isContextPath,
   ANON_LANGUAGE,
   ANON_NOTE,
   AnonCarte,
@@ -16,6 +18,7 @@ import {
   caseNumberOf,
   casesWithNumber,
   countPlaceholders,
+  hasDisplayToken,
   deriveKeys,
   folderStamp,
   confirmedNames,
@@ -34,7 +37,7 @@ import {
   unseal,
 } from "./core";
 import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline } from "./stella";
-import { Redactor, newRedactor, redact, restore } from "./redactor";
+import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redactor";
 
 /**
  * Bac à sable (« 15 Bac à sable ») : copie anonymisée d'un dossier d'affaire, et retour (dé-anonymisation).
@@ -102,14 +105,44 @@ function linkTexts(v: unknown): string[] {
   return out;
 }
 
-/** Noms connus de l'affaire : intitulé, fiches de personnes liées, propriétés « personne » des notes. */
-function caseNames(plugin: EActesPlugin, folder: TFolder, files: TFile[]): string[] {
-  const { app, settings: s } = plugin;
+/** Racines des fiches de personnes : « 40 Personnes » et ses archives. */
+const peopleRoots = (plugin: EActesPlugin) => [normalizePath(plugin.settings.peopleFolder), normalizePath(`${plugin.settings.archivesFolder}/Personnes`)];
+
+/** Fiches de personnes (notes de « 40 Personnes » ou de ses archives) liées depuis les notes du dossier. */
+function linkedPeople(plugin: EActesPlugin, files: TFile[]): TFile[] {
+  const { app } = plugin;
+  const roots = peopleRoots(plugin);
+  const out = new Map<string, TFile>();
+  for (const f of files)
+    for (const target of Object.keys(app.metadataCache.resolvedLinks[f.path] ?? {})) {
+      const t = app.vault.getAbstractFileByPath(target);
+      if (t instanceof TFile && t.extension === "md" && roots.some((r) => inFolder(target, r))) out.set(t.path, t);
+    }
+  return [...out.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Chemin d'une fiche dans la copie : `_Personnes liées/<sous-dossier de 40 Personnes>/<fiche>.md` (avant anonymisation). */
+function peopleRel(plugin: EActesPlugin, f: TFile): string {
+  const root = peopleRoots(plugin).find((r) => inFolder(f.path, r));
+  return `${PEOPLE_DIR}/${root ? f.path.slice(root.length + 1) : f.name}`;
+}
+
+/** Propriétés d'identité d'une fiche de personne, ajoutées aux noms à remplacer. */
+const IDENTITY_KEYS = ["prenom", "nom", "nom_naissance"];
+
+/** Noms connus de l'affaire : intitulé, fiches de personnes liées (nom et identité), propriétés « personne » des notes. */
+function caseNames(plugin: EActesPlugin, folder: TFolder, files: TFile[], people: TFile[]): string[] {
+  const { app } = plugin;
   const names: string[] = [...intituleNames(folder.name)];
-  const peopleRoots = [normalizePath(s.peopleFolder), normalizePath(`${s.archivesFolder}/Personnes`)];
+  for (const p of people) {
+    names.push(p.basename);
+    const fm = app.metadataCache.getFileCache(p)?.frontmatter;
+    if (fm) {
+      for (const k of IDENTITY_KEYS) if (typeof fm[k] === "string") names.push(fm[k]);
+      if (typeof fm.prenom === "string" && typeof fm.nom === "string") names.push(`${fm.prenom} ${fm.nom}`);
+    }
+  }
   for (const f of files) {
-    for (const target of Object.keys(app.metadataCache.resolvedLinks[f.path] ?? {}))
-      if (peopleRoots.some((r) => inFolder(target, r))) names.push(target.split("/").pop()!.replace(/\.md$/, ""));
     const fm = app.metadataCache.getFileCache(f)?.frontmatter;
     if (fm) for (const k of PERSON_KEYS) names.push(...linkTexts(fm[k]));
   }
@@ -172,11 +205,15 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
     const pipeline = await stellaPipeline(pluginDir(plugin), ANON_LANGUAGE);
     const texts = await Promise.all(files.map((f) => app.vault.read(f)));
     const rels = files.map((f) => f.path.slice(folder.path.length + 1));
+    // fiches des personnes liées : copiées aussi (contexte), jamais restituées
+    const people = linkedPeople(plugin, files);
+    const peopleTexts = await Promise.all(people.map((f) => app.vault.read(f)));
+    const peopleRels = people.map((f) => peopleRel(plugin, f));
 
     notice.setMessage(`Anonymisation de « ${folder.name} » : recherche des noms…`);
     await tick();
-    const guessed = detectedPersons(pipeline, [folder.name, ...rels, ...texts]);
-    const tokens = uniqueTokens([...caseNames(plugin, folder, files), ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
+    const guessed = detectedPersons(pipeline, [folder.name, ...rels, ...texts, ...peopleRels, ...peopleTexts]);
+    const tokens = uniqueTokens([...caseNames(plugin, folder, files, people), ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
 
     const now = new Date();
     const sid = newSessionId();
@@ -191,6 +228,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
     // nom de la copie : numéro de dossier en clair en tête, puis la date et l'heure (plusieurs copies d'un même dossier)
     const destRoot = freePath(app, normalizePath(`${s.sandboxFolder}/${seg(folder.name, "d")} - anonymisé ${folderStamp(now)}`));
     const carte: AnonCarte = { source: folder.path, fichiers: [], variantes: {} };
+    const collisions: string[] = [];
     for (let i = 0; i < files.length; i++) {
       if (i % 20 === 0) {
         notice.setMessage(`Anonymisation de « ${folder.name} » : ${i} / ${files.length} note(s)…`);
@@ -206,6 +244,21 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
       carte.fichiers.push({ source: rels[i], copie: written.slice(destRoot.length + 1), hashSource: sha256(texts[i]), hashCopie: sha256(body.text) });
     }
 
+    const anonPath = (rel: string, i: string) =>
+      rel
+        .split("/")
+        .map((part, j, all) => (j === all.length - 1 ? seg(part.replace(/\.md$/, ""), `${i}.`) + ".md" : seg(part, `${i}.${j}.`)))
+        .join("/");
+    for (let i = 0; i < people.length; i++) {
+      const body = redact(red, peopleTexts[i], `pt${i}.`);
+      count += body.count;
+      await writeNote(app, `${destRoot}/${anonPath(peopleRels[i], `p${i}`)}`, body.text);
+    }
+
+    // texte d'origine déjà lu comme un jeton de la session (« EFL_3 ») : il serait remplacé au retour
+    const expect = redactorExpect(red);
+    for (let i = 0; i < files.length; i++) if (hasDisplayToken(texts[i], sid, expect) || hasDisplayToken(rels[i], sid, expect)) collisions.push(rels[i]);
+
     carte.variantes = Object.fromEntries(red.variantes);
     notice.setMessage(`Anonymisation de « ${folder.name} » : chiffrement du dictionnaire…`);
     const kdf = newKdf();
@@ -217,6 +270,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
       langue: ANON_LANGUAGE,
       moteur: stellaLabel(),
       nombreFichiers: files.length,
+      personnesLiees: people.length,
       nombreRemplacements: count,
       numeroDossier: numero ?? "",
       kdf,
@@ -225,7 +279,11 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
     };
     await writeNote(app, `${destRoot}/${ANON_NOTE}`, buildManifestNote(manifest));
     notice.hide();
-    new Notice(`Copie anonymisée : ${files.length} note(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
+    new Notice(`Copie anonymisée : ${files.length} note(s), ${people.length} fiche(s) de personne liée(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
+    if (collisions.length) {
+      new Notice(`⚠ ${collisions.length} note(s) contiennent déjà un texte de la forme d'un jeton (« EFL_3 ») : il serait pris pour un jeton au retour. Voir le journal.`, 15000);
+      await plugin.log("warn", "anonymisation", `texte de la forme d'un jeton déjà présent : ${collisions.join(", ")}`);
+    }
     await plugin.log("info", "anonymisation", `${folder.path} → ${destRoot} (${files.length} notes, session ${sid})`);
   } catch (e) {
     notice.hide();
@@ -271,9 +329,11 @@ async function openCopy(plugin: EActesPlugin, target: TAbstractFile, notice: Not
     key: keys.session,
     expectedSessionId: manifest.session,
   });
-  const files =
+  const all =
     target instanceof TFile ? (target.extension === "md" && target.path !== manifestFile.path ? [target] : []) : markdownFiles(target as TFolder).filter((f) => f.path !== manifestFile.path);
-  if (!files.length) throw new Error("aucune note à dé-anonymiser.");
+  // fiches de personnes de contexte (_Personnes liées/) : jamais restituées
+  const files = all.filter((f) => !isContextPath(f.path.slice(root.path.length + 1)));
+  if (!files.length) throw new Error(all.length ? `les fiches de « ${PEOPLE_DIR} » servent de contexte : elles ne sont pas restituées.` : "aucune note à dé-anonymiser.");
   return { root, manifestFile, manifest, carte, carteKey: keys.carte, session, variantes: carte.variantes ?? {}, files };
 }
 
@@ -480,7 +540,10 @@ async function pendingNotes(plugin: EActesPlugin, root: TFolder): Promise<string
     const keys = await deriveKeys(plugin.settings.anonymisationPassword, manifest.kdf);
     const carte = unseal<AnonCarte>(manifest.carte, keys.carte);
     const current = new Map<string, string>();
-    for (const f of markdownFiles(root)) if (f.path !== manifestFile.path) current.set(f.path.slice(root.path.length + 1), sha256(await app.vault.read(f)));
+    for (const f of markdownFiles(root)) {
+      const rel = f.path.slice(root.path.length + 1);
+      if (f.path !== manifestFile.path && !isContextPath(rel)) current.set(rel, sha256(await app.vault.read(f)));
+    }
     return unreturnedNotes(carte.fichiers, current);
   } catch {
     return null;

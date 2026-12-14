@@ -1,4 +1,4 @@
-import { NameToken, applyReplacements, findNameDetections, fromDisplay, keepSpans, restoreVariants, subtractSpans, toDisplay, withCaseVariants } from "./core";
+import { NameToken, applyReplacements, expectedTrigram, findNameDetections, fromDisplay, trigram, keepSpans, restoreVariants, subtractSpans, toDisplay, withCaseVariants } from "./core";
 import { StellaOperators, StellaSession, restoreWithSession } from "./stella";
 
 /**
@@ -41,9 +41,17 @@ function commitWithVariants(r: Redactor, plan: { commit(): void }, items: { text
   return out;
 }
 
+/** Trigramme de la personne du jeton n° (texte retenu par stella pour le jeton de base). */
+const triOf = (r: Redactor) => (n: string) => trigram(r.canon.get(`[PERSON_${r.sid}_${n}]`) ?? "");
+
+/** Trigramme attendu pour un jeton, pendant l'anonymisation (contrôle des textes d'origine : hasDisplayToken). */
+export function redactorExpect(r: Redactor): (ph: string) => string | null {
+  return expectedTrigram(r.canon, r.variantes);
+}
+
 /**
  * Anonymise une chaîne dans la session (texte ou nom de fichier) ; renvoie le texte (jetons au format du bac à sable,
- * `PERSON_7_k3f9` : toDisplay) et le nombre de remplacements.
+ * `EFL_7` : toDisplay) et le nombre de remplacements.
  *
  * Seules les personnes sont remplacées (opérateurs `keep` pour le reste : organisations, dates, adresses…).
  * 1. Stella sur le texte entier (ses détections + les noms fournis).
@@ -73,17 +81,33 @@ export function redact(r: Redactor, text: string, idPrefix: string): { text: str
     ...frags.map(([a, b]) => ({ offset: a, fullText: text.slice(a, b), detections: findNameDetections(text.slice(a, b), r.tokens, `${idPrefix}k${a}.`) })),
     ...findNameDetections(masked, r.tokens, `${idPrefix}r`).map((d) => ({ offset: d.start, fullText: text.slice(d.start, d.end), detections: [{ ...d, start: 0, end: d.end - d.start }] })),
   ];
-  if (!inputs.length) return { text: toDisplay(applyReplacements(text, reps), r.sid), count: reps.length };
+  if (!inputs.length) return { text: toDisplay(applyReplacements(text, reps), r.sid, triOf(r)), count: reps.length };
   const plan2 = r.session.planTextBatchWithCallerDetections({ inputs: inputs.map(({ fullText, detections }) => ({ fullText, detections })), operators: r.operators });
   const reps2 = commitWithVariants(
     r,
     plan2,
     plan2.blocks.map((b, i) => ({ text: inputs[i].fullText, reps: b.replacements, offset: inputs[i].offset }))
   );
-  return { text: toDisplay(applyReplacements(text, [...reps, ...reps2]), r.sid), count: reps.length + reps2.length };
+  return { text: toDisplay(applyReplacements(text, [...reps, ...reps2]), r.sid, triOf(r)), count: reps.length + reps2.length };
 }
 
-/** Restaure une chaîne : jetons du bac à sable → format de stella, variantes de casse (carte), puis stella. */
+/** Jeton de base → texte d'origine, d'après le dictionnaire de la session ; lu une fois par session. */
+const originalsCache = new WeakMap<StellaSession, Map<string, string>>();
+function originalsOf(session: StellaSession): Map<string, string> {
+  let m = originalsCache.get(session);
+  if (!m) {
+    m = new Map(((JSON.parse(session.toPlaintextJson()) as { mappings?: { placeholder: string; original: string }[] }).mappings ?? []).map((x) => [x.placeholder, x.original]));
+    originalsCache.set(session, m);
+  }
+  return m;
+}
+
+/**
+ * Restaure une chaîne : jetons du bac à sable → format de stella (seulement les jetons de la session dont le
+ * trigramme correspond, et ses variantes de casse ; un jeton inconnu reste tel quel), variantes de casse (carte),
+ * puis stella.
+ */
 export function restore(session: StellaSession, sid: string, variantes: Record<string, string>, text: string): string {
-  return restoreWithSession(session, restoreVariants(fromDisplay(text, sid), variantes));
+  const expect = expectedTrigram(originalsOf(session), { has: (k) => k in variantes });
+  return restoreWithSession(session, restoreVariants(fromDisplay(text, sid, expect), variantes));
 }

@@ -501,11 +501,12 @@ dans `15 Bac à sable`.
   Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`.
   Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
   savoir de quel dossier on parle. **Seuls les noms de
-  personnes** sont remplacés, par des jetons comme `PERSON_1_k3f9` (sans crochets : rien ne gêne le Markdown ni les propriétés) ; les organisations, dates, adresses,
+  personnes** sont remplacés, par des jetons comme `EFL_1` : un trigramme (initiale du prénom et deux premières lettres du nom, ou trois premières lettres d'un nom seul : « Emmanuel FLORENT » → `EFL`, « Dupont » → `DUP` ; un nom de trois lettres ou moins n'est jamais donné en entier) et le numéro de la personne. Sans crochets : rien ne gêne le Markdown ni les propriétés. La même personne écrite avec une autre casse, `DUPONT` au lieu de `Dupont`, devient `DUP_1b`, pour être restituée à l'identique ; un `_` sépare le jeton d'une lettre ou d'un chiffre collé : `DUP_1_2024`. Le trigramme donne les initiales : c'est un indice sur la personne, à garder en tête avant de partager une copie ; les organisations, dates, adresses,
   courriels, téléphones et autres numéros restent tels quels (un nom de personne qui y figure, par exemple dans une
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
+- **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
   dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
   sable) », `1234` par défaut). Ne pas la modifier ni la supprimer. Changer le mot de passe rend illisibles les
