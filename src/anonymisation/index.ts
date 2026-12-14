@@ -30,6 +30,7 @@ import {
   safeSegment,
   seal,
   sha256,
+  unreturnedNotes,
   uniqueTokens,
   unseal,
 } from "./core";
@@ -51,6 +52,8 @@ import { Redactor, newRedactor, redact, restore } from "./redactor";
  *   numéro de la copie (2025-022…, conservé en clair ; le dossier est retrouvé même renommé) les notes MODIFIÉES dans le bac à sable depuis la copie, seulement si l'original n'a pas été modifié depuis (empreintes
  *   de la carte, returnStatus) ; une note nouvelle seulement si la cible n'existe pas. Liste soumise à l'utilisateur
  *   (fenêtre de confirmation) avant toute écriture ; les empreintes de la carte sont ensuite mises à jour.
+ * - « Supprimer la copie » (clic droit sur le dossier d'une copie) : après confirmation, la copie part dans la
+ *   corbeille d'Obsidian ; la fenêtre signale les notes modifiées ou ajoutées pas encore dé-anonymisées.
  */
 
 /** Propriétés dont la valeur est une personne (dossier, procédure, correspondance). */
@@ -451,6 +454,90 @@ class ReturnModal extends Modal {
             }
           })
       );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ------------------------------------------------------------------ suppression d'une copie
+
+/** Dossier d'une copie du bac à sable (il porte `_Anonymisation.md`) : « Supprimer la copie » y est proposé. */
+export function isCopyRoot(app: App, sandbox: string, f: TAbstractFile): f is TFolder {
+  return f instanceof TFolder && inFolder(f.path, normalizePath(sandbox)) && app.vault.getAbstractFileByPath(`${f.path}/${ANON_NOTE}`) instanceof TFile;
+}
+
+/**
+ * Notes de la copie pas encore dé-anonymisées (modifiées ou ajoutées), d'après les empreintes de la carte ; null si
+ * la carte ne peut pas être lue (mot de passe, note modifiée).
+ */
+async function pendingNotes(plugin: EActesPlugin, root: TFolder): Promise<string[] | null> {
+  const { app } = plugin;
+  try {
+    const manifestFile = app.vault.getAbstractFileByPath(`${root.path}/${ANON_NOTE}`) as TFile;
+    const manifest = parseManifestNote(await app.vault.read(manifestFile));
+    if (!manifest || !plugin.settings.anonymisationPassword) return null;
+    const keys = await deriveKeys(plugin.settings.anonymisationPassword, manifest.kdf);
+    const carte = unseal<AnonCarte>(manifest.carte, keys.carte);
+    const current = new Map<string, string>();
+    for (const f of markdownFiles(root)) if (f.path !== manifestFile.path) current.set(f.path.slice(root.path.length + 1), sha256(await app.vault.read(f)));
+    return unreturnedNotes(carte.fichiers, current);
+  } catch {
+    return null;
+  }
+}
+
+/** Clic droit sur le dossier d'une copie → « Supprimer la copie » : confirmation, puis corbeille. */
+export function deleteCopy(plugin: EActesPlugin, root: TFolder): void {
+  new DeleteCopyModal(plugin, root).open();
+}
+
+class DeleteCopyModal extends Modal {
+  constructor(private plugin: EActesPlugin, private root: TFolder) {
+    super(plugin.app);
+  }
+
+  async onOpen(): Promise<void> {
+    const el = this.contentEl;
+    this.titleEl.setText(`Supprimer la copie « ${this.root.name} » ?`);
+    const count = markdownFiles(this.root).length - 1;
+    el.createEl("p", { text: `Copie anonymisée du bac à sable : ${count} note(s) et le dictionnaire « ${ANON_NOTE} ». Le dossier d'origine n'est pas touché.` });
+    const info = el.createDiv();
+    info.createEl("p", { cls: "lcm-muted", text: "Recherche des notes modifiées dans la copie…" });
+    el.createEl("p", { cls: "lcm-muted", text: "La copie part dans la corbeille définie dans les réglages d'Obsidian (récupérable)." });
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
+      .addButton((b) =>
+        b
+          .setButtonText("Supprimer")
+          .setWarning()
+          .onClick(async () => {
+            b.setDisabled(true);
+            const path = this.root.path;
+            try {
+              await this.app.fileManager.trashFile(this.root);
+              await this.plugin.log("info", "anonymisation", `copie supprimée : ${path}`);
+              new Notice(`Copie « ${this.root.name} » supprimée (corbeille).`);
+              this.close();
+            } catch (e) {
+              await this.plugin.log("error", "anonymisation", `suppression impossible : ${path}`, e);
+              new Notice(`Suppression impossible : ${(e as Error).message}`);
+              b.setDisabled(false);
+            }
+          })
+      );
+    const pending = await pendingNotes(this.plugin, this.root);
+    info.empty();
+    if (pending === null) info.createEl("p", { cls: "lcm-muted", text: "Notes modifiées dans la copie : impossible de le vérifier (dictionnaire illisible ou mot de passe différent)." });
+    else if (!pending.length) info.createEl("p", { cls: "lcm-muted", text: "Aucune note modifiée ou ajoutée dans la copie depuis la dernière dé-anonymisation." });
+    else {
+      const box = info.createDiv({ cls: "lcm-errors" });
+      box.createEl("strong", { text: `${pending.length} note(s) modifiée(s) ou ajoutée(s) dans la copie, pas encore dé-anonymisée(s) : elles seront perdues (utiliser d'abord « Dé-anonymiser »).` });
+      const ul = box.createEl("ul");
+      for (const r of pending.slice(0, 8)) ul.createEl("li", { text: r });
+      if (pending.length > 8) ul.createEl("li", { text: `… et ${pending.length - 8} autre(s)` });
+    }
   }
 
   onClose(): void {

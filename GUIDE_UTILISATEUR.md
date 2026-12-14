@@ -507,6 +507,10 @@ dans `15 Bac à sable`.
     n'est pas de nouveau modifiée dans la copie.
   - Un jeton inconnu (inventé ou mal recopié) est laissé tel quel et signalé.
   - Aucun dossier de ce numéro dans `10 Dossiers` (dossier archivé) : rien n'est écrit, un message le dit.
+- **Supprimer une copie** : clic droit sur le dossier de la copie → « Supprimer la copie … ». Après confirmation, la
+  copie part dans la corbeille définie dans les réglages d'Obsidian (récupérable) ; le dossier d'origine n'est pas
+  touché. La fenêtre signale les notes modifiées ou ajoutées dans la copie qui n'ont pas encore été dé-anonymisées
+  (elles seraient perdues).
 - **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize`) et peut laisser passer un nom
   rare écrit autrement : relire la copie avant de la partager. Les propriétés de la copie peuvent s'afficher
   bizarrement (un jeton entre crochets est lu comme une liste) ; la restauration, elle, est exacte.

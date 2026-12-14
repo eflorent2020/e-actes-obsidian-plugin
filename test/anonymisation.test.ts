@@ -20,6 +20,7 @@ import {
   AnonManifest,
   returnStatus,
   sha256,
+  unreturnedNotes,
   caseNumberForms,
   caseNumberOf,
   casesWithNumber,
@@ -188,4 +189,14 @@ test("anonymisation : dossier cible retrouvé par son numéro (même renommé)",
   assert.deepEqual(casesWithNumber(names, "2025-022"), ["2025-022 Dupont c. Durand"]);
   assert.deepEqual(casesWithNumber(names, "2025-099"), []);
   assert.deepEqual(casesWithNumber(names, ""), []);
+});
+
+test("anonymisation : notes perdues à la suppression d'une copie (modifiées ou ajoutées)", () => {
+  const fichiers = [
+    { source: "a.md", copie: "a.md", hashSource: "S", hashCopie: "A" },
+    { source: "b.md", copie: "b.md", hashSource: "S", hashCopie: "B" },
+    { source: "c.md", copie: "c.md" },
+  ];
+  const current = new Map([["a.md", "A"], ["b.md", "B2"], ["c.md", "x"], ["Notes/ia.md", "N"]]);
+  assert.deepEqual(unreturnedNotes(fichiers, current), ["Notes/ia.md", "b.md"]);
 });

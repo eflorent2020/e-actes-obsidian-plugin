@@ -412,6 +412,21 @@ export function sha256(text: string): string {
   return nodeCrypto().createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+/**
+ * Notes de la copie qui seraient perdues à sa suppression : modifiées depuis la copie (ou la dernière restitution),
+ * ou ajoutées dans le bac à sable. `current` : chemin relatif à la copie → empreinte actuelle. (fonction pure, testée)
+ */
+export function unreturnedNotes(fichiers: CarteFichier[], current: Map<string, string>): string[] {
+  const byCopy = new Map(fichiers.map((f) => [f.copie, f]));
+  return [...current]
+    .filter(([rel, h]) => {
+      const e = byCopy.get(rel);
+      return !e || (e.hashCopie !== undefined && e.hashCopie !== h);
+    })
+    .map(([rel]) => rel)
+    .sort();
+}
+
 /** Sort d'une note de la copie à la restitution dans le dossier d'origine. */
 export type ReturnStatus = "restituer" | "nouveau" | "non-modifie" | "cible-modifiee" | "cible-absente" | "cible-existe" | "identique" | "sans-empreinte";
 

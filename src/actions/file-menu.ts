@@ -23,7 +23,7 @@ import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
-import { anonRootOf, anonymizeCase, canAnonymize, returnToCase } from "../anonymisation";
+import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, returnToCase } from "../anonymisation";
 
 /**
  * Entrées de la section « e-actes.app » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
@@ -181,11 +181,15 @@ function caseZoneEntries({ plugin, file }: MenuCtx): MenuEntry[] {
 
 /**
  * Bac à sable : « Anonymiser » un dossier d'affaire (un seul à la fois) ; dans une copie, « Dé-anonymiser » : notes
- * modifiées renvoyées dans le dossier du même numéro, si l'original n'a pas changé (src/anonymisation/index.ts).
+ * modifiées renvoyées dans le dossier du même numéro, si l'original n'a pas changé ; sur le dossier d'une copie,
+ * « Supprimer la copie » (corbeille) (src/anonymisation/index.ts).
  */
 function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   if (canAnonymize(plugin, file)) return [entry("Anonymiser", "venetian-mask", () => void anonymizeCase(plugin, file))];
-  if (anonRootOf(plugin.app, s.sandboxFolder, file)) return [entry("Dé-anonymiser …", "key-round", () => void returnToCase(plugin, file))];
+  if (!anonRootOf(plugin.app, s.sandboxFolder, file)) return [];
+  const out = [entry("Dé-anonymiser …", "key-round", () => void returnToCase(plugin, file))];
+  if (isCopyRoot(plugin.app, s.sandboxFolder, file)) out.push(entry("Supprimer la copie …", "trash-2", () => deleteCopy(plugin, file)));
+  return out;
   return [];
 }
 
