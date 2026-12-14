@@ -110,8 +110,8 @@ test("correspondance : dossier = numéro + nom ; procedure facultative ; dates e
   assert.equal(caseLinkFull("2026-014 Dupont c. Dupont"), '"[[2026-014 Dupont c. Dupont/_Dossier|2026-014 Dupont c. Dupont]]"');
   assert.equal(toDatetime(new Date(2026, 11, 9, 8, 5, 59)), "2026-12-09T08:05");
   assert.ok(DATETIME.test("2026-12-09T08:05") && DATETIME.test("2026-12-09T08:05:30") && !DATETIME.test("2026-12-09"));
-  assert.deepEqual(datetimeProperties(), ["date_document", "date_envoi", "date_reception", "importe_le"]);
-  assert.deepEqual(datetimeTypesToSet((k) => (k === "date_envoi" ? "datetime" : "date")), ["date_document", "date_reception", "importe_le"]);
+  assert.deepEqual(datetimeProperties(), ["date_document", "date_envoi", "date_reception", "importe_le", "numerise_a"]);
+  assert.deepEqual(datetimeTypesToSet((k) => (k === "date_envoi" ? "datetime" : "date")), ["date_document", "date_reception", "importe_le", "numerise_a"]);
   const base = { support: "email", sens: "entrant", date_reception: "2026-12-09T08:05", importe_le: "2026-12-09T09:00" };
   assert.deepEqual(fieldIssues("correspondance", base).map((i) => i.key), []);
   assert.deepEqual(fieldIssues("correspondance", { ...base, date_reception: "2026-12-09" }).map((i) => i.key), ["date_reception"]);

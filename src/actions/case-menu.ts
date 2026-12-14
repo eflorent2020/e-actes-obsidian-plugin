@@ -10,10 +10,12 @@ import { NewInvoiceModal } from "../facturation";
 import { NewActeModal } from "../pieces";
 import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
 import { acteOfPath } from "../bordereau";
+import { digitizeAllPieces } from "../ocr";
 
 /**
  * Clic droit dans un dossier d'affaire (10 Dossiers/<dossier>/…) : un menu par ZONE du dossier.
- *  - racine (le dossier lui-même, _Dossier.md) : créations du dossier (procédure, acte, action, audience, courriel) ;
+ *  - racine (le dossier lui-même, _Dossier.md) : créations du dossier (procédure, acte, action, audience, courriel),
+ *    « Numériser toutes les pièces » ;
  *  - chaque sous-dossier standard, et tout ce qu'il contient : ses propres entrées seulement (ZONE_MENUS) ;
  *  - autre sous-dossier (créé à la main) : aucune entrée.
  * Les entrées propres à un élément (bordereau d'un acte, marquer fait, préparer l'envoi…) restent dans file-menu.ts.
@@ -94,9 +96,16 @@ const mailEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
   run: () => new NewMailModal(plugin, caseFolder, "email").open(),
 });
 
+/** « Numériser toutes les pièces » : OCR des pièces sans `numerise_a` (src/ocr.ts). */
+const digitizeEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
+  title: "Numériser toutes les pièces …",
+  icon: "scan-text",
+  run: () => void digitizeAllPieces(plugin, caseFolder),
+});
+
 /** Entrées de chaque zone, dans l'ordre d'affichage. */
 export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
-  racine: (c) => [procedureEntry(c), acteEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c)],
+  racine: (c) => [procedureEntry(c), acteEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c), digitizeEntry(c)],
   agenda: (c) => [...audienceEntry(c), actionEntry(c)],
   // « Nouvel acte » seulement sur le dossier Actes/ lui-même ; un acte précis (dossier ou sous-élément) a son
   // entrée propre « Communiquer des pièces… » (file-menu.ts via acteOfPath), pas de création.
@@ -107,7 +116,8 @@ export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
   ],
   facturation: (c) => [{ title: "Nouvelle facture …", icon: "receipt", run: () => new NewInvoiceModal(c.plugin, c.caseFolder).open() }],
   notes: (c) => [{ title: "Nouvelle note …", icon: "notebook-pen", run: () => new NewCaseNoteModal(c.plugin, c.caseFolder, "note").open() }],
-  pieces: () => [],
+  // le dossier Pièces/ lui-même : « Numériser toutes les pièces » (une pièce précise a ses entrées propres, file-menu.ts)
+  pieces: (c) => (normalizePath(c.path) === normalizePath(`${c.plugin.settings.casesFolder}/${c.caseFolder}/${PIECES_DIR}`) ? [digitizeEntry(c)] : []),
   // procédure (ou son dossier Actes/) : « Nouvel acte » avec la procédure pré-remplie ; pas à l'intérieur d'un acte
   // précis (il a ses entrées propres, file-menu.ts via acteOfPath)
   procedures: (c) => [procedureEntry(c), ...(acteOfPath(c.plugin.app, c.plugin.settings, c.path) ? [] : [acteEntry(c)])],

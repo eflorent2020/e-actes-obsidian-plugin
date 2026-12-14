@@ -342,6 +342,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date_modification: h("date", { optional: true }), // date de modification du fichier (métadonnées)
     piece_auteur: h("text", { optional: true }), // auteur du PDF ou photographe (métadonnées)
     empreinte: imp("text"), // « sha256:<hex> » du fichier à la création de la pièce : intégrité ; ne pas modifier
+    numerise_a: p("datetime"), // GÉRÉ PAR LE PLUGIN : date et heure de la numérisation (texte reconnu écrit dans la note : OCR, courriel converti) ; vide = pas encore numérisée
     echeance: h("link", { optional: true }), // échéance de l'agenda à laquelle la pièce est rattachée (la note d'échéance affiche ses pièces)
     actes: p("list", { optional: false, default: [] }), // CALCULÉ : actes (note `acte`) dont le bordereau liste cette pièce — une pièce sert plusieurs actes
     procedures: p("list", { optional: false, default: [] }), // CALCULÉ : procédures de ces actes (dédoublonnées)

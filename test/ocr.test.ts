@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { autoOcrFile, hasBody, ocrErrorMessage, ocrLanguageOf, ocrSupported, replaceBody } from "../src/ocr";
+import { autoOcrFile, digitizeSelection, digitizeStatus, hasBody, isDigitized, ocrErrorMessage, ocrLanguageOf, ocrSupported, replaceBody } from "../src/ocr";
 
 test("OCR : formats acceptés par l'API (PDF, Word .doc / .docx, images), pas les résultats d'OCR ni les tableurs", () => {
   for (const n of ["a.pdf", "b.PDF", "c.docx", "c2.doc", "c3.DOC", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
@@ -52,4 +52,17 @@ test("OCR automatique : choix du fichier avec un filtre (courriels convertis loc
   assert.equal(autoOcrFile(files, "p/m.eml", () => true)?.name, "m.eml");
   assert.equal(autoOcrFile(files, "p/m.eml")?.name, "a.pdf"); // par défaut : formats du service seulement
   assert.equal(autoOcrFile(files, null, (f) => f.name.endsWith(".eml"))?.name, "m.eml");
+});
+
+test("OCR : numerise_a, pièces à numériser pour « Numériser toutes les pièces »", () => {
+  assert.equal(isDigitized({ numerise_a: "2026-12-14T09:30" }), true);
+  for (const fm of [{}, { numerise_a: null }, { numerise_a: "" }, { numerise_a: "  " }, null, undefined]) assert.equal(isDigitized(fm as never), false, JSON.stringify(fm));
+  assert.equal(digitizeStatus({ digitized: true, body: true, file: true }), "deja-numerisee");
+  assert.equal(digitizeStatus({ digitized: false, body: true, file: true }), "texte-present", "rien n'est écrasé");
+  assert.equal(digitizeStatus({ digitized: false, body: false, file: true }), "a-numeriser");
+  assert.equal(digitizeStatus({ digitized: false, body: false, file: false }), "sans-fichier");
+  assert.equal(digitizeStatus({ digitized: false, body: true, file: false }), "sans-fichier");
+  const items = (["a-numeriser", "deja-numerisee", "texte-present", "sans-fichier"] as const).map((status) => ({ status }));
+  assert.deepEqual(digitizeSelection(items, false).map((i) => i.status), ["a-numeriser"]);
+  assert.deepEqual(digitizeSelection(items, true).map((i) => i.status), ["a-numeriser", "texte-present"], "case « Écraser » cochée");
 });

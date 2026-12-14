@@ -37,6 +37,23 @@ L'arborescence est installée au premier lancement:
 - Un acte resté dans `Actes/` du dossier alors que sa propriété `procedure` est remplie est signalé : déplacez son
   dossier dans le dossier `Actes` de sa procédure (le plugin ne déplace jamais un acte lui-même).
 
+### Numériser les pièces
+
+- **Une pièce** : clic droit sur la pièce → « Reconnaissance optique de caractères … ». Le texte reconnu remplace le
+  texte de la note `_Piece.md` (les propriétés sont conservées).
+- **Toutes les pièces du dossier** : clic droit sur le dossier (ou sur son dossier `Pièces`) → « Numériser toutes les
+  pièces … ». Une fenêtre indique ce qui sera fait avant de lancer :
+  - seules les pièces **sans** propriété `numerise_a` sont traitées ;
+  - une pièce dont la note contient déjà du texte (observations, ancien OCR) est laissée telle quelle, sauf si la case
+    **« Écraser le texte existant »** est cochée : ce texte est alors remplacé par le texte reconnu (les propriétés
+    sont conservées) ;
+  - le fichier traité est le fichier principal de la pièce (à défaut, le premier fichier reconnaissable) ; les PDF,
+    documents Word et images sont envoyés au service ocr.e-actes.app (clé d'API des réglages, section « OCR » ;
+    crédits décomptés), les courriels sont convertis sur le poste.
+- **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
+  dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
+  renuméroter une pièce par « Numériser toutes les pièces », videz cette propriété.
+
 ### Tableaux de bord
 
 Tableaux Bases de `Tableaux de bord/`, recalculés en direct depuis les notes :

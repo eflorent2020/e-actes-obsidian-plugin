@@ -1,10 +1,10 @@
-import { Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath, requestUrl } from "obsidian";
+import { ButtonComponent, Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath, requestUrl } from "obsidian";
 import type EActesPlugin from "./main";
 import { pieceMainFile } from "./mail";
 import { isMailFile, mailToMarkdown, readMailFile } from "./mail-text";
 import { pieceFileChoices } from "./pieces";
 import { OCR_DEFAULT_LANGUAGE, OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
-import { PIECE_NOTE } from "./schema";
+import { PIECES_DIR, PIECE_NOTE, toDatetime } from "./schema";
 
 /**
  * Reconnaissance optique de caractères d'une pièce (clic droit → « Reconnaissance optique de caractères … ») :
@@ -112,12 +112,28 @@ export async function convertToMarkdown(plugin: EActesPlugin, file: TFile, langu
   return out;
 }
 
+/** Propriété de la pièce : date et heure de la dernière numérisation (texte reconnu écrit dans la note). */
+export const DIGITIZED_KEY = "numerise_a";
+
+/** Pose `numerise_a` (date et heure locales) sur la note de la pièce. */
+async function markDigitized(plugin: EActesPlugin, note: TFile): Promise<void> {
+  await plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+    fm[DIGITIZED_KEY] = toDatetime(new Date());
+  });
+}
+
+/** La pièce a-t-elle déjà été numérisée (`numerise_a` renseignée) ? (fonction pure, testée) */
+export function isDigitized(fm: Record<string, unknown> | null | undefined): boolean {
+  const v = fm?.[DIGITIZED_KEY];
+  return v !== undefined && v !== null && String(v).trim() !== "";
+}
+
 /**
  * OCR d'une pièce : `file` converti, corps de la note remplacé. Automatique (`auto`) : n'écrit que si la note n'a
  * toujours pas de texte (rien n'est écrasé sans le demander). Lève une Error en cas d'échec ; false si non écrit.
  */
-export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto = false, language = plugin.settings.ocrLanguage): Promise<boolean> {
-  if (await isMailFile(plugin.app, file)) return mailPiece(plugin, note, file, auto);
+export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto = false, language = plugin.settings.ocrLanguage, quiet = false): Promise<boolean> {
+  if (await isMailFile(plugin.app, file)) return mailPiece(plugin, note, file, auto, quiet);
   const lang = ocrLanguageOf(language);
   const r = await convertToMarkdown(plugin, file, lang);
   let written = false;
@@ -126,18 +142,20 @@ export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, a
     written = true;
     return replaceBody(c, r.markdown);
   });
+  if (written) await markDigitized(plugin, note);
   const pages = r.document?.page_count ?? 0;
   const credits = r.usage?.credits ?? 0;
   await plugin.log("info", "ocr", `${auto ? "auto " : ""}${file.path} (${lang}) : ${pages} page(s), ${r.usage?.ocr_pages ?? 0} en OCR, ${credits} crédit(s)${written ? "" : ", NON écrit (la note a déjà du texte)"}`);
   const warn = r.warnings?.length ? ` ${r.warnings.length} avertissement(s) : ${r.warnings.map((w) => w.message).join(" ; ")}` : "";
   const where = note.parent?.name ?? note.path;
+  if (quiet) return written;
   if (written) new Notice(`OCR : texte reconnu écrit dans « ${where} » (${pages} page(s), ${credits} crédit(s)).${warn}`, warn ? 10000 : 5000);
   else new Notice(`OCR de « ${where} » non écrit : la note contient déjà du texte. Clic droit → « Reconnaissance optique de caractères … » pour le remplacer.`, 10000);
   return written;
 }
 
 /** Courriel de la pièce converti localement en Markdown, écrit comme le résultat d'un OCR (même règle `auto`). */
-async function mailPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto: boolean): Promise<boolean> {
+async function mailPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto: boolean, quiet = false): Promise<boolean> {
   const m = await readMailFile(plugin.app, file);
   if (!m) throw new Error("courriel illisible");
   const md = mailToMarkdown(m, file.name);
@@ -147,8 +165,10 @@ async function mailPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto: b
     written = true;
     return replaceBody(c, md);
   });
+  if (written) await markDigitized(plugin, note);
   await plugin.log("info", "ocr", `${auto ? "auto " : ""}${file.path} : courriel converti localement${written ? "" : ", NON écrit (la note a déjà du texte)"}`);
   const where = note.parent?.name ?? note.path;
+  if (quiet) return written;
   if (written) new Notice(`Courriel « ${file.name} » converti sur ce poste et écrit dans « ${where} ».`, 5000);
   else new Notice(`Courriel de « ${where} » non écrit : la note contient déjà du texte. Clic droit → « Reconnaissance optique de caractères … » pour le remplacer.`, 10000);
   return written;
@@ -214,7 +234,8 @@ async function frontmatterOf(plugin: EActesPlugin, note: TFile): Promise<Record<
 async function autoOcr(plugin: EActesPlugin, path: string): Promise<void> {
   const note = plugin.app.vault.getAbstractFileByPath(path);
   if (!(note instanceof TFile)) return;
-  if ((await frontmatterOf(plugin, note))?.type !== "piece") return;
+  const fm = await frontmatterOf(plugin, note);
+  if (fm?.type !== "piece" || isDigitized(fm)) return;
   const { files, local } = await pieceOcrFiles(plugin, note);
   const file = autoOcrFile(files, pieceMainFile(plugin.app, note.path)?.path ?? null, () => true);
   if (!file) return; // pièce sans courriel ni (clé d'API renseignée) fichier PDF / Word / image : rien à reconnaître
@@ -318,4 +339,145 @@ export class OcrModal extends Modal {
       this.running = false;
     }
   }
+}
+
+// ------------------------------------------------------------------ numériser toutes les pièces d'un dossier
+
+/** Sort d'une pièce pour « Numériser toutes les pièces ». */
+export type DigitizeStatus = "a-numeriser" | "deja-numerisee" | "texte-present" | "sans-fichier";
+
+/**
+ * Seules les pièces sans `numerise_a` sont traitées ; une pièce sans fichier reconnaissable est laissée ; une note qui
+ * a déjà du texte (observations, OCR antérieur à la propriété) n'est écrasée que si l'utilisateur coche « Écraser ».
+ * (fonction pure, testée)
+ */
+export function digitizeStatus(p: { digitized: boolean; body: boolean; file: boolean }): DigitizeStatus {
+  if (p.digitized) return "deja-numerisee";
+  if (!p.file) return "sans-fichier";
+  return p.body ? "texte-present" : "a-numeriser";
+}
+
+/** Pièces traitées : celles à numériser, et celles qui ont déjà du texte si `overwrite`. (fonction pure, testée) */
+export function digitizeSelection<T extends { status: DigitizeStatus }>(items: T[], overwrite: boolean): T[] {
+  return items.filter((i) => i.status === "a-numeriser" || (overwrite && i.status === "texte-present"));
+}
+
+interface DigitizeItem {
+  note: TFile;
+  file: TFile | null;
+  local: boolean;
+  status: DigitizeStatus;
+}
+
+/** Notes `_Piece.md` de `Pièces/` du dossier, avec leur sort. */
+async function digitizeItems(plugin: EActesPlugin, caseFolder: string): Promise<DigitizeItem[]> {
+  const { app } = plugin;
+  const root = normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${PIECES_DIR}`);
+  const notes = app.vault.getFiles().filter((f) => f.name === PIECE_NOTE && f.path.startsWith(root + "/")).sort((a, b) => a.path.localeCompare(b.path));
+  const out: DigitizeItem[] = [];
+  for (const note of notes) {
+    const fm = app.metadataCache.getFileCache(note)?.frontmatter;
+    if (fm?.type !== "piece") continue;
+    const digitized = isDigitized(fm);
+    const found = digitized ? null : await pieceOcrFiles(plugin, note);
+    const file = found ? autoOcrFile(found.files, pieceMainFile(app, note.path)?.path ?? null, () => true) : null;
+    const body = !!file && hasBody(await app.vault.cachedRead(note));
+    out.push({ note, file, local: !!file && !!found?.local.has(file.path), status: digitizeStatus({ digitized, body, file: !!file }) });
+  }
+  return out;
+}
+
+/** Clic droit sur un dossier d'affaire → « Numériser toutes les pièces … » : liste, confirmation, puis traitement. */
+export async function digitizeAllPieces(plugin: EActesPlugin, caseFolder: string): Promise<void> {
+  const items = await digitizeItems(plugin, caseFolder);
+  if (!items.length) return void new Notice(`« ${caseFolder} » : aucune pièce.`);
+  new DigitizeAllModal(plugin, caseFolder, items).open();
+}
+
+class DigitizeAllModal extends Modal {
+  private overwrite = false;
+
+  constructor(private plugin: EActesPlugin, private caseFolder: string, private items: DigitizeItem[]) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText(`Numériser toutes les pièces — ${this.caseFolder}`);
+    const el = this.contentEl;
+    const count = (st: DigitizeStatus) => this.items.filter((i) => i.status === st).length;
+    const ul = el.createEl("ul");
+    ul.createEl("li", { text: `${count("a-numeriser")} pièce(s) à numériser (sans « numerise_a », note sans texte).` });
+    if (count("deja-numerisee")) ul.createEl("li", { text: `${count("deja-numerisee")} déjà numérisée(s) (« numerise_a » renseignée) : ignorée(s).` });
+    if (count("sans-fichier"))
+      ul.createEl("li", {
+        text: `${count("sans-fichier")} sans fichier à reconnaître${this.plugin.settings.ocrApiKey.trim() ? "" : " (sans clé d'API, seuls les courriels sont convertis : réglages, section « OCR »)"} : ignorée(s).`,
+      });
+    if (count("texte-present"))
+      new Setting(el)
+        .setName(`Écraser le texte existant (${count("texte-present")} pièce(s))`)
+        .setDesc("Pièces sans « numerise_a » dont la note contient déjà du texte (observations, ancienne reconnaissance) : coché, ce texte est REMPLACÉ par le texte reconnu ; décoché, elles sont laissées telles quelles. Les propriétés sont toujours conservées.")
+        .addToggle((t) => t.setValue(this.overwrite).onChange((v) => {
+          this.overwrite = v;
+          sync();
+        }));
+    const info = el.createEl("p", { cls: "setting-item-description" });
+    const details = el.createEl("details");
+    details.createEl("summary", { text: "Pièces traitées" });
+    const list = details.createEl("ul");
+    let go: ButtonComponent | null = null;
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
+      .addButton((b) => {
+        go = b.setCta().onClick(() => {
+          const todo = digitizeSelection(this.items, this.overwrite);
+          if (!todo.length) return;
+          this.close();
+          void runDigitize(this.plugin, this.caseFolder, todo);
+        });
+      });
+    const sync = () => {
+      const todo = digitizeSelection(this.items, this.overwrite);
+      const sent = todo.filter((i) => !i.local).length;
+      info.setText(
+        todo.length
+          ? `${sent ? `${sent} fichier(s) envoyé(s) au service ocr.e-actes.app (crédits décomptés)` : "Aucun fichier envoyé"}${todo.length - sent ? ` ; ${todo.length - sent} courriel(s) converti(s) sur ce poste` : ""}. Le texte reconnu est écrit dans chaque note _Piece et « numerise_a » reçoit la date et l'heure.`
+          : "Aucune pièce à numériser."
+      );
+      list.empty();
+      for (const i of todo) list.createEl("li", { text: `${i.note.parent?.name ?? i.note.path} — ${i.file?.name ?? ""}${i.local ? " (courriel)" : ""}${i.status === "texte-present" ? " (texte remplacé)" : ""}` });
+      details.toggle(todo.length > 0);
+      go?.setButtonText(`Numériser ${todo.length} pièce(s)`).setDisabled(!todo.length);
+    };
+    sync();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/**
+ * Une pièce à la fois ; `numerise_a` est relue juste avant (rien n'est refait si une autre action l'a posée). Une
+ * pièce « texte présent » (cochée) est écrasée ; les autres ne le sont jamais (texte apparu entre-temps conservé).
+ */
+async function runDigitize(plugin: EActesPlugin, caseFolder: string, todo: DigitizeItem[]): Promise<void> {
+  const notice = new Notice(`Numérisation : 0 / ${todo.length}…`, 0);
+  let done = 0;
+  const failed: string[] = [];
+  for (const [n, it] of todo.entries()) {
+    notice.setMessage(`Numérisation de « ${caseFolder} » : ${n} / ${todo.length} — ${it.note.parent?.name ?? ""}…`);
+    if (!it.file || isDigitized(plugin.app.metadataCache.getFileCache(it.note)?.frontmatter)) continue;
+    try {
+      if (await ocrPiece(plugin, it.note, it.file, it.status !== "texte-present", plugin.settings.ocrLanguage, true)) done++;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      failed.push(`${it.note.parent?.name ?? it.note.path} : ${msg}`);
+      await plugin.log("error", "ocr", `numérisation ${it.file.path} : ${msg}`, e);
+      if (/quota|clé d'API|compte OCR/.test(msg)) break; // inutile de continuer
+    }
+  }
+  notice.hide();
+  const head = `Numérisation de « ${caseFolder} » : ${done} pièce(s) numérisée(s)`;
+  new Notice(failed.length ? `${head}, ${failed.length} échec(s) :\n${failed.slice(0, 5).join("\n")}${failed.length > 5 ? "\n… (voir le journal)" : ""}` : `${head}.`, failed.length ? 15000 : 6000);
+  await plugin.log("info", "ocr", `${head} ; ${failed.length} échec(s)`);
 }
