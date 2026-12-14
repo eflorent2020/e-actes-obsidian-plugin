@@ -40,7 +40,7 @@ export class UnsentMailHighlight implements UiFeature {
     const paths = this.ctx.active
       ? app.vault
           .getMarkdownFiles()
-          .filter((f: TFile) => !inFolder(f.path, settings.archivesFolder) && isOutgoingEmail(app, f) && !isSent(app, f))
+          .filter((f: TFile) => !inFolder(f.path, settings.archivesFolder) && !inFolder(f.path, settings.sandboxFolder) && isOutgoingEmail(app, f) && !isSent(app, f))
           .map((f) => f.path)
       : [];
     const css = unsentMailCss(paths, CORRESPONDANCE_FOLDER_NOTE);

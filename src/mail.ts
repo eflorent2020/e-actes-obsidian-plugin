@@ -543,7 +543,7 @@ export async function checkSent(plugin: EActesPlugin, manual: boolean): Promise<
   const { app } = plugin;
   const todo: { file: TFile; id: string; since: string }[] = [];
   for (const f of app.vault.getMarkdownFiles()) {
-    if (!isOutgoingEmail(app, f) || isSent(app, f) || pending.has(f.path)) continue;
+    if (inFolder(f.path, plugin.settings.sandboxFolder) || !isOutgoingEmail(app, f) || isSent(app, f) || pending.has(f.path)) continue;
     const fm = app.metadataCache.getFileCache(f)?.frontmatter ?? {};
     if (fm.outlook_id) todo.push({ file: f, id: String(fm.outlook_id), since: String(fm.outlook_prepare_le ?? new Date(0).toISOString()) });
   }

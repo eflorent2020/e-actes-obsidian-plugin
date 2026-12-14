@@ -25,6 +25,8 @@ export interface Arborescence {
   archivesFolder: string;
   /** Ce qui reste à classer, dont les courriels importés d'Outlook. */
   inboxFolder: string;
+  /** Bac à sable : copies anonymisées des dossiers d'affaire (src/anonymisation/index.ts) ; ignoré par les contrôles. */
+  sandboxFolder: string;
   /** Catalogue des délais de procédure (une note par délai) ; vue .base du même nom à côté. */
   delaisFolder: string;
   /** Catalogue des actions (valeurs de la propriété `action` des échéances). */
@@ -51,6 +53,7 @@ export const ARBORESCENCE: Readonly<Arborescence> = Object.freeze({
   courtsFolder: "50 Juridictions",
   archivesFolder: "70 Archives",
   inboxFolder: "00 A classer",
+  sandboxFolder: "15 Bac à sable",
   delaisFolder: "60 Documentation/Délais",
   actionsFolder: "60 Documentation/Actions",
   matieresFolder: "60 Documentation/Matières",

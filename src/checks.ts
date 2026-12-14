@@ -117,7 +117,7 @@ export function toIsoDate(v: unknown): string | null {
 
 export function checkLinks(app: App, s: LcmSettings): Anomaly[] {
   const out: Anomaly[] = [];
-  const skipped = [s.archivesFolder, s.inboxFolder];
+  const skipped = [s.archivesFolder, s.inboxFolder, s.sandboxFolder];
   for (const f of app.vault.getMarkdownFiles()) {
     if (skipped.some((root) => inFolder(f.path, root))) continue;
     const fm = app.metadataCache.getFileCache(f)?.frontmatter;

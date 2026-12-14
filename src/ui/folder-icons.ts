@@ -22,6 +22,7 @@ export function folderIconFor(path: string, s: Record<string, unknown>): { icon:
   const byKey: [unknown, string][] = [
     [s.inboxFolder, "inbox"],
     [s.casesFolder, "briefcase"],
+    [s.sandboxFolder, "venetian-mask"],
     [dirOf(s.sidebarDashboard), "layout-dashboard"],
     [s.officeFolder, "calendar-days"],
     [s.peopleFolder, "users"],

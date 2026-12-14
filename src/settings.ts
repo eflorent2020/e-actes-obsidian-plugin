@@ -136,6 +136,8 @@ export interface LcmSettings extends Arborescence {
   /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
   pisteClientId: string;
   pisteClientSecret: string;
+  /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
+  anonymisationPassword: string;
 }
 
 export const DEFAULT_SETTINGS: LcmSettings = {
@@ -183,6 +185,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   ocrLanguage: "fr",
   pisteClientId: "",
   pisteClientSecret: "",
+  anonymisationPassword: "1234",
 };
 
 /** Lignes non vides d'un réglage « une valeur par ligne », sans doublon. (fonction pure, testée) */
@@ -383,6 +386,15 @@ export class LcmSettingTab extends PluginSettingTab {
     });
     this.text("Client ID", "Identifiant OAuth de l'application PISTE (« client_id »).", s.pisteClientId, (v) => (s.pisteClientId = v), save);
     this.secret("Client secret", "Secret OAuth de l'application PISTE (« client_secret »).", s.pisteClientSecret, (v) => (s.pisteClientSecret = v), save);
+
+    new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
+    this.secret(
+      "Mot de passe du dictionnaire",
+      `Chiffre le dictionnaire de dé-anonymisation (« _Anonymisation.md ») des copies anonymisées de « ${s.sandboxFolder} ». Le même mot de passe est demandé pour dé-anonymiser : le changer rend illisibles les copies déjà faites avec l'ancien. ⚠ ne pas partager.`,
+      s.anonymisationPassword,
+      (v) => (s.anonymisationPassword = v),
+      save
+    );
 
     this.plugin.ui.settingsSection(containerEl, save); // pause + masquage du clic droit (si actif dans le code)
   }

@@ -23,6 +23,7 @@ import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
+import { anonRootOf, anonymizeCase, canAnonymize, deanonymize } from "../anonymisation";
 
 /**
  * Entrées de la section « e-actes.app » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
@@ -178,6 +179,13 @@ function caseZoneEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   return caseMenuEntries(plugin, file.path, file instanceof TFolder);
 }
 
+/** Bac à sable : « Anonymiser » un dossier d'affaire (un seul à la fois) ; « Dé-anonymiser » une copie (src/anonymisation/index.ts). */
+function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
+  if (canAnonymize(plugin, file)) return [entry("Anonymiser", "venetian-mask", () => void anonymizeCase(plugin, file))];
+  if (anonRootOf(plugin.app, s.sandboxFolder, file)) return [entry(`Dé-anonymiser vers « ${s.inboxFolder} »`, "key-round", () => void deanonymize(plugin, file))];
+  return [];
+}
+
 /** Groupes d'entrées, dans l'ordre d'affichage. */
 const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   inboxEntries,
@@ -191,6 +199,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   fixEntries,
   acteEntries,
   caseZoneEntries,
+  sandboxEntries,
 ];
 
 function buildFileMenu(plugin: EActesPlugin, menu: Menu, file: TAbstractFile): void {

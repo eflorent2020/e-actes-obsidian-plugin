@@ -10,6 +10,7 @@ L'arborescence est installée au premier lancement:
 |---|---|
 | `A classer` | ici arrivent les emails ou les fichiers importés depuis la boite email ou un dossier crée a cet effet et disponible dans l'explorateur de fichier de l'appareil |
 | `Dossiers` | Les dossiers, affaires, en cours |
+| `Bac à sable` | copies anonymisées des dossiers (voir « Bac à sable : anonymiser un dossier ») |
 | `Tableaux de bord` | voir plus bas |
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
@@ -473,6 +474,35 @@ en haut de la note.
 
 - Les messages d'erreur indiquent la cause (mot de passe refusé, serveur introuvable, port ou sécurité à revoir).
 - Le détail est écrit dans `journal.log`, dans le dossier du plugin : à transmettre à ton informaticien.
+
+## Bac à sable : anonymiser un dossier
+
+Pour travailler sur un dossier sans exposer les noms (par exemple avec un assistant), on en fait une copie anonymisée
+dans `15 Bac à sable`.
+
+- **Anonymiser** : clic droit sur un dossier d'affaire de `10 Dossiers` → « Anonymiser ». Un seul dossier à la fois.
+  Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`.
+  Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
+  savoir de quel dossier on parle. **Seuls les noms de
+  personnes** sont remplacés, par des jetons comme `[PERSON_k3f9_1]` ; les organisations, dates, adresses,
+  courriels, téléphones et autres numéros restent tels quels (un nom de personne qui y figure, par exemple dans une
+  adresse électronique ou le nom d'une société, est tout de même remplacé). Dans
+  les noms de fichiers, le jeton s'écrit `(PERSON_k3f9_1)`. La même personne garde le même jeton dans tout le dossier. Les noms connus du
+  dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
+  minuscules ou en capitales.
+- **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
+  dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
+  sable) », `1234` par défaut). Ne pas la modifier ni la supprimer. Changer le mot de passe rend illisibles les
+  copies faites avec l'ancien.
+- **Dé-anonymiser** : clic droit sur la copie (ou sur une de ses notes, ou un sous-dossier) → « Dé-anonymiser vers
+  « 00 A classer » ». Les notes, y compris celles ajoutées depuis dans la copie, sont restaurées dans
+  `00 A classer/<date heure> Dé-anonymisé <dossier>/`. Ni le dossier d'origine ni la copie ne sont modifiés. Un jeton
+  inconnu (inventé ou mal recopié) est laissé tel quel et signalé.
+- **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize`) et peut laisser passer un nom
+  rare écrit autrement : relire la copie avant de la partager. Les propriétés de la copie peuvent s'afficher
+  bizarrement (un jeton entre crochets est lu comme une liste) ; la restauration, elle, est exacte.
+- **Installation** : le moteur est dans `node_modules` du dossier du plugin (`npm install`), sur ordinateur
+  seulement (Windows x64, macOS, Linux x64/arm64).
 
 ## Après une mise à jour d'Obsidian
 

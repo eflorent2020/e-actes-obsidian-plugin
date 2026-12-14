@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import {
+  applyReplacements,
+  bracketPlaceholders,
+  buildManifestNote,
+  countPlaceholders,
+  deriveKeys,
+  findNameDetections,
+  folderStamp,
+  intituleNames,
+  isoLocal,
+  nameTokens,
+  newSessionId,
+  parseManifestNote,
+  safeSegment,
+  seal,
+  uniqueTokens,
+  unseal,
+  AnonManifest,
+  caseNumberForms,
+  caseNumberOf,
+  keepSpans,
+  subtractSpans,
+  confirmedNames,
+  intituleMaybeNames,
+  withCaseVariants,
+  restoreVariants,
+} from "../src/anonymisation/core";
+
+test("anonymisation : mots d'un nom (civilités, particules, politesse, initiales retirées ; parties d'un nom composé)", () => {
+  assert.deepEqual(nameTokens("Me Jean-Pierre de La Tour"), ["Jean-Pierre", "Jean", "Pierre", "Tour"]);
+  assert.deepEqual(nameTokens("Madame Claire Dupont épouse Martin"), ["Claire", "Dupont", "Martin"]);
+  assert.deepEqual(nameTokens("M. J. Durand"), ["Durand"]);
+  assert.deepEqual(nameTokens("Jean Dupont <jean.dupont@gmail.com>"), ["Jean", "Dupont"]);
+  assert.deepEqual(nameTokens("Bien Cordialement"), []);
+  assert.deepEqual(nameTokens("Votre dévouée Sabine"), ["Sabine"]);
+});
+
+test("anonymisation : noms tirés du nom du dossier d'affaire", () => {
+  assert.deepEqual(intituleNames("2026-014 Dupont c. Dupont"), ["Dupont", "Dupont"]);
+  assert.deepEqual(intituleNames("2015-046 Monges c. Gillet Cour d'Appel"), ["Monges", "Gillet"]);
+  assert.deepEqual(intituleNames("2018-139 Chadet - Dettes"), ["Chadet"]);
+  assert.deepEqual(intituleNames("2000-031 Accueil"), []);
+  assert.deepEqual(intituleMaybeNames("2015-163 Dardaine - Bellaton - Succession"), ["Bellaton"]);
+  assert.deepEqual(intituleMaybeNames("2023-057 Longy - Ventes 23 24"), [], "segment de plusieurs mots : pas un nom");
+  assert.deepEqual(intituleMaybeNames("2026-014 Dupont c. Dupont"), []);
+  assert.deepEqual(confirmedNames(["Bellaton", "Vente"], ["Jean-Marc Bellaton", "Me Durand"]), ["Bellaton"]);
+});
+
+test("anonymisation : mots uniques (un nom connu l'emporte sur le même nom deviné), les plus longs d'abord", () => {
+  const t = uniqueTokens(["Jean Dupont", "Me Dupont"], ["DUPONT", "Sabine Leroy"]);
+  assert.deepEqual(t, [
+    { t: "Dupont", sur: true },
+    { t: "Sabine", sur: false },
+    { t: "Leroy", sur: false },
+    { t: "Jean", sur: true },
+  ]);
+});
+
+test("anonymisation : détections d'un nom connu (toute casse, « _ » et « - » séparent, sans chevauchement)", () => {
+  const text = "Dupont c. Dupont-Martin ; DUPONT__1.eml ; monsieur dupont ; Dupontel";
+  const d = findNameDetections(text, [{ t: "Dupont-Martin", sur: true }, { t: "Dupont", sur: true }]);
+  assert.deepEqual(
+    d.map((x) => text.slice(x.start, x.end)),
+    ["Dupont", "Dupont-Martin", "DUPONT", "dupont"]
+  );
+  assert.ok(d.every((x) => x.label === "person" && x.providerId === "e-actes"));
+  assert.equal(new Set(d.map((x) => x.detectionId)).size, d.length, "identifiants uniques");
+});
+
+test("anonymisation : détections d'un nom deviné (casse exacte, capitales ; minuscules seulement dans une adresse)", () => {
+  const text = "Rose Blanc ; BLANC ; un mur blanc ; rose.blanc@x.fr ; blanc_1.pdf";
+  const d = findNameDetections(text, [{ t: "Blanc", sur: false }, { t: "Rose", sur: false }]);
+  assert.deepEqual(
+    d.map((x) => text.slice(x.start, x.end)),
+    ["Rose", "Blanc", "BLANC", "rose", "blanc", "blanc"]
+  );
+  assert.ok(!d.some((x) => x.start === text.indexOf("blanc ;")), "« un mur blanc » non touché");
+});
+
+test("anonymisation : remplacements appliqués", () => {
+  assert.equal(applyReplacements("Jean Dupont à Lyon", [{ start: 0, end: 11, replacement: "[P_1]" }, { start: 14, end: 18, replacement: "[A_1]" }]), "[P_1] à [A_1]");
+});
+
+test("anonymisation : identifiant de session, jetons dans les noms de fichiers", () => {
+  const sid = newSessionId();
+  assert.match(sid, /^[a-z][a-z0-9]{3}$/);
+  assert.equal(safeSegment("2026-014 [PERSON_ab12_1] c. [PERSON_ab12_1]"), "2026-014 (PERSON_ab12_1) c. (PERSON_ab12_1)");
+  assert.equal(safeSegment("a: b/c?. "), "a- b-c-");
+  assert.equal(safeSegment("   "), "_");
+  assert.equal(bracketPlaceholders("2026-014 (PERSON_ab12_1) c. (EMAIL_ADDRESS_ab12_2)", "ab12"), "2026-014 [PERSON_ab12_1] c. [EMAIL_ADDRESS_ab12_2]");
+  assert.equal(bracketPlaceholders("de (PERSON_ab12_7_3)3sau", "ab12"), "de [PERSON_ab12_7_3]3sau", "chiffres collés : sans ambiguïté");
+  assert.equal(bracketPlaceholders("(nous) (PERSON_zz99_1)", "ab12"), "(nous) (PERSON_zz99_1)", "parenthèses ordinaires / autre session");
+  assert.equal(countPlaceholders("[PERSON_ab12_1] et [ADDRESS_ab12_3], [PERSON_x_1]", "ab12"), 2);
+});
+
+test("anonymisation : horodatages", () => {
+  const d = new Date(2026, 11, 14, 8, 5, 9);
+  assert.equal(folderStamp(d), "2026-12-14 08h05");
+  assert.match(isoLocal(d), /^2026-12-14T08:05:09[+-]\d{2}:\d{2}$/);
+});
+
+test("anonymisation : chiffrement (mot de passe), mauvais mot de passe refusé", async () => {
+  const kdf = { algo: "scrypt" as const, N: 1024, r: 8, p: 1, salt: Buffer.from("0123456789abcdef").toString("base64") };
+  const k = await deriveKeys("1234", kdf);
+  assert.equal(k.session.length, 32);
+  assert.notDeepEqual(k.session, k.carte);
+  const sealed = seal({ source: "10 Dossiers/2026-014 Dupont c. Dupont" }, k.carte);
+  assert.deepEqual(unseal(sealed, k.carte), { source: "10 Dossiers/2026-014 Dupont c. Dupont" });
+  const bad = await deriveKeys("0000", kdf);
+  assert.throws(() => unseal(sealed, bad.carte));
+});
+
+test("anonymisation : note _Anonymisation.md écrite puis relue", () => {
+  const m: AnonManifest = {
+    format: 1,
+    dateAnonymisation: "2026-12-14T08:30:12+01:00",
+    session: "ab12",
+    numeroDossier: "2026-047",
+    langue: "fr",
+    moteur: "@stll/anonymize 4.0.0",
+    nombreFichiers: 3,
+    nombreRemplacements: 12,
+    kdf: { algo: "scrypt", N: 32768, r: 8, p: 1, salt: "c2Vs" },
+    archive: "YXJjaGl2ZQ==",
+    carte: { iv: "aXY=", tag: "dGFn", data: "ZGF0YQ==" },
+  };
+  const note = buildManifestNote(m);
+  assert.match(note, /^---\ntype: anonymisation\nnumero_dossier: 2026-047\ndate_anonymisation: 2026-12-14T08:30:12\+01:00\n/);
+  assert.deepEqual(parseManifestNote(note), m);
+  assert.deepEqual(parseManifestNote(note.replace(/\n/g, "\r\n")), m, "fins de ligne Windows");
+  assert.equal(parseManifestNote("# rien"), null);
+  assert.equal(parseManifestNote("```json\n{ cassé\n```"), null);
+});
+
+test("anonymisation : variantes de casse (même jeton stella, textes différents) restaurées exactement", () => {
+  const canon = new Map<string, string>();
+  const variantes = new Map<string, string>();
+  const t1 = "Dupont et DUPONT et Dupont";
+  const reps1 = withCaseVariants(t1, [0, 10, 20].map((s, i) => ({ start: s, end: s + 6, replacement: "[PERSON_ab12_1]" })), canon, variantes);
+  assert.deepEqual(reps1.map((r) => r.replacement), ["[PERSON_ab12_1]", "[PERSON_ab12_1_2]", "[PERSON_ab12_1]"]);
+  const t2 = "dupont puis DUPONT";
+  const reps2 = withCaseVariants(t2, [{ start: 0, end: 6, replacement: "[PERSON_ab12_1]" }, { start: 12, end: 18, replacement: "[PERSON_ab12_1]" }], canon, variantes);
+  assert.deepEqual(reps2.map((r) => r.replacement), ["[PERSON_ab12_1_3]", "[PERSON_ab12_1_2]"], "variante déjà vue : même jeton");
+  const v = Object.fromEntries(variantes);
+  assert.deepEqual(v, { "[PERSON_ab12_1_2]": "DUPONT", "[PERSON_ab12_1_3]": "dupont" });
+  assert.equal(restoreVariants("[PERSON_ab12_1_3] puis [PERSON_ab12_1_2] et [PERSON_ab12_1]", v), "dupont puis DUPONT et [PERSON_ab12_1]");
+  assert.equal(countPlaceholders("[PERSON_ab12_1_2] [PERSON_ab12_1]", "ab12"), 2);
+  assert.equal(bracketPlaceholders("x (PERSON_ab12_1_2) y", "ab12"), "x [PERSON_ab12_1_2] y");
+});
+
+test("anonymisation : numéro de dossier conservé (écritures, positions, morceaux autour)", () => {
+  assert.equal(caseNumberOf("2026-047 Dupont c. Dupont"), "2026-047");
+  assert.equal(caseNumberOf("Accueil"), null);
+  assert.deepEqual(caseNumberForms("2026-047").sort(), ["2026-0047", "2026-047", "2026-47", "20260047"]);
+  assert.deepEqual(caseNumberForms(null), []);
+  const text = "DOSSIER 20260047 DUPONT ; réf. 2026-47 ; 2026-0475 ; 120260047";
+  assert.deepEqual(
+    keepSpans(text, caseNumberForms("2026-047")).map(([a, b]) => text.slice(a, b)),
+    ["20260047", "2026-47"],
+    "pas au milieu d'un autre nombre"
+  );
+  assert.deepEqual(subtractSpans(0, 20, [[8, 16]]), [[0, 8], [16, 20]]);
+  assert.deepEqual(subtractSpans(8, 16, [[8, 16]]), []);
+  assert.deepEqual(subtractSpans(5, 30, [[0, 6], [10, 12], [40, 50]]), [[6, 10], [12, 30]]);
+});

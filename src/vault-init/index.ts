@@ -84,6 +84,7 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
 
   folder(s.inboxFolder);
   folder(s.casesFolder);
+  folder(s.sandboxFolder);
 
   const dash = dirOf(n(s.sidebarDashboard)) || "20 Tableaux de bord";
   folder(dash);

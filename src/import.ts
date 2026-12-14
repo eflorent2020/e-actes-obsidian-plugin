@@ -261,7 +261,7 @@ export async function migrateMessageIdKey(plugin: EActesPlugin): Promise<number>
   const { app, settings } = plugin;
   let n = 0;
   for (const f of app.vault.getMarkdownFiles()) {
-    if (inFolder(f.path, settings.archivesFolder)) continue;
+    if (inFolder(f.path, settings.archivesFolder) || inFolder(f.path, settings.sandboxFolder)) continue;
     const fm = app.metadataCache.getFileCache(f)?.frontmatter;
     if (!fm || !(LEGACY_MESSAGE_ID_KEY in fm)) continue;
     await app.fileManager.processFrontMatter(f, (front: Record<string, unknown>) => renameKeyInPlace(front, LEGACY_MESSAGE_ID_KEY, MESSAGE_ID_KEY));

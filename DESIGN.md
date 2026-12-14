@@ -216,6 +216,9 @@ src/
   locale.ts            langue d'Obsidian (détection au démarrage ; format des dates, tris)
   export/              export des actes en Word / PDF (modèle Word du cabinet)
   dossier.ts, procedure.ts, pieces.ts, bordereau.ts, modeles.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
+  anonymisation/       bac à sable : index.ts (clic droit Anonymiser / Dé-anonymiser), redactor.ts (session stella,
+                       noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (chargement de
+                       @stll/anonymize depuis node_modules, non empaqueté)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
   templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
