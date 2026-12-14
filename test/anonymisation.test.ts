@@ -18,8 +18,11 @@ import {
   uniqueTokens,
   unseal,
   AnonManifest,
+  returnStatus,
+  sha256,
   caseNumberForms,
   caseNumberOf,
+  casesWithNumber,
   keepSpans,
   subtractSpans,
   confirmedNames,
@@ -164,4 +167,25 @@ test("anonymisation : numéro de dossier conservé (écritures, positions, morce
   assert.deepEqual(subtractSpans(0, 20, [[8, 16]]), [[0, 8], [16, 20]]);
   assert.deepEqual(subtractSpans(8, 16, [[8, 16]]), []);
   assert.deepEqual(subtractSpans(5, 30, [[0, 6], [10, 12], [40, 50]]), [[6, 10], [12, 30]]);
+});
+
+test("anonymisation : restitution dans le dossier seulement si la copie a changé et pas l'original", () => {
+  assert.equal(sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  const entry = { source: "Notes/a.md", copie: "Notes/a.md", hashSource: "S0", hashCopie: "C0" };
+  const st = (o: Partial<Parameters<typeof returnStatus>[0]>) => returnStatus({ entry, copie: "C1", cible: "S0", restaure: "S1", ...o });
+  assert.equal(st({}), "restituer", "copie modifiée, original inchangé");
+  assert.equal(st({ copie: "C0" }), "non-modifie", "copie inchangée : rien à faire");
+  assert.equal(st({ cible: "S2" }), "cible-modifiee", "original modifié depuis la copie : bloqué");
+  assert.equal(st({ cible: null }), "cible-absente");
+  assert.equal(st({ restaure: "S0" }), "identique", "modification sans effet une fois dé-anonymisée");
+  assert.equal(st({ entry: { source: "x", copie: "x" } }), "sans-empreinte", "copie d'une version antérieure");
+  assert.equal(st({ entry: null, cible: null }), "nouveau", "note créée dans le bac à sable");
+  assert.equal(st({ entry: null, cible: "S9" }), "cible-existe", "jamais d'écrasement d'une note existante");
+});
+
+test("anonymisation : dossier cible retrouvé par son numéro (même renommé)", () => {
+  const names = ["2025-022 Dupont c. Durand", "2025-0220 Autre", "2025-023 Martin", "Accueil"];
+  assert.deepEqual(casesWithNumber(names, "2025-022"), ["2025-022 Dupont c. Durand"]);
+  assert.deepEqual(casesWithNumber(names, "2025-099"), []);
+  assert.deepEqual(casesWithNumber(names, ""), []);
 });

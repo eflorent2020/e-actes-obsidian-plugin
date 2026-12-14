@@ -13,7 +13,7 @@
 /** Nom de la note du dictionnaire, à la racine de chaque copie anonymisée. */
 export const ANON_NOTE = "_Anonymisation.md";
 /** Version du format de la note `_Anonymisation.md`. */
-export const ANON_FORMAT = 1;
+export const ANON_FORMAT = 2;
 /** Langue des documents pour stella. */
 export const ANON_LANGUAGE = "fr";
 
@@ -174,6 +174,14 @@ export function applyReplacements(text: string, reps: readonly { start: number; 
 /** Numéro de dossier du cabinet en tête du nom du dossier d'affaire (« 2026-047 Dupont c. Dupont » → 2026-047). (fonction pure, testée) */
 export function caseNumberOf(caseFolderName: string): string | null {
   return /^(\d{4}-\d{3,4})(?!\d)/.exec(caseFolderName.trim())?.[1] ?? null;
+}
+
+/**
+ * Dossiers d'affaire (noms des sous-dossiers de « 10 Dossiers ») portant ce numéro : la dé-anonymisation retrouve le
+ * dossier par son numéro, même renommé depuis la copie. (fonction pure, testée)
+ */
+export function casesWithNumber(folderNames: string[], numero: string): string[] {
+  return numero ? folderNames.filter((n) => caseNumberOf(n) === numero) : [];
 }
 
 /**
@@ -378,10 +386,71 @@ export function unseal<T>(s: Sealed, key: Uint8Array): T {
 export interface AnonCarte {
   /** Chemin du dossier d'affaire d'origine dans le coffre. */
   source: string;
-  /** Un élément par fichier copié : chemins relatifs (d'origine → copie anonymisée). */
-  fichiers: { source: string; copie: string }[];
+  /**
+   * Un élément par fichier copié : chemins relatifs (d'origine → copie anonymisée) et empreintes SHA-256 des deux
+   * contenus au moment de la copie (ou de la dernière restitution) : la restitution dans le dossier n'a lieu que si la
+   * copie a changé depuis et que l'original, lui, n'a pas changé (returnStatus).
+   */
+  fichiers: CarteFichier[];
+  /** Restitutions dans le dossier d'origine : date et heure, chemins (relatifs au dossier) écrits. */
+  restitutions?: { date: string; fichiers: string[] }[];
   /** Jetons de variante de casse → texte d'origine (voir withCaseVariants). */
   variantes: Record<string, string>;
+}
+
+export interface CarteFichier {
+  source: string;
+  copie: string;
+  /** Empreinte de l'original (absente : copie faite avant cette version). */
+  hashSource?: string;
+  /** Empreinte de la copie anonymisée. */
+  hashCopie?: string;
+}
+
+/** Empreinte SHA-256 (hexadécimal) d'un texte. (fonction pure, testée) */
+export function sha256(text: string): string {
+  return nodeCrypto().createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/** Sort d'une note de la copie à la restitution dans le dossier d'origine. */
+export type ReturnStatus = "restituer" | "nouveau" | "non-modifie" | "cible-modifiee" | "cible-absente" | "cible-existe" | "identique" | "sans-empreinte";
+
+export const RETURN_LABELS: Record<ReturnStatus, string> = {
+  restituer: "modifiée dans le bac à sable : à restituer",
+  nouveau: "nouvelle note du bac à sable : à créer dans le dossier",
+  "non-modifie": "non modifiée dans le bac à sable depuis la copie",
+  "cible-modifiee": "l'original a été modifié dans le dossier depuis la copie : non restituée",
+  "cible-absente": "l'original n'existe plus dans le dossier (déplacé, renommé ?) : non restituée",
+  "cible-existe": "nouvelle note, mais une note du même nom existe déjà dans le dossier : non restituée",
+  identique: "identique à l'original une fois dé-anonymisée",
+  "sans-empreinte": "copie faite avant le suivi des modifications : à reporter à la main",
+};
+
+/** Éléments comparés pour une note de la copie (empreintes, ou null si le fichier est absent). */
+export interface ReturnCheck {
+  /** Entrée de la carte (note copiée à l'anonymisation), ou null pour une note créée depuis dans le bac à sable. */
+  entry: CarteFichier | null;
+  /** Empreinte actuelle de la note du bac à sable. */
+  copie: string;
+  /** Empreinte actuelle de la note cible dans le dossier, ou null si elle n'existe pas. */
+  cible: string | null;
+  /** Empreinte du texte dé-anonymisé. */
+  restaure: string;
+}
+
+/**
+ * Restituer ou non une note : seulement si elle a été modifiée dans le bac à sable depuis la copie ET que l'original
+ * n'a pas été modifié dans le dossier depuis ; une note nouvelle seulement si la cible n'existe pas. (fonction pure,
+ * testée)
+ */
+export function returnStatus(c: ReturnCheck): ReturnStatus {
+  if (!c.entry) return c.cible === null ? "nouveau" : "cible-existe";
+  if (!c.entry.hashCopie || !c.entry.hashSource) return "sans-empreinte";
+  if (c.copie === c.entry.hashCopie) return "non-modifie";
+  if (c.cible === null) return "cible-absente";
+  if (c.cible !== c.entry.hashSource) return "cible-modifiee";
+  if (c.restaure === c.cible) return "identique";
+  return "restituer";
 }
 
 /** Tout ce qu'il faut pour dé-anonymiser (sauf le mot de passe). */
@@ -429,7 +498,7 @@ export function buildManifestNote(m: AnonManifest): string {
     "",
     "Dictionnaire de dé-anonymisation ci-dessous : chiffré avec le mot de passe des réglages du plugin (« Anonymisation »).",
     "**Ne pas modifier ni supprimer ce bloc** : sans lui, la copie ne peut plus être dé-anonymisée.",
-    "Pour dé-anonymiser : clic droit sur ce dossier (ou un de ses fichiers) → « Dé-anonymiser ».",
+    "Pour dé-anonymiser : clic droit sur ce dossier (ou un de ses fichiers) → « Dé-anonymiser » : les notes modifiées ici retournent dans le dossier de ce numéro (10 Dossiers).",
     "",
     "```json",
     JSON.stringify(m, null, 2),

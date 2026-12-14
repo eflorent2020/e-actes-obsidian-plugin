@@ -1,4 +1,4 @@
-import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type EActesPlugin from "../main";
 import { inFolder } from "../agenda";
 import { absPath } from "../core/paths";
@@ -8,10 +8,14 @@ import {
   ANON_NOTE,
   AnonCarte,
   AnonManifest,
+  CarteFichier,
+  RETURN_LABELS,
+  ReturnStatus,
   bracketPlaceholders,
   buildManifestNote,
   caseNumberForms,
   caseNumberOf,
+  casesWithNumber,
   countPlaceholders,
   deriveKeys,
   folderStamp,
@@ -22,12 +26,14 @@ import {
   newKdf,
   newSessionId,
   parseManifestNote,
+  returnStatus,
   safeSegment,
   seal,
+  sha256,
   uniqueTokens,
   unseal,
 } from "./core";
-import { StellaPipeline, personsOnly, stellaLabel, stellaPipeline } from "./stella";
+import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline } from "./stella";
 import { Redactor, newRedactor, redact, restore } from "./redactor";
 
 /**
@@ -41,9 +47,10 @@ import { Redactor, newRedactor, redact, restore } from "./redactor";
  *   l'affaire (intitulé, fiches de 40 Personnes liées, parties du _Dossier.md, personnes détectées par stella) sont
  *   ajoutés aux détections de stella, pour qu'un nom de famille seul (« Dupont c. Dupont ») soit aussi remplacé.
  *   `_Anonymisation.md` reçoit le dictionnaire chiffré (mot de passe des réglages) et la date et l'heure.
- * - « Dé-anonymiser » (clic droit dans une copie du bac à sable) : restaure les notes (y compris celles ajoutées
- *   depuis, par exemple par un assistant) dans `00 A classer/<date heure> Dé-anonymisé <dossier>/`. Rien n'est
- *   écrasé : ni le dossier d'origine, ni la copie.
+ * - « Dé-anonymiser » (clic droit dans une copie) : restitue dans le dossier d'affaire de « 10 Dossiers » qui porte le
+ *   numéro de la copie (2025-022…, conservé en clair ; le dossier est retrouvé même renommé) les notes MODIFIÉES dans le bac à sable depuis la copie, seulement si l'original n'a pas été modifié depuis (empreintes
+ *   de la carte, returnStatus) ; une note nouvelle seulement si la cible n'existe pas. Liste soumise à l'utilisateur
+ *   (fenêtre de confirmation) avant toute écriture ; les empreintes de la carte sont ensuite mises à jour.
  */
 
 /** Propriétés dont la valeur est une personne (dossier, procédure, correspondance). */
@@ -161,7 +168,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
   try {
     const pipeline = await stellaPipeline(pluginDir(plugin), ANON_LANGUAGE);
-    const texts = await Promise.all(files.map((f) => app.vault.cachedRead(f)));
+    const texts = await Promise.all(files.map((f) => app.vault.read(f)));
     const rels = files.map((f) => f.path.slice(folder.path.length + 1));
 
     notice.setMessage(`Anonymisation de « ${folder.name} » : recherche des noms…`);
@@ -194,7 +201,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
       const body = redact(red, texts[i], `t${i}.`);
       count += body.count;
       const written = await writeNote(app, `${destRoot}/${relAnon}`, body.text);
-      carte.fichiers.push({ source: rels[i], copie: written.slice(destRoot.length + 1) });
+      carte.fichiers.push({ source: rels[i], copie: written.slice(destRoot.length + 1), hashSource: sha256(texts[i]), hashCopie: sha256(body.text) });
     }
 
     carte.variantes = Object.fromEntries(red.variantes);
@@ -225,64 +232,228 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder): Prom
   }
 }
 
-/** Clic droit dans une copie du bac à sable → « Dé-anonymiser » : notes restaurées dans « 00 A classer ». */
-export async function deanonymize(plugin: EActesPlugin, target: TAbstractFile): Promise<void> {
+/** Copie du bac à sable ouverte : dictionnaire déchiffré, session stella restaurée, notes visées. */
+interface OpenCopy {
+  root: TFolder;
+  manifestFile: TFile;
+  manifest: AnonManifest;
+  carte: AnonCarte;
+  carteKey: Uint8Array;
+  session: StellaSession;
+  variantes: Record<string, string>;
+  /** Notes visées par le clic droit (la note, ou toutes celles du dossier cliqué), sans `_Anonymisation.md`. */
+  files: TFile[];
+}
+
+/** Ouvre la copie contenant `target` (mot de passe des réglages) ; lève une erreur lisible sinon. */
+async function openCopy(plugin: EActesPlugin, target: TAbstractFile, notice: Notice): Promise<OpenCopy> {
   const { app, settings: s } = plugin;
   const root = anonRootOf(app, s.sandboxFolder, target);
-  if (!root) return void new Notice(`Dé-anonymisation : aucune note « ${ANON_NOTE} » trouvée pour « ${target.path} ».`);
-  const pw = password(plugin);
-  if (!pw) return;
+  if (!root) throw new Error(`aucune note « ${ANON_NOTE} » trouvée pour « ${target.path} ».`);
+  const pw = plugin.settings.anonymisationPassword;
+  if (!pw) throw new Error("renseigner le mot de passe dans les réglages du plugin (section « Anonymisation »).");
   const manifestFile = app.vault.getAbstractFileByPath(`${root.path}/${ANON_NOTE}`) as TFile;
   const manifest = parseManifestNote(await app.vault.read(manifestFile));
-  if (!manifest) return void new Notice(`« ${manifestFile.path} » : dictionnaire illisible (bloc JSON modifié ?).`);
-  const notice = new Notice("Dé-anonymisation : ouverture du dictionnaire…", 0);
+  if (!manifest) throw new Error(`« ${manifestFile.path} » : dictionnaire illisible (bloc JSON modifié ?).`);
+  notice.setMessage("Dé-anonymisation : ouverture du dictionnaire…");
+  const keys = await deriveKeys(pw, manifest.kdf);
+  let carte: AnonCarte;
   try {
-    const keys = await deriveKeys(pw, manifest.kdf);
-    let carte: AnonCarte;
-    try {
-      carte = unseal<AnonCarte>(manifest.carte, keys.carte);
-    } catch {
-      throw new Error("mot de passe incorrect (réglages du plugin, section « Anonymisation »).");
-    }
-    const pipeline = await stellaPipeline(pluginDir(plugin), manifest.langue || ANON_LANGUAGE);
-    const session = pipeline.restoreEncryptedRedactionSession({
-      archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
-      key: keys.session,
-      expectedSessionId: manifest.session,
-    });
-    const byCopy = new Map(carte.fichiers.map((f) => [f.copie, f.source]));
-    const variantes = carte.variantes ?? {};
-    const files =
-      target instanceof TFile ? (target.extension === "md" && target.path !== manifestFile.path ? [target] : []) : markdownFiles(target as TFolder).filter((f) => f.path !== manifestFile.path);
-    if (!files.length) throw new Error("aucune note à dé-anonymiser.");
+    carte = unseal<AnonCarte>(manifest.carte, keys.carte);
+  } catch {
+    throw new Error("mot de passe incorrect (réglages du plugin, section « Anonymisation »).");
+  }
+  const pipeline = await stellaPipeline(pluginDir(plugin), manifest.langue || ANON_LANGUAGE);
+  const session = pipeline.restoreEncryptedRedactionSession({
+    archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
+    key: keys.session,
+    expectedSessionId: manifest.session,
+  });
+  const files =
+    target instanceof TFile ? (target.extension === "md" && target.path !== manifestFile.path ? [target] : []) : markdownFiles(target as TFolder).filter((f) => f.path !== manifestFile.path);
+  if (!files.length) throw new Error("aucune note à dé-anonymiser.");
+  return { root, manifestFile, manifest, carte, carteKey: keys.carte, session, variantes: carte.variantes ?? {}, files };
+}
 
-    const now = new Date();
-    const sourceName = carte.source.split("/").pop() ?? carte.source;
-    const destRoot = freePath(app, normalizePath(`${s.inboxFolder}/${folderStamp(now)} Dé-anonymisé ${sourceName}`));
-    let unknown = 0;
-    for (let i = 0; i < files.length; i++) {
+/** Chemin d'origine (relatif au dossier d'affaire) d'une note de la copie : carte, sinon jetons du nom restaurés. */
+function originalRel(c: OpenCopy, rel: string, entry: CarteFichier | undefined): string {
+  return (
+    entry?.source ??
+    rel
+      .split("/")
+      .map((part) => safeSegment(restore(c.session, c.variantes, bracketPlaceholders(part, c.manifest.session))))
+      .join("/")
+  );
+}
+
+// ------------------------------------------------------------------ restitution dans le dossier d'origine
+
+/** Une note de la copie examinée pour la restitution. */
+interface ReturnItem {
+  copy: TFile;
+  /** Chemin dans le coffre de la note cible (dossier d'affaire). */
+  targetPath: string;
+  /** Chemin relatif au dossier d'affaire. */
+  rel: string;
+  status: ReturnStatus;
+  /** Texte dé-anonymisé à écrire. */
+  text: string;
+  /** Empreintes observées (copie, cible) : la cible est relue juste avant l'écriture. */
+  hashCopie: string;
+  hashCible: string | null;
+  unknown: number;
+  entry: CarteFichier | null;
+}
+
+const WRITABLE: ReturnStatus[] = ["restituer", "nouveau"];
+
+/** Dossier d'affaire de « 10 Dossiers » portant le numéro de la copie (sinon, pour une copie sans numéro, le dossier d'origine). */
+function targetCase(plugin: EActesPlugin, c: OpenCopy): TFolder {
+  const { app, settings: s } = plugin;
+  const numero = c.manifest.numeroDossier || caseNumberOf(c.carte.source.split("/").pop() ?? "") || "";
+  const root = app.vault.getAbstractFileByPath(normalizePath(s.casesFolder));
+  if (!numero) {
+    const f = app.vault.getAbstractFileByPath(c.carte.source);
+    if (f instanceof TFolder) return f;
+    throw new Error(`copie sans numéro de dossier, et dossier d'origine « ${c.carte.source} » introuvable.`);
+  }
+  const folders = root instanceof TFolder ? root.children.filter((x): x is TFolder => x instanceof TFolder) : [];
+  const found = casesWithNumber(folders.map((f) => f.name), numero);
+  if (found.length === 1) return folders.find((f) => f.name === found[0]) as TFolder;
+  if (!found.length) throw new Error(`aucun dossier ${numero} dans « ${s.casesFolder} » (archivé ?).`);
+  throw new Error(`plusieurs dossiers ${numero} dans « ${s.casesFolder} » : ${found.join(", ")}.`);
+}
+
+/**
+ * Clic droit dans une copie → « Dé-anonymiser » : examine les notes visées, soumet la liste à
+ * l'utilisateur, puis écrit les notes choisies dans le dossier d'affaire d'origine.
+ */
+export async function returnToCase(plugin: EActesPlugin, target: TAbstractFile): Promise<void> {
+  const { app } = plugin;
+  const notice = new Notice("Dé-anonymisation…", 0);
+  try {
+    const c = await openCopy(plugin, target, notice);
+    const caseFolder = targetCase(plugin, c);
+    const byCopy = new Map(c.carte.fichiers.map((f) => [f.copie, f]));
+    const items: ReturnItem[] = [];
+    for (let i = 0; i < c.files.length; i++) {
       if (i % 20 === 0) {
-        notice.setMessage(`Dé-anonymisation : ${i} / ${files.length} note(s)…`);
+        notice.setMessage(`Dé-anonymisation : ${i} / ${c.files.length} note(s) examinée(s)…`);
         await tick();
       }
-      const rel = files[i].path.slice(root.path.length + 1);
-      const relOrig =
-        byCopy.get(rel) ??
-        rel
-          .split("/")
-          .map((part) => safeSegment(restore(session, variantes, bracketPlaceholders(part, manifest.session))))
-          .join("/");
-      const text = restore(session, variantes, await app.vault.cachedRead(files[i]));
-      unknown += countPlaceholders(text, manifest.session);
-      await writeNote(app, `${destRoot}/${relOrig}`, text);
+      const copy = c.files[i];
+      const relCopy = copy.path.slice(c.root.path.length + 1);
+      const entry = byCopy.get(relCopy) ?? null;
+      const rel = originalRel(c, relCopy, entry ?? undefined);
+      const targetPath = normalizePath(`${caseFolder.path}/${rel}`);
+      const copyText = await app.vault.read(copy);
+      const text = restore(c.session, c.variantes, copyText);
+      const tf = app.vault.getAbstractFileByPath(targetPath);
+      const hashCible = tf instanceof TFile ? sha256(await app.vault.read(tf)) : tf ? "dossier" : null;
+      const hashCopie = sha256(copyText);
+      const status = returnStatus({ entry, copie: hashCopie, cible: hashCible, restaure: sha256(text) });
+      items.push({ copy, targetPath, rel, status, text, hashCopie, hashCible, unknown: countPlaceholders(text, c.manifest.session), entry });
     }
     notice.hide();
-    const warn = unknown ? ` ⚠ ${unknown} jeton(s) inconnu(s) laissé(s) tel(s) quel(s).` : "";
-    new Notice(`Dé-anonymisation : ${files.length} note(s) → « ${destRoot} » (anonymisé le ${manifest.dateAnonymisation}).${warn}`, 10000);
-    await plugin.log("info", "anonymisation", `dé-anonymisation ${target.path} → ${destRoot} (${files.length} notes)`);
+    new ReturnModal(plugin, c, caseFolder, items).open();
   } catch (e) {
     notice.hide();
     new Notice(`Dé-anonymisation impossible : ${(e as Error).message}`, 10000);
-    await plugin.log("error", "anonymisation", `dé-anonymisation ${target.path}`, e);
+    await plugin.log("error", "anonymisation", `restitution ${target.path}`, e);
+  }
+}
+
+/** Écrit les notes choisies, met à jour les empreintes de la carte et la note `_Anonymisation.md`. */
+async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolder, chosen: ReturnItem[]): Promise<{ written: string[]; skipped: string[] }> {
+  const { app } = plugin;
+  const written: string[] = [];
+  const skipped: string[] = [];
+  for (const it of chosen) {
+    const tf = app.vault.getAbstractFileByPath(it.targetPath);
+    // relu juste avant l'écriture : la cible ne doit pas avoir changé depuis l'examen
+    const now = tf instanceof TFile ? sha256(await app.vault.read(tf)) : tf ? "dossier" : null;
+    if (now !== it.hashCible) {
+      skipped.push(it.rel);
+      continue;
+    }
+    if (tf instanceof TFile) await app.vault.modify(tf, it.text);
+    else await writeNote(app, it.targetPath, it.text);
+    written.push(it.rel);
+    const entry = it.entry ?? { source: it.rel, copie: it.copy.path.slice(c.root.path.length + 1) };
+    entry.hashSource = sha256(it.text);
+    entry.hashCopie = it.hashCopie;
+    if (!it.entry) c.carte.fichiers.push(entry);
+  }
+  if (written.length) {
+    (c.carte.restitutions ??= []).push({ date: isoLocal(new Date()), fichiers: written });
+    c.manifest.carte = seal(c.carte, c.carteKey);
+    await app.vault.modify(c.manifestFile, buildManifestNote(c.manifest));
+    await plugin.log("info", "anonymisation", `restitution ${c.root.path} → ${caseFolder.path} : ${written.length} note(s)${skipped.length ? `, ${skipped.length} écartée(s)` : ""}`);
+  }
+  return { written, skipped };
+}
+
+/** Fenêtre de confirmation : notes à restituer (cochées, décochables) et notes écartées avec leur motif. */
+class ReturnModal extends Modal {
+  private selected: Set<ReturnItem>;
+
+  constructor(private plugin: EActesPlugin, private c: OpenCopy, private caseFolder: TFolder, private items: ReturnItem[]) {
+    super(plugin.app);
+    this.selected = new Set(items.filter((it) => WRITABLE.includes(it.status)));
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    this.titleEl.setText(`Dé-anonymiser dans « ${this.caseFolder.name} » ?`);
+    el.createEl("p", {
+      cls: "lcm-muted",
+      text: `Copie anonymisée le ${this.c.manifest.dateAnonymisation}. Seules les notes modifiées dans le bac à sable depuis la copie sont restituées, et seulement si l'original n'a pas été modifié depuis dans le dossier.`,
+    });
+    const writable = this.items.filter((it) => WRITABLE.includes(it.status));
+    if (writable.length) {
+      el.createEl("h4", { text: `À restituer (${writable.length})` });
+      for (const it of writable) {
+        const notes = [RETURN_LABELS[it.status]];
+        if (/(^|\/)Actes\//.test(it.rel)) notes.push("⚠ acte : vérifier avant de remplacer");
+        if (it.unknown) notes.push(`⚠ ${it.unknown} jeton(s) inconnu(s) laissé(s) tel(s) quel(s)`);
+        new Setting(el)
+          .setName(it.rel)
+          .setDesc(notes.join(" — "))
+          .addToggle((t) => t.setValue(true).onChange((v) => (v ? this.selected.add(it) : this.selected.delete(it))));
+      }
+    } else el.createEl("p", { text: "Aucune note à restituer." });
+    const others = this.items.filter((it) => !WRITABLE.includes(it.status));
+    if (others.length) {
+      const det = el.createEl("details");
+      det.createEl("summary", { text: `Non restituées (${others.length})` });
+      const ul = det.createEl("ul");
+      for (const it of others.slice(0, 200)) ul.createEl("li", { text: `${it.rel} : ${RETURN_LABELS[it.status]}` });
+      if (others.length > 200) ul.createEl("li", { text: `… et ${others.length - 200} autre(s)` });
+    }
+    const buttons = new Setting(el).addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()));
+    if (writable.length)
+      buttons.addButton((b) =>
+        b
+          .setButtonText("Restituer")
+          .setCta()
+          .onClick(async () => {
+            b.setDisabled(true);
+            try {
+              const { written, skipped } = await writeReturn(this.plugin, this.c, this.caseFolder, [...this.selected]);
+              const warn = skipped.length ? ` ${skipped.length} note(s) écartée(s) : modifiée(s) entre-temps dans le dossier.` : "";
+              new Notice(`Dé-anonymisation : ${written.length} note(s) restituée(s) dans « ${this.caseFolder.name} ».${warn}`, 10000);
+              this.close();
+              this.plugin.scheduleSync();
+            } catch (e) {
+              await this.plugin.log("error", "anonymisation", `restitution ${this.c.root.path}`, e);
+              new Notice(`Restitution impossible : ${(e as Error).message}`, 10000);
+              b.setDisabled(false);
+            }
+          })
+      );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
   }
 }

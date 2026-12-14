@@ -494,10 +494,19 @@ dans `15 Bac à sable`.
   dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
   sable) », `1234` par défaut). Ne pas la modifier ni la supprimer. Changer le mot de passe rend illisibles les
   copies faites avec l'ancien.
-- **Dé-anonymiser** : clic droit sur la copie (ou sur une de ses notes, ou un sous-dossier) → « Dé-anonymiser vers
-  « 00 A classer » ». Les notes, y compris celles ajoutées depuis dans la copie, sont restaurées dans
-  `00 A classer/<date heure> Dé-anonymisé <dossier>/`. Ni le dossier d'origine ni la copie ne sont modifiés. Un jeton
-  inconnu (inventé ou mal recopié) est laissé tel quel et signalé.
+- **Dé-anonymiser** : clic droit sur la copie (ou sur une de ses notes, ou un sous-dossier) → « Dé-anonymiser … ».
+  Les notes retournent dans le dossier de `10 Dossiers` qui porte le **numéro de la copie** (ex. `2025-022`), même
+  si le dossier a été renommé depuis. Une fenêtre liste les notes et attend la confirmation avant toute écriture :
+  - sont **restituées** (remplacent l'original du dossier) les notes **modifiées dans le bac à sable** depuis la
+    copie, **et dont l'original n'a pas été modifié** dans le dossier depuis ; une note créée dans la copie est
+    ajoutée au dossier si aucune note du même nom n'y existe ;
+  - sont **écartées**, avec le motif : les notes non modifiées dans le bac à sable, celles dont l'original a changé
+    entre-temps (à reporter à la main), celles dont l'original a disparu (déplacé, renommé).
+  - Chaque note peut être décochée ; un acte est signalé (« vérifier avant de remplacer »). Les empreintes de
+    `_Anonymisation.md` sont ensuite mises à jour : une note restituée ne l'est pas une seconde fois tant qu'elle
+    n'est pas de nouveau modifiée dans la copie.
+  - Un jeton inconnu (inventé ou mal recopié) est laissé tel quel et signalé.
+  - Aucun dossier de ce numéro dans `10 Dossiers` (dossier archivé) : rien n'est écrit, un message le dit.
 - **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize`) et peut laisser passer un nom
   rare écrit autrement : relire la copie avant de la partager. Les propriétés de la copie peuvent s'afficher
   bizarrement (un jeton entre crochets est lu comme une liste) ; la restauration, elle, est exacte.
