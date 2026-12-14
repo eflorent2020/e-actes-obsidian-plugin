@@ -23,6 +23,8 @@ export const piecesRoot = (s: LcmSettings, caseFolder: string): string => normal
 
 export interface NewPiece {
   partie: "nous" | "adverse";
+  /** Nom de la pièce (lien du bordereau) ; par défaut la description. */
+  nom?: string;
   description: string;
   date_document?: string;
 }
@@ -112,6 +114,7 @@ export async function createPiece(plugin: EActesPlugin, caseFolder: string, p: N
     {
       dossier: caseLink(caseFolder).replace(/^"|"$/g, ""),
       partie: piece.partie,
+      nom: (piece.nom ?? "").trim() || piece.description,
       description: piece.description,
       date_document: piece.date_document ?? "",
       fichier_principal: main ? fileLink(main) : "",

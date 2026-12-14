@@ -184,3 +184,15 @@ test("formatSize : Ko / Mo", () => {
   assert.equal(formatSize(20480), "20 Ko");
   assert.equal(formatSize(3.4 * 1048576), "3.4 Mo");
 });
+
+test("libellé d'une pièce dans l'explorateur : nom s'il diffère du dossier, numéros de bordereau", async () => {
+  const { pieceLabel, pieceLabelsCss } = await import("../src/ui/piece-labels");
+  assert.equal(pieceLabel("2018-01-25 Livret de famille", "Livret de famille", [3]), "n° 3");
+  assert.equal(pieceLabel("2018-01-25 Acte (adverse)", "Livret de famille", [3, 7]), "Livret de famille · n° 3, 7");
+  assert.equal(pieceLabel("2018-01-25 Acte", "", []), "");
+  assert.equal(pieceLabel("2018-01-25 Acte", "Copie", []), "Copie");
+  const css = pieceLabelsCss([{ path: 'D/Pièces/a "b"', label: 'x "y"' }, { path: "D/Pièces/c", label: "" }]);
+  assert.match(css, /\[data-path="D\/Pièces\/a \\"b\\""\] \.nav-folder-title-content::after \{ content: "x \\"y\\""; \}/);
+  assert.doesNotMatch(css, /Pièces\/c/);
+  assert.equal(pieceLabelsCss([]), "");
+});

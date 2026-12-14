@@ -17,6 +17,7 @@ import { PieceHeader } from "./piece-header";
 import { ActeFolderClick } from "./acte-folder-click";
 import { InboxClick } from "./inbox-click";
 import { UnsentMailHighlight } from "./unsent-mail";
+import { PieceLabels } from "./piece-labels";
 import { AttachmentsPreview } from "./attachments-preview";
 import { MailPreview } from "./mail-preview";
 import { PersonPickerButtons } from "./person-picker-buttons";
@@ -45,6 +46,7 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
  *   piece-header.ts      en-tête des notes de pièce : reconnaissance optique de caractères (src/ocr.ts)
  *   mail-header.ts       en-tête des notes de courriel : Envoyer (non envoyé) ; Répondre / Répondre à tous (src/reply.ts)
  *   unsent-mail.ts       courriels sortants pas encore envoyés en orange dans l'explorateur
+ *   piece-labels.ts      nom et n° de bordereau des pièces, en grisé à côté de leur dossier dans l'explorateur
  *   attachments-preview.ts  aperçu des pièces jointes sous une note de correspondance (vignettes)
  *   mail-preview.ts      aperçu d'un courriel (.eml, .reml, .msg, RFC 822 sans extension) sous une note de pièce
  *   person-picker-buttons.ts  _Dossier.md : bouton de choix dans l'annuaire (clients associés, tiers…)
@@ -83,6 +85,7 @@ export class UiControl implements UiContext {
       new MailHeader(this),
       new PieceHeader(this),
       new UnsentMailHighlight(this),
+      new PieceLabels(this),
       new AttachmentsPreview(this),
       new MailPreview(this),
       new PersonPickerButtons(this),

@@ -140,9 +140,31 @@ export async function existingNumbers(app: App, s: LcmSettings, acte: ActeRef): 
   return map;
 }
 
+/**
+ * Numéros de bordereau de chaque pièce, tous actes du dossier confondus (chemin de la note de pièce → numéros distincts,
+ * croissants) : une pièce peut avoir un numéro différent dans chaque procédure / côté. Source : les tableaux des notes
+ * Bordereau des pièces.md (comme existingNumbers). Affichage dans l'explorateur : ui/piece-labels.ts.
+ */
+export async function caseNumbers(app: App, s: LcmSettings, caseFolder: string): Promise<Map<string, number[]>> {
+  const sets = new Map<string, Set<number>>();
+  for (const src of acteSources(app, s, caseFolder)) {
+    const target = bordereauTarget(src);
+    for (const row of parseBordereauRows(await app.vault.cachedRead(target))) {
+      const t = app.metadataCache.getFirstLinkpathDest(row.target, target.path);
+      if (!t) continue;
+      const set = sets.get(t.path) ?? new Set<number>();
+      set.add(row.num);
+      sets.set(t.path, set);
+    }
+  }
+  return new Map([...sets].map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+}
+
 interface PieceInfo {
   note: TFile;
   folder: string; // nom du dossier de la pièce
+  /** Propriété `nom` de la pièce ; à défaut, le nom de son dossier (pièces créées avant cette propriété). */
+  nom: string;
   description: string;
   partie: string;
 }
@@ -157,19 +179,20 @@ export function casePieces(app: App, s: LcmSettings, caseFolder: string): PieceI
     const note = app.vault.getAbstractFileByPath(`${dir.path}/${PIECE_NOTE}`);
     if (!(note instanceof TFile)) continue;
     const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-    out.push({ note, folder: dir.name, description: String(fm.description ?? dir.name), partie: String(fm.partie ?? "nous") });
+    out.push({ note, folder: dir.name, nom: String(fm.nom ?? "").trim() || dir.name, description: String(fm.description ?? dir.name), partie: String(fm.partie ?? "nous") });
   }
   return out.sort((a, b) => a.folder.localeCompare(b.folder, appLocale()));
 }
 
-/** Tableau numéroté du bordereau (corps de la note d'acte). Vide si aucune pièce. (fonction pure, testée) */
-export function actePiecesTable(caseFolder: string, rows: { num: number; piece: PieceInfo }[]): string {
+/**
+ * Tableau numéroté du bordereau : deux colonnes, le numéro et le nom de la pièce (propriété `nom`, à défaut le nom de
+ * son dossier), en lien vers sa note. Vide si aucune pièce. (fonction pure, testée)
+ */
+export function actePiecesTable(caseFolder: string, rows: { num: number; piece: Pick<PieceInfo, "folder" | "nom"> }[]): string {
   if (!rows.length) return "";
   const width = rows.some((r) => r.num > 99) ? 3 : 2;
-  const body = rows
-    .map((r) => `| ${String(r.num).padStart(width, "0")} | ${pieceLink(caseFolder, r.piece.folder).replace("|", "\\|")} | ${r.piece.description.replace(/\|/g, "-")} |`)
-    .join("\n");
-  return `| N° | Pièce | Description |\n|----|-------|-------------|\n${body}`;
+  const body = rows.map((r) => `| ${String(r.num).padStart(width, "0")} | ${pieceLink(caseFolder, r.piece.folder, r.piece.nom).replace("|", "\\|")} |`).join("\n");
+  return `| N° | Pièce |\n|----|-------|\n${body}`;
 }
 
 /**
@@ -177,7 +200,7 @@ export function actePiecesTable(caseFolder: string, rows: { num: number; piece: 
  * suffit) ; retire une éventuelle ancienne base, garde les annotations manuelles. L'ajoute à la fin si absente.
  * (fonction pure, testée)
  */
-export function withActePieces(md: string, caseFolder: string, rows: { num: number; piece: PieceInfo }[]): string {
+export function withActePieces(md: string, caseFolder: string, rows: { num: number; piece: Pick<PieceInfo, "folder" | "nom"> }[]): string {
   const table = actePiecesTable(caseFolder, rows);
   const generated = `## Pièces\n${table}\n`;
   const lines = md.split("\n");
@@ -254,6 +277,8 @@ export class NewBordereauModal extends Modal {
   private existing = new Map<string, number>();
   private pieces: PieceInfo[] = [];
   private chosen = new Map<string, { checked: boolean; num: number; locked: boolean }>();
+  /** Noms modifiés dans la fenêtre (chemin de la note de pièce → nom), écrits dans la propriété `nom` à l'enregistrement. */
+  private names = new Map<string, string>();
   private showAll = false;
   private errorsEl!: HTMLElement;
 
@@ -317,7 +342,9 @@ export class NewBordereauModal extends Modal {
       const known = this.existing.get(p.note.path);
       const state = this.chosen.get(p.note.path) ?? { checked: false, num: known ?? 0, locked: known !== undefined };
       this.chosen.set(p.note.path, state);
-      const s = new Setting(list).setName(p.folder).setDesc(known !== undefined ? `Déjà communiquée dans la procédure : n° ${known} (verrouillé, règle 3).` : p.description);
+      // nom de la pièce (propriété `nom`, à défaut le nom du dossier) ; le dossier en sous-titre s'il diffère
+      const sub = [p.nom !== p.folder ? p.folder : "", known !== undefined ? `Déjà communiquée dans la procédure : n° ${known} (verrouillé, règle 3).` : p.nom !== p.description ? p.description : ""];
+      const s = new Setting(list).setName(p.nom).setDesc(sub.filter(Boolean).join(" — "));
       s.addToggle((t) =>
         t.setValue(state.checked).onChange((v) => {
           state.checked = v;
@@ -325,6 +352,14 @@ export class NewBordereauModal extends Modal {
           this.render();
         })
       );
+      if (state.checked)
+        s.addText((t) => {
+          t.inputEl.style.width = "16em";
+          t.setPlaceholder(p.folder)
+            .setValue(this.names.get(p.note.path) ?? p.nom)
+            .onChange((v) => this.names.set(p.note.path, v));
+          t.inputEl.title = "Nom de la pièce (lien du bordereau) ; enregistré dans la propriété « nom » de la pièce";
+        });
       if (state.checked)
         s.addText((t) => {
           t.inputEl.type = "number";
@@ -339,7 +374,7 @@ export class NewBordereauModal extends Modal {
   private async submit(): Promise<void> {
     const rows = this.pieces
       .filter((p) => this.chosen.get(p.note.path)?.checked)
-      .map((p) => ({ num: (this.chosen.get(p.note.path) as { num: number }).num, piece: p }))
+      .map((p) => ({ num: (this.chosen.get(p.note.path) as { num: number }).num, piece: { ...p, nom: (this.names.get(p.note.path) ?? p.nom).trim() || p.folder } }))
       .sort((a, b) => a.num - b.num);
     const errors: string[] = [];
     if (!rows.length) errors.push("Coche au moins une pièce.");
@@ -361,7 +396,11 @@ export class NewBordereauModal extends Modal {
     try {
       // le bordereau (liste `pieces` + tableau) est écrit dans la note Bordereau des pièces.md du dossier d'acte
       const note = bordereauTarget(this.acte);
-      const links = rows.map((r) => pieceLink(this.acte.caseFolder, r.piece.folder));
+      // noms modifiés : propriété `nom` de la pièce
+      for (const r of rows)
+        if (this.names.has(r.piece.note.path) && r.piece.nom !== String(this.app.metadataCache.getFileCache(r.piece.note)?.frontmatter?.nom ?? "").trim())
+          await this.app.fileManager.processFrontMatter(r.piece.note, (f: Record<string, unknown>) => void (f.nom = r.piece.nom));
+      const links = rows.map((r) => pieceLink(this.acte.caseFolder, r.piece.folder, r.piece.nom));
       await this.app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => {
         f.pieces = links;
         if (date) f.date_communication = date;

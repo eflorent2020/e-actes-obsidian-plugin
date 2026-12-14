@@ -333,6 +333,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   piece: {
     dossier: h("link", { required: true }),
     partie: h("enum", { values: ["nous", "adverse"], required: true }), // qui produit la pièce
+    nom: h("text", { optional: true }), // nom de la pièce, affiché (lien) dans le tableau du bordereau ; posé à la création (= description) ; à défaut, le nom du dossier de la pièce
     description: h("text", { required: true }),
     date_document: h("datetime"), // date et heure du document (AAAA-MM-JJTHH:mm) ; le nom du dossier de la pièce n'en garde que la date
     fichier_principal: h("link"), // le fichier communiqué / joint (en général le PDF) ; proposé par le contrôle
@@ -535,8 +536,9 @@ export const pieceName = (partie: string, description: string, dateDocument?: st
 /** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
 export const PIECE_NOTE = "_Piece.md";
 
-/** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<pièce>]] ». */
-export const pieceLink = (caseFolder: string, pieceFolder: string): string => `[[${caseFolder}/${PIECES_DIR}/${pieceFolder}/_Piece|${pieceFolder}]]`;
+/** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<texte>]] » ; texte = `label` (nom de la pièce), sinon le nom de son dossier. */
+export const pieceLink = (caseFolder: string, pieceFolder: string, label?: string): string =>
+  `[[${caseFolder}/${PIECES_DIR}/${pieceFolder}/_Piece|${(label ?? "").replace(/[[\]|#^]/g, " ").replace(/\s+/g, " ").trim() || pieceFolder}]]`;
 
 /**
  * Lien vers la note d'acte _Acte.md (sans guillemets) : « [[<dossier>/Actes/<acte>/_Acte|<acte>]] », ou dans une

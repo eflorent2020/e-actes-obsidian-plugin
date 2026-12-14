@@ -43,17 +43,18 @@ import { actePiecesTable, withActePieces } from "../src/bordereau";
 import { correspondanceDeLActe } from "../src/vues-liees";
 
 type Rows = Parameters<typeof actePiecesTable>[1];
-const rows = [{ num: 1, piece: { folder: "2018-01-25 Livret", description: "Livret | famille" } }, { num: 100, piece: { folder: "Autre", description: "Autre" } }] as unknown as Rows;
+const rows: Rows = [{ num: 1, piece: { folder: "2018-01-25 Livret", nom: "Livret | de [famille]" } }, { num: 100, piece: { folder: "Autre", nom: "" } }];
 const oldBase = '```base\nfilters:\n  and:\n    - \'type == "piece"\'\n    - file.hasLink(this.file)\n```';
 const corrBlock = correspondanceDeLActe("x").block;
 
-test("tableau du bordereau de l'acte : numéros sur 2 ou 3 chiffres, barre du lien échappée, description nettoyée", () => {
+test("tableau du bordereau de l'acte : 2 colonnes (N°, nom de la pièce en lien), 2 ou 3 chiffres, barre du lien échappée", () => {
   const t = actePiecesTable("2026-014 X", rows);
-  assert.ok(t.includes("| 001 |") && t.includes("| 100 |"), t); // 3 chiffres car un numéro > 99
-  assert.ok(t.includes("[[2026-014 X/Pièces/2018-01-25 Livret/_Piece\\|2018-01-25 Livret]]"), t);
-  assert.ok(t.includes("Livret - famille"), t); // barre de la description remplacée
+  assert.ok(t.startsWith("| N° | Pièce |\n|----|-------|\n"), t);
+  assert.ok(t.includes("| 001 | [[2026-014 X/Pièces/2018-01-25 Livret/_Piece\\|Livret de famille ]] |".replace("famille ]]", "famille]]")), t); // nom nettoyé ([ ] | retirés)
+  assert.ok(t.includes("| 100 | [[2026-014 X/Pièces/Autre/_Piece\\|Autre]] |"), t); // sans nom : nom du dossier
+  assert.ok(t.split("\n").every((l) => l.split("|").length === 4 || l.includes("\\|")), t);
   assert.equal(actePiecesTable("c", []), "");
-  assert.ok(actePiecesTable("c", [{ num: 2, piece: { folder: "P", description: "D" } }] as unknown as Rows).includes("| 02 |"));
+  assert.ok(actePiecesTable("c", [{ num: 2, piece: { folder: "P", nom: "N" } }]).includes("| 02 | [[c/Pièces/P/_Piece\\|N]] |"));
 });
 
 test("withActePieces : tableau seul dans « ## Pièces » (pas de base), ancienne base retirée, annotations gardées, idempotent", () => {
