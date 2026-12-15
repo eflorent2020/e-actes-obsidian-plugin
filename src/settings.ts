@@ -371,7 +371,7 @@ export class LcmSettingTab extends PluginSettingTab {
       save
     );
     new Setting(containerEl)
-      .setName("Anonymiser l'export")
+      .setName("Anonymiser l'export du calendrier")
       .setDesc("N'écrit que le numéro de dossier et la nature de l'échéance, sans noms ni détails. Recommandé si le fichier est stocké dans un cloud.")
       .addToggle((t) =>
         t.setValue(s.icsAnonymize).onChange(async (v) => {
@@ -561,7 +561,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
-        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export » s'applique aussi."
+        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export du calendrier » s'applique aussi."
       )
       .addToggle((t) =>
         t.setValue(s.outlookCalendarSync).onChange(async (v) => {
