@@ -107,7 +107,8 @@ test("vérification : quota Légifrance dépassé (429) → articles suivants no
 });
 
 /** Même contrat pour les deux caches : servi sans requête, expiration, taille bornée. */
-async function cacheContract(make: (now: () => number) => PisteCache): Promise<void> {
+/** Rend le cache créé, pour que l'appelant le ferme (SQLite : fichier verrouillé sous Windows tant qu'il est ouvert). */
+async function cacheContract<C extends PisteCache>(make: (now: () => number) => C): Promise<C> {
   let now = 0;
   const cache = make(() => now);
   const f = fakePiste([[() => true, { body: { a: 1, texte: "é « » ’" } }]]);
@@ -127,6 +128,7 @@ async function cacheContract(make: (now: () => number) => PisteCache): Promise<v
   assert.equal(cache.size, 2, "les plus anciennes sortent");
   assert.equal(cache.get("c"), 2);
   assert.equal(cache.get("/a"), undefined);
+  return cache;
 }
 
 test("cache PISTE en mémoire : servi sans requête, expiration, taille bornée", async () => {
@@ -137,7 +139,7 @@ test("cache PISTE SQLite (node:sqlite) : même contrat, conservé après fermetu
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "piste-cache-"));
   const file = path.join(dir, "piste-cache.sqlite");
   try {
-    await cacheContract((now) => new SqliteCache(file, now, 1000, 2));
+    (await cacheContract((now) => new SqliteCache(file, now, 1000, 2))).close();
     const db = new SqliteCache(file, () => 2002, 1000, 2);
     db.set("k", { x: [1, 2] });
     db.close();
