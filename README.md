@@ -156,39 +156,13 @@ npm install
 npm run build        # type check + tests + main.js
 ```
 
-`main.js` is a build output and is not committed: run `npm run build` after every clone or pull.
-
-## Scripts
-
-| Command | Purpose |
-|---|---|
-| `npm run build` | TypeScript check, doc references, tests, then bundle `main.js` (any failure blocks the build) |
-| `npm test` | unit tests of the pure functions (`test/`) |
-| `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
-| `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
-| `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
-| `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
-| `npm run version-bump -- patch\|minor\|major\|beta` | bumps the version in those files (used by the `release-start` workflow) |
-| `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
-| `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
-| `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
-
-## Branches and releases (git flow)
-
-- `main`: released code only, one tag per version (`X.Y.Z`, no `v` prefix as Obsidian requires); `develop`:
-  next version; `feature/*` from and into `develop`; `release/X.Y.Z` and `hotfix/X.Y.Z` into `main`.
-- **CI** (`.github/workflows/ci.yml`): `npm run build` and version checks on every push and pull request; the
-  built plugin is attached to pull requests.
-- **Start a release**: Actions → *release-start* → Run workflow (type `release` from `develop` or `hotfix` from
-  `main`; bump `patch`, `minor`, `major` or `beta`). It creates the branch, bumps the version and opens the pull
-  request to `main`.
-- **Publish**: merging that pull request runs *release* (`.github/workflows/release.yml`): tag, GitHub release
-  (`main.js`, `manifest.json`, `styles.css` for the Obsidian store and BRAT, plus the installation zip; a
-  `-beta.N` version is a pre-release), and a pull request merging `main` back into `develop`.
+`main.js` is a build output and is not committed: run `npm run build` after every clone or pull. Scripts, branches
+and releases: [`DEVELOPER.md`](DEVELOPER.md).
 
 ## Documentation (French)
 
 - [`GUIDE_UTILISATEUR.md`](GUIDE_UTILISATEUR.md) – day-to-day use
+- [`DEVELOPER.md`](DEVELOPER.md) – development: npm scripts, branches and releases (git flow), Obsidian internals checks
 - [`DESIGN.md`](DESIGN.md) – data flow, code organisation and maintenance rules
 - [`src/schema.ts`](src/schema.ts) – note property schema (executable reference)
 
