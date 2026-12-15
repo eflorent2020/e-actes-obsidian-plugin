@@ -20,7 +20,7 @@ const vaultRoot = path.resolve(root, "../../..");
 /** Fichiers cités volontairement sans exister ici (exemples, fichiers d'un autre dépôt). */
 /** Fichiers générés (non lus) : THIRD-PARTY-NOTICES.md reproduit les licences des dépendances, qui citent leurs propres fichiers. */
 const GENERATED = new Set(["THIRD-PARTY-NOTICES.md"]);
-const IGNORE = new Set(["OCR.md", "CLAUDE.md", "AGENTS.md", "data.json", "journal.log", "main.js", "manifest.json", "package.json", "types.json", "app.json", "document.xml", "styles.xml"]);
+const IGNORE = new Set(["OCR.md", "CLAUDE.md", "AGENTS.md", "SKILL.md", "data.json", "journal.log", "main.js", "manifest.json", "package.json", "types.json", "app.json", "document.xml", "styles.xml"]);
 const SRC_DIRS = ["ui", "export", "core", "actions", "sync", "vault-init"];
 
 function walk(dir, out = []) {
