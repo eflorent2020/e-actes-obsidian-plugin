@@ -6,7 +6,7 @@ import { catalogueCodes, catalogueFileName, catalogueFiles, parseCatalogueLinks 
 import type { Tool } from "../mcp/protocol";
 import { tool } from "../mcp/tools";
 import { FICHE_ACTION, ficheMarkdownLink, isDecisionId, loadFiche, resolveSource } from "./fiche";
-import { caOf, cityOf, tjOf } from "./local";
+import { caOf, cityOf, declaredCodes, tjOf } from "./local";
 import * as jl from "../mcp/judilibre";
 import { fold } from "../references/parse";
 import { PROCEDURE_NOTE } from "../schema";
@@ -124,13 +124,22 @@ export class NewJurisprudenceModal extends Modal {
  * Juridiction d'une procédure du coffre (`chemin` : la procédure, son _Procédure.md ou un fichier qu'elle contient)
  * ou désignée par son nom (`juridiction` : fiche de 50 Juridictions, ou nom libre) → nom et ville.
  */
-function juridictionOf(plugin: EActesPlugin, chemin?: string, juridiction?: string): { name: string; ville?: string } {
+function juridictionOf(plugin: EActesPlugin, chemin?: string, juridiction?: string): { name: string; ville?: string; codes: { ca: string | null; tj: string | null } } {
   const { app, settings: s } = plugin;
   const fmOf = (f: TFile) => app.metadataCache.getFileCache(f)?.frontmatter;
   const courtNote = (text: string): TFile | null => {
     const linked = app.metadataCache.getFirstLinkpathDest(text.replace(/^\[\[|\]\]$/g, "").split("|")[0], "");
     if (linked) return linked;
     return app.vault.getMarkdownFiles().find((f) => f.path.startsWith(`${normalizePath(s.courtsFolder)}/`) && fold(f.basename) === fold(text)) ?? null;
+  };
+  // codes Judilibre déclarés : fiche, juridiction parente, cour d'appel (de la fiche puis de la parente)
+  const codesOf = (note: TFile | null) => {
+    const fm = note ? fmOf(note) : undefined;
+    const ref = (v: unknown) => (typeof v === "string" && v.trim() ? courtNote(v) : null);
+    const parent = ref(fm?.juridiction_parente);
+    const pfm = parent ? fmOf(parent) : undefined;
+    const ca = ref(fm?.cour_appel) ?? ref(pfm?.cour_appel);
+    return declaredCodes([fm?.code_judilibre, pfm?.code_judilibre, ca ? fmOf(ca)?.code_judilibre : undefined]);
   };
   if (chemin) {
     let f = app.vault.getAbstractFileByPath(normalizePath(chemin));
@@ -144,11 +153,11 @@ function juridictionOf(plugin: EActesPlugin, chemin?: string, juridiction?: stri
     if (!link) throw new Error("La procédure n'a pas de juridiction (propriété « juridiction »).");
     f = courtNote(link);
     const name = f instanceof TFile ? f.basename : link.replace(/^\[\[|\]\]$/g, "").split("|").pop()!;
-    return { name, ville: f instanceof TFile ? String(fmOf(f)?.ville ?? "") : undefined };
+    return { name, ville: f instanceof TFile ? String(fmOf(f)?.ville ?? "") : undefined, codes: codesOf(f instanceof TFile ? f : null) };
   }
   if (!juridiction?.trim()) throw new Error("Indiquer la procédure (chemin) ou la juridiction.");
   const note = courtNote(juridiction);
-  return { name: note?.basename ?? juridiction, ville: note ? String(fmOf(note)?.ville ?? "") : undefined };
+  return { name: note?.basename ?? juridiction, ville: note ? String(fmOf(note)?.ville ?? "") : undefined, codes: codesOf(note) };
 }
 
 /** Outil MCP creer_fiche_jurisprudence. */
@@ -184,8 +193,9 @@ export function jurisprudenceTools(plugin: EActesPlugin): Tool[] {
         const j = juridictionOf(plugin, a.procedure, a.juridiction);
         const ville = cityOf(j.name, j.ville);
         const client = plugin.droitMcp.client;
-        const tj = tjOf(ville, await jl.tribunauxJudiciaires(client));
-        return jl.locale(client, { question: a.question, ville, ca: caOf(ville), tj, date_debut: a.date_debut, taille: a.taille });
+        // codes déclarés dans les fiches d'abord ; sinon déduits de la ville (taxonomie lue seulement si besoin)
+        const tj = j.codes.tj ?? tjOf(ville, await jl.tribunauxJudiciaires(client));
+        return jl.locale(client, { question: a.question, ville, ca: j.codes.ca ?? caOf(ville), tj, date_debut: a.date_debut, taille: a.taille });
       }
     ),
   ];

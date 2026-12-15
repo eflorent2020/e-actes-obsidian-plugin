@@ -257,6 +257,20 @@ export const NATURES_ACTE = [
   "mémoire", // cassation
 ];
 
+/** Types de juridiction (fiche de 50 Juridictions/, propriété `type_juridiction` ; liste ouverte). */
+export const TYPES_JURIDICTION = [
+  "cour d'appel",
+  "tribunal judiciaire",
+  "tribunal de proximité",
+  "conseil de prud'hommes",
+  "tribunal de commerce",
+  "tribunal administratif",
+  "cour administrative d'appel",
+  "Cour de cassation",
+  "Conseil d'État",
+  "autre",
+];
+
 export const SCHEMA: Record<NoteType, TypeSchema> = {
   dossier: {
     numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
@@ -378,11 +392,23 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     tags: TAGS,
   },
   juridiction: {
+    type_juridiction: h("enum", { values: TYPES_JURIDICTION, open: true }),
+    formation: h("text"), // JAF, JEX, 2e ch. B… (une formation d'une juridiction : voir juridiction_parente)
+    juridiction_parente: h("link", { from: "courts" }), // JAF Lyon → TJ Lyon
+    cour_appel: h("link", { from: "courts" }), // ressort : TJ Lyon → CA Lyon
+    adresse: h("text"), // numéro et voie
+    code_postal: h("text", { pattern: /^\d{5}$/, patternHint: "5 chiffres" }),
     ville: h("text"),
-    adresse: h("text"),
+    code_insee: h("text", { pattern: /^(\d{5}|2[AB]\d{3})$/, patternHint: "code commune INSEE, 5 caractères" }),
     greffe: h("text"),
     telephone: h("text"),
     email: h("text"),
+    site_internet: h("text"),
+    horaires: h("text"),
+    communication: h("enum", { values: ["RPVA", "Télérecours", "courriel", "papier"], open: true }), // communication électronique des actes
+    id_annuaire: h("text"), // identifiant de l'Annuaire de l'administration (Service-Public.fr), pour remettre la fiche à jour
+    code_judilibre: h("text", { pattern: /^(ca_[a-z_]+|tj\d{5}|[a-z][a-z0-9_]*)$/, patternHint: "code Judilibre, ex. ca_lyon, tj69123" }),
+    mis_a_jour_le: h("date"), // dernière mise à jour depuis l'annuaire officiel
     alias: h("list", { default: [] }), // autres libellés de la juridiction (ex. « TGI LYON JAF », « JAF »)
     tags: TAGS,
   },
@@ -554,6 +580,7 @@ export const pieceName = (partie: string, description: string, dateDocument?: st
 
 /** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
 export const PIECE_NOTE = "_Piece.md";
+
 
 /** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<texte>]] » ; texte = `label` (nom de la pièce), sinon le nom de son dossier. */
 export const pieceLink = (caseFolder: string, pieceFolder: string, label?: string): string =>

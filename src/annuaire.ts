@@ -2,8 +2,8 @@ import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
-import { SCHEMA, renderFrontmatter } from "./schema";
-import { DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
+import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
+import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
  * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
@@ -43,8 +43,10 @@ export function personFileName(name: string, role: string): string {
 /** Corps d'une fiche personne. */
 export const personBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(DOSSIERS_LIES)}`;
 
-/** Corps d'une fiche juridiction : titre et procédures liées en direct (vues-liees.ts), comme l'import REDACTES. */
-export const courtBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(PROCEDURES_LIEES)}`;
+/** Corps d'une fiche juridiction : titre, informations pratiques, usages, puis procédures et audiences à venir liées
+ * en direct (vues-liees.ts). */
+export const courtBody = (name: string): string =>
+  `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- Parking :\n- Consignes :\n\n## Magistrats et usages\n\n${linkedViewSection(PROCEDURES_LIEES)}\n${linkedViewSection(AUDIENCES_A_VENIR)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
 export async function createPerson(plugin: EActesPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
@@ -56,6 +58,16 @@ export async function createPerson(plugin: EActesPlugin, v: { name: string; role
   await ensureFolder(app, folder);
   const fm = renderFrontmatter("personne", { ...(v.values ?? {}), role: v.role });
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
+}
+
+/** Noms des fiches de juridiction (50 Juridictions/), triés. */
+export function courtNames(app: App, s: LcmSettings): string[] {
+  const root = normalizePath(s.courtsFolder);
+  return app.vault
+    .getMarkdownFiles()
+    .filter((f) => inFolder(f.path, root))
+    .map((f) => f.basename)
+    .sort((a, b) => a.localeCompare(b, "fr"));
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
@@ -151,6 +163,21 @@ abstract class FormModal extends Modal {
     });
   }
 
+  /** Liste déroulante (vide par défaut) ; `link` : la valeur choisie est écrite en lien `[[…]]`. */
+  protected choice(el: HTMLElement, key: string, name: string, options: string[], desc = "", link = false): void {
+    new Setting(el)
+      .setName(name)
+      .setDesc(desc)
+      .addDropdown((d) => {
+        d.addOption("", "—");
+        for (const o of options) d.addOption(o, o);
+        d.setValue(this.values[key] ?? "").onChange((x) => {
+          if (x) this.values[key] = link ? asLink(x) : x;
+          else delete this.values[key];
+        });
+      });
+  }
+
   protected async finish(create: () => Promise<TFile>): Promise<void> {
     this.errorsEl.empty();
     try {
@@ -229,11 +256,20 @@ export class NewCourtModal extends FormModal {
     const el = this.contentEl;
     this.titleEl.setText("Nouvelle juridiction");
     this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", true);
+    this.choice(el, "type_juridiction", "Type", TYPES_JURIDICTION);
+    this.text(el, "formation", "Formation", "ex. JAF, JEX, 2e ch. B");
+    const courts = courtNames(this.app, this.plugin.settings);
+    this.choice(el, "juridiction_parente", "Juridiction parente", courts, "Pour une formation : ex. TJ Lyon pour JAF Lyon.", true);
+    this.choice(el, "cour_appel", "Cour d'appel (ressort)", courts, "", true);
+    this.text(el, "adresse", "Adresse", "numéro et voie");
+    this.text(el, "code_postal", "Code postal");
     this.text(el, "ville", "Ville");
-    this.text(el, "adresse", "Adresse");
-    this.text(el, "greffe", "Greffe", "Service, horaires…");
+    this.text(el, "greffe", "Greffe", "service");
     this.text(el, "telephone", "Téléphone");
     this.text(el, "email", "Email");
+    this.text(el, "site_internet", "Site internet");
+    this.text(el, "horaires", "Horaires");
+    this.choice(el, "communication", "Communication électronique", SCHEMA.juridiction.communication.values ?? []);
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
     new Setting(el).addButton((b) =>
       b

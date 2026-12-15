@@ -15,7 +15,7 @@ import { NewJurisprudenceModal } from "./jurisprudence";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
-import { ACTES_LIES, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -308,8 +308,11 @@ export const CATALOGUES: CatalogueDef[] = [
     baseTemplate: juridictionsBase,
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
-    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées
-    linkedViews: [[PROCEDURES_LIEES, ["Dossiers"]]],
+    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
+    linkedViews: [
+      [PROCEDURES_LIEES, ["Dossiers"]],
+      [AUDIENCES_A_VENIR, []],
+    ],
   },
 ];
 

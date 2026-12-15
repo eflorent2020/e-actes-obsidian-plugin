@@ -7,16 +7,24 @@ formulas:
 properties:
   file.name:
     displayName: Nom
+  type_juridiction:
+    displayName: Type
+  formation:
+    displayName: Formation
+  juridiction_parente:
+    displayName: Rattachée à
+  cour_appel:
+    displayName: Cour d'appel
   ville:
     displayName: Ville
-  greffe:
-    displayName: Greffe
   adresse:
     displayName: Adresse
   telephone:
     displayName: Téléphone
   email:
     displayName: Email
+  communication:
+    displayName: Communication
   alias:
     displayName: Alias (REDACTES)
   formula.liens:
@@ -26,12 +34,15 @@ views:
     name: Toutes les juridictions
     order:
       - file.name
+      - type_juridiction
+      - formation
+      - juridiction_parente
+      - cour_appel
       - ville
-      - greffe
       - adresse
       - telephone
       - email
-      - alias
+      - communication
       - formula.liens
     sort:
       - property: file.name

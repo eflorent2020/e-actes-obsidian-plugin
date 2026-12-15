@@ -118,6 +118,15 @@ La documentation fait office de catalogue, de Thesaurus.
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
   des modèles de `60 Documentation/Modèles/Actes/`).
+- **Fiche de juridiction** (`50 Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
+  prud'hommes…), formation (JAF, JEX, 2e ch. B) et **juridiction parente** (JAF Lyon → TJ Lyon), **cour d'appel du
+  ressort**, adresse (voie, code postal, ville, code INSEE), greffe, téléphone, courriel, site, horaires,
+  communication électronique (RPVA, Télérecours…), identifiants officiels (`id_annuaire` de Service-Public.fr,
+  `code_judilibre` : `ca_lyon`, `tj69123`). Corps : informations pratiques, magistrats et usages, puis les
+  **procédures** et les **audiences à venir** devant elle (en direct). Les codes Judilibre (de la fiche, de sa
+  juridiction parente ou de sa cour d'appel) rendent la jurisprudence locale exacte ; sans eux, elle est déduite de
+  la ville. Les fiches existantes sont signalées par le contrôle des propriétés (« Propriétés absentes ») : un clic
+  ajoute les nouvelles clés, vides.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans

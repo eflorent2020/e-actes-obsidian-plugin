@@ -119,7 +119,7 @@ test("fiche depuis le rapport : la vérification garde l'identifiant ; colonne S
   assert.doesNotMatch(renderReport(verdicts, { source: "s", date: "d", dateOrigin: "o", checkedAt: "c" }), /créer la fiche/, "sans ficheLink (outil MCP sans coffre) : pas de lien");
 });
 
-import { caOf, cityOf, tjOf } from "../src/jurisprudence/local";
+import { caOf, cityOf, declaredCodes, tjOf } from "../src/jurisprudence/local";
 import { buildFicheCe, ceInput, resolveCeId, resolveSource } from "../src/jurisprudence/fiche";
 
 test("jurisprudence locale : ville d'une juridiction (noms réels du coffre), cour d'appel, tribunal judiciaire", () => {
@@ -171,4 +171,11 @@ test("fiche Conseil d'État : saisie reconnue, décision retrouvée par numéro,
   assert.match(fiche.body, /> \[!abstract\] Sommaire\n> Résumé du principe\./);
   assert.match(fiche.body, /> \[!quote\]- Texte intégral \(Légifrance\)\n> Vu la procédure suivante…/);
   assert.ok(isDecisionId("CETATEXT000041574412"));
+});
+
+test("jurisprudence locale : codes Judilibre déclarés dans les fiches (fiche, parente, cour d'appel), prioritaires", () => {
+  assert.deepEqual(declaredCodes(["", "tj69123", "ca_lyon"]), { ca: "ca_lyon", tj: "tj69123" });
+  assert.deepEqual(declaredCodes([undefined, null, " "]), { ca: null, tj: null });
+  assert.deepEqual(declaredCodes(["ca_aix_en_provence", "ca_lyon"]), { ca: "ca_aix_en_provence", tj: null }, "le premier l'emporte");
+  assert.deepEqual(declaredCodes(["tj6912", "CA_LYON"]), { ca: null, tj: null }, "format invalide ignoré");
 });

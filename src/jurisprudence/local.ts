@@ -6,7 +6,8 @@ import { fold } from "../references/parse";
  * La ville vient de la propriété `ville` de la fiche de juridiction, sinon de son nom (« JAF Lyon », « Cour d'Appel de
  * Lyon », « TGI Bourgoin Jallieu »). Cour d'appel : si la ville en est le siège (COURS_APPEL) ; tribunal judiciaire :
  * d'après la taxonomie Judilibre des tribunaux judiciaires (codes « tj47001 », sans rapport avec le nom).
- * Limite : pas de table des ressorts (un tribunal ne mène pas à la cour d'appel d'une autre ville).
+ * Codes déclarés dans les fiches (`code_judilibre`, de la fiche, de sa juridiction parente et de sa cour d'appel) :
+ * prioritaires (declaredCodes) ; la propriété `cour_appel` donne le ressort quand la cour siège dans une autre ville.
  * Fonctions pures, testées (test/jurisprudence.test.ts).
  */
 
@@ -51,4 +52,14 @@ export function tjOf(city: string, taxonomy: Record<string, unknown>): string | 
     if (town === k) return code;
   }
   return null;
+}
+
+/**
+ * Codes Judilibre déclarés dans les fiches (propriété `code_judilibre` de la fiche, de sa juridiction parente, de sa cour
+ * d'appel), dans cet ordre : premier « ca_… » pour la cour d'appel, premier « tj… » pour le tribunal judiciaire. Ils
+ * priment sur la déduction par la ville. (fonction pure, testée)
+ */
+export function declaredCodes(codes: unknown[]): { ca: string | null; tj: string | null } {
+  const list = codes.map((c) => String(c ?? "").trim()).filter(Boolean);
+  return { ca: list.find((c) => /^ca_[a-z_]+$/.test(c)) ?? null, tj: list.find((c) => /^tj\d{5}$/.test(c)) ?? null };
 }
