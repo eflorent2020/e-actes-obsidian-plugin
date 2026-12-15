@@ -19,6 +19,66 @@ Requires the **Claudian** and **Templater** plugins.
 
 ## Features
 
+### 1. Built AI-first: everything is a note
+
+Every case, procedure, filing, exhibit, deadline, hearing, email and person is a **Markdown note with typed
+properties**, in a predictable folder layout. Nothing is hidden in a database: an AI assistant reads and writes the
+firm's files exactly as a lawyer does, and every change stays visible, reviewable and versioned.
+
+- **Assistant-ready vault** – the plugin maintains `AGENTS.md` / `CLAUDE.md` at the vault root: the firm's rules
+  (never modify a filed act, never renumber an exhibit, never invent case law, professional secrecy…), the folder
+  layout and the property schema, so that an assistant such as [Claudian](https://github.com/YishenTu/claudian)
+  (Claude Code inside Obsidian) works by the firm's conventions from the first message.
+- **Skills** – a *critique-conclusions* skill (review our submissions before filing, or prepare the answer to the
+  opponent's): structure, references, contrary or more recent case law, consistency with the exhibit list and
+  deadlines; the result is a note in the case's `Notes/` folder.
+- **Legal tools for the assistant** – a local MCP server (see 4) gives it Légifrance and Judilibre.
+- **Guard-rails** – by default the assistant can only read and write the anonymised sandbox and the
+  documentation folder (permission rules written by the plugin), never the real case files.
+- **Vault backup with git** – the whole vault is committed on every Obsidian start and close and pushed to the
+  firm's own git server; built in, nothing to install.
+
+### 2. Anonymisation sandbox
+
+Right-click a case → **Anonymise**: an anonymised copy of its notes is created in `15 Bac à sable/`, where the
+assistant can work without seeing any client name.
+
+- Only **person names** are replaced, by stable tokens built from initials (`Jean DUPONT` → `JDU_1`, the same token
+  everywhere in the case); dates, addresses, courts and amounts stay readable. The case number is kept.
+- The re-identification dictionary is **encrypted** with a password and stored in the copy.
+- **De-anonymise** writes back to the original case only the notes changed in the sandbox, and only if the original
+  has not changed since; the user confirms the list first.
+- Engine: [stella](https://github.com/stella/anonymize) (WebAssembly build, bundled in `main.js`): nothing to
+  install, the same on Windows, macOS and Linux, entirely local.
+
+### 3. OCR integration
+
+- Right-click an exhibit → **Optical character recognition**, or **Digitise all exhibits** of a case: scans and PDFs
+  are sent to the `ocr.e-actes.app` service (API key required) and the recognised text, as Markdown, becomes the
+  body of the exhibit's note — searchable, quotable, and readable by the assistant. A `numerise_a` property records
+  when each exhibit was digitised; with an API key, new exhibits are recognised automatically.
+- Emails filed as exhibits (`.eml`, `.msg`) are converted **locally**, without any network call.
+- Recognition language selectable (French by default).
+
+### 4. Légifrance and Judilibre integration
+
+Through the French government's [PISTE](https://piste.gouv.fr) APIs (free account and application required):
+
+- **Reference checking** – in the sandbox, right-click a filing or an exhibit → **Check legal references**: every
+  cited code article (`art. 1240 C. civ.`, `article L. 1132-1 du code du travail`) is checked in Légifrance in the
+  version in force on the filing's date, and every cited decision (`Cass. 2e civ., 23 janv. 2020, n° 18-19.080`,
+  court of appeal docket numbers, Conseil d'État) in Judilibre, with chamber and date mismatches flagged. Only the
+  references are sent, never the text. The report is a note.
+- **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (summary, applied texts, full
+  text, firm's comments), created from a decision number or from a verification report.
+- **For the assistant** (MCP server running inside Obsidian on `127.0.0.1`, declared in `.mcp.json`): search and read
+  Légifrance and Judilibre, decisions applying a given article, case law on a legal question (published and most
+  recent), case law of the procedure's local court of appeal and judicial court.
+- **Deadline catalogue audit** – checks that the legal basis of every procedural deadline is still in force.
+- Responses are cached locally (SQLite) to spare the API quota.
+
+### Case management
+
 - **Cases and procedures** – one folder per case (`2026-014 Client v. Opponent`), several procedures per case
   (one docket number each: summary proceedings, merits, appeal, enforcement…), with their filings.
 - **Exhibits and exhibit lists** – exhibits belong to the case and have no number of their own; each filing's
@@ -26,16 +86,37 @@ Requires the **Claudian** and **Templater** plugins.
 - **Deadlines and hearings** – one note per date, computed with French public holidays and the 641/642 rules
   (dates are flagged *to be checked* until confirmed), reminders, dashboards (Obsidian Bases), `.ics` export and
   sync to an Outlook calendar.
-- **Correspondence** – Outlook import, filing into cases, and drafting outgoing emails that the user reviews and
-  sends from Outlook (the plugin never sends anything itself).
+- **Correspondence** – with **Outlook** (Windows) or any **IMAP / SMTP** mail server: import of a mail folder into
+  the vault (one folder per email, attachments included, duplicates detected by Message-ID), filing into cases with a
+  suggested case, replies that keep the thread, and outgoing emails drafted in a note — with SMTP, the user sees the
+  final message and clicks *Send* (a copy goes to the IMAP *Sent* folder); with Outlook, the message is prepared as
+  a draft. The plugin never sends anything on its own. From a filing, *New correspondence* links the email to it
+  and can attach the filing's PDF.
+- **Document templates** – a template is a note in `60 Documentation/Modèles/Actes/` whose text uses the identity of
+  the case's client (and of the opponent, with the `adverse_` prefix). For example:
+
+  ```markdown
+  {{civilite}} {{prenom}} {{nom}}, {{ne_le}} {{date_naissance}} à {{naissance_ville}} ({{naissance_region}}),
+  de nationalité {{nationalite}}, {{profession}}, demeurant {{domicile_adresse_ligne1}},
+  {{domicile_code_postal}} {{domicile_ville}},
+
+  CONTRE
+
+  {{adverse_civilite}} {{adverse_prenom}} {{adverse_nom}}, {{adverse_ne_le}} {{adverse_date_naissance}} …
+  ```
+
+  applied to a filing with the wand button of its header, becomes
+  *"Madame Marie Dupont, née le 15 novembre 1959 à Lyon (Rhône), de nationalité française, infirmière, demeurant
+  12 rue de la République, 69002 Lyon, CONTRE Monsieur Jean Dupont, né le 1er mars 1958 …"*: values come from
+  the person notes linked to the case, dates are written out, and a value still missing stays as `{{…}}` with a
+  notice. The filing's properties are kept; the filing can then be exported to Word or PDF with the firm's Word
+  template.
 - **Property checks** – every note is checked against a schema; problems are shown in a banner with one-click
   fixes.
-- **Document templates** – a wand button in a filing's header (`_Acte.md`) applies a template from the models
-  folder: the body is replaced (properties kept), with `{{prenom}}`/`{{nom}}` filled from the case's client record.
 - **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
   created if missing; nothing existing is ever modified.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
-  "open case only" eye toggle, collapsed note properties (Alt+P), pause switch.
+  "open case only" eye toggle, collapsed note properties (command), pause switch.
 
 ## Installation
 
