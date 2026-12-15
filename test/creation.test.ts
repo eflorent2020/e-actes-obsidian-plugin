@@ -58,3 +58,7 @@ test("propriétés validées : écrites dans les nouvelles notes", () => {
   assert.match(fm, /\nclients_associes: \[\]\n/);
   assert.match(fm, /\nmode_honoraires: *\n/);
 });
+
+test("procédure : date de saisine facultative", () => {
+  assert.deepEqual(procedureErrors({ ...proc, date_saisine: "" }, "2026-014 Dupont c. Dupont").filter((e) => e.includes("date_saisine")), []);
+});

@@ -91,7 +91,7 @@ Pour ouvrir un dossier, utilise la commande du plugin **« Nouveau dossier »** 
 
 ## Procédures
 
-Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisine> <Nature> - <Juridiction>` (ex. `2026-02-20 Divorce - JAF Lyon`). Le RG n'est pas dans le nom : il est attribué après la saisine et se renseigne dans `_Procédure.md`. Pour en créer une : commande **« Nouvelle procédure »** (à la main : le sous-dossier, `_Procédure.md` avec les propriétés de « Propriétés d'une procédure », et le sous-dossier `Actes/` qui recevra les actes de la procédure).
+Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisine> <Nature> - <Juridiction>` (ex. `2026-02-20 Divorce - JAF Lyon`), ou `<Nature> - <Juridiction>` si la date de saisine n'est pas connue à la création (elle est facultative). Le RG n'est pas dans le nom : il est attribué après la saisine et se renseigne dans `_Procédure.md`. Pour en créer une : commande **« Nouvelle procédure »** (à la main : le sous-dossier, `_Procédure.md` avec les propriétés de « Propriétés d'une procédure », et le sous-dossier `Actes/` qui recevra les actes de la procédure).
 
 - Ce qui reste dans le **même RG** n'ouvre pas de nouvelle procédure : AOMP et mesures provisoires d'un divorce, incident devant le juge de la mise en état, conciliation puis jugement au CPH.
 - Ce qui reçoit un **nouveau numéro** ouvre une nouvelle procédure, avec `procedure_parente` vers celle d'origine : appel, appel à bref délai, pourvoi, opposition, exécution (JEX), fond après référé expertise, requête après divorce…
@@ -165,7 +165,7 @@ chambre:                            # formation, cabinet du JAF, chambre de la c
 numero_rg: 26/01234                 # un RG par procédure ; pourvoi « AA-NN.NNN » ; vide tant qu'il n'est pas attribué
 role_client: demandeur              # liste ROLES_CLIENT (src/schema.ts du plugin), autre valeur possible : demandeur | défendeur | appelant | intimé | partie civile | prévenu | créancier poursuivant | ...
 avocat_adverse: "[[Me Martin]]"
-date_saisine: 2026-02-20            # date de l'acte introductif (préfixe du nom du dossier)
+date_saisine: 2026-02-20            # facultative : date de l'acte introductif (préfixe du nom du dossier s'il est connu à la création)
 acte_introductif: "[[2026-02-20 Assignation en divorce (nous)]]"
 procedure_parente:                  # appel → fond, pourvoi → appel, exécution → jugement
 statut: en cours                    # en cours | sursis | radiée | jugée | désistement | caduque | close

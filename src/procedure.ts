@@ -2,7 +2,6 @@ import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsi
 import type EActesPlugin from "./main";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
-import { todayISO } from "./dates";
 import { appLocale } from "./locale";
 import { LcmSettings } from "./settings";
 import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
@@ -125,7 +124,9 @@ export async function createProcedure(plugin: EActesPlugin, caseFolder: string, 
   const { app, settings: s } = plugin;
   const nature = v.nature.trim();
   const jur = v.juridiction.trim();
-  const folderName = sanitizeFileName(`${v.date_saisine} ${nature.charAt(0).toUpperCase()}${nature.slice(1)}${jur ? ` - ${jur}` : ""}`);
+  // date de saisine facultative : sans elle, pas de préfixe de date (« Divorce - JAF Lyon »)
+  const date = (v.date_saisine ?? "").trim();
+  const folderName = sanitizeFileName(`${date ? `${date} ` : ""}${nature.charAt(0).toUpperCase()}${nature.slice(1)}${jur ? ` - ${jur}` : ""}`);
   const root = procRoot(s, caseFolder, folderName);
   if (app.vault.getAbstractFileByPath(root)) throw new Error(`La procédure « ${folderName} » existe déjà dans ce dossier.`);
 
@@ -212,7 +213,7 @@ export function procedureFields(app: App, s: LcmSettings, el: HTMLElement, value
   open("Rôle du client", SCHEMA.procedure.role_client.values ?? [], "role_client", false, !!SCHEMA.procedure.role_client.open);
   new Setting(el)
     .setName("Date de saisine")
-    .setDesc("Date de l'acte introductif (assignation, requête, déclaration d'appel).")
+    .setDesc("Facultative : date de l'acte introductif (assignation, requête, déclaration d'appel). Elle préfixe le nom de la procédure.")
     .addText((t) => {
       t.inputEl.type = "date";
       t.setValue(values.date_saisine).onChange((x) => (values.date_saisine = x));
@@ -225,7 +226,7 @@ export function procedureErrors(values: NewProcedureValues, caseFolder: string):
 }
 
 export class NewProcedureModal extends Modal {
-  private values: NewProcedureValues = { nature: "", juridiction: "", numero_rg: "", date_saisine: todayISO(), role_client: "", chambre: "" };
+  private values: NewProcedureValues = { nature: "", juridiction: "", numero_rg: "", date_saisine: "", role_client: "", chambre: "" };
   private errorsEl!: HTMLElement;
 
   constructor(private plugin: EActesPlugin, private caseFolder: string | null) {

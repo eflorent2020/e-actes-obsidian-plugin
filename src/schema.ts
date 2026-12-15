@@ -292,7 +292,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     numero_portalis: h("text", { optional: true }), // cour d'appel
     role_client: h("enum", { values: ROLES_CLIENT, open: true }), // liste proposée + « Autre… » (saisie libre)
     avocat_adverse: h("link", { from: "avocats" }), // peut changer d'une procédure à l'autre (postulant en appel…)
-    date_saisine: h("date", { required: true }),
+    date_saisine: h("date"), // facultative : souvent inconnue à l'ouverture de la procédure
     acte_introductif: h("link"),
     procedure_parente: h("link"), // appel → fond, pourvoi → appel, exécution → jugement
     statut: h("enum", { values: Object.values(STATUT_PROCEDURE), default: STATUT_PROCEDURE.EN_COURS, required: true }),
