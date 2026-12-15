@@ -1,4 +1,4 @@
-import { App, Modal, Notice, requestUrl } from "obsidian";
+import { App, Modal, Notice } from "obsidian";
 import type EActesPlugin from "./main";
 import { PluginManager, pluginManager } from "./core/obsidian-internals";
 
@@ -7,9 +7,10 @@ import { PluginManager, pluginManager } from "./core/obsidian-internals";
  *
  * Obsidian n'a pas de mécanisme de dépendance entre plugins : on le simule ici, dans un module générique
  * (liste DEPENDENCIES ; ajouter une dépendance = une ligne, sans toucher au reste du plugin).
- *  - au démarrage, si une dépendance manque ou est désactivée : fenêtre de confirmation proposant
- *    l'installation (dernière release GitHub du dépôt, API interne `installPlugin`) et l'activation
- *    (`enablePluginAndSave`) ; rien n'est installé sans confirmation ;
+ *  - au démarrage, si une dépendance manque ou est désactivée : fenêtre de confirmation proposant, pour une
+ *    dépendance absente, d'ouvrir sa page dans la boutique d'Obsidian (l'utilisateur l'installe lui-même : un plugin
+ *    de la boutique ne doit pas installer ses dépendances, Developer policies d'Obsidian) et, pour une dépendance
+ *    installée mais désactivée, de l'activer (`enablePluginAndSave`) ;
  *  - refus (« Plus tard ») ou échec : notice persistante par dépendance (clic : page de la boutique) ;
  *  - surveillance par intervalle : dès que les deux dépendances sont opérationnelles — y compris après une
  *    installation / activation manuelle — les avertissements sont retirés et la reprise est journalisée.
@@ -18,14 +19,14 @@ import { PluginManager, pluginManager } from "./core/obsidian-internals";
  * (voir DESIGN.md). En pause : aucune vérification au démarrage.
  *
  * API internes utilisées (suivies par ui/diagnostic.ts et scripts/obsidian-internals.json) :
- * `plugins.manifests`, `plugins.enabledPlugins`, `plugins.installPlugin`, `plugins.enablePluginAndSave`.
+ * `plugins.manifests`, `plugins.enabledPlugins`, `plugins.enablePluginAndSave`.
  */
 
 export interface Dependency {
   /** Identifiant du manifeste (pas le nom affiché). */
   id: string;
   name: string;
-  /** Dépôt GitHub « propriétaire/dépôt » (releases : main.js, manifest.json, styles.css). */
+  /** Dépôt GitHub « propriétaire/dépôt » (information : l'installation passe par la boutique). */
   repo: string;
 }
 
@@ -35,10 +36,6 @@ export const DEPENDENCIES: Dependency[] = [CLAUDIAN_DEP, TEMPLATER_DEP];
 
 /** Page du plugin dans la boutique d'Obsidian (URI officielle obsidian://show-plugin). */
 export const storeUri = (id: string): string => `obsidian://show-plugin?id=${id}`;
-/** Dernière release publiée du dépôt (API GitHub ; le tag sert de version à installPlugin). */
-export const latestReleaseApi = (repo: string): string => `https://api.github.com/repos/${repo}/releases/latest`;
-/** Manifeste d'un tag précis : la version installée est celle de la release, pas celle de HEAD. */
-export const manifestUrl = (repo: string, tag: string): string => `https://raw.githubusercontent.com/${repo}/${tag}/manifest.json`;
 
 // ---------------------------------------------------------------- état (fonctions pures, testées)
 
@@ -66,7 +63,7 @@ export function stateLabel(state: DependencyState): string {
 
 /** Libellé d'action pour la fenêtre (fonction pure, testée). */
 export function actionLabel(state: DependencyState): string {
-  return state === "ready" ? "aucune" : state === "disabled" ? "activer" : "installer et activer";
+  return state === "ready" ? "aucune" : state === "disabled" ? "activer" : "ouvrir sa page dans la boutique (installer et activer)";
 }
 
 /** Ce qu'il reste à faire : une action par dépendance non opérationnelle (fonction pure, testée). */
@@ -137,31 +134,15 @@ export class DependencyManager {
   }
 
   private async run(dep: Dependency, action: DependencyAction): Promise<void> {
-    if (action === "install") await this.install(dep);
+    if (action === "install") {
+      // la boutique d'Obsidian installe ; la surveillance constate ensuite que la dépendance est prête
+      window.open(storeUri(dep.id));
+      new Notice(`${dep.name} : installer puis activer depuis la page de la boutique qui vient de s'ouvrir.`, 10000);
+      return;
+    }
     if (!(await this.enable(dep))) return;
     await this.plugin.log("info", "dependencies", `${dep.name} activé`);
     new Notice(`${dep.name} activé.`);
-  }
-
-  /**
-   * Installe depuis la dernière release GitHub du dépôt (API interne `installPlugin`, qui télécharge les
-   * fichiers de la release `tag`). Le manifeste est vérifié : son id doit être celui attendu.
-   */
-  async install(dep: Dependency): Promise<void> {
-    const pm = pluginManager(this.app);
-    if (!pm?.installPlugin) throw new Error("installation automatique indisponible avec cette version d'Obsidian : installer depuis la boutique");
-    const tag = await this.latestTag(dep);
-    const manifest = (await requestUrl({ url: manifestUrl(dep.repo, tag) })).json as { id?: string };
-    if (manifest.id !== dep.id) throw new Error(`manifeste inattendu : ${manifest.id ?? "?"} au lieu de ${dep.id}`);
-    await pm.installPlugin(dep.repo, tag, manifest);
-    await this.plugin.log("info", "dependencies", `${dep.name} installé depuis ${dep.repo} (${tag})`);
-    new Notice(`${dep.name} installé.`);
-  }
-
-  private async latestTag(dep: Dependency): Promise<string> {
-    const release = (await requestUrl({ url: latestReleaseApi(dep.repo) })).json as { tag_name?: string };
-    if (!release.tag_name) throw new Error(`aucune release publiée pour ${dep.repo}`);
-    return release.tag_name;
   }
 
   /** Active une dépendance installée ; false (avec notice) si impossible. Le retour de l'API interne n'est pas fiable : l'état est revérifié. */
@@ -253,14 +234,14 @@ class DependencyModal extends Modal {
       tr.createEl("td", { text: actionLabel(r.state) });
     }
     const buttons = c.createEl("div", { cls: "modal-button-container" });
-    const ok = buttons.createEl("button", { text: "Installer et activer", cls: "mod-cta" });
+    const ok = buttons.createEl("button", { text: "Continuer", cls: "mod-cta" });
     ok.addEventListener("click", () => void this.confirm(ok));
     buttons.createEl("button", { text: "Plus tard" }).addEventListener("click", () => this.close());
   }
 
   private async confirm(ok: HTMLButtonElement): Promise<void> {
     ok.disabled = true;
-    ok.setText("Installation en cours…");
+    ok.setText("En cours…");
     this.confirmed = true;
     await this.onConfirm();
     this.close();

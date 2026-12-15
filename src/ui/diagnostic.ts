@@ -1,7 +1,7 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type EActesPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
-import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasInstallPlugin, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
+import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
 import { EXPAND_ALL_LABEL, REVEAL_LABEL, canCollapse, canWrapSort, explorerToolbar, explorerView, toolbarButton } from "./explorer-api";
@@ -117,11 +117,6 @@ const PROBES: Probe[] = [
     run: (app) => (hasEnabledPlugins(app) ? "ok" : "absent"),
   },
   {
-    id: "plugins.installPlugin",
-    feature: "Installation automatique des dépendances (Claudian, Templater)",
-    run: (app) => (hasInstallPlugin(app) ? "ok" : ["absent", "installation automatique indisponible : lien vers la boutique à la place"]),
-  },
-  {
     id: "plugins.enablePluginAndSave",
     feature: "Activation de Claudian et Templater (dépendances)",
     run: (app) => {
@@ -152,7 +147,7 @@ const PROBES: Probe[] = [
   },
   {
     id: "properties.metadata-container",
-    feature: "Propriétés repliées (Alt+P)",
+    feature: "Propriétés repliées",
     run: (app) => {
       // réglage « Propriétés dans le document » autre que Visible : pas de bloc à replier, rien à vérifier
       const mode = getVaultConfig(app, "propertiesInDocument");

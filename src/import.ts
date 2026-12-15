@@ -306,7 +306,12 @@ async function writeImportedMails(plugin: EActesPlugin, ctx: ImportContext, mail
     if (suggestCase(m, ctx)) suggested++;
     const path = normalizePath(`${ctx.inbox}/${m.folder}/${CORRESPONDANCE_FOLDER_NOTE}`);
     try {
-      await plugin.app.vault.adapter.write(path, buildImportNote(m, ctx));
+      const vault = plugin.app.vault;
+      const parent = path.slice(0, path.lastIndexOf("/"));
+      // dossier créé par l'import IMAP (Vault) : API Vault ; dossier écrit par le script Outlook, hors d'Obsidian et pas
+      // encore indexé : l'adapter est le seul moyen d'y écrire tout de suite
+      if (vault.getFolderByPath(parent) && !vault.getAbstractFileByPath(path)) await vault.create(path, buildImportNote(m, ctx));
+      else await vault.adapter.write(path, buildImportNote(m, ctx));
       created.push(path);
     } catch (e) {
       errors.push(`${m.subject} : ${(e as Error).message}`);

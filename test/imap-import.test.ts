@@ -113,14 +113,15 @@ test("pièces jointes IMAP : à plat (image du corps comprise), message transfé
   const p = await simpleParser(Buffer.from(eml));
   const written: string[] = [];
   const dirs: string[] = [];
-  const adapter = {
-    mkdir: async (d: string) => void dirs.push(d),
-    writeBinary: async (f: string) => {
+  // API Vault (createFolder / createBinary), comme le code
+  const vault = {
+    createFolder: async (d: string) => void dirs.push(d),
+    createBinary: async (f: string) => {
       if (f.endsWith("bloque.pdf")) throw new Error("disque plein");
       written.push(f);
     },
   };
-  const plugin = { app: { vault: { adapter } } } as never;
+  const plugin = { app: { vault } } as never;
   const out = { attachments: [] as string[], missing: [] as string[] };
   await writeAttachments(plugin, "inbox/m", p.attachments, out, new Set(["original.eml", "_correspondance.md"]), simpleParser, 0);
   assert.deepEqual(dirs, [], "pas de sous-dossier");

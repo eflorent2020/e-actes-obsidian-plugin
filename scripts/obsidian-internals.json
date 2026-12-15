@@ -107,11 +107,6 @@
       "where": "src/core/obsidian-internals.ts pluginManager (utilisé par src/dependencies.ts isEnabled)"
     },
     {
-      "needle": "installPlugin",
-      "feature": "Installation automatique des dépendances (Claudian, Templater)",
-      "where": "src/core/obsidian-internals.ts pluginManager.installPlugin (utilisé par src/dependencies.ts install)"
-    },
-    {
       "needle": "enablePluginAndSave",
       "feature": "Activation de Claudian et Templater (dépendances)",
       "where": "src/core/obsidian-internals.ts pluginManager.enablePluginAndSave (utilisé par src/dependencies.ts enable ; src/claudian.ts)"

@@ -26,7 +26,7 @@ import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newA
 
 /**
  * Commandes de la palette (Ctrl+P), par thème. Les identifiants (`id`) ne doivent pas changer : les raccourcis
- * clavier de l'utilisateur y sont attachés. Commandes ajoutées ailleurs : pause (ui/index.ts), Alt+P
+ * clavier de l'utilisateur y sont attachés. Commandes ajoutées ailleurs : pause (ui/index.ts), repli des propriétés
  * (ui/properties-fold.ts), diagnostic (ui/diagnostic.ts), structure du coffre (vault-init/).
  */
 

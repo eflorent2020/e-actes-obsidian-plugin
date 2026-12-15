@@ -456,7 +456,7 @@ async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolde
       skipped.push(it.rel);
       continue;
     }
-    if (tf instanceof TFile) await app.vault.modify(tf, it.text);
+    if (tf instanceof TFile) await app.vault.process(tf, () => it.text);
     else await writeNote(app, it.targetPath, it.text);
     written.push(it.rel);
     const entry = it.entry ?? { source: it.rel, copie: it.copy.path.slice(c.root.path.length + 1) };
@@ -467,7 +467,7 @@ async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolde
   if (written.length) {
     (c.carte.restitutions ??= []).push({ date: isoLocal(new Date()), fichiers: written });
     c.manifest.carte = seal(c.carte, c.carteKey);
-    await app.vault.modify(c.manifestFile, buildManifestNote(c.manifest));
+    await app.vault.process(c.manifestFile, () => buildManifestNote(c.manifest));
     await plugin.log("info", "anonymisation", `restitution ${c.root.path} → ${caseFolder.path} : ${written.length} note(s)${skipped.length ? `, ${skipped.length} écartée(s)` : ""}`);
   }
   return { written, skipped };

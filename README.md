@@ -35,7 +35,7 @@ Requires the **Claudian** and **Templater** plugins.
 - **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
   created if missing; nothing existing is ever modified.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
-  "open case only" eye toggle, collapsed note properties (Alt+P), pause switch.
+  "open case only" eye toggle, collapsed note properties (command), pause switch.
 
 ## Installation
 
