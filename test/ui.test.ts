@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { casesFolderItems, reverseAlpha } from "../src/ui/case-view";
+import { casesFolderItems, isDescendingSubfolder, reverseAlpha } from "../src/ui/case-view";
 import { shouldHide, OWN_MENU_SECTION, separatorFix } from "../src/ui/context-menu";
 import { hiddenPathsCss, parseHiddenPaths } from "../src/ui/explorer-css";
 import { unsentMailCss } from "../src/ui/unsent-mail";
@@ -196,4 +196,13 @@ test("libellé d'une pièce dans l'explorateur : nom s'il diffère du dossier, n
   assert.match(css, /\[data-path="D\/Pièces\/a \\"b\\""\] \.nav-folder-title-content::after \{ content: "x \\"y\\""; \}/);
   assert.doesNotMatch(css, /Pièces\/c/);
   assert.equal(pieceLabelsCss([]), "");
+});
+
+test("dossier d'affaire : Pièces, Notes, Correspondance, Agenda en ordre inversé (pas les autres, ni plus profond)", () => {
+  const root = "10 Dossiers";
+  for (const sub of ["Pièces", "Notes", "Correspondance", "Agenda"]) assert.ok(isDescendingSubfolder(`${root}/2026-014 A c. B/${sub}`, root), sub);
+  assert.ok(!isDescendingSubfolder(`${root}/2026-014 A c. B/Actes`, root));
+  assert.ok(!isDescendingSubfolder(`${root}/2026-014 A c. B/Pièces/2018-01-25 Livret`, root));
+  assert.ok(!isDescendingSubfolder(`${root}/2026-014 A c. B`, root));
+  assert.ok(!isDescendingSubfolder("70 Archives/Dossiers/2026/2026-014 A c. B/Pièces", root));
 });

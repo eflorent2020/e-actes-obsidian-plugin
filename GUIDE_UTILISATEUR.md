@@ -55,6 +55,8 @@ Dans la barre au-dessus de l'explorateur :
 
 `10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
 replie quand plus aucune note d'un dossier n'est ouverte.
+Dans chaque dossier, `Pièces`, `Notes`, `Correspondance` et `Agenda` sont toujours triés du plus récent au plus
+ancien (ordre alphabétique inversé : les noms commencent par la date).
 Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
 déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
 

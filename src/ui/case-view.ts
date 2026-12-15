@@ -4,10 +4,13 @@ import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
 import { ExplorerItem, ExplorerView, collapseFolders, expandFolder, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
 import { leafFile } from "../core/obsidian-internals";
+import { CORRESPONDANCE_DIR, PIECES_DIR } from "../schema";
 
 /**
  * Affichage de « 10 Dossiers » dans l'explorateur :
  *  - tri Z→A (réglage « Dossiers en ordre alphabétique inversé ») ;
+ *  - dans chaque dossier, Pièces/, Notes/, Correspondance/ et Agenda/ toujours en ordre alphabétique inversé (les noms
+ *    commencent par la date : le plus récent en haut) ;
  *  - dossier ouvert : celui du fichier actif ; si le fichier actif est hors des dossiers (tableau de bord…), le
  *    précédent reste ouvert tant qu'un onglet affiche encore un de ses fichiers. Un seul à la fois ;
  *  - « œil » (`showAllCases`) : ouvert = tous les dossiers, fermé = seulement le dossier ouvert. Il bascule seul :
@@ -36,6 +39,16 @@ export function casesFolderItems<T extends ExplorerItem>(items: T[], reverse: bo
   let out = reverse ? reverseAlpha(items) : items;
   if (onlyCase !== undefined) out = out.filter((it) => !isFolder(it) || it.file?.name === onlyCase);
   return out;
+}
+
+/** Sous-dossiers d'un dossier d'affaire affichés en ordre inversé (le plus récent en haut). */
+export const DESCENDING_SUBFOLDERS = [PIECES_DIR, "Notes", CORRESPONDANCE_DIR, "Agenda"];
+
+/** `path` est « <dossiers>/<affaire>/<Pièces|Notes|Correspondance|Agenda> ». (fonction pure, testée) */
+export function isDescendingSubfolder(path: string, casesRoot: string): boolean {
+  if (!path.startsWith(casesRoot + "/")) return false;
+  const parts = path.slice(casesRoot.length + 1).split("/");
+  return parts.length === 2 && DESCENDING_SUBFOLDERS.includes(parts[1]);
 }
 
 export class CaseView implements UiFeature {
@@ -78,7 +91,10 @@ export class CaseView implements UiFeature {
     if (!this.wrapped) {
       const unwrap = wrapFolderSort(view, (path, items) => {
         const s = this.settings;
-        if (!this.ctx.active || path !== normalizePath(s.casesFolder)) return items;
+        if (!this.ctx.active) return items;
+        const root = normalizePath(s.casesFolder);
+        if (isDescendingSubfolder(path, root)) return reverseAlpha(items);
+        if (path !== root) return items;
         return casesFolderItems(items, s.casesReverseSort, s.showAllCases ? undefined : this.currentCase);
       });
       if (!unwrap) return; // API absente : ordre normal
