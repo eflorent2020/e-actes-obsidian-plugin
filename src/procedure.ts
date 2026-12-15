@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
+import { NewCourtModal } from "./annuaire";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
 import { appLocale } from "./locale";
@@ -181,12 +182,45 @@ export function procedureJuridiction(app: App, s: LcmSettings, caseFolder: strin
 
 // ---------------------------------------------------------------- champs partagés (Nouveau dossier / Nouvelle procédure)
 
-/** Ajoute les champs d'une procédure à un formulaire ; `values` est modifié en place. */
-export function procedureFields(app: App, s: LcmSettings, el: HTMLElement, values: NewProcedureValues, courts: string[]): void {
+/**
+ * Création d'une valeur depuis le formulaire (bouton « + » à côté de la liste) : ouvre une fenêtre de création et
+ * appelle `done` avec la valeur créée (ex. nom de la nouvelle fiche), qui est ajoutée à la liste et choisie.
+ */
+export type CreateValue = (done: (value: string) => void) => void;
+
+/**
+ * Ajoute les champs d'une procédure à un formulaire ; `values` est modifié en place. `create` : bouton « + » de
+ * création par champ (ex. juridiction : fiche créée avec la recherche dans l'annuaire officiel).
+ */
+export function procedureFields(
+  app: App,
+  s: LcmSettings,
+  el: HTMLElement,
+  values: NewProcedureValues,
+  courts: string[],
+  create: Partial<Record<"nature" | "role_client" | "juridiction", { label: string; run: CreateValue }>> = {}
+): void {
   /** Liste déroulante ; « Autre… » (saisie libre) seulement si `allowOther` (liste ouverte du schéma). */
   const open = (name: string, list: string[], key: "nature" | "role_client" | "juridiction", required: boolean, allowOther: boolean) => {
     const setting = new Setting(el).setName(name);
     let other: HTMLInputElement | null = null;
+    const maker = create[key];
+    if (maker)
+      setting.addExtraButton((b) =>
+        b
+          .setIcon("plus")
+          .setTooltip(maker.label)
+          .onClick(() =>
+            maker.run((value) => {
+              const select = setting.controlEl.querySelector("select");
+              if (!select) return;
+              if (!Array.from(select.options).some((o) => o.value === value)) select.add(new Option(value, value), select.options[select.options.length - (allowOther ? 1 : 0)] ?? null);
+              select.value = value;
+              other?.hide();
+              values[key] = value;
+            })
+          )
+      );
     setting.addDropdown((d) => {
       d.addOption("", required ? "— choisir —" : "—");
       for (const x of list) d.addOption(x, x);
@@ -253,7 +287,9 @@ export class NewProcedureModal extends Modal {
       .filter((c): c is TFile => c instanceof TFile && c.extension === "md")
       .map((c) => c.basename)
       .sort((a, b) => a.localeCompare(b, appLocale())) ?? [];
-    procedureFields(app, s, el, this.values, courts);
+    procedureFields(app, s, el, this.values, courts, {
+      juridiction: { label: "Nouvelle juridiction (recherche dans l'annuaire officiel)", run: (done) => new NewCourtModal(this.plugin, (f) => done(f.basename)).open() },
+    });
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
     new Setting(el).addButton((b) => b.setButtonText("Créer la procédure").setCta().onClick(() => void this.submit()));
   }

@@ -154,7 +154,11 @@ abstract class FormModal extends Modal {
   protected values: Record<string, string> = {};
   protected errorsEl!: HTMLElement;
 
-  constructor(protected plugin: EActesPlugin) {
+  /** `onCreated` : appelé avec la fiche créée, au lieu de l'ouvrir (création depuis un autre formulaire). */
+  constructor(
+    protected plugin: EActesPlugin,
+    protected onCreated?: (file: TFile) => void
+  ) {
     super(plugin.app);
   }
 
@@ -186,7 +190,8 @@ abstract class FormModal extends Modal {
     try {
       const note = await create();
       this.close();
-      await this.app.workspace.getLeaf(false).openFile(note);
+      if (this.onCreated) this.onCreated(note);
+      else await this.app.workspace.getLeaf(false).openFile(note);
       this.plugin.scheduleSync();
     } catch (e) {
       this.errorsEl.createDiv({ text: `⚠ ${(e as Error).message}` });
@@ -202,8 +207,8 @@ export class NewPersonModal extends FormModal {
   private role: string;
   private folder: string;
 
-  constructor(plugin: EActesPlugin, folder: string | null) {
-    super(plugin);
+  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void) {
+    super(plugin, onCreated);
     this.folder = folder ?? "Clients";
     this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";
   }

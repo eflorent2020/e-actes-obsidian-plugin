@@ -26,6 +26,8 @@ cabinet : voir « Claudian » → « Adapter les instructions de l'assistant ».
 ## Dossier:  Procédure, Actes et Pièces
 
 - Un dossier peut contenir une ou plusieurs procédures.
+  Dans la fenêtre « Nouvelle procédure », le bouton **+** devant la liste des juridictions crée une fiche de
+  juridiction (avec la recherche dans l'annuaire officiel), aussitôt choisie pour la procédure.
 
 - Un acte est **un répertoire** `Actes/<acte>/` contenant :
   - `_Acte.md` a alors des propriétés et contenu. Le contenu peut etre généré à partir d'un modèle en utilisant les propriétées de la procédure ou du dossier.
