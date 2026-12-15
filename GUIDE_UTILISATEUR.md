@@ -18,12 +18,9 @@ L'arborescence est installée au premier lancement:
 | `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
-**Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur.
-`AGENTS.md` contient les règles de l'éditeur (classement, propriétés, actes, bac à sable…) : il est créé au premier
-lancement et mis à jour à chaque démarrage avec la version du plugin. Seul le texte entre les deux marques
-« e-actes.app » est remplacé ; vos propres instructions, **sous la marque de fin**, ne sont jamais modifiées. Un
-`AGENTS.md` écrit avant le plugin est conservé sous le contenu de l'éditeur. `CLAUDE.md` (renvoi vers `AGENTS.md`)
-est créé s'il manque.
+**Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
+`AGENTS.md` donne à l'assistant les règles du coffre (classement, propriétés, actes, bac à sable…). Les adapter au
+cabinet : voir « Claudian » → « Adapter les instructions de l'assistant ».
 
 
 ## Dossier:  Procédure, Actes et Pièces
@@ -133,6 +130,58 @@ Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand 
   pas une barrière : un assistant qui ne la respecterait pas pourrait lire un dossier avec une commande. De même, une
   commande tapée par **vous** avec `!` dans Claudian (si Claudian le propose) s'exécute sans ces règles. Pour
   travailler sur un dossier, anonymisez-le (clic droit → « Anonymiser ») et donnez la copie à Claudian.
+
+### Adapter les instructions de l'assistant (AGENTS.md, skills)
+
+L'assistant suit deux sortes d'instructions, rangées dans le coffre : `AGENTS.md` (les règles, toujours lues) et les
+**skills** (des marches à suivre pour une tâche précise, lues quand la tâche se présente). Le plugin fournit les
+siennes et les met à jour ; le cabinet ajoute les siennes **sans jamais être écrasé**. Après une modification, ouvrir
+une **nouvelle conversation** dans Claudian.
+
+**`AGENTS.md`** (racine du coffre) est en deux parties, séparées par deux marques `<!-- e-actes.app : … -->` :
+
+- **entre les marques** : les règles de l'éditeur, **réécrites à chaque démarrage** d'Obsidian avec la version du
+  plugin. Ne rien y modifier : ce serait perdu au démarrage suivant ;
+- **sous la marque de fin** : les instructions **du cabinet**, que le plugin ne touche jamais. Par exemple :
+
+  ```markdown
+  ## Instructions du cabinet
+
+  - Dans les courriels aux clients, vouvoyer et signer « Maître Emmanuel Florent ».
+  - Dans les conclusions, citer la jurisprudence sous la forme « Cass. 2e civ., 23 janv. 2020, n° 18-19.080 ».
+  - Notre juridiction habituelle est le tribunal judiciaire de Lyon ; chambre de la famille : 2e chambre.
+  - Ne jamais proposer de transaction sans le signaler en tête de réponse.
+  ```
+
+Un `AGENTS.md` écrit avant l'installation du plugin est conservé sous les règles de l'éditeur ; une ancienne version
+de l'éditeur remplacée est gardée dans `AGENTS.precedent.md` (dossier du plugin). `CLAUDE.md` (racine du coffre)
+renvoie vers `AGENTS.md` ; créé s'il manque, il n'est jamais réécrit : on peut y ajouter des consignes propres à
+Claudian.
+
+**Skills** : un dossier par skill dans `.claude/skills/`, contenant un fichier `SKILL.md`. Le dossier `.claude` est
+masqué dans Obsidian : l'ouvrir avec l'explorateur de fichiers de l'ordinateur, ou demander à Claudian de créer ou
+modifier la skill.
+
+- **Adapter une skill du plugin** (ex. `critique-conclusions`) : copier son dossier sous un autre nom
+  (`.claude/skills/critique-conclusions-cabinet/`), puis modifier la copie (et son `name:`). Le plugin réécrit sa
+  propre skill à chaque mise à jour, jamais la copie. Une skill du plugin dont on a retiré la ligne
+  `<!-- e-actes.app : skill fournie par le plugin… -->` est aussi considérée comme modifiée par le cabinet et n'est
+  plus réécrite (mais ne reçoit plus les améliorations).
+- **Créer une skill** : un dossier et un `SKILL.md` qui commence par un nom et une **description** — c'est elle qui
+  dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
+
+  ```markdown
+  ---
+  name: courrier-client
+  description: Rédiger un courrier ou un courriel à un client du cabinet pour l'informer de l'avancement de son dossier. À utiliser quand l'utilisateur demande d'écrire au client, de lui faire un point ou de lui transmettre une décision.
+  ---
+
+  # Courrier au client
+
+  1. Lis `_Dossier.md`, la dernière procédure et les notes d'agenda à venir.
+  2. Rédige en termes simples : ce qui s'est passé, la prochaine étape et sa date, ce qu'on attend du client.
+  3. Crée un courriel sortant dans `Correspondance/` du dossier (jamais d'envoi : règle 10 d'AGENTS.md).
+  ```
 
 ## Templater (plugin requis)
 
