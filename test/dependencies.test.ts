@@ -24,8 +24,8 @@ test("état d'une dépendance : installé / activé", () => {
   assert.equal(dependencyState(true, true), "ready");
   assert.equal(dependencyState(true, false), "disabled");
   assert.equal(dependencyState(false, false), "missing");
-  // activé sans manifeste (chargement en cours) : opérationnel quand même
-  assert.equal(dependencyState(false, true), "ready");
+  // activé sans manifeste (dossier du plugin supprimé, identifiant resté dans community-plugins.json) : manquant
+  assert.equal(dependencyState(false, true), "missing");
 });
 
 test("action proposée selon l'état", () => {

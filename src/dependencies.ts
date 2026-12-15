@@ -46,9 +46,13 @@ export interface DepRow {
   state: DependencyState;
 }
 
-/** État d'une dépendance (fonction pure, testée). */
+/**
+ * État d'une dépendance (fonction pure, testée). Sans manifeste, la dépendance manque, même si elle figure parmi les
+ * plugins activés (community-plugins.json garde l'identifiant d'un plugin supprimé du disque) : la vérification a
+ * lieu après onLayoutReady, quand Obsidian a lu tous les manifestes installés.
+ */
 export function dependencyState(installed: boolean, enabled: boolean): DependencyState {
-  return enabled ? "ready" : installed ? "disabled" : "missing";
+  return !installed ? "missing" : enabled ? "ready" : "disabled";
 }
 
 /** Action proposée pour un état (fonction pure, testée). */
