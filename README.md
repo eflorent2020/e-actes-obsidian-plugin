@@ -98,9 +98,22 @@ Through the French government's [PISTE](https://piste.gouv.fr) APIs (free accoun
   (one docket number each: summary proceedings, merits, appeal, enforcement…), with their filings.
 - **Exhibits and exhibit lists** – exhibits belong to the case and have no number of their own; each filing's
   exhibit list numbers them, and a number is never reused once communicated.
-- **Deadlines and hearings** – one note per date, computed with French public holidays and the 641/642 rules
-  (dates are flagged *to be checked* until confirmed), reminders, dashboards (Obsidian Bases), `.ics` export and
-  sync to an Outlook calendar.
+- **Deadlines and hearings** – one note per date, computed from the firm's deadline catalogue with French public
+  holidays and the 641/642 rules (computed dates are flagged *to be checked* until the lawyer confirms them);
+  dashboards (Obsidian Bases) for the agenda, deadlines, hearings, overdue items and items in their alert period;
+  each case shows its next hearing, next deadline and oldest overdue deadline.
+- **Reminders (alarms)** – every deadline and hearing has its own reminders, in days before the date (defaults,
+  adjustable in the settings: deadlines the day before and on the day, hearings the day before). When a reminder is
+  due, a notice appears (click: open the note); an overdue deadline is reminded every day as *overdue*; many at once
+  are grouped in one notice that opens the dashboard. The status bar keeps a live count of overdue deadlines,
+  deadlines of the week and emails waiting to be sent; *Check reminders now* shows everything in its alert period.
+- **Calendar export** – `agenda.ics` (RFC 5545) is regenerated on every change, with active deadlines and hearings
+  (and those of the last 30 days) and **one alarm per reminder**: import or subscribe to it in any calendar app; its
+  location is a setting and may be outside the vault (for example a synced folder, to see the agenda on a phone).
+  With **Outlook** (Windows), deadlines and hearings also become appointments of a dedicated *e-actes.app*
+  calendar, created, updated and removed automatically while Outlook is open, with the note's next reminder
+  (9:00 on the day for an all-day deadline); other appointments are never touched. Dates are always changed in the
+  notes, never in the calendar.
 - **Correspondence** – with **Outlook** (Windows) or any **IMAP / SMTP** mail server: import of a mail folder into
   the vault (one folder per email, attachments included, duplicates detected by Message-ID), filing into cases with a
   suggested case, replies that keep the thread, and outgoing emails drafted in a note — with SMTP, the user sees the
@@ -128,7 +141,7 @@ Through the French government's [PISTE](https://piste.gouv.fr) APIs (free accoun
   template.
 - **Property checks** – every note is checked against a schema; problems are shown in a banner with one-click
   fixes.
-- **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
+- **Easy onboarding** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
   created if missing; nothing existing is ever modified.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
   "open case only" eye toggle, collapsed note properties (command), pause switch.
@@ -156,39 +169,13 @@ npm install
 npm run build        # type check + tests + main.js
 ```
 
-`main.js` is a build output and is not committed: run `npm run build` after every clone or pull.
-
-## Scripts
-
-| Command | Purpose |
-|---|---|
-| `npm run build` | TypeScript check, doc references, tests, then bundle `main.js` (any failure blocks the build) |
-| `npm test` | unit tests of the pure functions (`test/`) |
-| `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
-| `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
-| `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
-| `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
-| `npm run version-bump -- patch\|minor\|major\|beta` | bumps the version in those files (used by the `release-start` workflow) |
-| `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
-| `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
-| `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
-
-## Branches and releases (git flow)
-
-- `main`: released code only, one tag per version (`X.Y.Z`, no `v` prefix as Obsidian requires); `develop`:
-  next version; `feature/*` from and into `develop`; `release/X.Y.Z` and `hotfix/X.Y.Z` into `main`.
-- **CI** (`.github/workflows/ci.yml`): `npm run build` and version checks on every push and pull request; the
-  built plugin is attached to pull requests.
-- **Start a release**: Actions → *release-start* → Run workflow (type `release` from `develop` or `hotfix` from
-  `main`; bump `patch`, `minor`, `major` or `beta`). It creates the branch, bumps the version and opens the pull
-  request to `main`.
-- **Publish**: merging that pull request runs *release* (`.github/workflows/release.yml`): tag, GitHub release
-  (`main.js`, `manifest.json`, `styles.css` for the Obsidian store and BRAT, plus the installation zip; a
-  `-beta.N` version is a pre-release), and a pull request merging `main` back into `develop`.
+`main.js` is a build output and is not committed: run `npm run build` after every clone or pull. Scripts, branches
+and releases: [`DEVELOPER.md`](DEVELOPER.md).
 
 ## Documentation (French)
 
 - [`GUIDE_UTILISATEUR.md`](GUIDE_UTILISATEUR.md) – day-to-day use
+- [`DEVELOPER.md`](DEVELOPER.md) – development: npm scripts, branches and releases (git flow), Obsidian internals checks
 - [`DESIGN.md`](DESIGN.md) – data flow, code organisation and maintenance rules
 - [`src/schema.ts`](src/schema.ts) – note property schema (executable reference)
 

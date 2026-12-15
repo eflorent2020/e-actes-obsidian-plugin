@@ -44,8 +44,25 @@ est créé s'il manque.
 - Un acte resté dans `Actes/` du dossier alors que sa propriété `procedure` est remplie est signalé : déplacez son
   dossier dans le dossier `Actes` de sa procédure (le plugin ne déplace jamais un acte lui-même).
 
+### Trouver et ouvrir un dossier (explorateur)
+
+Dans la barre au-dessus de l'explorateur :
+
+- **+** (coloré) : **Nouveau dossier** (aussi Ctrl+P → « Nouveau dossier »).
+- **Rechercher un dossier…** : une partie du numéro, de l'intitulé, du client ou de la partie adverse, puis Entrée :
+  `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
+- **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul
+  (barré dès qu'une note d'un dossier est ouverte) ; un clic change l'affichage.
+
+`10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
+replie quand plus aucune note d'un dossier n'est ouverte.
+Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
+déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
+
 ### Numériser les pièces
 
+- Numériser les pièces va permettre en partant de toute sorte de documents (PDF, Word, Images) de les anonymiser et de le rendre rapide à 
+comprendre pour une intelligence artificielle.
 - **Une pièce** : clic droit sur la pièce → « Reconnaissance optique de caractères … ». Le texte reconnu remplace le
   texte de la note `_Piece.md` (les propriétés sont conservées).
 - **Toutes les pièces du dossier** : clic droit sur le dossier (ou sur son dossier `Pièces`) → « Numériser toutes les
@@ -93,9 +110,13 @@ La documentation fait office de catalogue, de Thesaurus.
 
 e-actes.app vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
 
-- Un **Bouton robot** en bas du volet de gauche, à côté du bouton pause : **ouvre ou ferme le panneau** de Claudian,
-  en couleur d'accent quand il est ouvert. Il ne désactive jamais Claudian. Si Claudian n'est pas installé, le
-  bouton ouvre sa page dans la boutique.
+### Boutons en bas du volet de gauche
+
+- **Robot** : **ouvre ou ferme le panneau** de Claudian (en couleur d'accent quand il est ouvert ; il ne désactive
+  jamais Claudian). Si Claudian n'est pas installé, il ouvre sa page dans la boutique.
+- **Paramètres** (engrenage) : ouvre les réglages **directement sur l'onglet e-actes.app**.
+- **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
+- Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
 
 ### Restreindre Claudian au bac à sable
 
@@ -118,8 +139,9 @@ Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand 
 e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
 **génération automatique d'actes à partir de modèles** (`Documentation/Modèles/Actes/`). 
 
-- **Templater non installé ou désactivé** : une fenêtre propose de l'installer et de l'activer ; « Plus tard » :
-  notice persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
+- **Claudian ou Templater non installé ou désactivé** : au démarrage, une fenêtre propose d'ouvrir sa page dans la
+  boutique d'Obsidian (pour l'installer et l'activer) ou de l'activer s'il est déjà installé ; « Plus tard » : notice
+  persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
 - **Rien n'est bloqué** : le reste de e-actes.app fonctionne quand même (agenda, rappels, contrôles…).
 
 
@@ -181,6 +203,57 @@ section « Actes liés » n'est jamais copiée dans l'acte.
 type affiche ses modèles : section **« Modèles »** de sa note, recalculée en direct — comme une matière affiche
 ses actes. « Mettre à jour les vues liées » pose la section dans les actes types existants.
 
+### Modèles de présentation (modèles Word)
+
+Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présentation** donne la **mise en page** du
+document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
+« Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
+**`60 Documentation/Modèles/Présentations/`**.
+
+- **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
+  **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.
+  Plusieurs présentations peuvent coexister (ex. « Conclusions », « Courrier », « Requête ») : elles sont proposées à
+  chaque export.
+- **À l'export**, seul le **texte d'exemple** du modèle est remplacé par l'acte ; tout le reste vient du modèle. Le
+  premier titre centré de l'acte prend le style **Titre** du modèle ; les autres titres, listes et tableaux prennent
+  les styles correspondants.
+- **Modifier la présentation** : modifiez le modèle dans Word (ou ajoutez-en un autre) ; rien à changer dans le
+  plugin.
+
+### Exporter l'acte en Word
+
+Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
+**Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
+« Exporter l'acte en PDF ».
+
+1. Cliquez sur **Word** : la fenêtre liste les **modèles de présentation** (`60 Documentation/Modèles/Présentations/`).
+   Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une mise en page simple (A4,
+   Times 12, sans en-tête du cabinet).
+2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
+   s'affiche (« Annuler » par défaut).
+3. Le fichier est créé **dans le dossier de l'acte** : `<acte> (projet).docx`. Il ne remplace jamais le fichier propre
+   de l'acte (`<acte>.pdf`, version déposée ou signifiée). La note d'acte n'est pas modifiée.
+
+**Blancs :** une ligne qui ne contient que des espaces (par exemple les blancs laissés à l'huissier) devient une ligne
+vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
+
+### Exporter l'acte en PDF
+
+Même démarche avec l'icône **PDF** : choix du modèle de présentation, confirmation éventuelle, puis
+`<acte> (projet).pdf` dans le dossier de l'acte (jamais à la place du fichier propre de l'acte). Le plugin prend le
+premier outil disponible sur le poste, et la notice indique lequel a servi :
+
+1. **Microsoft Word** (Windows ou Mac) : PDF identique au fichier Word. Sur Mac, la première fois, macOS demande
+   d'autoriser Obsidian à contrôler Microsoft Word : acceptez (sinon : Réglages Système → Confidentialité et sécurité →
+   Automatisation). Word doit avoir été ouvert au moins une fois ;
+2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
+3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
+   page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.
+   Une confirmation est demandée avant ce type d'export.
+
+Si un outil échoue (Word qui ne répond pas…), le suivant prend le relais et la notice le signale. Les images ne sont
+pas encore exportées (signalé dans la notice).
+
 ## Personnes d'un dossier : choix dans l'annuaire
 
 Dans `_Dossier.md`, les propriétés **client**, **partie_adverse**, **avocat_adverse**, **clients_associes**,
@@ -215,45 +288,6 @@ Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne �
 (rouvrez ensuite la liste pour la choisir). Mêmes choix par les commandes « Dossier : choisir … » (Ctrl+P), depuis
 n'importe quelle note du dossier — utile si la ligne de la propriété n'existe pas encore dans la note.
 
-## Ouvrir un acte depuis l'explorateur
-
-Un clic sur le dossier d'un acte (`Actes/<acte>/`, du dossier ou d'une procédure) ouvre sa note `_Acte.md` et déplie le dossier (bordereau,
-correspondances, fichier de l'acte). Ctrl+clic : la note s'ouvre dans un nouvel onglet. La petite flèche à gauche du
-dossier garde son rôle habituel : replier ou déplier sans rien ouvrir.
-
-## Exporter un acte en Word ou en PDF
-
-Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
-**Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
-« Exporter l'acte en PDF ».
-
-1. Cliquez : la fenêtre liste les **modèles Word du cabinet** (`60 Documentation/Modèles/Présentations/`). Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une
-   mise en page simple (A4, Times 12, sans en-tête du cabinet).
-2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
-   s'affiche (« Annuler » par défaut).
-3. Le fichier est créé **dans le dossier de l'acte** : `<acte> (projet).docx` ou `.pdf`. Il ne remplace jamais le
-   fichier propre de l'acte (`<acte>.pdf`, version déposée ou signifiée). La note d'acte n'est pas modifiée.
-
-**Le modèle Word fait la mise en page** : papier à en-tête (complet en première page, allégé ensuite), pied de page,
-« Page X sur Y », marges et styles viennent du modèle ; seul son texte d'exemple est remplacé par l'acte. Pour changer
-la présentation, modifiez le modèle dans Word (ou ajoutez-en un autre dans le dossier) : rien à changer dans le plugin.
-Le premier titre centré de l'acte prend le style **Titre** du modèle ; les autres titres, listes et tableaux prennent
-les styles correspondants du modèle.
-
-**Blancs :** une ligne qui ne contient que des espaces (par exemple les blancs laissés à l'huissier) devient une ligne
-vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
-
-**PDF :** le plugin prend le premier outil disponible sur le poste, et la notice indique lequel a servi :
-1. **Microsoft Word** (Windows ou Mac) : PDF identique au fichier Word. Sur Mac, la première fois, macOS demande
-   d'autoriser Obsidian à contrôler Microsoft Word : acceptez (sinon : Réglages Système → Confidentialité et sécurité →
-   Automatisation). Word doit avoir été ouvert au moins une fois ;
-2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
-3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
-   page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.
-   Une confirmation est demandée avant ce type d'export.
-Si un outil échoue (Word qui ne répond pas…), le suivant prend le relais et la notice le signale. Les images ne sont
-pas encore exportées (signalé dans la notice).
-
 ## Propriétés repliées
 
 Le bloc **Propriétés** affiché en haut de chaque note (client, dates, statut…) est **replié par défaut** dans
@@ -274,31 +308,6 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 - **Plugin en pause** : rien n'est replié automatiquement ; la commande enregistre l'état, qui s'applique à la reprise.
 - Obsidian n'offre pas d'interface officielle pour ce repli : après une mise à jour d'Obsidian, les propriétés
   peuvent rester dépliées (rien ne plante). Le signaler pour adaptation.
-
-## Volet de gauche (explorateur)
-
-La barre au-dessus de l'explorateur contient, avant « Révéler automatiquement le fichier actuel » :
-
-- **+** (coloré) : **Nouveau dossier** (ouvre le formulaire de création ; aussi par Ctrl+P → « Nouveau dossier »).
-- **Rechercher un dossier…** : taper une partie du numéro, de l'intitulé, du client ou de la partie adverse,
-  puis choisir (ou Entrée) : la fiche `_Dossier.md` du dossier s'ouvre, et l'explorateur de gauche s'ouvre sur le
-  dossier, déplié.
-- **Œil** : affichage de `10 Dossiers`.
-  - œil ouvert : tous les dossiers sont listés ;
-  - œil barré : seul le **dossier ouvert** est listé (celui de la note affichée ; un seul à la fois).
-  - L'œil bascule seul : barré dès qu'une note d'un dossier est ouverte, ouvert quand plus aucune ne l'est.
-    Un clic permet de changer d'affichage entre-temps.
-  - Quand plus aucune note d'un dossier n'est ouverte, `10 Dossiers` et ses sous-dossiers se replient.
-
-Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (il réapparaît quand le plugin est en pause).
-
-En bas du volet, l'icône **Paramètres** (engrenage) ouvre les réglages **directement sur l'onglet e-actes.app**
-(les autres onglets restent accessibles dans la fenêtre). Le bouton **Aide (?)**, juste à côté, ouvre **ce guide**
-dans une fenêtre (au lieu de l'aide d'Obsidian). Quand le plugin est en pause, ces deux boutons retrouvent leur
-comportement normal.
-
-Le contenu de `10 Dossiers` est trié de **Z à A** (dossier le plus récent en haut) ; le reste de l'explorateur
-garde l'ordre choisi dans Obsidian (réglage « Dossiers en ordre alphabétique inversé »).
 
 ## Agenda
 
