@@ -116,6 +116,8 @@ La documentation fait office de catalogue, de Thesaurus.
 
 - clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
 - Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+  Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
+  supprimables ; un dossier `Actions` existant n'est jamais complété.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`

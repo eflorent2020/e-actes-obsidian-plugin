@@ -110,7 +110,7 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(dirOf(n(s.mailSignature)));
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
-  // contenu de départ (`seeds` : délais, matières, actes) seulement dans un dossier neuf (les actions viennent de l'import)
+  // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {
     const dir = n(c.folder(s) || "");
     if (!dir || dir === "/") continue;

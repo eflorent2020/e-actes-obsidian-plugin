@@ -15,7 +15,7 @@ import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
 import { NewJurisprudenceModal } from "./jurisprudence";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
-import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
+import { actionSeeds, acteSeeds, matiereSeeds } from "./catalogue-seeds";
 import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
@@ -191,6 +191,7 @@ export const CATALOGUES: CatalogueDef[] = [
     usedBy: (app, code) => echeancesWith(app, "action", code),
     usedByText: (n, code) => `Utilisée par ${n} échéance(s) : elles gardent le code « ${code} », qui ne sera plus proposé (hors catalogue).`,
     body: (v) => `# ${String(v.code ?? "")}\n`,
+    seeds: () => actionSeeds().map((a) => ({ name: catalogueFileName(a.code), content: seedNote("action", { ...a }, `# ${a.code}\n`) })),
   },
   {
     id: "delais",

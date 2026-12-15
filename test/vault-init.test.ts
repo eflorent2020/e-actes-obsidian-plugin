@@ -44,7 +44,11 @@ test("catalogue des délais : notes de départ seulement dans un dossier neuf, l
   const seeds = spec.filter((i) => i.seedOf === "60 Documentation/Délais");
   assert.equal(seeds.length, parseDelais(delaisMd).length);
   assert.ok(seeds.every((i) => i.path.startsWith("60 Documentation/Délais/")));
-  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf)); // dossier avant son contenu
+  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf === "60 Documentation/Délais")); // dossier avant son contenu
+  // actions de départ : dans le dossier des actions, après lui
+  const actions = spec.filter((i) => i.seedOf === "60 Documentation/Actions");
+  assert.equal(actions.length, 32);
+  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Actions") < spec.findIndex((i) => i.seedOf === "60 Documentation/Actions"));
   // relu comme le fait le plugin (frontmatter → DelaiType)
   const appel = delaiSeeds().find((d) => d.name === "appel")!;
   const fm = Object.fromEntries(
