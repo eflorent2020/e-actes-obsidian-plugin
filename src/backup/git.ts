@@ -5,7 +5,8 @@ import type { HttpClient } from "isomorphic-git";
  * Sauvegarde git du coffre, en JavaScript pur (isomorphic-git) : rien à installer, Windows / macOS / Linux.
  * Sans « obsidian » : testé sous Node sur un vrai dépôt (test/backup.test.ts). Utilisé par src/backup/index.ts.
  *
- * Le coffre entier est sauvegardé (choix du cabinet), sauf ce que liste .gitignore (secrets, fichiers techniques).
+ * Le coffre entier est sauvegardé (choix du cabinet), sauf ce que liste .gitignore : .obsidian (configuration,
+ * plugins, secrets) et fichiers techniques.
  * Les changements sont committés PAR LOTS (BATCH_BYTES) et chaque lot est poussé avant le suivant : isomorphic-git
  * construit le paquet d'un push en mémoire, impossible pour plusieurs Go d'un coup ; une interruption (fermeture
  * d'Obsidian) ne perd rien, la suite repart à la sauvegarde suivante.
@@ -16,15 +17,9 @@ export const BATCH_BYTES = 200 * 1024 * 1024;
 
 /** .gitignore créé dans le coffre s'il n'existe pas (jamais réécrit ensuite : modifiable par le cabinet). */
 export const DEFAULT_GITIGNORE = `# e-actes.app : sauvegarde git du coffre (créé par le plugin ; modifiable, jamais réécrit)
-# Secrets (mots de passe, clés d'API) : jamais dans la sauvegarde
-.obsidian/plugins/*/data.json
+# Configuration d'Obsidian et plugins (code, réglages, mots de passe et clés d'API) : hors sauvegarde
+.obsidian/
 # Fichiers techniques
-.obsidian/workspace.json
-.obsidian/workspace-mobile.json
-.obsidian/plugins/*/node_modules/
-.obsidian/plugins/*/.git/
-.obsidian/plugins/*/journal*.log
-.obsidian/plugins/e-actes/piste-cache.sqlite*
 .trash/
 .DS_Store
 Thumbs.db
@@ -46,7 +41,7 @@ export interface RemoteConfig {
 
 export interface Change {
   path: string;
-  /** Fichier supprimé du coffre (à retirer du dépôt). */
+  /** Fichier supprimé du coffre, ou désormais ignoré par .gitignore : retiré du dépôt (jamais du disque). */
   removed: boolean;
   /** Taille sur disque (0 si supprimé). */
   size: number;
@@ -65,11 +60,20 @@ export async function ensureRepo(fs: NodeFs, dir: string, branch: string): Promi
   return created;
 }
 
-/** Fichiers ajoutés, modifiés ou supprimés depuis le dernier commit (.gitignore respecté). */
+/**
+ * Fichiers ajoutés, modifiés ou supprimés depuis le dernier commit (.gitignore respecté). Si .gitignore a changé, les
+ * fichiers suivis qu'il exclut désormais sont aussi retirés du dépôt (ils restent sur le disque).
+ */
 export async function pendingChanges(fs: NodeFs, dir: string): Promise<Change[]> {
   const path = require("path") as typeof import("path");
   const out: Change[] = [];
-  for (const [filepath, head, workdir, stage] of await git.statusMatrix({ fs, dir })) {
+  const matrix = await git.statusMatrix({ fs, dir });
+  const ignoreChanged = matrix.some(([f, head, workdir]) => f === ".gitignore" && head === 1 && workdir === 2);
+  for (const [filepath, head, workdir, stage] of matrix) {
+    if (ignoreChanged && head === 1 && workdir !== 0 && filepath !== ".gitignore" && (await git.isIgnored({ fs, dir, filepath }))) {
+      out.push({ path: filepath, removed: true, size: 0 }); // désormais ignoré : retiré du suivi
+      continue;
+    }
     if (head === 1 && workdir === 1 && stage === 1) continue; // inchangé
     if (workdir === 0) {
       if (head === 1 || stage !== 0) out.push({ path: filepath, removed: true, size: 0 });

@@ -719,7 +719,8 @@ section **Sauvegarde (git)**, **activée par défaut**.
   sont enregistrés dans un *commit* (« Ouverture 2026-12-15 09:12 »), puis envoyés au **dépôt distant** s'il est
   renseigné. À la fermeture, Obsidian peut se fermer avant la fin : rien n'est perdu, l'ouverture suivante reprend.
 - **Sauvegarder maintenant** : bouton dans les réglages.
-- **Exclus** : les mots de passe et clés du plugin (`data.json`), les fichiers techniques d'Obsidian et du plugin.
+- **Exclu** : tout le dossier `.obsidian` (configuration d'Obsidian, plugins, leurs réglages et mots de passe), la
+  corbeille. Après une restauration, réinstaller les plugins (e-actes, Claudian, Templater) et ressaisir leurs réglages.
 - **Dépôt distant** : adresse HTTPS, utilisateur et jeton d'accès (avec droit d'écriture). SSH n'est pas pris en
   charge. ⚠ Il reçoit **tous les dossiers clients** : serveur privé et de confiance uniquement (secret professionnel).
   Il doit accepter les **gros fichiers** : GitHub refuse les fichiers de plus de 100 Mo (un serveur Gitea, Forgejo

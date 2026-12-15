@@ -234,7 +234,7 @@ src/
                        test/jurisprudence.test.ts), index.ts (fenêtre « Nouvelle fiche », outil MCP
                        creer_fiche_jurisprudence ; anti-doublon par source_id)
   backup/              sauvegarde git du coffre (isolé) : git.ts (isomorphic-git, sans « obsidian » : git init,
-                       .gitignore par défaut, changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
+                       .gitignore par défaut (.obsidian exclu), changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
                        dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md

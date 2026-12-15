@@ -408,7 +408,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Sauvegarde (git)").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "Tout le coffre est versionné avec git (rien à installer) : dépôt créé au premier démarrage, puis un commit à chaque ouverture et à chaque fermeture d'Obsidian, envoyé au dépôt distant s'il est renseigné. Les mots de passe du plugin (data.json) sont exclus. ⚠ Le dépôt distant reçoit tous les dossiers clients (secret professionnel) : serveur privé et de confiance uniquement ; il doit accepter les gros fichiers (GitHub refuse les fichiers de plus de 100 Mo). Le premier envoi d'un gros coffre est long (par lots d'environ 200 Mo).",
+      text: "Tout le coffre est versionné avec git (rien à installer) : dépôt créé au premier démarrage, puis un commit à chaque ouverture et à chaque fermeture d'Obsidian, envoyé au dépôt distant s'il est renseigné. Le dossier .obsidian (configuration d'Obsidian, plugins et leurs mots de passe) est exclu. ⚠ Le dépôt distant reçoit tous les dossiers clients (secret professionnel) : serveur privé et de confiance uniquement ; il doit accepter les gros fichiers (GitHub refuse les fichiers de plus de 100 Mo). Le premier envoi d'un gros coffre est long (par lots d'environ 200 Mo).",
     });
     new Setting(containerEl)
       .setName("Sauvegarde activée")

@@ -1,0 +1,57 @@
+# Gitflow : publication. Quand une pull request release/X.Y.Z ou hotfix/X.Y.Z est fusionnée dans main :
+#  1. contrôle (version de la branche = manifest.json = package.json = versions.json), build complet et tests ;
+#  2. release GitHub X.Y.Z (tag sans « v », exigé par Obsidian ; pré-version si X.Y.Z-beta.N) avec main.js,
+#     manifest.json, styles.css (boutique d'Obsidian, BRAT) et les zips d'installation (scripts/package-release.mjs) ;
+#  3. suppression de la branche fusionnée, pull request de report main → develop.
+name: release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true && (startsWith(github.event.pull_request.head.ref, 'release/') || startsWith(github.event.pull_request.head.ref, 'hotfix/'))
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Version
+        id: v
+        run: |
+          VERSION="${BRANCH#*/}"
+          node scripts/check-version.mjs "$VERSION"
+          if gh release view "$VERSION" >/dev/null 2>&1; then echo "La release $VERSION existe déjà." >&2; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - run: npm run build
+      - name: Fichiers de la release
+        run: node scripts/package-release.mjs
+      - name: Release ${{ steps.v.outputs.version }}
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          PRE=""; case "$VERSION" in *-*) PRE="--prerelease";; esac
+          gh release create "$VERSION" --target "$SHA" --title "$VERSION" --generate-notes $PRE release/*
+      - name: Branche fusionnée supprimée, report dans develop
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          git push origin --delete "$BRANCH" || true
+          gh pr create --base develop --head main --title "Report de la version $VERSION dans develop" \
+            --body "Report automatique de \`main\` (release $VERSION) dans \`develop\` : à fusionner pour que develop contienne le numéro de version et les corrections de la release." \
+            || echo "Rien à reporter dans develop."

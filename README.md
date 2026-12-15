@@ -37,17 +37,26 @@ Requires the **Claudian** and **Templater** plugins.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
   "open case only" eye toggle, collapsed note properties (Alt+P), pause switch.
 
-## Installation (development)
+## Installation
+
+The plugin is **desktop only** (Windows, macOS, Linux): it uses Node.js features of the Obsidian desktop app.
+
+- **Obsidian community plugins** (once published): Settings → Community plugins → Browse → *e-actes.app*. The
+  anonymisation sandbox needs its native engine, which the store does not install (see the zip below).
+- **Manual install (zip)**: download from the [latest release](https://github.com/eflorent2020/e-actes-obsidian-plugin/releases/latest)
+  the zip for your system — `e-actes-X.Y.Z-windows.zip`, `-macos-arm64`, `-macos-x64`, `-linux-x64`,
+  `-linux-arm64` (with the anonymisation engine) or `e-actes-X.Y.Z.zip` (without) — and unzip it into
+  `<vault>/.obsidian/plugins/` (it contains an `e-actes/` folder). Then enable **e-actes.app** in Settings →
+  Community plugins.
+- **Development**:
 
 ```bash
 cd <vault>/.obsidian/plugins
-git clone git@github.com:eflorent2020/fallkasten.git e-actes
+git clone git@github.com:eflorent2020/e-actes-obsidian-plugin.git e-actes
 cd e-actes
 npm install
 npm run build        # type check + tests + main.js
 ```
-
-Then enable **e-actes.app** in Obsidian (Settings → Community plugins).
 
 `main.js` is a build output and is not committed: run `npm run build` after every clone or pull.
 
@@ -60,15 +69,49 @@ Then enable **e-actes.app** in Obsidian (Settings → Community plugins).
 | `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
 | `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
 | `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
+| `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
+| `npm run version-bump -- patch\|minor\|major\|beta` | bumps the version in those files (used by the `release-start` workflow) |
+| `npm run package-release` | builds the release files into `release/` (plugin files and installation zips) |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 
-GitHub Actions (`.github/workflows/build.yml`) runs `npm run build` on every push and pull request.
+## Branches and releases (git flow)
+
+- `main`: released code only, one tag per version (`X.Y.Z`, no `v` prefix as Obsidian requires); `develop`:
+  next version; `feature/*` from and into `develop`; `release/X.Y.Z` and `hotfix/X.Y.Z` into `main`.
+- **CI** (`.github/workflows/ci.yml`): `npm run build` and version checks on every push and pull request; the
+  built plugin is attached to pull requests.
+- **Start a release**: Actions → *release-start* → Run workflow (type `release` from `develop` or `hotfix` from
+  `main`; bump `patch`, `minor`, `major` or `beta`). It creates the branch, bumps the version and opens the pull
+  request to `main`.
+- **Publish**: merging that pull request runs *release* (`.github/workflows/release.yml`): tag, GitHub release
+  (`main.js`, `manifest.json`, `styles.css` for the Obsidian store and BRAT, plus the installation zips; a
+  `-beta.N` version is a pre-release), and a pull request merging `main` back into `develop`.
 
 ## Documentation (French)
 
 - [`GUIDE_UTILISATEUR.md`](GUIDE_UTILISATEUR.md) – day-to-day use
 - [`DESIGN.md`](DESIGN.md) – data flow, code organisation and maintenance rules
 - [`src/schema.ts`](src/schema.ts) – note property schema (executable reference)
+
+## Disclosures
+
+As required by the Obsidian developer policies:
+
+- **Network use** — only when the corresponding feature is configured or used: Légifrance and Judilibre public APIs
+  through PISTE (`piste.gouv.fr`, legal references only, never case content); the OCR service `ocr.e-actes.app`
+  (an API key is required; documents are sent only when the user runs OCR); the user's own IMAP/SMTP mail server;
+  the user's own git server for the vault backup (the whole vault is pushed there: use a private, trusted server).
+- **Local server** — an MCP server for the Claudian assistant listens on `127.0.0.1` only, protected by a token.
+- **Files outside the vault** — Outlook integration (Windows) runs PowerShell scripts shipped with the plugin;
+  Word/PDF export may call LibreOffice or Word if installed; temporary files are written to the system temp folder.
+- **Other plugins** — requires Claudian and Templater; writes `.mcp.json`, `.claude/` settings and `AGENTS.md`
+  in the vault for the assistant.
+- **No telemetry, no ads.** Settings, including passwords and API keys, are stored in the plugin's `data.json`.
+
+## License
+
+[GPL-3.0](LICENSE). The anonymisation engine [`@stll/anonymize`](https://github.com/stella/anonymize) included in
+the platform zips is Apache-2.0; [isomorphic-git](https://isomorphic-git.org) (bundled) is MIT.
 
 ## Confidentiality
 

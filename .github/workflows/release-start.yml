@@ -1,0 +1,64 @@
+# Gitflow : démarre une release (depuis develop) ou un hotfix (depuis main). Lancé à la main : Actions →
+# release-start → Run workflow. Crée la branche release/X.Y.Z (ou hotfix/X.Y.Z), y monte la version
+# (package.json, manifest.json, versions.json : scripts/version-bump.mjs), lance la CI dessus et ouvre la pull
+# request vers main. La fusion de cette pull request publie la release (workflow release).
+name: release-start
+
+on:
+  workflow_dispatch:
+    inputs:
+      type:
+        description: "release (depuis develop) ou hotfix (correction urgente, depuis main)"
+        type: choice
+        options: [release, hotfix]
+        default: release
+      bump:
+        description: "Montée de version : patch, minor, major, beta (pré-version X.Y.Z-beta.N)"
+        type: choice
+        options: [minor, patch, major, beta]
+        default: minor
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.type == 'hotfix' && 'main' || 'develop' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Nouvelle version
+        id: v
+        run: echo "version=$(node scripts/version-bump.mjs '${{ inputs.bump }}')" >> "$GITHUB_OUTPUT"
+      - name: Branche ${{ inputs.type }}/${{ steps.v.outputs.version }}
+        env:
+          BRANCH: ${{ inputs.type }}/${{ steps.v.outputs.version }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          node scripts/check-version.mjs "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "Version $VERSION"
+          git push -u origin "$BRANCH"
+      - name: CI de la branche et pull request vers main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.type }}/${{ steps.v.outputs.version }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh pr create --base main --head "$BRANCH" --title "Version $VERSION" --body "$(cat <<EOF
+          ${{ inputs.type == 'hotfix' && 'Hotfix' || 'Release' }} **$VERSION**.
+
+          - Corrections de dernière minute : sur la branche \`$BRANCH\` (pas de nouvelle fonction).
+          - Fusionner cette pull request publie la release $VERSION (tag \`$VERSION\`, fichiers pour la boutique d'Obsidian et zips d'installation), puis ouvre le report de \`main\` dans \`develop\`.
+          - Notes de version : générées à partir des pull requests fusionnées (étiquettes : nouveauté, correction, documentation).
+          EOF
+          )"

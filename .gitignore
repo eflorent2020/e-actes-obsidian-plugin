@@ -28,3 +28,6 @@ bin/
 Thumbs.db
 # ancien AGENTS.md du coffre remplacé par celui de l'éditeur (src/vault-init/agents.ts)
 AGENTS.precedent.md
+
+# fichiers de release construits par scripts/package-release.mjs
+release/

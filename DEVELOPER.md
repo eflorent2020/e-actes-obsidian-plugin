@@ -19,3 +19,16 @@ adapter. Code de sortie : 0 = tout est présent, 1 = au moins un élément absen
 Limite : il détecte qu'un nom a **disparu**, pas qu'il a changé de comportement ; le diagnostic au démarrage teste,
 lui, la version réellement lancée. Aucune donnée du coffre n'est envoyée (`--latest` et `--version` ne font que
 télécharger l'archive publique d'Obsidian).
+
+## Publier une version (gitflow)
+
+1. Les fonctions sont développées sur `feature/<nom>` (depuis `develop`) et fusionnées dans `develop` par pull request.
+2. Actions → **release-start** → Run workflow : type `release` (depuis `develop`) ou `hotfix` (depuis `main`),
+   montée `minor`, `patch`, `major` ou `beta`. Le workflow crée `release/X.Y.Z`, monte la version
+   (`scripts/version-bump.mjs`), lance la CI et ouvre la pull request vers `main`.
+3. Corrections de dernière minute : sur la branche `release/X.Y.Z`. Étiqueter les pull requests (`nouveauté`,
+   `correction`, `documentation`) : les notes de version en dépendent (`.github/release.yml`).
+4. Fusionner la pull request : le workflow **release** publie la release `X.Y.Z` (fichiers pour la boutique et zips
+   `scripts/package-release.mjs`) et ouvre le report `main` → `develop`, à fusionner.
+
+En local : `npm run check-version`, `npm run version-bump -- beta`, `npm run package-release` (après `npm run build`).

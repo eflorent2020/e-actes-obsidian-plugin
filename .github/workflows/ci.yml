@@ -1,0 +1,36 @@
+# Intégration continue : à chaque push et pull request (toutes branches du gitflow), et sur demande
+# (workflow_dispatch : lancé par release-start pour la branche de release, car un push fait avec GITHUB_TOKEN ne
+# déclenche pas les workflows). Même commande qu'en local : npm run build (TypeScript, docs, tests, main.js).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Versions cohérentes (package.json, manifest.json, versions.json)
+        run: node scripts/check-version.mjs
+      - run: npm run build
+      # pull request : le plugin construit, à essayer avant la fusion (Actions → ce run → Artifacts)
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e-actes-${{ github.event.pull_request.number }}
+          path: |
+            main.js
+            manifest.json
+            styles.css
+          retention-days: 14

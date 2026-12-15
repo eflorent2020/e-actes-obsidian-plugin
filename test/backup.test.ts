@@ -30,24 +30,23 @@ test("sauvegarde : lots d'au plus N octets, un gros fichier seul dans son lot", 
   assert.deepEqual(planBatches([], 100), []);
 });
 
-test("sauvegarde : git init + .gitignore, secrets et fichiers techniques exclus, lots committés", async () => {
+test("sauvegarde : git init + .gitignore, .obsidian exclu, lots committés", async () => {
   const dir = vault();
   try {
     assert.equal(await ensureRepo(fs, dir, "main"), true);
     assert.equal(fs.readFileSync(path.join(dir, ".gitignore"), "utf8"), DEFAULT_GITIGNORE);
     assert.equal(await ensureRepo(fs, dir, "main"), false, "déjà créé");
     const changes = (await pendingChanges(fs, dir)).map((c) => c.path).sort();
-    assert.deepEqual(changes, [".gitignore", ".obsidian/plugins/e-actes/main.js", "10 Dossiers/2026-014 Dupont c. Dupont/Pièces/2018-01-25 Livret/scan.pdf", "10 Dossiers/2026-014 Dupont c. Dupont/_Dossier.md"]);
+    assert.deepEqual(changes, [".gitignore", "10 Dossiers/2026-014 Dupont c. Dupont/Pièces/2018-01-25 Livret/scan.pdf", "10 Dossiers/2026-014 Dupont c. Dupont/_Dossier.md"], ".obsidian exclu");
     const progress: string[] = [];
     const r = await save(fs, noHttp, dir, { branch: "main", author, message: "Ouverture 2026-12-15 09:00", remote: null, maxBytes: 2000, onProgress: (p) => progress.push(`${p.phase}:${p.batch}/${p.batches}`) });
-    // ordre des chemins : .gitignore + main.js | scan.pdf (3000 o, seul) | _Dossier.md
-    assert.deepEqual([r.changes, r.commits, r.pushed], [4, 3, false]);
+    // ordre des chemins : .gitignore | scan.pdf (3000 o, seul) | _Dossier.md
+    assert.deepEqual([r.changes, r.commits, r.pushed], [3, 3, false]);
     assert.ok(!progress.some((p) => p.startsWith("push")), "pas de dépôt distant : pas d'envoi");
     const log = await git.log({ fs, dir });
     assert.deepEqual(log.map((l) => l.commit.message.trim()), ["Ouverture 2026-12-15 09:00 (lot 3/3)", "Ouverture 2026-12-15 09:00 (lot 2/3)", "Ouverture 2026-12-15 09:00 (lot 1/3)"]);
     const files = await git.listFiles({ fs, dir, ref: "HEAD" });
-    assert.ok(!files.some((f) => f.endsWith("data.json")), "data.json (secrets) jamais committé");
-    assert.ok(!files.some((f) => f.includes("node_modules") || f.endsWith("workspace.json")));
+    assert.ok(!files.some((f) => f.startsWith(".obsidian/")), ".obsidian (configuration, plugins, data.json) jamais committé");
     assert.equal((await pendingChanges(fs, dir)).length, 0, "tout est sauvegardé");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -80,4 +79,23 @@ test("sauvegarde : messages d'échec du push", () => {
   assert.match(pushErrorMessage({ message: "remote: error: File big.pdf is 465.00 MB; this exceeds GitHub's file size limit" }), /100 Mo/);
   assert.match(pushErrorMessage({ message: "HTTP Error: 500", code: "HttpError", data: { statusCode: 500 } }), /HTTP 500/);
   assert.match(pushErrorMessage({ message: "ECONNREFUSED" }), /push impossible : ECONNREFUSED/);
+});
+
+test("sauvegarde : .gitignore modifié → fichiers suivis désormais ignorés retirés du dépôt, gardés sur le disque", async () => {
+  const dir = vault();
+  try {
+    await ensureRepo(fs, dir, "main");
+    fs.writeFileSync(path.join(dir, ".gitignore"), ".obsidian/plugins/*/data.json\n"); // ancienne version : .obsidian suivi
+    await save(fs, noHttp, dir, { branch: "main", author, message: "Ouverture", remote: null });
+    assert.ok((await git.listFiles({ fs, dir, ref: "HEAD" })).some((f) => f.startsWith(".obsidian/")), "suivi avant");
+    fs.writeFileSync(path.join(dir, ".gitignore"), DEFAULT_GITIGNORE);
+    const changes = await pendingChanges(fs, dir);
+    assert.ok(changes.some((c) => c.removed && c.path === ".obsidian/plugins/e-actes/main.js"));
+    await save(fs, noHttp, dir, { branch: "main", author, message: "Fermeture", remote: null });
+    assert.ok(!(await git.listFiles({ fs, dir, ref: "HEAD" })).some((f) => f.startsWith(".obsidian/")), "retiré du dépôt");
+    assert.ok(fs.existsSync(path.join(dir, ".obsidian/plugins/e-actes/main.js")), "toujours sur le disque");
+    assert.equal((await pendingChanges(fs, dir)).length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

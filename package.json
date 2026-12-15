@@ -10,9 +10,12 @@
     "test": "node scripts/run-tests.mjs",
     "check-docs": "node scripts/check-doc-refs.mjs",
     "smoke-export": "node scripts/smoke-export.mjs",
-    "smoke-piste": "node scripts/smoke-piste.mjs"
+    "smoke-piste": "node scripts/smoke-piste.mjs",
+    "check-version": "node scripts/check-version.mjs",
+    "version-bump": "node scripts/version-bump.mjs",
+    "package-release": "node scripts/package-release.mjs"
   },
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-only",
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.9.0",
@@ -34,5 +37,10 @@
     "jszip": "^3.10.1",
     "mailparser": "^3.15.4",
     "nodemailer": "^10.6.6"
+  },
+  "author": "Emmanuel Florent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eflorent2020/e-actes-obsidian-plugin.git"
   }
 }
