@@ -58,7 +58,7 @@ jobs:
           ${{ inputs.type == 'hotfix' && 'Hotfix' || 'Release' }} **$VERSION**.
 
           - Corrections de dernière minute : sur la branche \`$BRANCH\` (pas de nouvelle fonction).
-          - Fusionner cette pull request publie la release $VERSION (tag \`$VERSION\`, fichiers pour la boutique d'Obsidian et zips d'installation), puis ouvre le report de \`main\` dans \`develop\`.
+          - Fusionner cette pull request publie la release $VERSION (tag \`$VERSION\`, fichiers pour la boutique d'Obsidian et zip d'installation), puis ouvre le report de \`main\` dans \`develop\`.
           - Notes de version : générées à partir des pull requests fusionnées (étiquettes : nouveauté, correction, documentation).
           EOF
           )"

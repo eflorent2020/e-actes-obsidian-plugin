@@ -178,7 +178,6 @@ async function writeNote(app: App, path: string, content: string): Promise<strin
   return p;
 }
 
-const pluginDir = (plugin: EActesPlugin) => absPath(plugin.app, plugin.manifest.dir ?? "");
 
 function password(plugin: EActesPlugin): string | null {
   const pw = plugin.settings.anonymisationPassword;
@@ -221,7 +220,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder, skipD
   }
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
   try {
-    const pipeline = await stellaPipeline(pluginDir(plugin), ANON_LANGUAGE);
+    const pipeline = await stellaPipeline(ANON_LANGUAGE);
     const texts = await Promise.all(files.map((f) => app.vault.read(f)));
     const rels = files.map((f) => f.path.slice(folder.path.length + 1));
     // fiches des personnes liées : copiées aussi (contexte), jamais restituées
@@ -342,7 +341,7 @@ async function openCopy(plugin: EActesPlugin, target: TAbstractFile, notice: Not
   } catch {
     throw new Error("mot de passe incorrect (réglages du plugin, section « Anonymisation »).");
   }
-  const pipeline = await stellaPipeline(pluginDir(plugin), manifest.langue || ANON_LANGUAGE);
+  const pipeline = await stellaPipeline(manifest.langue || ANON_LANGUAGE);
   const session = pipeline.restoreEncryptedRedactionSession({
     archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
     key: keys.session,
