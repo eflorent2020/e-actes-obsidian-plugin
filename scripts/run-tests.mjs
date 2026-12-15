@@ -5,6 +5,7 @@
  * les modèles .base / .md sont lus comme texte, comme pour main.js), puis exécuté par le lanceur de tests de Node.
  */
 import esbuild from "esbuild";
+import { stellaWasm } from "./esbuild-stella-wasm.mjs";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -24,7 +25,8 @@ await esbuild.build({
   target: "node18",
   outdir: out,
   alias: { obsidian: path.join(testDir, "obsidian-stub.ts") },
-  loader: { ".base": "text", ".md": "text" },
+  loader: { ".base": "text", ".md": "text", ".wasm": "binary" },
+  plugins: [stellaWasm], // moteur d'anonymisation intégré, comme main.js
   logLevel: "error",
 });
 

@@ -559,10 +559,10 @@ dans `15 Bac à sable`.
   copie part dans la corbeille définie dans les réglages d'Obsidian (récupérable) ; le dossier d'origine n'est pas
   touché. La fenêtre signale les notes modifiées ou ajoutées dans la copie qui n'ont pas encore été dé-anonymisées
   (elles seraient perdues).
-- **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize`) et peut laisser passer un nom
+- **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize-wasm`) et peut laisser passer un nom
   rare écrit autrement : relire la copie avant de la partager. La restauration est exacte (casse comprise).
-- **Installation** : le moteur est dans `node_modules` du dossier du plugin (`npm install`), sur ordinateur
-  seulement (Windows x64, macOS, Linux x64/arm64).
+- **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,
+  Linux). Le premier usage après le démarrage d'Obsidian prend environ une seconde (chargement du moteur).
 
 ## Accès à Légifrance et Judilibre (API PISTE)
 

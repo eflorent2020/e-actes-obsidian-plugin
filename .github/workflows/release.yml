@@ -1,7 +1,7 @@
 # Gitflow : publication. Quand une pull request release/X.Y.Z ou hotfix/X.Y.Z est fusionnée dans main :
 #  1. contrôle (version de la branche = manifest.json = package.json = versions.json), build complet et tests ;
 #  2. release GitHub X.Y.Z (tag sans « v », exigé par Obsidian ; pré-version si X.Y.Z-beta.N) avec main.js,
-#     manifest.json, styles.css (boutique d'Obsidian, BRAT) et les zips d'installation (scripts/package-release.mjs) ;
+#     manifest.json, styles.css (boutique d'Obsidian, BRAT) et le zip d'installation (scripts/package-release.mjs) ;
 #  3. suppression de la branche fusionnée, pull request de report main → develop.
 name: release
 

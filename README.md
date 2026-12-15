@@ -41,13 +41,15 @@ Requires the **Claudian** and **Templater** plugins.
 
 The plugin is **desktop only** (Windows, macOS, Linux): it uses Node.js features of the Obsidian desktop app.
 
-- **Obsidian community plugins** (once published): Settings → Community plugins → Browse → *e-actes.app*. The
-  anonymisation sandbox needs its native engine, which the store does not install (see the zip below).
-- **Manual install (zip)**: download from the [latest release](https://github.com/eflorent2020/e-actes-obsidian-plugin/releases/latest)
-  the zip for your system — `e-actes-X.Y.Z-windows.zip`, `-macos-arm64`, `-macos-x64`, `-linux-x64`,
-  `-linux-arm64` (with the anonymisation engine) or `e-actes-X.Y.Z.zip` (without) — and unzip it into
+- **Obsidian community plugins** (once published): Settings → Community plugins → Browse → *e-actes.app*.
+- **Manual install (zip)**: download `e-actes-X.Y.Z.zip` from the
+  [latest release](https://github.com/eflorent2020/e-actes-obsidian-plugin/releases/latest) and unzip it into
   `<vault>/.obsidian/plugins/` (it contains an `e-actes/` folder). Then enable **e-actes.app** in Settings →
   Community plugins.
+
+Everything is in `main.js`, including the anonymisation engine (WebAssembly build of
+[stella](https://github.com/stella/anonymize) and its dictionaries): nothing else to install, the same plugin on
+every system.
 - **Development**:
 
 ```bash
@@ -71,7 +73,8 @@ npm run build        # type check + tests + main.js
 | `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
 | `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
 | `npm run version-bump -- patch\|minor\|major\|beta` | bumps the version in those files (used by the `release-start` workflow) |
-| `npm run package-release` | builds the release files into `release/` (plugin files and installation zips) |
+| `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
+| `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 
 ## Branches and releases (git flow)
@@ -84,7 +87,7 @@ npm run build        # type check + tests + main.js
   `main`; bump `patch`, `minor`, `major` or `beta`). It creates the branch, bumps the version and opens the pull
   request to `main`.
 - **Publish**: merging that pull request runs *release* (`.github/workflows/release.yml`): tag, GitHub release
-  (`main.js`, `manifest.json`, `styles.css` for the Obsidian store and BRAT, plus the installation zips; a
+  (`main.js`, `manifest.json`, `styles.css` for the Obsidian store and BRAT, plus the installation zip; a
   `-beta.N` version is a pre-release), and a pull request merging `main` back into `develop`.
 
 ## Documentation (French)
@@ -110,8 +113,11 @@ As required by the Obsidian developer policies:
 
 ## License
 
-[GPL-3.0](LICENSE). The anonymisation engine [`@stll/anonymize`](https://github.com/stella/anonymize) included in
-the platform zips is Apache-2.0; [isomorphic-git](https://isomorphic-git.org) (bundled) is MIT.
+[GPL-3.0](LICENSE). Bundled third-party packages and data keep their own licenses — notably the anonymisation
+engine [`@stll/anonymize-wasm`](https://github.com/stella/anonymize) (Apache-2.0), whose dictionaries include
+GeoNames (CC BY 4.0) and Office for National Statistics (OGL v3) data, and [isomorphic-git](https://isomorphic-git.org)
+(MIT): see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (regenerated with `npm run notices`, also shipped in
+the release zip).
 
 ## Confidentiality
 

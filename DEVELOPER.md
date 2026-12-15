@@ -28,7 +28,7 @@ télécharger l'archive publique d'Obsidian).
    (`scripts/version-bump.mjs`), lance la CI et ouvre la pull request vers `main`.
 3. Corrections de dernière minute : sur la branche `release/X.Y.Z`. Étiqueter les pull requests (`nouveauté`,
    `correction`, `documentation`) : les notes de version en dépendent (`.github/release.yml`).
-4. Fusionner la pull request : le workflow **release** publie la release `X.Y.Z` (fichiers pour la boutique et zips
+4. Fusionner la pull request : le workflow **release** publie la release `X.Y.Z` (fichiers pour la boutique et zip
    `scripts/package-release.mjs`) et ouvre le report `main` → `develop`, à fusionner.
 
 En local : `npm run check-version`, `npm run version-bump -- beta`, `npm run package-release` (après `npm run build`).

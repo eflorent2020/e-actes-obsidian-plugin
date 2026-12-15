@@ -217,8 +217,9 @@ src/
   export/              export des actes en Word / PDF (modèle Word du cabinet)
   dossier.ts, procedure.ts, pieces.ts, bordereau.ts, modeles.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
   anonymisation/       bac à sable : index.ts (clic droit Anonymiser / Dé-anonymiser), redactor.ts (session stella,
-                       noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (chargement de
-                       @stll/anonymize depuis node_modules, non empaqueté)
+                       noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
+                       @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
+                       scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
   references/          vérification des références juridiques d'un acte ou d'une pièce, SEULEMENT dans une copie du
