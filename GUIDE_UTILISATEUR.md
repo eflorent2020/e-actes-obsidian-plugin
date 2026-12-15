@@ -702,11 +702,15 @@ et une « application » PISTE, dont les identifiants se reportent dans les rég
 ⚠ Ces identifiants sont enregistrés **en clair** dans `data.json` (dossier du plugin) : ne pas partager ce fichier.
 En cas de fuite, régénérer le secret depuis la page de l'application sur PISTE et le reporter dans les réglages.
 
-### Vérifier les références d'un acte ou d'une pièce (bac à sable)
+### Vérifier les références d'une note, d'un acte ou d'une pièce
 
-La vérification se fait **uniquement dans une copie anonymisée** du bac à sable (voir « Bac à sable : anonymiser un
+**Notes d'un dossier** : clic droit sur une note du dossier `Notes/` d'un dossier de `10 Dossiers` (ou Ctrl+P sur la
+note ouverte) → **« Vérifier les références juridiques … »**. Le rapport est créé dans le même dossier `Notes/` ; date
+de référence : propriété `date` de la note, sinon la date en tête de son nom.
+
+**Actes et pièces** : la vérification se fait **uniquement dans une copie anonymisée** du bac à sable (voir « Bac à sable : anonymiser un
 dossier ») : clic droit sur le dossier d'affaire → « Anonymiser », puis, dans la copie de `15 Bac à sable/`, clic droit
-sur un **acte** ou une **pièce** (son dossier ou un fichier qu'il contient) → **« Vérifier les références juridiques
+sur un **acte**, une **pièce** (son dossier ou un fichier qu'il contient) ou une note de `Notes/` → **« Vérifier les références juridiques
 … »** (aussi Ctrl+P → « Vérifier les références juridiques de la note… »). Pour une pièce, c'est le texte reconnu par
 l'OCR (note `_Piece.md`) qui est lu : numériser la pièce d'abord.
 

@@ -107,7 +107,7 @@ test("vérification (bac à sable) : acte ou pièce désigné par son dossier ou
   assert.equal(verifyTarget("Procédures/2026-02-20 Divorce - JAF Lyon/Actes/2026-03-12 Conclusions n°1 (nous)/Bordereau des pièces.md")?.note, "Procédures/2026-02-20 Divorce - JAF Lyon/Actes/2026-03-12 Conclusions n°1 (nous)/_Acte.md");
   assert.deepEqual(verifyTarget("Pièces/2024-05-02 Jugement (adverse)/_Piece.md"), { kind: "piece", note: "Pièces/2024-05-02 Jugement (adverse)/_Piece.md", name: "2024-05-02 Jugement (adverse)" });
   assert.equal(verifyTarget("Actes"), null, "le dossier Actes/ lui-même");
-  assert.equal(verifyTarget("Notes/2026-01-20 Rendez-vous.md"), null, "une note : non");
+  assert.equal(verifyTarget("Notes/2026-01-20 Rendez-vous.md")?.kind, "note", "une note de Notes/ : oui (2026-12-15)");
   assert.equal(verifyTarget("_Dossier.md"), null);
 });
 
@@ -116,4 +116,14 @@ test("vérification (bac à sable) : date de référence — date de l'acte, dat
   assert.deepEqual(referenceDate({ date_document: "2024-05-02T00:00" }, "piece"), { date: "2024-05-02", origin: "date de la pièce" });
   assert.equal(referenceDate({ date: "" }, "acte"), null);
   assert.equal(referenceDate(undefined, "piece"), null);
+});
+
+test("références : note du sous-dossier Notes (date de la note : propriété, sinon en tête du nom)", () => {
+  assert.deepEqual(verifyTarget("Notes/2026-12-10 Recherche prestation compensatoire.md"), { kind: "note", note: "Notes/2026-12-10 Recherche prestation compensatoire.md", name: "2026-12-10 Recherche prestation compensatoire" });
+  assert.equal(verifyTarget("Notes"), null, "le dossier Notes lui-même");
+  assert.equal(verifyTarget("Notes/scan.pdf"), null, "pas une note Markdown");
+  assert.equal(verifyTarget("Pièces/2024-05-02 Jugement/Notes/x.md")?.kind, "note", "le dernier niveau fait foi");
+  assert.deepEqual(referenceDate({}, "note", "2026-12-10 Recherche"), { date: "2026-12-10", origin: "date de la note" });
+  assert.deepEqual(referenceDate({ date: "2026-01-05" }, "note", "2026-12-10 Recherche"), { date: "2026-01-05", origin: "date de la note" });
+  assert.equal(referenceDate({}, "note", "Recherche"), null);
 });

@@ -4,7 +4,8 @@ import { createUniqueFile, sanitizeFileName } from "../agenda";
 import { todayISO } from "../dates";
 import { renderFrontmatter } from "../schema";
 import { anonRootOf } from "../anonymisation";
-import { VerifyTarget, referenceDate, verifyTarget } from "./target";
+import { TARGET_LABELS, VerifyTarget, referenceDate, verifyTarget } from "./target";
+import { caseOfPath } from "../agenda";
 import type { Tool } from "../mcp/protocol";
 import { tool } from "../mcp/tools";
 import { Reference, extractReferences } from "./parse";
@@ -13,8 +14,9 @@ import { cited, renderReport, summary } from "./report";
 import { ficheLinkFor } from "../jurisprudence";
 
 /**
- * Vérification des références juridiques d'un ACTE ou d'une PIÈCE, SEULEMENT dans une copie anonymisée du bac à sable
- * (15 Bac à sable/) : repérage local (parse.ts), contrôle Légifrance / Judilibre (verify.ts), rapport dans une
+ * Vérification des références juridiques d'un ACTE ou d'une PIÈCE d'une copie anonymisée du bac à sable
+ * (15 Bac à sable/), ou d'une NOTE du sous-dossier Notes/ (d'une copie, ou d'un dossier de 10 Dossiers : les notes
+ * sont aussi ouvertes à Claudian ; actes et pièces des dossiers restent réservés au bac à sable) : repérage local (parse.ts), contrôle Légifrance / Judilibre (verify.ts), rapport dans une
  * NOUVELLE note « Notes/AAAA-MM-JJ Vérification des références - <acte ou pièce>.md » DE LA COPIE (report.ts), qui
  * revient dans le dossier avec « Dé-anonymiser » comme toute note ajoutée. La note vérifiée n'est jamais modifiée.
  * Accès : clic droit sur l'acte ou la pièce (ou un fichier de son dossier), commande, outil MCP verifier_references.
@@ -23,23 +25,31 @@ import { ficheLinkFor } from "../jurisprudence";
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Message quand la vérification est demandée hors du bac à sable. */
-export const SANDBOX_ONLY = "La vérification des références se fait sur un acte ou une pièce d'une copie anonymisée (15 Bac à sable) : clic droit sur le dossier d'affaire → « Anonymiser », puis dans la copie.";
+export const SANDBOX_ONLY = "La vérification des références se fait sur une note du sous-dossier Notes d'un dossier, ou sur un acte ou une pièce d'une copie anonymisée (15 Bac à sable) : clic droit sur le dossier d'affaire → « Anonymiser », puis dans la copie.";
 
 interface Located {
   file: TFile;
+  /** Racine de la copie anonymisée, ou dossier d'affaire (note de Notes/ d'un dossier de 10 Dossiers). */
   root: TFolder;
   target: VerifyTarget;
+  /** Dans une copie du bac à sable. */
+  sandbox: boolean;
 }
 
 /** Acte ou pièce d'une copie anonymisée désigné par `path`, avec sa note ; null ailleurs (et hors du bac à sable). */
 function locate(plugin: EActesPlugin, path: string): Located | null {
   const { app, settings: s } = plugin;
   const f = app.vault.getAbstractFileByPath(normalizePath(path));
-  const root = f ? anonRootOf(app, s.sandboxFolder, f) : null;
-  if (!f || !root) return null;
-  const target = verifyTarget(f.path.slice(root.path.length + 1));
-  const note = target ? app.vault.getAbstractFileByPath(`${root.path}/${target.note}`) : null;
-  return target && note instanceof TFile ? { file: note, root, target } : null;
+  if (!f) return null;
+  const copy = anonRootOf(app, s.sandboxFolder, f);
+  // hors du bac à sable : seulement une note de Notes/ d'un dossier de 10 Dossiers
+  const caseFolder = copy ? null : caseOfPath(f.path, s);
+  const rootFile = copy ?? (caseFolder ? app.vault.getAbstractFileByPath(`${normalizePath(s.casesFolder)}/${caseFolder}`) : null);
+  if (!(rootFile instanceof TFolder)) return null;
+  const target = verifyTarget(f.path.slice(rootFile.path.length + 1));
+  if (!target || (!copy && target.kind !== "note")) return null;
+  const note = app.vault.getAbstractFileByPath(`${rootFile.path}/${target.note}`);
+  return note instanceof TFile ? { file: note, root: rootFile, target, sandbox: !!copy } : null;
 }
 
 /** Note à vérifier pour un clic sur `path` (acte ou pièce d'une copie du bac à sable), ou null. */
@@ -52,7 +62,7 @@ const bodyOf = (content: string) => content.replace(/^---\r?\n[\s\S]*?\r?\n---\r
 
 /** Date de référence : date de l'acte ou de la pièce, sinon aujourd'hui. */
 function defaultDate(app: App, l: Located): { date: string; origin: string } {
-  return referenceDate(app.metadataCache.getFileCache(l.file)?.frontmatter, l.target.kind) ?? { date: todayISO(), origin: "date du jour" };
+  return referenceDate(app.metadataCache.getFileCache(l.file)?.frontmatter, l.target.kind, l.target.name) ?? { date: todayISO(), origin: "date du jour" };
 }
 
 const nowLabel = () => {
@@ -71,7 +81,7 @@ async function run(plugin: EActesPlugin, l: Located, refs: Reference[], date: st
   const verdicts = await verifyReferences(plugin.droitMcp.client, refs, { date, onProgress });
   // lien relatif à la copie : reste valable quand le rapport revient dans le dossier (« Dé-anonymiser »)
   const rel = l.target.note.replace(/\.md$/, "");
-  const what = l.target.kind === "acte" ? "Acte" : "Pièce";
+  const what = TARGET_LABELS[l.target.kind].titre;
   const report = renderReport(verdicts, { source: `${what} : [[${rel}|${l.target.name}]]`, date, dateOrigin: origin, checkedAt: nowLabel(), ficheLink: ficheLinkFor(plugin) });
   let note: TFile | null = null;
   if (createNote) {
@@ -81,7 +91,7 @@ async function run(plugin: EActesPlugin, l: Located, refs: Reference[], date: st
     const fm = renderFrontmatter("note", { dossier, date: todayISO(), participants: [], tags: ["verification-references"] });
     note = await createUniqueFile(plugin.app, normalizePath(`${l.root.path}/Notes`), title, `${fm}\n# ${title}\n\n${report}\n`);
   }
-  await plugin.log("info", "references", `vérification (bac à sable) : ${summary(verdicts)}`);
+  await plugin.log("info", "references", `vérification (${l.sandbox ? "bac à sable" : "note du dossier"}) : ${summary(verdicts)}`);
   return { report, summary: summary(verdicts), note };
 }
 
@@ -105,7 +115,7 @@ export class VerifyReferencesModal extends Modal {
     this.titleEl.setText(`Vérifier les références — ${this.located.target.name}`);
     this.refs = extractReferences(bodyOf(await this.app.vault.cachedRead(this.located.file)));
     if (!this.refs.length) {
-      el.createEl("p", { text: `Aucune référence reconnue dans ${this.located.target.kind === "acte" ? "cet acte" : "cette pièce (texte reconnu par l'OCR)"} : articles de codes, décisions citées avec leur numéro.` });
+      el.createEl("p", { text: `Aucune référence reconnue dans ${TARGET_LABELS[this.located.target.kind].ce} : articles de codes, décisions citées avec leur numéro.` });
       return;
     }
     const nArt = this.refs.filter((r) => r.kind === "article").length;
@@ -125,7 +135,7 @@ export class VerifyReferencesModal extends Modal {
       });
     el.createEl("p", {
       cls: "setting-item-description",
-      text: `Seules les références partent vers PISTE (Légifrance, Judilibre), jamais le texte. ${estimatedCalls(this.refs)} appel(s) au plus (moins si déjà en cache). Le rapport est créé dans Notes/ de la copie (il revient dans le dossier avec « Dé-anonymiser ») ; ${this.located.target.kind === "acte" ? "l'acte" : "la pièce"} n'est pas modifié${this.located.target.kind === "acte" ? "" : "e"}.`,
+      text: `Seules les références partent vers PISTE (Légifrance, Judilibre), jamais le texte. ${estimatedCalls(this.refs)} appel(s) au plus (moins si déjà en cache). ${this.located.sandbox ? "Le rapport est créé dans Notes/ de la copie (il revient dans le dossier avec « Dé-anonymiser »)" : "Le rapport est créé dans Notes/ du dossier"} ; ${TARGET_LABELS[this.located.target.kind].le} n'est pas ${TARGET_LABELS[this.located.target.kind].modifie}.`,
     });
     new Setting(el).addButton((b) => b.setButtonText("Vérifier et créer le rapport").setCta().onClick(() => void this.submit()));
   }
@@ -159,11 +169,11 @@ export function referenceTools(plugin: EActesPlugin): Tool[] {
     tool<{ chemin: string; date?: string; creer_note?: boolean }>(
       "verifier_references",
       "Vérifier les références d'une note",
-      "Vérifie toutes les références juridiques citées dans un ACTE ou une PIÈCE d'une copie anonymisée du bac à sable (15 Bac à sable/ ; ailleurs : refusé) : existence des articles de codes à la date de référence (Légifrance), existence des décisions et concordance chambre / date (Judilibre, Légifrance pour le Conseil d'État). Le texte n'est PAS envoyé à PISTE : seules les références repérées le sont. Renvoie le rapport (✅ ⚠️ ❌ ⏸️) ; creer_note=true l'enregistre aussi dans Notes/ de la copie.",
+      "Vérifie toutes les références juridiques citées dans une NOTE du sous-dossier Notes/ d'un dossier, ou dans un ACTE ou une PIÈCE d'une copie anonymisée du bac à sable (15 Bac à sable/ ; ailleurs : refusé) : existence des articles de codes à la date de référence (Légifrance), existence des décisions et concordance chambre / date (Judilibre, Légifrance pour le Conseil d'État). Le texte n'est PAS envoyé à PISTE : seules les références repérées le sont. Renvoie le rapport (✅ ⚠️ ❌ ⏸️) ; creer_note=true l'enregistre aussi dans Notes/ (de la copie, ou du dossier pour une note).",
       {
         chemin: { type: "string", required: true, description: "Chemin, dans le bac à sable, de l'acte ou de la pièce (son dossier ou sa note), ex. « 15 Bac à sable/2026-014 DUP_1 c. DUP_2 - anonymisé 2026-12-14 08h30/Actes/2026-03-12 Conclusions n°1 (nous)/_Acte.md »." },
         date: { type: "string", date: true, description: "Date de référence des textes (défaut : date de l'acte ou de la pièce, sinon aujourd'hui)." },
-        creer_note: { type: "boolean", description: "Enregistrer aussi le rapport dans Notes/ de la copie (défaut false)." },
+        creer_note: { type: "boolean", description: "Enregistrer aussi le rapport dans Notes/ (de la copie, ou du dossier) (défaut false)." },
       },
       async (a) => {
         const l = locate(plugin, a.chemin);
