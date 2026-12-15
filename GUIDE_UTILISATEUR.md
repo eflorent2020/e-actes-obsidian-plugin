@@ -132,7 +132,8 @@ La documentation fait office de catalogue, de Thesaurus.
   - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
     Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
     horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
-  - clic droit sur `50 Juridictions` (ou Ctrl+P) → **« Importer les juridictions d'un département »** : saisissez
+  - bouton **« Importer un département »** en haut de la vue des juridictions (à côté de « Nouvelle juridiction » ;
+    aussi Ctrl+P → « Importer les juridictions d'un département ») : saisissez
     `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux
     pour enfants, TA) et les cours d'appel de leur ressort sont proposées, cochées. Une fiche qui existe déjà (même
     nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.

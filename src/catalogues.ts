@@ -4,6 +4,7 @@ import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { FieldDef, NoteType, SCHEMA, renderFrontmatter } from "./schema";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, PEOPLE_FOLDERS } from "./annuaire";
+import { ImportDepartementModal } from "./juridictions/import";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
@@ -47,6 +48,8 @@ export interface CatalogueDef {
   title: string;
   /** Libellés des boutons et commandes. */
   newLabel: string;
+  /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
+  toolbarButtons?: { label: string; icon: string; run: (plugin: EActesPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
@@ -309,6 +312,7 @@ export const CATALOGUES: CatalogueDef[] = [
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
     // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
+    toolbarButtons: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
     linkedViews: [
       [PROCEDURES_LIEES, ["Dossiers"]],
       [AUDIENCES_A_VENIR, []],
