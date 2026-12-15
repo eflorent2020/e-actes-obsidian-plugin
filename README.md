@@ -98,9 +98,22 @@ Through the French government's [PISTE](https://piste.gouv.fr) APIs (free accoun
   (one docket number each: summary proceedings, merits, appeal, enforcement…), with their filings.
 - **Exhibits and exhibit lists** – exhibits belong to the case and have no number of their own; each filing's
   exhibit list numbers them, and a number is never reused once communicated.
-- **Deadlines and hearings** – one note per date, computed with French public holidays and the 641/642 rules
-  (dates are flagged *to be checked* until confirmed), reminders, dashboards (Obsidian Bases), `.ics` export and
-  sync to an Outlook calendar.
+- **Deadlines and hearings** – one note per date, computed from the firm's deadline catalogue with French public
+  holidays and the 641/642 rules (computed dates are flagged *to be checked* until the lawyer confirms them);
+  dashboards (Obsidian Bases) for the agenda, deadlines, hearings, overdue items and items in their alert period;
+  each case shows its next hearing, next deadline and oldest overdue deadline.
+- **Reminders (alarms)** – every deadline and hearing has its own reminders, in days before the date (defaults,
+  adjustable in the settings: deadlines the day before and on the day, hearings the day before). When a reminder is
+  due, a notice appears (click: open the note); an overdue deadline is reminded every day as *overdue*; many at once
+  are grouped in one notice that opens the dashboard. The status bar keeps a live count of overdue deadlines,
+  deadlines of the week and emails waiting to be sent; *Check reminders now* shows everything in its alert period.
+- **Calendar export** – `agenda.ics` (RFC 5545) is regenerated on every change, with active deadlines and hearings
+  (and those of the last 30 days) and **one alarm per reminder**: import or subscribe to it in any calendar app; its
+  location is a setting and may be outside the vault (for example a synced folder, to see the agenda on a phone).
+  With **Outlook** (Windows), deadlines and hearings also become appointments of a dedicated *e-actes.app*
+  calendar, created, updated and removed automatically while Outlook is open, with the note's next reminder
+  (9:00 on the day for an all-day deadline); other appointments are never touched. Dates are always changed in the
+  notes, never in the calendar.
 - **Correspondence** – with **Outlook** (Windows) or any **IMAP / SMTP** mail server: import of a mail folder into
   the vault (one folder per email, attachments included, duplicates detected by Message-ID), filing into cases with a
   suggested case, replies that keep the thread, and outgoing emails drafted in a note — with SMTP, the user sees the
@@ -128,7 +141,7 @@ Through the French government's [PISTE](https://piste.gouv.fr) APIs (free accoun
   template.
 - **Property checks** – every note is checked against a schema; problems are shown in a banner with one-click
   fixes.
-- **Vault setup** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
+- **Easy onboarding** – on first run, the system folders (`00 A classer` … `70 Archives`) and default dashboards are
   created if missing; nothing existing is ever modified.
 - **Interface tweaks** – case search and "new case" button in the file explorer, reverse-sorted case list,
   "open case only" eye toggle, collapsed note properties (command), pause switch.
