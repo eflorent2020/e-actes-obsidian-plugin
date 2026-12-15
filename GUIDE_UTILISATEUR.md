@@ -261,9 +261,9 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 
 | Action | Effet |
 |---|---|
-| **Alt+P** (commande « Replier / déplier les propriétés ») | Bascule l'état général : toutes les notes ouvertes se replient ou se déplient, et les notes ouvertes ensuite suivent le même état. L'état est conservé après redémarrage. |
+| Commande « Replier / déplier les propriétés » (Ctrl+P ; raccourci au choix, par exemple Alt+P : Paramètres → Raccourcis clavier) | Bascule l'état général : toutes les notes ouvertes se replient ou se déplient, et les notes ouvertes ensuite suivent le même état. L'état est conservé après redémarrage. |
 | Clic sur le titre « Propriétés » d'une note | Déplie (ou replie) cette note seulement, sans changer l'état général. En changeant de note, l'état général s'applique à nouveau. |
-| Paramètres → e-actes.app → Interface → « Propriétés repliées » | Même réglage que Alt+P. |
+| Paramètres → e-actes.app → Interface → « Propriétés repliées » | Même réglage que la commande. |
 
 À savoir :
 
@@ -271,7 +271,7 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 - **Mode source** : le YAML brut s'affiche comme du texte et n'est pas replié.
 - **Anomalies** : le bandeau orange du plugin (propriété manquante, lien cassé…) reste visible au-dessus de la
   note même quand les propriétés sont repliées.
-- **Plugin en pause** : rien n'est replié automatiquement ; Alt+P enregistre l'état, qui s'applique à la reprise.
+- **Plugin en pause** : rien n'est replié automatiquement ; la commande enregistre l'état, qui s'applique à la reprise.
 - Obsidian n'offre pas d'interface officielle pour ce repli : après une mise à jour d'Obsidian, les propriétés
   peuvent rester dépliées (rien ne plante). Le signaler pour adaptation.
 

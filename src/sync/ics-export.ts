@@ -33,7 +33,10 @@ export class IcsExport {
       } else {
         const p = normalizePath(target);
         if (p.includes("/")) await ensureFolder(this.plugin.app, p.slice(0, p.lastIndexOf("/")));
-        await this.plugin.app.vault.adapter.write(p, content);
+        const vault = this.plugin.app.vault;
+        const f = vault.getFileByPath(p);
+        if (f) await vault.modify(f, content); // fichier .ics, jamais ouvert dans l'éditeur
+        else await vault.create(p, content);
       }
       this.last = comparable;
       if (manual) new Notice(`Agenda exporté : ${target}`);

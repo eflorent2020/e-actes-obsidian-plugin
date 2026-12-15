@@ -8,8 +8,6 @@ import {
   actionLabel,
   dependencyState,
   installPlan,
-  latestReleaseApi,
-  manifestUrl,
   stateLabel,
   storeUri,
 } from "../src/dependencies";
@@ -52,11 +50,9 @@ test("libellés d'état et d'action (fenêtre et notices)", () => {
   assert.equal(stateLabel("missing"), "non installé");
   assert.equal(actionLabel("ready"), "aucune");
   assert.equal(actionLabel("disabled"), "activer");
-  assert.equal(actionLabel("missing"), "installer et activer");
+  assert.equal(actionLabel("missing"), "ouvrir sa page dans la boutique (installer et activer)", "pas d'installation par le plugin (Developer policies)");
 });
 
 test("URL : dernière release, manifeste du tag (pas HEAD), boutique", () => {
-  assert.equal(latestReleaseApi("YishenTu/claudian"), "https://api.github.com/repos/YishenTu/claudian/releases/latest");
-  assert.equal(manifestUrl("SilentVoid13/Templater", "2.9.1"), "https://raw.githubusercontent.com/SilentVoid13/Templater/2.9.1/manifest.json");
   assert.equal(storeUri("realclaudian"), "obsidian://show-plugin?id=realclaudian");
 });

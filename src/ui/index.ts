@@ -39,7 +39,7 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
  *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche ; Paramètres → onglet e-actes.app, Aide (?) → guide
  *   guide-modal.ts       guide utilisateur (GUIDE_UTILISATEUR.md) dans une fenêtre (bouton Aide ?)
- *   properties-fold.ts   propriétés repliées (Alt+P)
+ *   properties-fold.ts   propriétés repliées (commande)
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce
  *   acte-header.ts       en-tête des notes d'acte : export Word / PDF (src/export/) et « baguette » (src/modeles.ts)
  *   acte-folder-click.ts  clic sur un dossier d'acte : ouvre _Acte.md et déplie le dossier

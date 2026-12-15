@@ -123,7 +123,7 @@ export interface LcmSettings extends Arborescence {
   casesReverseSort: boolean;
   /** Bouton « œil » de l'explorateur : true = tous les dossiers de « 10 Dossiers », false = seulement le dossier ouvert (ui/case-view.ts). */
   showAllCases: boolean;
-  /** Propriétés repliées dans toutes les notes (commande « Replier / déplier les propriétés », Alt+P ; ui/properties-fold.ts). */
+  /** Propriétés repliées dans toutes les notes (commande « Replier / déplier les propriétés » ; ui/properties-fold.ts). */
   propertiesCollapsed: boolean;
   /** Synchroniser l'agenda dans un calendrier Outlook classique (voir outlook-calendar.ts). */
   outlookCalendarSync: boolean;

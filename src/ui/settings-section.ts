@@ -45,7 +45,7 @@ export function renderUiSettings(ui: UiControl, el: HTMLElement, save: () => Pro
   );
   toggle(
     "Propriétés repliées",
-    "Le bloc « Propriétés » en haut des notes est replié dans toutes les notes. Aussi par la commande « Replier / déplier les propriétés » (Alt+P par défaut, modifiable dans Raccourcis clavier). Un clic sur le titre « Propriétés » déplie une note sans changer ce réglage.",
+    "Le bloc « Propriétés » en haut des notes est replié dans toutes les notes. Aussi par la commande « Replier / déplier les propriétés » (raccourci à attribuer dans Paramètres → Raccourcis clavier, par exemple Alt+P). Un clic sur le titre « Propriétés » déplie une note sans changer ce réglage.",
     () => s.propertiesCollapsed,
     (v) => (s.propertiesCollapsed = v),
     () => ui.propertiesFold.apply(true)
