@@ -14,7 +14,7 @@
 | `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
 | `npm run smoke-piste` | live test of the PISTE APIs used by the MCP server (credentials from `data.json`): Judilibre search / decision / taxonomy (`-- --legifrance` adds Légifrance, `-- --record` saves raw responses to `test/fixtures/piste/` for the tests) |
 | `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
-| `npm run version-bump -- patch\|minor\|major\|beta` | bumps the version in those files (used by the `release-start` workflow) |
+| `npm run version-bump -- patch\|minor\|major\|beta\|current` | bumps the version in those files (used by the `release-start` workflow) |
 | `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
 | `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
@@ -40,7 +40,7 @@
    pull requests `nouveauté` (feature), `correction` (fix) or `documentation`: release notes are grouped by these
    labels (`.github/release.yml`).
 2. Actions → **release-start** → Run workflow: type `release` (from `develop`) or `hotfix` (from `main`), bump
-   `minor`, `patch`, `major` or `beta`. The workflow creates `release/X.Y.Z`, bumps the version
+   `minor`, `patch`, `major`, `beta` or `current` (release the version already declared). The workflow creates `release/X.Y.Z`, bumps the version
    (`scripts/version-bump.mjs`: `package.json`, `package-lock.json`, `manifest.json`, `versions.json`), runs the CI
    and opens the pull request to `main`.
 3. Last-minute fixes go on the `release/X.Y.Z` branch (no new features).
