@@ -17,6 +17,21 @@ reminders, calendar) up to date.
 
 Requires the **Claudian** and **Templater** plugins.
 
+## Your data stays yours
+
+> **No telemetry. No ads. No e-actes server, no account, no cloud.**
+
+- **Your files, on your disk** – every case is plain Markdown in your Obsidian vault: readable without the plugin,
+  without Obsidian, in twenty years. No database, no proprietary format, no lock-in.
+- **No telemetry, no tracking, no ads** – the plugin never reports anything about you, your cases or your usage.
+- **No server of ours** – the plugin runs entirely inside Obsidian on your computer. Nothing leaves it unless you
+  use a feature that needs it, and only to the service that feature names:
+  - your own mail server (IMAP / SMTP) or Outlook, your own git server for backups;
+  - Légifrance / Judilibre (PISTE): only legal references and legal questions, never case content;
+  - the OCR service `ocr.e-actes.app`: only the document you choose to digitise, when you ask for it.
+- **Professional secrecy by design** – anonymisation runs locally; by default the AI assistant only sees anonymised
+  copies; passwords and API keys stay in the plugin's settings file, which is never backed up or committed.
+
 ## Features
 
 ### 1. Built AI-first: everything is a note
