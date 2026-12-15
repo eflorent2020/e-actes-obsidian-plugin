@@ -114,6 +114,12 @@ Through the French government's [PISTE](https://piste.gouv.fr) APIs (free accoun
   calendar, created, updated and removed automatically while Outlook is open, with the note's next reminder
   (9:00 on the day for an all-day deadline); other appointments are never touched. Dates are always changed in the
   notes, never in the calendar.
+- **Files from the desktop** – the plugin creates an `A classer e-actes` folder on the user's desktop (Windows,
+  macOS, Linux; location and on/off in the settings). Files dropped there — scans, PDFs, photos, even in sub-folders
+  — are imported, each as an **exhibit to file** in `00 A classer` (note with document date, metadata and SHA-256
+  fingerprint), and **digitised** (OCR) — at the same time as the mail import, when `00 A classer` is opened. The
+  originals move to an `Importés` sub-folder: nothing is deleted or imported twice. Right-click → *File the exhibit
+  in a case* moves it to the case's exhibits.
 - **Correspondence** – with **Outlook** (Windows) or any **IMAP / SMTP** mail server: import of a mail folder into
   the vault (one folder per email, attachments included, duplicates detected by Message-ID), filing into cases with a
   suggested case, replies that keep the thread, and outgoing emails drafted in a note — with SMTP, the user sees the
@@ -188,7 +194,9 @@ As required by the Obsidian developer policies:
   (an API key is required; documents are sent only when the user runs OCR); the user's own IMAP/SMTP mail server;
   the user's own git server for the vault backup (the whole vault is pushed there: use a private, trusted server).
 - **Local server** — an MCP server for the Claudian assistant listens on `127.0.0.1` only, protected by a token.
-- **Files outside the vault** — Outlook integration (Windows) runs PowerShell scripts shipped with the plugin;
+- **Files outside the vault** — files dropped in the `A classer e-actes` folder on the user's desktop (or the folder
+  chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; Outlook
+  integration (Windows) runs PowerShell scripts shipped with the plugin;
   Word/PDF export may call LibreOffice or Word if installed; temporary files are written to the system temp folder.
 - **Other plugins** — requires Claudian and Templater; writes `.mcp.json`, `.claude/` settings and `AGENTS.md`
   in the vault for the assistant.

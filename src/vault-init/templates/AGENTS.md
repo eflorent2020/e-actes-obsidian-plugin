@@ -346,6 +346,8 @@ pieces_jointes: []             # renseigné par le plugin à la préparation de 
 
 ## Classement depuis 00 A classer
 
+`00 A classer/` reçoit aussi des **pièces à classer** : les fichiers déposés dans le dossier `A classer e-actes` du Bureau de l'utilisateur, importés par le plugin (un sous-dossier `AAAA-MM-JJ <nom>/` par fichier, avec `_Piece.md` de type `piece`, `dossier` vide, et le fichier ; texte reconnu par l'OCR dans la note). L'utilisateur les classe par clic droit → « Classer la pièce dans un dossier… » (sous-dossier déplacé dans `Pièces/` du dossier, `dossier` et `partie` posés). Si on te demande de classer à la main : déplace le sous-dossier tel quel dans `Pièces/` du dossier (renomme-le `AAAA-MM-JJ <Description>`, « (adverse) » à la fin pour une pièce adverse), renseigne `dossier` et `partie` ; en cas de doute sur le dossier, demande (règle 7).
+
 1. Identifie le dossier concerné (noms, numéro RG, avocat adverse), puis **la procédure** : le numéro RG désigne une procédure précise. En cas de doute sur le dossier ou la procédure, demande (règle 7).
 2. Renomme l'élément selon les conventions ci-dessus et range-le : un acte = un **dossier** `Actes/<acte>/` de sa procédure (`Procédures/<procédure>/Actes/`), ou du dossier s'il est hors procédure (_Acte.md + Bordereau des pièces.md + Correspondances.md + le fichier PDF), une pièce dans son propre dossier `Pièces/<pièce>/` du dossier (sans numéro).
 3. Pour la correspondance, crée son dossier dans `Correspondance/` avec la note `_Correspondance.md` (propriétés de la section « Correspondance » : `support`, `sens`, date de réception ou d'envoi, `de`, `a`, `objet`) et place-y l'original et les pièces jointes.

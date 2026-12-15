@@ -1,9 +1,11 @@
-import { normalizePath } from "obsidian";
+import { Platform, normalizePath } from "obsidian";
 import { importMails, mailImportAvailable } from "../import";
+import { importDesktopFiles } from "../desktop-inbox";
 import type { UiContext, UiFeature } from "./feature";
 
 /**
- * Clic sur le dossier « 00 A classer » dans l'explorateur : lance l'import des courriels de la messagerie choisie
+ * Clic sur le dossier « 00 A classer » dans l'explorateur : importe les fichiers du dossier du Bureau (src/desktop-inbox.ts)
+ * et lance l'import des courriels de la messagerie choisie
  * (Outlook ou IMAP, même action que le clic droit « Importer le dossier … »). Le dossier se déplie / replie comme
  * d'habitude ; la flèche de repli seule ne déclenche rien. Un import à la fois (garde d'importMails), et pas plus d'un
  * déclenchement toutes les COOLDOWN_MS (clics répétés). Inactif (pause) ou import indisponible : clic ordinaire.
@@ -38,10 +40,14 @@ export class InboxClick implements UiFeature {
     const title = target?.closest?.(".nav-files-container .nav-folder-title[data-path]");
     if (!(title instanceof HTMLElement)) return;
     const p = this.ctx.plugin;
-    if (!isInboxFolder(title.dataset.path, p.settings.inboxFolder) || !mailImportAvailable(p)) return;
+    const mails = mailImportAvailable(p);
+    const files = Platform.isDesktopApp && p.settings.desktopInboxEnabled;
+    if (!isInboxFolder(title.dataset.path, p.settings.inboxFolder) || (!mails && !files)) return;
     const now = Date.now();
     if (!cooldownOver(now, this.last)) return;
     this.last = now;
-    void importMails(p); // pas de preventDefault : le dossier se déplie / replie normalement
+    // pas de preventDefault : le dossier se déplie / replie normalement
+    if (mails) void importMails(p);
+    if (files) void importDesktopFiles(p); // fichiers du dossier du Bureau (src/desktop-inbox.ts)
   }
 }

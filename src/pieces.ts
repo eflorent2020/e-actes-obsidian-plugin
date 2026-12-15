@@ -4,7 +4,7 @@ import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
 import { todayISO } from "./dates";
-import { readFileMetadata } from "./metadata";
+import { FileMetadata, readFileMetadata } from "./metadata";
 import { appLocale } from "./locale";
 import { correspondanceDeLActe } from "./vues-liees";
 import { ACTES_DIR, ACTE_NOTE, PROCEDURES_DIR, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, acteLink, fileFormat, pieceName, renderFrontmatter } from "./schema";
@@ -90,6 +90,27 @@ export async function syncPieceFiles(plugin: EActesPlugin): Promise<void> {
  * Crée Pièces/<pièce>/ et sa note `_Piece.md`. Avec `file` : le fichier y est déplacé, ou COPIÉ si `copy` (pièce
  * jointe d'une correspondance : l'original reste dans le dossier de la correspondance). Renvoie la note de la pièce.
  */
+/**
+ * Propriétés d'une note de pièce. `caseFolder` null : pièce encore dans « 00 A classer » (lien `dossier` vide, posé au
+ * classement : src/desktop-inbox.ts).
+ */
+export function pieceFrontmatter(caseFolder: string | null, piece: NewPiece, main: TFile | null, meta: FileMetadata): string {
+  return renderFrontmatter("piece", {
+    dossier: caseFolder ? caseLink(caseFolder).replace(/^"|"$/g, "") : "",
+    partie: piece.partie,
+    nom: (piece.nom ?? "").trim() || piece.description,
+    description: piece.description,
+    date_document: piece.date_document ?? "",
+    fichier_principal: main ? fileLink(main) : "",
+    // métadonnées présentes seulement (propriétés facultatives)
+    ...(meta.location ? { localisation: meta.location } : {}),
+    ...(meta.tool ? { outil_creation: meta.tool } : {}),
+    ...(meta.modified ? { date_modification: meta.modified } : {}),
+    ...(meta.author ? { piece_auteur: meta.author } : {}),
+    ...(meta.hash ? { empreinte: meta.hash } : {}),
+  });
+}
+
 export async function createPiece(plugin: EActesPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile> {
   const { app, settings: s } = plugin;
   // métadonnées du fichier (date de prise de vue / de création, coordonnées GPS) : avant le nom, qui porte la date
@@ -107,24 +128,7 @@ export async function createPiece(plugin: EActesPlugin, caseFolder: string, p: N
       moved = file;
     }
   }
-  const files = moved ? [moved] : [];
-  const main = mainFileCandidate(files);
-  const fm = renderFrontmatter(
-    "piece",
-    {
-      dossier: caseLink(caseFolder).replace(/^"|"$/g, ""),
-      partie: piece.partie,
-      nom: (piece.nom ?? "").trim() || piece.description,
-      description: piece.description,
-      date_document: piece.date_document ?? "",
-      fichier_principal: main ? fileLink(main) : "",
-      // métadonnées présentes seulement (propriétés facultatives)
-      ...(meta.location ? { localisation: meta.location } : {}),
-      ...(meta.tool ? { outil_creation: meta.tool } : {}),
-      ...(meta.modified ? { date_modification: meta.modified } : {}),
-      ...(meta.author ? { piece_auteur: meta.author } : {}),
-      ...(meta.hash ? { empreinte: meta.hash } : {}),
-    });
+  const fm = pieceFrontmatter(caseFolder, piece, mainFileCandidate(moved ? [moved] : []), meta);
   return app.vault.create(
     `${folder}/${PIECE_NOTE}`,
     `${fm}\n` // note sobre : propriétés seulement (pas de titre ni de texte d'aide)
