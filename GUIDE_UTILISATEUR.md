@@ -50,6 +50,8 @@ Dans la barre au-dessus de l'explorateur :
   `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
 - **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul
   (barré dès qu'une note d'un dossier est ouverte) ; un clic change l'affichage.
+- **Dossier déplié** : dès qu'une note d'un dossier est ouverte (par un lien, la recherche, un tableau de bord…), ce
+  dossier est déplié dans l'explorateur.
 
 `10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
 replie quand plus aucune note d'un dossier n'est ouverte.

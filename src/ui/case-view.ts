@@ -2,7 +2,7 @@ import { normalizePath } from "obsidian";
 import { caseOfPath } from "../agenda";
 import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
-import { ExplorerItem, ExplorerView, collapseFolders, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
+import { ExplorerItem, ExplorerView, collapseFolders, expandFolder, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
 import { leafFile } from "../core/obsidian-internals";
 
 /**
@@ -12,7 +12,8 @@ import { leafFile } from "../core/obsidian-internals";
  *    précédent reste ouvert tant qu'un onglet affiche encore un de ses fichiers. Un seul à la fois ;
  *  - « œil » (`showAllCases`) : ouvert = tous les dossiers, fermé = seulement le dossier ouvert. Il bascule seul :
  *    fermé dès qu'un dossier est ouvert, ouvert quand plus aucun ne l'est (un clic reste possible entre-temps) ;
- *  - aucun dossier ouvert → « 10 Dossiers » et ses sous-dossiers sont repliés.
+ *  - aucun dossier ouvert → « 10 Dossiers » et ses sous-dossiers sont repliés ;
+ *  - une note d'un dossier est ouverte → ce dossier (et « 10 Dossiers ») est déplié dans l'explorateur.
  * Le bouton œil lui-même est dans explorer-toolbar.ts ; il est prévenu par `onEyeChange`.
  */
 
@@ -55,7 +56,12 @@ export class CaseView implements UiFeature {
   register(): void {
     const ws = this.ctx.plugin.app.workspace;
     ws.onLayoutReady(() => this.updateCurrentCase());
-    this.ctx.plugin.registerEvent(ws.on("file-open", () => this.updateCurrentCase()));
+    this.ctx.plugin.registerEvent(
+      ws.on("file-open", (file) => {
+        this.updateCurrentCase();
+        if (file) this.expandCaseOf(file.path);
+      })
+    );
     this.ctx.plugin.registerEvent(
       ws.on("layout-change", () => {
         this.updateCurrentCase();
@@ -122,6 +128,19 @@ export class CaseView implements UiFeature {
       this.onEyeChange();
     }
     if (this.wrapped) requestSort(this.wrapped.view);
+  }
+
+  /**
+   * Déplie dans l'explorateur le dossier d'affaire de `path` (et « 10 Dossiers ») ; rien si `path` est hors des
+   * dossiers. Après le retri (le dossier peut venir d'être affiché par le filtre de l'œil).
+   */
+  private expandCaseOf(path: string): void {
+    const caseFolder = caseOfPath(path, this.settings);
+    if (!this.ctx.active || !caseFolder) return;
+    window.setTimeout(() => {
+      const view = explorerView(this.ctx.plugin.app);
+      if (view) expandFolder(view, `${normalizePath(this.settings.casesFolder)}/${caseFolder}`);
+    }, 0);
   }
 
   /** Replie « 10 Dossiers », les dossiers d'affaires et leurs sous-dossiers. */
