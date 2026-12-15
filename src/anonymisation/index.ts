@@ -178,7 +178,6 @@ async function writeNote(app: App, path: string, content: string): Promise<strin
   return p;
 }
 
-const pluginDir = (plugin: EActesPlugin) => absPath(plugin.app, plugin.manifest.dir ?? "");
 
 function password(plugin: EActesPlugin): string | null {
   const pw = plugin.settings.anonymisationPassword;
@@ -221,7 +220,7 @@ export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder, skipD
   }
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
   try {
-    const pipeline = await stellaPipeline(pluginDir(plugin), ANON_LANGUAGE);
+    const pipeline = await stellaPipeline(ANON_LANGUAGE);
     const texts = await Promise.all(files.map((f) => app.vault.read(f)));
     const rels = files.map((f) => f.path.slice(folder.path.length + 1));
     // fiches des personnes liées : copiées aussi (contexte), jamais restituées
@@ -342,7 +341,7 @@ async function openCopy(plugin: EActesPlugin, target: TAbstractFile, notice: Not
   } catch {
     throw new Error("mot de passe incorrect (réglages du plugin, section « Anonymisation »).");
   }
-  const pipeline = await stellaPipeline(pluginDir(plugin), manifest.langue || ANON_LANGUAGE);
+  const pipeline = await stellaPipeline(manifest.langue || ANON_LANGUAGE);
   const session = pipeline.restoreEncryptedRedactionSession({
     archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
     key: keys.session,
@@ -457,7 +456,7 @@ async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolde
       skipped.push(it.rel);
       continue;
     }
-    if (tf instanceof TFile) await app.vault.modify(tf, it.text);
+    if (tf instanceof TFile) await app.vault.process(tf, () => it.text);
     else await writeNote(app, it.targetPath, it.text);
     written.push(it.rel);
     const entry = it.entry ?? { source: it.rel, copie: it.copy.path.slice(c.root.path.length + 1) };
@@ -468,7 +467,7 @@ async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolde
   if (written.length) {
     (c.carte.restitutions ??= []).push({ date: isoLocal(new Date()), fichiers: written });
     c.manifest.carte = seal(c.carte, c.carteKey);
-    await app.vault.modify(c.manifestFile, buildManifestNote(c.manifest));
+    await app.vault.process(c.manifestFile, () => buildManifestNote(c.manifest));
     await plugin.log("info", "anonymisation", `restitution ${c.root.path} → ${caseFolder.path} : ${written.length} note(s)${skipped.length ? `, ${skipped.length} écartée(s)` : ""}`);
   }
   return { written, skipped };

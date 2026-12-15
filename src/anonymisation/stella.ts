@@ -1,12 +1,14 @@
 import type { CallerDetection } from "./core";
 
+import appPackage from "../../package.json";
+
 /**
- * Chargement de la bibliothèque d'anonymisation @stll/anonymize (stella, https://github.com/stella/anonymize).
- *
- * Elle n'est PAS empaquetée dans main.js : elle lit ses dictionnaires et son moteur natif (Rust, N-API) à côté de
- * ses propres fichiers. Elle est chargée à l'exécution depuis `node_modules/` du dossier du plugin (`npm install`),
- * par le `require` de Node d'Obsidian (application de bureau seulement ; Node 22+ charge ce module ESM).
- * Seules les méthodes utilisées sont décrites ici.
+ * Moteur d'anonymisation : @stll/anonymize-wasm (stella, https://github.com/stella/anonymize), variante WebAssembly,
+ * INTÉGRÉE à main.js avec ses dictionnaires (scripts/esbuild-stella-wasm.mjs) : un seul moteur pour Windows, macOS
+ * et Linux, rien à installer ni à télécharger (règles de la boutique d'Obsidian). Mêmes détections et mêmes archives
+ * chiffrées que l'ancien moteur natif (@stll/anonymize, N-API) : les copies anonymisées existantes restent
+ * dé-anonymisables. Chargé au premier usage seulement (require paresseux : le WebAssembly n'est pas décodé au
+ * démarrage d'Obsidian). Seules les méthodes utilisées sont décrites ici.
  */
 
 export interface StellaReplacement {
@@ -42,39 +44,24 @@ interface StellaModule {
   ENTITY_LABELS: readonly string[];
 }
 
-export const STELLA_PACKAGE = "@stll/anonymize";
+export const STELLA_PACKAGE = "@stll/anonymize-wasm";
 
 let mod: StellaModule | null = null;
 const pipelines = new Map<string, Promise<StellaPipeline>>();
-let version = "";
+const version = String((appPackage as { dependencies?: Record<string, string> }).dependencies?.[STELLA_PACKAGE] ?? "");
 
-/** Dossier de la bibliothèque, ou erreur explicite si elle n'est pas installée. */
-function packageDir(pluginDirAbs: string): string {
-  const path = require("path") as typeof import("path");
-  const fs = require("fs") as typeof import("fs");
-  const dir = path.join(pluginDirAbs, "node_modules", ...STELLA_PACKAGE.split("/"));
-  if (!fs.existsSync(path.join(dir, "package.json")))
-    throw new Error(`Bibliothèque ${STELLA_PACKAGE} absente : lancer « npm install » dans le dossier du plugin (${pluginDirAbs}).`);
-  return dir;
-}
-
-function load(pluginDirAbs: string): StellaModule {
-  if (mod) return mod;
-  const path = require("path") as typeof import("path");
-  const fs = require("fs") as typeof import("fs");
-  const dir = packageDir(pluginDirAbs);
-  version = String((JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as { version?: string }).version ?? "");
-  // require de Node (pas celui des modules d'Obsidian) : chemin absolu d'un module ESM
-  const nodeRequire = ((globalThis as unknown as { require?: NodeRequire }).require ?? require) as NodeRequire;
-  mod = nodeRequire(path.join(dir, "dist", "index.mjs")) as StellaModule;
+async function load(): Promise<StellaModule> {
+  // import() dans la fonction : module (et décodage du WebAssembly) initialisé au premier usage seulement ; le paquet
+  // est un module ES sans entrée « require »
+  mod ??= (await import("@stll/anonymize-wasm")) as unknown as StellaModule;
   return mod;
 }
 
 /** Moteur d'anonymisation pour une langue (chargé une fois, ~1 s). */
-export function stellaPipeline(pluginDirAbs: string, language: string): Promise<StellaPipeline> {
+export function stellaPipeline(language: string): Promise<StellaPipeline> {
   let p = pipelines.get(language);
   if (!p) {
-    p = Promise.resolve().then(() => load(pluginDirAbs).createPipeline({ language }));
+    p = load().then((m) => m.createPipeline({ language }));
     p.catch(() => pipelines.delete(language));
     pipelines.set(language, p);
   }
@@ -90,7 +77,7 @@ export function personsOnly(): StellaOperators {
   return { operators: Object.fromEntries(labels.filter((l) => l !== "person").map((l) => [l, "keep" as const])) };
 }
 
-/** « @stll/anonymize 4.0.0 » (après chargement). */
+/** « @stll/anonymize-wasm 4.0.0 » : moteur noté dans le dictionnaire de chaque copie. */
 export function stellaLabel(): string {
   return `${STELLA_PACKAGE} ${version}`.trim();
 }

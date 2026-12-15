@@ -1,3 +1,4 @@
+import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
@@ -123,7 +124,7 @@ export interface LcmSettings extends Arborescence {
   casesReverseSort: boolean;
   /** Bouton « œil » de l'explorateur : true = tous les dossiers de « 10 Dossiers », false = seulement le dossier ouvert (ui/case-view.ts). */
   showAllCases: boolean;
-  /** Propriétés repliées dans toutes les notes (commande « Replier / déplier les propriétés », Alt+P ; ui/properties-fold.ts). */
+  /** Propriétés repliées dans toutes les notes (commande « Replier / déplier les propriétés » ; ui/properties-fold.ts). */
   propertiesCollapsed: boolean;
   /** Synchroniser l'agenda dans un calendrier Outlook classique (voir outlook-calendar.ts). */
   outlookCalendarSync: boolean;
@@ -136,6 +137,10 @@ export interface LcmSettings extends Arborescence {
   /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
   pisteClientId: string;
   pisteClientSecret: string;
+  /** Dossier « A classer e-actes » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
+  desktopInboxEnabled: boolean;
+  /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
+  desktopInboxPath: string;
   /** Sauvegarde git du coffre (src/backup/) : git init, commit à l'ouverture et à la fermeture, push si dépôt distant. */
   backupEnabled: boolean;
   /** Dépôt distant (HTTPS) ; vide : sauvegarde locale seulement. */
@@ -201,6 +206,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   ocrLanguage: "fr",
   pisteClientId: "",
   pisteClientSecret: "",
+  desktopInboxEnabled: true,
+  desktopInboxPath: "",
   backupEnabled: true,
   backupRemote: "",
   backupUser: "",
@@ -495,6 +502,33 @@ export class LcmSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const s = this.plugin.settings;
     const backend = mailBackendOf(s);
+    new Setting(containerEl).setName("Fichiers à classer (dossier du Bureau)").setHeading();
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: `Les fichiers déposés dans ce dossier (scans, PDF, photos…) deviennent des pièces à classer dans « ${s.inboxFolder} », numérisées, au clic sur « ${s.inboxFolder} » (comme l'import des courriels) ou par la commande « Importer les fichiers du dossier du Bureau ». Les originaux sont déplacés dans son sous-dossier « Importés ».`,
+    });
+    new Setting(containerEl)
+      .setName("Importer les fichiers du Bureau")
+      .addToggle((t) =>
+        t.setValue(s.desktopInboxEnabled).onChange(async (v) => {
+          s.desktopInboxEnabled = v;
+          await save();
+          await ensureDesktopInbox(this.plugin);
+        })
+      );
+    new Setting(containerEl)
+      .setName("Dossier surveillé")
+      .setDesc(`Chemin complet ; vide : ${watchedDir({ settings: { ...s, desktopInboxPath: "" } } as EActesPlugin)}`)
+      .addText((t) =>
+        t
+          .setPlaceholder(DESKTOP_INBOX_NAME)
+          .setValue(s.desktopInboxPath)
+          .onChange(async (v) => {
+            s.desktopInboxPath = v.trim();
+            await save();
+          })
+      );
+
     new Setting(containerEl).setName("Courriels").setHeading();
     const choice = new Setting(containerEl)
       .setName("Messagerie")

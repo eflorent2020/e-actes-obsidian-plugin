@@ -354,7 +354,7 @@ export class NewBordereauModal extends Modal {
       );
       if (state.checked)
         s.addText((t) => {
-          t.inputEl.style.width = "16em";
+          t.inputEl.addClass("lcm-input-medium");
           t.setPlaceholder(p.folder)
             .setValue(this.names.get(p.note.path) ?? p.nom)
             .onChange((v) => this.names.set(p.note.path, v));
@@ -363,7 +363,7 @@ export class NewBordereauModal extends Modal {
       if (state.checked)
         s.addText((t) => {
           t.inputEl.type = "number";
-          t.inputEl.style.width = "5em";
+          t.inputEl.addClass("lcm-input-narrow");
           t.setValue(String(state.num)).setDisabled(state.locked).onChange((v) => (state.num = parseInt(v, 10)));
         });
     }

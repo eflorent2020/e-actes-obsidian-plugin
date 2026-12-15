@@ -18,7 +18,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const vaultRoot = path.resolve(root, "../../..");
 
 /** Fichiers cités volontairement sans exister ici (exemples, fichiers d'un autre dépôt). */
-const IGNORE = new Set(["OCR.md", "CLAUDE.md", "AGENTS.md", "data.json", "journal.log", "main.js", "manifest.json", "package.json", "types.json", "app.json", "document.xml", "styles.xml"]);
+/** Fichiers générés (non lus) : THIRD-PARTY-NOTICES.md reproduit les licences des dépendances, qui citent leurs propres fichiers. */
+const GENERATED = new Set(["THIRD-PARTY-NOTICES.md"]);
+const IGNORE = new Set(["OCR.md", "CLAUDE.md", "AGENTS.md", "SKILL.md", "data.json", "journal.log", "main.js", "manifest.json", "package.json", "types.json", "app.json", "document.xml", "styles.xml"]);
 const SRC_DIRS = ["ui", "export", "core", "actions", "sync", "vault-init"];
 
 function walk(dir, out = []) {
@@ -54,7 +56,7 @@ function exists(ref, from) {
   return candidates.some((c) => fs.existsSync(c));
 }
 
-const files = [...walk(path.join(root, "src")), ...walk(path.join(root, "test")), ...walk(path.join(root, "scripts")), ...fs.readdirSync(root).filter((f) => f.endsWith(".md")).map((f) => path.join(root, f))];
+const files = [...walk(path.join(root, "src")), ...walk(path.join(root, "test")), ...walk(path.join(root, "scripts")), ...fs.readdirSync(root).filter((f) => f.endsWith(".md") && !GENERATED.has(f)).map((f) => path.join(root, f))];
 const missing = [];
 for (const f of files) {
   const raw = fs.readFileSync(f, "utf8");

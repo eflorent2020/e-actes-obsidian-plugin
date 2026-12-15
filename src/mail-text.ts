@@ -192,7 +192,7 @@ export async function isMailFile(app: App, f: TFile): Promise<boolean> {
   if (!kind || !Platform.isDesktopApp || f.stat.size > MAIL_MAX_BYTES) return false;
   if (kind !== "sniff") return true;
   try {
-    const head = await app.vault.adapter.readBinary(f.path);
+    const head = await app.vault.readBinary(f);
     return looksLikeMail(new TextDecoder("latin1").decode(head.slice(0, SNIFF_BYTES)));
   } catch {
     return false;

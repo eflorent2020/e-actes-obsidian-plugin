@@ -117,6 +117,20 @@ export function electronRemote(): ElectronRemote | null {
 }
 export const hasElectronRemote = (): boolean => !!electronRemote();
 
+/**
+ * Dossier « Bureau » de l'utilisateur, selon le système (Windows, y compris redirigé vers OneDrive ; macOS ; Linux,
+ * nom localisé XDG « Bureau »…) : `app.getPath("desktop")` d'Electron (window.electron.remote), ou null.
+ */
+export function electronDesktopPath(): string | null {
+  const e = (window as unknown as { electron?: { remote?: { app?: { getPath?: (name: string) => string } } } }).electron;
+  try {
+    const p = e?.remote?.app?.getPath?.("desktop");
+    return typeof p === "string" && p ? p : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- menus (Menu.items, MenuItem.dom / titleEl / section, Menu.sections)
 
 export type InternalMenuItem = MenuItem & { dom?: HTMLElement; titleEl?: HTMLElement; section?: string };

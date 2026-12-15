@@ -25,6 +25,7 @@ import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
+import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, returnToCase } from "../anonymisation";
 
 /**
@@ -39,8 +40,10 @@ export function registerFileMenus(plugin: EActesPlugin): void {
     plugin.app.workspace.on("files-menu", (menu, files) => {
       if (plugin.ui.paused) return;
       const bundles = resolveBundles(plugin, files);
-      if (!bundles.length) return;
-      menuSection(menu)(`Classer ${bundles.length} courriel(s) dans un dossier…`, "folder-input", () => void startClassement(plugin, bundles));
+      if (bundles.length) menuSection(menu)(`Classer ${bundles.length} courriel(s) dans un dossier…`, "folder-input", () => void startClassement(plugin, bundles));
+      // pièces à classer (fichiers du Bureau) : toutes dans le même dossier
+      const pieces = [...new Map(files.map((f) => inboxPieceOf(plugin.app, plugin.settings.inboxFolder, f)).filter((n): n is TFile => !!n).map((n) => [n.path, n])).values()];
+      if (pieces.length) menuSection(menu)(`Classer ${pieces.length} pièce(s) dans un dossier…`, "folder-input", () => new ClassInboxPiecesModal(plugin, pieces).open());
     })
   );
 }
@@ -61,11 +64,15 @@ interface MenuCtx {
 
 const entry = (title: string, icon: string, run: () => void): MenuEntry => ({ title, icon, run });
 
-/** Boîte de réception : classer un courriel importé / importer depuis Outlook. */
+/** Boîte de réception : classer un courriel importé ou une pièce à classer ; importer (messagerie, Bureau). */
 function inboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const out: MenuEntry[] = [];
   const bundle = resolveBundle(plugin, file);
   if (bundle) out.push(entry("Classer dans un dossier…", "folder-input", () => void startClassement(plugin, [bundle])));
+  const piece = inboxPieceOf(plugin.app, s.inboxFolder, file);
+  if (piece) out.push(entry("Classer la pièce dans un dossier…", "folder-input", () => new ClassInboxPiecesModal(plugin, [piece]).open()));
+  if (file instanceof TFolder && file.path === normalizePath(s.inboxFolder) && s.desktopInboxEnabled)
+    out.push(entry("Importer les fichiers du dossier du Bureau", "monitor-down", () => void importDesktopFiles(plugin, true)));
   // fichier encore à classer : aperçu des métadonnées (lecture seule)
   if (file instanceof TFile && file.extension !== "md" && inFolder(file.path, s.inboxFolder))
     out.push(entry("Métadonnées du fichier…", "scan-search", () => new MetadataModal(plugin.app, file).open()));

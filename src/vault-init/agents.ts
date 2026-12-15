@@ -66,19 +66,20 @@ export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = fa
   const failed: string[] = [];
   try {
     const path = "AGENTS.md";
-    const exists = await app.vault.adapter.exists(path);
-    const r = mergeAgents(exists ? await app.vault.adapter.read(path) : null, editorContent(sandboxOnly));
+    const file = app.vault.getFileByPath(path);
+    const r = mergeAgents(file ? await app.vault.read(file) : null, editorContent(sandboxOnly));
     if (r.previous !== undefined) await app.vault.adapter.write(normalizePath(`${pluginDir}/AGENTS.precedent.md`), r.previous);
     if (r.action !== "inchange") {
-      await app.vault.adapter.write(path, r.content);
+      if (file) await app.vault.process(file, () => r.content);
+      else await app.vault.create(path, r.content);
       changed.push(LABELS[r.action] + (r.previous !== undefined ? ` (ancien texte : ${pluginDir}/AGENTS.precedent.md)` : ""));
     }
   } catch (e) {
     failed.push(`AGENTS.md (${(e as Error).message})`);
   }
   try {
-    if (!(await app.vault.adapter.exists("CLAUDE.md"))) {
-      await app.vault.adapter.write("CLAUDE.md", claudeNote);
+    if (!app.vault.getAbstractFileByPath("CLAUDE.md")) {
+      await app.vault.create("CLAUDE.md", claudeNote);
       changed.push("CLAUDE.md créé (renvoi vers AGENTS.md)");
     }
   } catch (e) {

@@ -119,9 +119,10 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   désactivé ensuite par l'utilisateur, il n'est pas réimposé) et **à chaque** commande ; API interne
   `vault.getConfig` / `setConfig` via `core/obsidian-internals.ts` (diagnostic `vault.config`, check-obsidian `setConfig`).
 - **Dépendances Claudian et Templater** (`src/dependencies.ts`, isolé, générique : liste `DEPENDENCIES`, une ligne par
-  dépendance) : au démarrage, si l'une manque ou est désactivée, **fenêtre de confirmation** proposant l'installation
-  (dernière release GitHub du dépôt — le manifeste du tag, pas celui de HEAD, vérifié par son `id` — puis API interne
-  `installPlugin`) et l'activation (`enablePluginAndSave`, état revérifié après l'appel). Refus ou échec : notice
+  dépendance) : au démarrage, si l'une manque ou est désactivée, **fenêtre de confirmation** : dépendance absente →
+  sa page dans la boutique s'ouvre (`obsidian://show-plugin`), l'utilisateur l'installe lui-même (un plugin de la
+  boutique ne doit pas installer ses dépendances : Developer policies d'Obsidian) ; dépendance désactivée →
+  activation (`enablePluginAndSave`, état revérifié après l'appel). Refus ou échec : notice
   persistante par dépendance (clic : page de la boutique `obsidian://show-plugin`). **Surveillance** (intervalle
   enregistré, 3 s) : dès que les deux sont opérationnelles, y compris après installation / activation manuelle, les
   avertissements sont retirés, la fenêtre fermée et la reprise journalisée. **Le plugin n'est jamais bloqué** : agenda,
@@ -217,8 +218,12 @@ src/
   export/              export des actes en Word / PDF (modèle Word du cabinet)
   dossier.ts, procedure.ts, pieces.ts, bordereau.ts, modeles.ts, annuaire.ts, notes.ts, classer.ts, import.ts, mail.ts …
   anonymisation/       bac à sable : index.ts (clic droit Anonymiser / Dé-anonymiser), redactor.ts (session stella,
-                       noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (chargement de
-                       @stll/anonymize depuis node_modules, non empaqueté)
+                       noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
+                       @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
+                       scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+  desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
+                       « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
+                       desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
   references/          vérification des références juridiques d'un acte ou d'une pièce, SEULEMENT dans une copie du

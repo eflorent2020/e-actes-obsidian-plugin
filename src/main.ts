@@ -21,6 +21,7 @@ import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { DroitMcp } from "./mcp";
 import { registerJurisprudence } from "./jurisprudence";
 import { Backup } from "./backup";
+import { ensureDesktopInbox } from "./desktop-inbox-path";
 
 /**
  * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -73,6 +74,8 @@ export default class EActesPlugin extends Plugin {
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await this.vaultInit.run(false);
+      // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
+      void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
       await this.dependencies.ensure();

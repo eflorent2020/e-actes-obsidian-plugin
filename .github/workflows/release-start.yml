@@ -13,9 +13,9 @@ on:
         options: [release, hotfix]
         default: release
       bump:
-        description: "Montée de version : patch, minor, major, beta (pré-version X.Y.Z-beta.N)"
+        description: "Montée de version : patch, minor, major, beta (pré-version X.Y.Z-beta.N), current (version déjà déclarée, inchangée)"
         type: choice
-        options: [minor, patch, major, beta]
+        options: [minor, patch, major, beta, current]
         default: minor
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git commit -am "Version $VERSION"
+          git commit --allow-empty -am "Version $VERSION"
           git push -u origin "$BRANCH"
       - name: CI de la branche et pull request vers main
         env:
@@ -58,7 +58,7 @@ jobs:
           ${{ inputs.type == 'hotfix' && 'Hotfix' || 'Release' }} **$VERSION**.
 
           - Corrections de dernière minute : sur la branche \`$BRANCH\` (pas de nouvelle fonction).
-          - Fusionner cette pull request publie la release $VERSION (tag \`$VERSION\`, fichiers pour la boutique d'Obsidian et zips d'installation), puis ouvre le report de \`main\` dans \`develop\`.
+          - Fusionner cette pull request publie la release $VERSION (tag \`$VERSION\`, fichiers pour la boutique d'Obsidian et zip d'installation), puis ouvre le report de \`main\` dans \`develop\`.
           - Notes de version : générées à partir des pull requests fusionnées (étiquettes : nouveauté, correction, documentation).
           EOF
           )"

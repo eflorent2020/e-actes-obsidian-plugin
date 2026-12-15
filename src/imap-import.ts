@@ -201,13 +201,12 @@ export async function writeAttachments(
   simpleParser: Parser,
   depth: number
 ): Promise<void> {
-  const adapter = plugin.app.vault.adapter;
   for (const a of list) {
     const label = a.filename || a.contentType;
     try {
       const name = uniqueName(attachmentName(a), taken);
       taken.add(name.toLowerCase());
-      await adapter.writeBinary(`${dir}/${name}`, toArrayBuffer(a.content));
+      await plugin.app.vault.createBinary(normalizePath(`${dir}/${name}`), toArrayBuffer(a.content));
       out.attachments.push(name);
       if (/^message\/rfc822$/i.test(a.contentType) && depth < MAX_NESTING) {
         // message transféré joint : ses propres pièces jointes extraites à côté
@@ -235,7 +234,6 @@ async function writeMail(
   simpleParser: Parser,
   toText: (html: string) => string
 ): Promise<ImportedMail> {
-  const adapter = plugin.app.vault.adapter;
   const p = await simpleParser(source);
   const from = addresses(p.from)[0] ?? { name: "", email: "" };
   const me = (a: Address) => mine.has(a.email.toLowerCase());
@@ -249,18 +247,19 @@ async function writeMail(
   const party = outgoing ? to[0] : from;
   const wanted = mailFolderName(date, party?.email || party?.name || "", p.subject ?? "");
   let folder = wanted;
-  for (let k = 2; await adapter.exists(normalizePath(`${ctx.inbox}/${folder}`)); k++) folder = `${wanted} (${k})`;
+  for (let k = 2; plugin.app.vault.getAbstractFileByPath(normalizePath(`${ctx.inbox}/${folder}`)); k++) folder = `${wanted} (${k})`;
   const dir = normalizePath(`${ctx.inbox}/${folder}`);
-  await adapter.mkdir(dir);
+  await plugin.app.vault.createFolder(dir);
 
   const msgName = `${ORIGINAL_MESSAGE}.eml`;
   const out: Written = { attachments: [], missing: [] };
   try {
-    await adapter.writeBinary(`${dir}/${msgName}`, toArrayBuffer(source));
+    await plugin.app.vault.createBinary(`${dir}/${msgName}`, toArrayBuffer(source));
     const taken = new Set([msgName.toLowerCase(), CORRESPONDANCE_FOLDER_NOTE.toLowerCase()]);
     await writeAttachments(plugin, dir, p.attachments ?? [], out, taken, simpleParser, 0);
   } catch (e) {
-    await adapter.rmdir(dir, true).catch(() => undefined); // sous-dossier incomplet retiré
+    const incomplete = plugin.app.vault.getFolderByPath(dir);
+    if (incomplete) await plugin.app.vault.delete(incomplete, true).catch(() => undefined); // sous-dossier incomplet retiré
     throw e;
   }
   return {

@@ -6,6 +6,7 @@
  *   node scripts/version-bump.mjs patch|minor|major   0.1.0 → 0.1.1 | 0.2.0 | 1.0.0
  *   node scripts/version-bump.mjs beta                0.1.0 → 0.1.1-beta.1 ; 0.1.1-beta.1 → 0.1.1-beta.2
  *   node scripts/version-bump.mjs 1.2.3[-beta.4]      version explicite
+ *   node scripts/version-bump.mjs current             version actuelle inchangée (publier la version déjà déclarée)
  *
  * Affiche la nouvelle version (seule ligne sur la sortie standard). Pas de tag ni de commit : le workflow s'en charge.
  */
@@ -26,6 +27,7 @@ export function nextVersion(current, bump) {
   if (!m) throw new Error(`version actuelle invalide : ${current}`);
   const [maj, min, pat, beta] = [+m[1], +m[2], +m[3], m[4] === undefined ? null : +m[4]];
   if (SEMVER.test(bump)) return bump;
+  if (bump === "current") return current;
   switch (bump) {
     case "major":
       return `${maj + 1}.0.0`;
@@ -36,7 +38,7 @@ export function nextVersion(current, bump) {
     case "beta":
       return beta === null ? `${maj}.${min}.${pat + 1}-beta.1` : `${maj}.${min}.${pat}-beta.${beta + 1}`;
     default:
-      throw new Error(`montée de version inconnue : ${bump} (patch, minor, major, beta ou X.Y.Z)`);
+      throw new Error(`montée de version inconnue : ${bump} (patch, minor, major, beta, current ou X.Y.Z)`);
   }
 }
 

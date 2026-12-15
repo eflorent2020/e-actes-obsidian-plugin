@@ -3,7 +3,7 @@ import type { UiContext, UiFeature } from "./feature";
 
 /**
  * Propriétés repliées par défaut dans toutes les notes, avec un état général basculé par la commande
- * « Replier / déplier les propriétés » (Alt+P par défaut).
+ * « Replier / déplier les propriétés » (pas de raccourci par défaut, recommandation d'Obsidian : à attribuer dans Raccourcis clavier).
  *
  * Aucune API publique ne permet de replier le bloc « Propriétés » : on lit l'état sur le DOM (`.metadata-container`,
  * classe `is-collapsed`) et on clique sur son titre (`.metadata-properties-heading`) comme le ferait l'utilisateur.
@@ -25,7 +25,6 @@ export class PropertiesFold implements UiFeature {
     p.addCommand({
       id: "replier-proprietes",
       name: "Replier / déplier les propriétés (toutes les notes)",
-      hotkeys: [{ modifiers: ["Alt"], key: "p" }],
       callback: () => void this.toggle(),
     });
     const later = () => this.schedule();

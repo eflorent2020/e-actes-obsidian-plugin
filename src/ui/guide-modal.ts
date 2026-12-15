@@ -1,4 +1,5 @@
 import { Component, MarkdownRenderer, Modal, Notice, normalizePath } from "obsidian";
+import guideMd from "../../GUIDE_UTILISATEUR.md";
 import type EActesPlugin from "../main";
 
 /**
@@ -7,14 +8,13 @@ import type EActesPlugin from "../main";
  * (ui/sidebar-buttons.ts hookHelp), à la place de l'aide d'Obsidian.
  */
 export function openUserGuide(plugin: EActesPlugin): void {
-  void showGuide(plugin).catch(() => new Notice("Guide utilisateur introuvable (GUIDE_UTILISATEUR.md dans le dossier du plugin)."));
+  void showGuide(plugin).catch((e) => new Notice(`Guide utilisateur : ${(e as Error).message}`));
 }
 
 async function showGuide(plugin: EActesPlugin): Promise<void> {
-  // lecture par l'adaptateur du coffre : le fichier est dans .obsidian/, hors de l'index des notes
-  const path = normalizePath(`${plugin.manifest.dir}/GUIDE_UTILISATEUR.md`);
-  const md = await plugin.app.vault.adapter.read(path);
-  new GuideModal(plugin, md).open();
+  // guide intégré à main.js à la construction (GUIDE_UTILISATEUR.md, loader « text » d'esbuild) : les releases ne
+  // livrent que main.js, manifest.json et styles.css
+  new GuideModal(plugin, guideMd).open();
 }
 
 class GuideModal extends Modal {

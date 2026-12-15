@@ -981,7 +981,7 @@ export class NewMailModal extends Modal {
 
     new Setting(el).setName("Objet").addText((t) => {
       t.setValue(this.objet).onChange((v) => (this.objet = v));
-      t.inputEl.style.width = "100%";
+      t.inputEl.addClass("lcm-input-full");
     });
 
     if (this.caseFolder && !this.postal) pieceChips(el, this.app, this.plugin.settings, this.caseFolder, this.pieces, () => this.render());

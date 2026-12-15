@@ -214,7 +214,8 @@ export function registerAutoOcr(plugin: EActesPlugin): void {
       plugin.app.vault.on("create", (f) => {
         const s = plugin.settings;
         if (!(f instanceof TFile) || f.name !== PIECE_NOTE || plugin.ui.paused) return;
-        if (!f.path.startsWith(normalizePath(s.casesFolder) + "/")) return;
+        // pièces des dossiers, et pièces à classer de « 00 A classer » (fichiers du Bureau, src/desktop-inbox.ts)
+        if (!f.path.startsWith(normalizePath(s.casesFolder) + "/") && !f.path.startsWith(normalizePath(s.inboxFolder) + "/")) return;
         enqueue(f.path);
       })
     )

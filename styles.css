@@ -181,3 +181,8 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-mail-preview-value { overflow-wrap: anywhere; }
 .lcm-mail-preview-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.75em 1em; border-radius: var(--radius-s); background: var(--background-secondary); font-size: var(--font-text-size); user-select: text; }
 .lcm-mail-preview-attachments { margin: 0.25em 0 0; font-size: var(--font-ui-small); }
+
+/* largeurs des champs de saisie (pas de style en dur : recommandation d'Obsidian) */
+.lcm-input-full { width: 100%; }
+.lcm-input-medium { width: 16em; }
+.lcm-input-narrow { width: 5em; }
