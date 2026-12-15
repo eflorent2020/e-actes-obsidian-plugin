@@ -11,6 +11,7 @@ test("release : version suivante (patch, minor, major, beta, explicite)", () => 
   assert.equal(nextVersion("0.1.1-beta.1", "beta"), "0.1.1-beta.2");
   assert.equal(nextVersion("0.2.0-beta.3", "patch"), "0.2.0", "fin de bêta : même numéro, sans suffixe");
   assert.equal(nextVersion("0.1.0", "2.0.0-beta.1"), "2.0.0-beta.1");
+  assert.equal(nextVersion("0.0.1", "current"), "0.0.1", "version déjà déclarée");
   assert.throws(() => nextVersion("0.1.0", "v1.0.0"), /inconnue/);
   assert.throws(() => nextVersion("v0.1", "patch"), /invalide/);
 });
