@@ -46,6 +46,8 @@ est créé s'il manque.
 
 ### Numériser les pièces
 
+- Numériser les pièces va permettre en partant de toute sorte de documents (PDF, Word, Images) de les anonymiser et de le rendre rapide à 
+comprendre pour une intelligence artificielle.
 - **Une pièce** : clic droit sur la pièce → « Reconnaissance optique de caractères … ». Le texte reconnu remplace le
   texte de la note `_Piece.md` (les propriétés sont conservées).
 - **Toutes les pièces du dossier** : clic droit sur le dossier (ou sur son dossier `Pièces`) → « Numériser toutes les
@@ -181,6 +183,57 @@ section « Actes liés » n'est jamais copiée dans l'acte.
 type affiche ses modèles : section **« Modèles »** de sa note, recalculée en direct — comme une matière affiche
 ses actes. « Mettre à jour les vues liées » pose la section dans les actes types existants.
 
+### Modèles de présentation (modèles Word)
+
+Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présentation** donne la **mise en page** du
+document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
+« Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
+**`60 Documentation/Modèles/Présentations/`**.
+
+- **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
+  **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.
+  Plusieurs présentations peuvent coexister (ex. « Conclusions », « Courrier », « Requête ») : elles sont proposées à
+  chaque export.
+- **À l'export**, seul le **texte d'exemple** du modèle est remplacé par l'acte ; tout le reste vient du modèle. Le
+  premier titre centré de l'acte prend le style **Titre** du modèle ; les autres titres, listes et tableaux prennent
+  les styles correspondants.
+- **Modifier la présentation** : modifiez le modèle dans Word (ou ajoutez-en un autre) ; rien à changer dans le
+  plugin.
+
+### Exporter l'acte en Word
+
+Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
+**Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
+« Exporter l'acte en PDF ».
+
+1. Cliquez sur **Word** : la fenêtre liste les **modèles de présentation** (`60 Documentation/Modèles/Présentations/`).
+   Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une mise en page simple (A4,
+   Times 12, sans en-tête du cabinet).
+2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
+   s'affiche (« Annuler » par défaut).
+3. Le fichier est créé **dans le dossier de l'acte** : `<acte> (projet).docx`. Il ne remplace jamais le fichier propre
+   de l'acte (`<acte>.pdf`, version déposée ou signifiée). La note d'acte n'est pas modifiée.
+
+**Blancs :** une ligne qui ne contient que des espaces (par exemple les blancs laissés à l'huissier) devient une ligne
+vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
+
+### Exporter l'acte en PDF
+
+Même démarche avec l'icône **PDF** : choix du modèle de présentation, confirmation éventuelle, puis
+`<acte> (projet).pdf` dans le dossier de l'acte (jamais à la place du fichier propre de l'acte). Le plugin prend le
+premier outil disponible sur le poste, et la notice indique lequel a servi :
+
+1. **Microsoft Word** (Windows ou Mac) : PDF identique au fichier Word. Sur Mac, la première fois, macOS demande
+   d'autoriser Obsidian à contrôler Microsoft Word : acceptez (sinon : Réglages Système → Confidentialité et sécurité →
+   Automatisation). Word doit avoir été ouvert au moins une fois ;
+2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
+3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
+   page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.
+   Une confirmation est demandée avant ce type d'export.
+
+Si un outil échoue (Word qui ne répond pas…), le suivant prend le relais et la notice le signale. Les images ne sont
+pas encore exportées (signalé dans la notice).
+
 ## Personnes d'un dossier : choix dans l'annuaire
 
 Dans `_Dossier.md`, les propriétés **client**, **partie_adverse**, **avocat_adverse**, **clients_associes**,
@@ -220,39 +273,6 @@ n'importe quelle note du dossier — utile si la ligne de la propriété n'exist
 Un clic sur le dossier d'un acte (`Actes/<acte>/`, du dossier ou d'une procédure) ouvre sa note `_Acte.md` et déplie le dossier (bordereau,
 correspondances, fichier de l'acte). Ctrl+clic : la note s'ouvre dans un nouvel onglet. La petite flèche à gauche du
 dossier garde son rôle habituel : replier ou déplier sans rien ouvrir.
-
-## Exporter un acte en Word ou en PDF
-
-Dans la note d'acte `_Acte.md`, deux icônes apparaissent en haut à droite, à gauche de la baguette :
-**Word** (feuille) et **PDF** (feuille avec flèche). Commandes équivalentes : « Exporter l'acte en Word (.docx) »,
-« Exporter l'acte en PDF ».
-
-1. Cliquez : la fenêtre liste les **modèles Word du cabinet** (`60 Documentation/Modèles/Présentations/`). Le dernier utilisé est en tête : **Entrée** pour le reprendre. « Sans modèle » donne une
-   mise en page simple (A4, Times 12, sans en-tête du cabinet).
-2. Si des variables `{{…}}` ne sont pas remplies, ou si un export précédent va être remplacé, une confirmation
-   s'affiche (« Annuler » par défaut).
-3. Le fichier est créé **dans le dossier de l'acte** : `<acte> (projet).docx` ou `.pdf`. Il ne remplace jamais le
-   fichier propre de l'acte (`<acte>.pdf`, version déposée ou signifiée). La note d'acte n'est pas modifiée.
-
-**Le modèle Word fait la mise en page** : papier à en-tête (complet en première page, allégé ensuite), pied de page,
-« Page X sur Y », marges et styles viennent du modèle ; seul son texte d'exemple est remplacé par l'acte. Pour changer
-la présentation, modifiez le modèle dans Word (ou ajoutez-en un autre dans le dossier) : rien à changer dans le plugin.
-Le premier titre centré de l'acte prend le style **Titre** du modèle ; les autres titres, listes et tableaux prennent
-les styles correspondants du modèle.
-
-**Blancs :** une ligne qui ne contient que des espaces (par exemple les blancs laissés à l'huissier) devient une ligne
-vide dans le document. Une ligne vraiment vide sépare seulement deux paragraphes.
-
-**PDF :** le plugin prend le premier outil disponible sur le poste, et la notice indique lequel a servi :
-1. **Microsoft Word** (Windows ou Mac) : PDF identique au fichier Word. Sur Mac, la première fois, macOS demande
-   d'autoriser Obsidian à contrôler Microsoft Word : acceptez (sinon : Réglages Système → Confidentialité et sécurité →
-   Automatisation). Word doit avoir été ouvert au moins une fois ;
-2. **LibreOffice** (tous systèmes ; réglage « LibreOffice (export PDF) » si la détection échoue) : très fidèle ;
-3. sinon, **rendu simplifié** intégré à Obsidian : papier à en-tête en première page, en-tête allégé ensuite, pied de
-   page et « Page X sur Y », police et couleurs du modèle, mais une mise en page **proche, pas identique** au Word.
-   Une confirmation est demandée avant ce type d'export.
-Si un outil échoue (Word qui ne répond pas…), le suivant prend le relais et la notice le signale. Les images ne sont
-pas encore exportées (signalé dans la notice).
 
 ## Propriétés repliées
 
