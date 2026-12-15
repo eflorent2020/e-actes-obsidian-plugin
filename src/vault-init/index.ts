@@ -267,7 +267,7 @@ export class VaultInit {
     const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
     p.state.claudeRules = perms.rules;
     await p.saveSettings();
-    await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
     await p.log("info", "structure", p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable (.claude/settings.json)" : "restriction de Claudian retirée");
     new Notice(p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable : ouvrir une nouvelle conversation." : "Restriction de Claudian retirée : ouvrir une nouvelle conversation.");
   }
@@ -282,7 +282,7 @@ export class VaultInit {
     const types = ensurePropertyTypes(p.app);
     failed.push(...types.failed);
     if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
-    const agents = await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    const agents = await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
     try {
       const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
       if (perms.changed) created.push(p.settings.claudianSandboxOnly ? ".claude/settings.json : Claudian restreint au bac à sable" : ".claude/settings.json : restriction de Claudian retirée");

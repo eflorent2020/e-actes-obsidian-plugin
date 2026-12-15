@@ -172,6 +172,10 @@ Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand 
   le reste (`10 Dossiers`, `00 A classer`, agenda, personnes, juridictions, archives, réglages d'Obsidian dont les
   mots de passe) lui est refusé. C'est Claude Code qui applique ce refus (règles du fichier `.claude/settings.json` du
   coffre ; vos propres règles y sont conservées, et celles du plugin retirées si vous désactivez le réglage).
+- **Notes des dossiers** (réglage **« Autoriser les Notes des dossiers »**, activé par défaut) : Claudian peut aussi
+  **lire et écrire** dans `10 Dossiers/<dossier>/Notes/` (comptes rendus, notes de recherche…). Ces notes ne sont pas
+  anonymisées. Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé. Claudian peut
+  aussi voir les noms des dossiers (en listant `10 Dossiers`). Désactivez le réglage pour revenir au bac à sable seul.
 - Une section « Mode bac à sable » est ajoutée à `AGENTS.md` : l'assistant y apprend la restriction et **l'interdiction
   d'utiliser Bash pour lire ailleurs**.
 - **Limites** : Bash, la recherche web et WebFetch restent permis. L'interdiction de lire par Bash est une consigne,

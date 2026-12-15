@@ -153,6 +153,8 @@ export interface LcmSettings extends Arborescence {
   backupAuthorEmail: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
+  /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
+  claudianCaseNotes: boolean;
   /** Serveur MCP « droit français » (Légifrance, Judilibre) pour Claudian, dans Obsidian (src/mcp/). */
   mcpEnabled: boolean;
   /** Port local (127.0.0.1) du serveur MCP. */
@@ -216,6 +218,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   backupAuthorName: "e-actes.app",
   backupAuthorEmail: "sauvegarde@e-actes.app",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
+  claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   mcpEnabled: true,
   mcpPort: 31780,
   anonymisationPassword: "1234",
@@ -449,6 +452,18 @@ export class LcmSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.claudianSandboxOnly).onChange(async (v) => {
           s.claudianSandboxOnly = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Autoriser les Notes des dossiers")
+      .setDesc(
+        "Avec la restriction : Claudian peut aussi lire et écrire dans 10 Dossiers/<dossier>/Notes/ (notes NON anonymisées). Le reste des dossiers (_Dossier.md, actes, pièces, correspondance, agenda) reste refusé. Ouvrir une nouvelle conversation Claudian après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.claudianCaseNotes).onChange(async (v) => {
+          s.claudianCaseNotes = v;
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction();
         })

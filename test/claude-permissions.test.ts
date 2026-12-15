@@ -5,7 +5,7 @@ import { mergeDenyRules, sandboxDenyRules } from "../src/vault-init/claude-permi
 import { editorContent } from "../src/vault-init/agents";
 
 test("restriction Claudian : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
-  const rules = sandboxDenyRules({ ...DEFAULT_SETTINGS });
+  const rules = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }); // Notes : test suivant
   for (const f of ["00 A classer", "10 Dossiers", "20 Tableaux de bord", "30 Agenda Cabinet", "40 Personnes", "50 Juridictions", "70 Archives"]) {
     assert.ok(rules.includes(`Read(./${f}/**)`), f);
     assert.ok(rules.includes(`Edit(./${f}/**)`), f);
@@ -46,4 +46,17 @@ test("restriction Claudian : section « Mode bac à sable » ajoutée à AGENTS.
 
 test("restriction Claudian : activée par défaut pour un nouveau coffre", () => {
   assert.equal(DEFAULT_SETTINGS.claudianSandboxOnly, true);
+});
+
+test("restriction Claudian : Notes des dossiers ouvertes (exception vérifiée avec Claude Code), réglage désactivable", () => {
+  const on = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: true });
+  for (const r of ["Read(10 Dossiers/*/*)", "Read(!10 Dossiers/*/Notes)", "Edit(10 Dossiers/*/*)", "Edit(!10 Dossiers/*/Notes)"]) assert.ok(on.includes(r), r);
+  assert.ok(!on.includes("Read(./10 Dossiers/**)"), "un refus de tout l'arbre empêcherait l'exception");
+  assert.ok(on.indexOf("Read(10 Dossiers/*/*)") < on.indexOf("Read(!10 Dossiers/*/Notes)"), "exception après la règle");
+  assert.ok(on.includes("Read(./70 Archives/**)"), "les autres dossiers restent fermés");
+  const off = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false });
+  assert.ok(off.includes("Read(./10 Dossiers/**)") && !off.some((r) => r.includes("Notes")));
+  assert.match(editorContent(true, true), /Notes des dossiers[\s\S]*NON anonymisées|PAS anonymisées/);
+  assert.doesNotMatch(editorContent(true, false), /Notes des dossiers|\{\{/);
+  assert.doesNotMatch(editorContent(true, true), /\{\{/);
 });

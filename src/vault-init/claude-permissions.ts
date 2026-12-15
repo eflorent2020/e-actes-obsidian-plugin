@@ -5,6 +5,11 @@ import type { LcmSettings } from "../settings";
  * Réglage « Restreindre Claudian au bac à sable » : règles `deny` de Claude Code (que Claudian lance dans le coffre)
  * dans `.claude/settings.json` du coffre. Interdits en lecture et en écriture : tous les dossiers du coffre sauf
  * 15 Bac à sable et 60 Documentation, l'export agenda.ics et .obsidian (réglages, dont les secrets de data.json).
+ * Réglage « Autoriser les Notes des dossiers » : Notes/ de chaque dossier lisible et modifiable. Un refus de tout
+ * l'arbre des dossiers (motif « ** ») ne peut pas être rouvert (ni par allow, ni par une exception « ! ») : on refuse
+ * chaque élément d'un dossier (motif « <dossiers>/étoile/étoile »), puis l'exception « !<dossiers>/étoile/Notes »,
+ * sans « ./ » (vérifié avec Claude Code en 2026-12 : _Dossier.md et Actes/ refusés, Notes/ lu et écrit). Le refus de
+ * lecture vaut aussi pour la création d'un fichier : l'exception est posée en lecture ET en écriture.
  * Bash, WebFetch et WebSearch restent permis (choix du cabinet) : Bash pourrait lire ailleurs (`cat`), ce que la
  * section « Mode bac à sable » d'AGENTS.md interdit (consigne, pas une barrière).
  * Les autres règles du fichier (celles du cabinet) ne sont jamais touchées ; les règles posées par le plugin sont
@@ -23,8 +28,13 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
   const folders = [s.inboxFolder, s.casesFolder, top(s.sidebarDashboard), s.officeFolder, s.peopleFolder, s.courtsFolder, s.archivesFolder]
     .map(top)
     .filter((f, i, all) => f && !allowed.has(f) && all.indexOf(f) === i);
+  const cases = top(s.casesFolder);
   return [
-    ...folders.flatMap((f) => [`Read(./${f}/**)`, `Edit(./${f}/**)`]),
+    ...folders.flatMap((f) =>
+      f === cases && s.claudianCaseNotes
+        ? [`Read(${f}/*/*)`, `Read(!${f}/*/Notes)`, `Edit(${f}/*/*)`, `Edit(!${f}/*/Notes)`]
+        : [`Read(./${f}/**)`, `Edit(./${f}/**)`]
+    ),
     `Read(./${normalizePath(s.icsPath)})`,
     "Read(./.obsidian/**)",
     "Edit(./.obsidian/**)",
