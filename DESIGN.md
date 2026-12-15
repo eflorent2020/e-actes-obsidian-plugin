@@ -221,6 +221,9 @@ src/
                        noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
                        @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
                        scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+  desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
+                       « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
+                       desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
   references/          vérification des références juridiques d'un acte ou d'une pièce, SEULEMENT dans une copie du

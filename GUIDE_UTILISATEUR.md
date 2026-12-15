@@ -56,6 +56,25 @@ replie quand plus aucune note d'un dossier n'est ouverte.
 Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
 déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
 
+### Fichiers à classer depuis le Bureau
+
+Le plugin crée sur le **Bureau** de l'ordinateur (Windows, Mac ou Linux) un dossier **`A classer e-actes`**. Déposez-y
+des fichiers — scans, PDF, photos, documents reçus par clé USB… — même rangés dans des sous-dossiers.
+
+- **Import** : au clic sur `00 A classer` (en même temps que l'import des courriels), ou par Ctrl+P → « Importer les
+  fichiers du dossier du Bureau » (aussi au clic droit sur `00 A classer`). **Chaque fichier** devient une **pièce à
+  classer** dans `00 A classer` : un dossier `AAAA-MM-JJ <nom du fichier>` avec la note `_Piece.md` (date du document,
+  métadonnées, empreinte) et le fichier. La pièce est **numérisée** automatiquement (texte reconnu dans la note), comme
+  une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si une clé d'API est
+  renseignée.
+- **Les originaux** sont déplacés dans le sous-dossier **`Importés`** du dossier du Bureau : rien n'est supprimé,
+  rien n'est importé deux fois.
+- **Classer** : clic droit sur la pièce (ou sur plusieurs, sélectionnées) → **« Classer la pièce dans un dossier… »** :
+  choisissez le dossier et qui produit la pièce (nous / adverse). Elle est déplacée dans `Pièces/` du dossier, sans
+  numéro (le numéro est donné par le bordereau d'un acte).
+- **Réglages** → e-actes.app → section **Fichiers à classer (dossier du Bureau)** : activer ou désactiver, et choisir
+  un autre dossier (chemin complet).
+
 ### Numériser les pièces
 
 - Numériser les pièces va permettre en partant de toute sorte de documents (PDF, Word, Images) de les anonymiser et de le rendre rapide à 

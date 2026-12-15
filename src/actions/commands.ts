@@ -1,4 +1,5 @@
 import { Command, Notice } from "obsidian";
+import { importDesktopFiles } from "../desktop-inbox";
 import { isActive } from "../agenda";
 import { importMails, mailImportAvailable } from "../import";
 import { resolveBundle, startClassement } from "../classer";
@@ -105,6 +106,7 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => localOutlookEnabled(p), () => void syncOutlookCalendar(p, true)),
 
     // courriels (Outlook : envoi par l'utilisateur seulement, règle 10)
+    { id: "importer-fichiers-bureau", name: "Importer les fichiers du dossier du Bureau", callback: () => void importDesktopFiles(p, true) },
     { id: "nouveau-courriel", name: "Nouveau courriel", callback: () => new NewMailModal(p, activeCase(p)).open() },
     when("nouvelle-correspondance-acte", "Nouvelle correspondance pour l'acte…", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (a) => new NewMailModal(p, a.caseFolder, "email", null, a).open()),
     when("preparer-envoi-outlook", "Préparer l'envoi dans Outlook", () => { const f = active(); return localOutlookEnabled(p) && f && isOutgoingEmail(p.app, f) && !isSent(p.app, f) && f; }, (f) => void prepareInOutlook(p, f)),
