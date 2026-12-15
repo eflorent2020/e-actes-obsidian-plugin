@@ -25,6 +25,7 @@ import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import { canSendBySmtp, sendBySmtp } from "../smtp";
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
+import { ImportDepartementModal } from "../juridictions/import";
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, returnToCase } from "../anonymisation";
 
@@ -135,7 +136,10 @@ function catalogueEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   if (catNote && file instanceof TFile) out.push(entry(`${catNote.deleteLabel} …`, "trash-2", () => openRemove(plugin, catNote, file)));
   // annuaire : personnes (rôle par défaut = sous-dossier cliqué) et juridictions
   if (inFolder(file.path, s.peopleFolder) && !catDir) out.push(entry("Nouvelle personne …", "user-plus", () => new NewPersonModal(plugin, peopleSubfolderOf(file.path, s)).open()));
-  if (inFolder(file.path, s.courtsFolder) && !catDir) out.push(entry("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open()));
+  if (inFolder(file.path, s.courtsFolder) && !catDir) {
+    out.push(entry("Nouvelle juridiction …", "landmark", () => new NewCourtModal(plugin).open()));
+    out.push(entry("Importer les juridictions d'un département …", "download", () => new ImportDepartementModal(plugin).open()));
+  }
   const card = file instanceof TFile ? annuaireCardKind(app, s, file) : null;
   if (card && file instanceof TFile && !catNote) out.push(entry("Supprimer la fiche …", "trash-2", () => new DeleteCardModal(plugin, file, card).open()));
   return out;

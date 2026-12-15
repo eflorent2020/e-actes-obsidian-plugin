@@ -3,6 +3,8 @@ import type EActesPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
+import { OfficialCourt, ressortOf } from "./juridictions/annuaire-officiel";
+import { allCours, existingCourt, officialValues, searchOfficial } from "./juridictions/import";
 import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
@@ -71,7 +73,7 @@ export function courtNames(app: App, s: LcmSettings): string[] {
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
-export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, unknown> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(v.name.trim().replace(/\s+/g, " "));
   if (!name) throw new Error("Nom manquant.");
@@ -170,8 +172,9 @@ abstract class FormModal extends Modal {
       .setDesc(desc)
       .addDropdown((d) => {
         d.addOption("", "—");
-        for (const o of options) d.addOption(o, o);
-        d.setValue(this.values[key] ?? "").onChange((x) => {
+        const cur = (this.values[key] ?? "").replace(/^\[\[|\]\]$/g, "");
+        for (const o of cur && !options.includes(cur) ? [...options, cur] : options) d.addOption(o, o);
+        d.setValue(cur).onChange((x) => {
           if (x) this.values[key] = link ? asLink(x) : x;
           else delete this.values[key];
         });
@@ -251,11 +254,19 @@ export class NewPersonModal extends FormModal {
   }
 }
 
+/** Champs de la fenêtre « Nouvelle juridiction » (les autres valeurs de l'annuaire sont écrites telles quelles). */
+const FORM_KEYS = new Set(["type_juridiction", "formation", "juridiction_parente", "cour_appel", "adresse", "code_postal", "ville", "greffe", "telephone", "email", "site_internet", "horaires", "communication"]);
+
 export class NewCourtModal extends FormModal {
+  /** Valeurs venues de l'annuaire officiel sans champ dans la fenêtre (alias, identifiants, code INSEE…). */
+  private official: Record<string, unknown> = {};
+  private query = "";
+
   onOpen(): void {
     const el = this.contentEl;
     this.titleEl.setText("Nouvelle juridiction");
-    this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", true);
+    this.officialSearch(el);
+    this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", !this.values.name);
     this.choice(el, "type_juridiction", "Type", TYPES_JURIDICTION);
     this.text(el, "formation", "Formation", "ex. JAF, JEX, 2e ch. B");
     const courts = courtNames(this.app, this.plugin.settings);
@@ -277,8 +288,55 @@ export class NewCourtModal extends FormModal {
         .setCta()
         .onClick(() => {
           const { name, ...values } = this.values;
-          void this.finish(() => createCourt(this.plugin, { name: name ?? "", values }));
+          void this.finish(() => createCourt(this.plugin, { name: name ?? "", values: { ...this.official, ...values } }));
         })
     );
+  }
+
+  /** Recherche dans l'annuaire officiel (nom de la juridiction ou ville) : un clic préremplit la fiche. */
+  private officialSearch(el: HTMLElement): void {
+    const results = el.createDiv();
+    const run = async () => {
+      if (this.query.trim().length < 2) return;
+      results.empty();
+      results.createDiv({ cls: "setting-item-description", text: "Recherche dans l'annuaire officiel…" });
+      try {
+        const found = await searchOfficial(this.query);
+        results.empty();
+        if (!found.length) return void results.createDiv({ cls: "setting-item-description", text: "Aucune juridiction trouvée." });
+        for (const c of found.slice(0, 10))
+          new Setting(results)
+            .setName(c.court)
+            .setDesc(c.nom)
+            .addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
+      } catch (e) {
+        results.empty();
+        results.createDiv({ text: `⚠ ${(e as Error).message}` });
+      }
+    };
+    new Setting(el)
+      .setName("Annuaire officiel")
+      .setDesc("Chercher par nom ou ville (ex. « tribunal judiciaire Lyon ») pour préremplir la fiche. Seul le texte saisi est envoyé à Service-Public.fr.")
+      .addText((t) => {
+        t.setPlaceholder("ex. prud'hommes Lyon").setValue(this.query).onChange((v) => (this.query = v));
+        t.inputEl.addEventListener("keydown", (e) => e.key === "Enter" && void run());
+      })
+      .addButton((b) => b.setButtonText("Chercher").onClick(() => void run()));
+    el.appendChild(results);
+  }
+
+  private async pick(c: OfficialCourt): Promise<void> {
+    const ressort = ressortOf(c, await allCours().catch(() => []));
+    const courName = ressort ? existingCourt(this.app, this.plugin.settings.courtsFolder, ressort)?.basename ?? ressort.court : null;
+    const v = await officialValues(this.plugin, c, courName);
+    this.official = {};
+    this.values = { name: c.court };
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x === "string" && FORM_KEYS.has(k)) {
+        if (x) this.values[k] = x;
+      } else this.official[k] = x;
+    }
+    this.contentEl.empty();
+    this.onOpen();
   }
 }

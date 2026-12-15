@@ -127,6 +127,17 @@ La documentation fait office de catalogue, de Thesaurus.
   juridiction parente ou de sa cour d'appel) rendent la jurisprudence locale exacte ; sans eux, elle est déduite de
   la ville. Les fiches existantes sont signalées par le contrôle des propriétés (« Propriétés absentes ») : un clic
   ajoute les nouvelles clés, vides.
+- **Annuaire officiel** (Service-Public.fr, sans compte ni clé ; seul le texte cherché ou le numéro de département est
+  envoyé) :
+  - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
+    Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
+    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
+  - clic droit sur `50 Juridictions` (ou Ctrl+P) → **« Importer les juridictions d'un département »** : saisissez
+    `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux
+    pour enfants, TA) et les cours d'appel de leur ressort sont proposées, cochées. Une fiche qui existe déjà (même
+    nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.
+  - L'annuaire ne donne **pas l'adresse** des juridictions : complétez-la dans la fiche. Le code Judilibre d'un
+    tribunal judiciaire n'est rempli que si l'accès PISTE est configuré.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans

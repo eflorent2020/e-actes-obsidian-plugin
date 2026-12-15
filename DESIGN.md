@@ -221,6 +221,9 @@ src/
                        noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
                        @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
                        scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+  juridictions/        annuaire officiel des juridictions (Service-Public.fr) : annuaire-officiel.ts (requêtes, correspondance
+                       des champs, ville, horaires, ressort des cours ; fonctions pures) ; import.ts (recherche, import
+                       d'un département, fiches complétées sans rien écraser)
   desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
