@@ -354,7 +354,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
       open: true,
       values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme"],
     }),
-    civilite: h("enum", { values: ["Monsieur", "Madame"], required: true, requiredWhen: IDENTITE_PERSONNE }),
+    civilite: h("enum", { values: ["Monsieur", "Madame", "Maître"], required: true, requiredWhen: IDENTITE_PERSONNE }),
     prenom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
     nom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
     nom_naissance: h("text"),

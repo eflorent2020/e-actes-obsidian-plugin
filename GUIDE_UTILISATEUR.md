@@ -233,7 +233,7 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 
 | Variable | Valeur (fiche client ; idem `adverse_…` pour la partie adverse) |
 |---|---|
-| `{{civilite}}` | `Monsieur` ou `Madame` (obligatoire sur les fiches client et partie adverse) |
+| `{{civilite}}` | `Monsieur`, `Madame` ou `Maître` (obligatoire sur les fiches client et partie adverse) |
 | `{{prenom}}`, `{{nom}}` | prénom, nom |
 | `{{ne_le}}` | « né le » / « née le » selon la civilité (accord) |
 | `{{date_naissance}}` | date ISO `date_naissance` imprimée **en toutes lettres** selon la langue d'Obsidian (français : « 15 novembre 1959 », « 1er » pour le premier du mois) |

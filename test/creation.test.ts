@@ -40,7 +40,7 @@ test("personne : identité obligatoire pour client/adverse seulement, facultativ
   // date de naissance au mauvais format → signalée
   assert.ok(validate("personne", { ...plein, date_naissance: "01/01/1980" }).some((e) => e.includes("personne.date_naissance")));
   // civilité hors liste fermée → signalée
-  assert.ok(validate("personne", { ...plein, civilite: "Maître" }).some((e) => e.includes("personne.civilite")));
+  assert.ok(validate("personne", { ...plein, civilite: "Docteur" }).some((e) => e.includes("personne.civilite")));
 });
 
 // ---------------------------------------------------------------- propriétés validées le 2026-12-07 (anciennement « proposées »)
