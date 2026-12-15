@@ -102,10 +102,6 @@ export function procedureDropdown(
 export const PROCEDURE_BODY = `
 # {{title}}
 
-**Objet :**
-
-**Calendrier / état :**
-
 ${linkedViewSection(ACTES_DE_LA_PROCEDURE)}
 ${linkedViewSection(PIECES_DE_LA_PROCEDURE)}`;
 

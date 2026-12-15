@@ -174,7 +174,7 @@ decision:                           # lien vers l'acte qui met fin à l'instance
 tags: []
 ---
 ```
-`numero_portalis:` s'ajoute pour une procédure d'appel. Corps : objet, calendrier, `## Actes` (vue liée des actes du dossier dont `procedure` pointe vers cette procédure, et de leurs bordereaux), `## Pièces` (vue liée des pièces de ces actes).
+`numero_portalis:` s'ajoute pour une procédure d'appel. Corps : titre, `## Actes` (vue liée des actes du dossier dont `procedure` pointe vers cette procédure, et de leurs bordereaux), `## Pièces` (vue liée des pièces de ces actes) ; l'objet et le calendrier peuvent être ajoutés sous le titre.
 
 ## Propriétés d'un acte (`Actes/<acte>/_Acte.md` du dossier ou d'une procédure — un dossier par acte)
 
