@@ -57,8 +57,10 @@ Dans la barre au-dessus de l'explorateur :
 
 `10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
 replie quand plus aucune note d'un dossier n'est ouverte.
-Dans chaque dossier, `Pièces`, `Notes`, `Correspondance` et `Agenda` sont toujours triés du plus récent au plus
-ancien (ordre alphabétique inversé : les noms commencent par la date).
+Dans chaque dossier, `Pièces`, `Notes` et `Agenda` sont toujours triés du plus récent au plus ancien (ordre
+alphabétique inversé : les noms commencent par la date). `Correspondance` est trié du plus récent au plus ancien
+d'après la date d'envoi (`date_envoi`, courrier sortant) ou de réception (`date_reception`, entrant), à défaut la
+date en tête du nom ; le tri suit aussitôt une date modifiée.
 Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
 déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
 
@@ -539,7 +541,8 @@ dossier par défaut de l'autre messagerie est remplacé ; un nom choisi par toi 
 2. Dans Obsidian : **clic sur `00 A classer`** dans l'explorateur (l'import part tout seul, au plus une fois
    toutes les 30 secondes), ou clic droit → « Importer le dossier … », ou Ctrl+P → « Importer les courriels de la
    messagerie dans la boîte de réception ». Outlook doit être ouvert en mode Outlook.
-3. Chaque courriel devient un dossier de `00 A classer`, nommé `date adresse - objet` : la note
+3. Chaque courriel devient un dossier de `00 A classer`, nommé `date ← adresse - objet` (flèche du sens : `←` reçu,
+   `→` envoyé ; adresse coupée à 12 caractères suivis de « … », par ex. `2026-12-16 ← martin@avoca… - Conclusions`) : la note
    `_Correspondance.md` (message, expéditeur, destinataires, objet), le message d'origine (`original.eml`, ou
    `original.msg` avec Outlook) et toutes les pièces jointes, à plat : images du corps et pièces d'un courriel
    transféré joint comprises.
@@ -570,7 +573,8 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
    `40 Personnes`), objet et, si besoin, **pièces jointes choisies parmi les pièces du dossier** (« + pièce du
    dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte) **ou sur
    l'ordinateur** (bouton « Depuis l'ordinateur… » : le fichier est copié dans le dossier du courriel). Le plugin
-   crée le dossier `date Courriel à …` avec sa note `_Correspondance.md`.
+   crée le dossier `date → destinataire - objet` (même format qu'à l'import) avec sa note `_Correspondance.md`.
+   Les correspondances créées avant ce format gardent leur nom.
 2. L'objet s'écrit sous **`## Objet`** (une ligne) et le texte sous **`## Message`** (seule partie envoyée ; une autre
    section ajoutée à la note reste interne). La propriété `objet` recopie l'objet toute seule (tableaux de bord). Pour joindre d'autres fichiers, **dépose-les dans le dossier** de la correspondance (glisser-déposer).
    Tant qu'il n'est pas envoyé, clic droit sur le courriel → **« Ajouter une pièce jointe… »** pour joindre d'autres
@@ -581,6 +585,11 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
 Sous chaque note de correspondance, le plugin affiche un **aperçu des pièces jointes** du dossier (vignettes ;
 PDF : première page). Clic sur une vignette : le fichier s'ouvre dans un onglet. Clic sur « Pièces jointes » :
 replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit dans la note.
+
+**Une pièce jointe devient une pièce après coup** : clic droit sur un fichier de `Correspondance/` (hors notes,
+message d'origine `original.eml` / `.msg` et fichiers techniques), y compris dans le sous-dossier d'une correspondance → **« Ajouter comme pièce au dossier… »** :
+description (reprise du nom du fichier) et « Notre pièce » / « Pièce adverse ». Le fichier est **copié** dans
+`Pièces/` sans numéro, comme au classement d'un courriel ; l'original reste dans la correspondance.
 3. Clic droit sur la note → **« Préparer l'envoi dans Outlook »** : le message s'ouvre, avec ta signature et les
    fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
 4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
@@ -821,29 +830,6 @@ et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian 
   propre au coffre. Si un autre logiciel utilise déjà ce port, `journal.log` l'indique : choisir un autre port dans
   les réglages, puis ouvrir une nouvelle conversation Claudian.
 - Le serveur ne fonctionne que tant qu'Obsidian est ouvert (application de bureau).
-
-## Sauvegarde (git)
-
-Le coffre entier est versionné avec **git**, sans rien installer (le plugin embarque git) : réglages → e-actes.app →
-section **Sauvegarde (git)**, **activée par défaut**.
-
-- **Au premier démarrage** : le coffre devient un dépôt git (dossier caché `.git`) et un fichier `.gitignore` est
-  créé (modifiable ; jamais réécrit).
-- **À chaque ouverture et à chaque fermeture d'Obsidian** : tous les changements (notes, PDF, pièces, courriels…)
-  sont enregistrés dans un *commit* (« Ouverture 2026-12-15 09:12 »), puis envoyés au **dépôt distant** s'il est
-  renseigné. À la fermeture, Obsidian peut se fermer avant la fin : rien n'est perdu, l'ouverture suivante reprend.
-- **Sauvegarder maintenant** : bouton dans les réglages.
-- **Exclu** : tout le dossier `.obsidian` (configuration d'Obsidian, plugins, leurs réglages et mots de passe), la
-  corbeille. Après une restauration, réinstaller les plugins (e-actes, Claudian, Templater) et ressaisir leurs réglages.
-- **Dépôt distant** : adresse HTTPS, utilisateur et jeton d'accès (avec droit d'écriture). SSH n'est pas pris en
-  charge. ⚠ Il reçoit **tous les dossiers clients** : serveur privé et de confiance uniquement (secret professionnel).
-  Il doit accepter les **gros fichiers** : GitHub refuse les fichiers de plus de 100 Mo (un serveur Gitea, Forgejo
-  ou GitLab du cabinet convient).
-- **Premier envoi d'un gros coffre** : par lots d'environ 200 Mo (un commit et un envoi par lot), avec une notice de
-  progression ; cela peut prendre longtemps (plusieurs Go). Obsidian reste utilisable ; s'il est fermé entre-temps,
-  la suite repart à l'ouverture suivante. Le dossier `.git` occupe à peu près la taille du coffre en plus sur le disque.
-- **Un seul poste** : si le dépôt distant a été modifié ailleurs (un autre poste qui sauvegarde aussi), l'envoi est
-  refusé (message dans le journal) ; la sauvegarde locale est faite, la réconciliation se fait avec un outil git.
 
 ## Après une mise à jour d'Obsidian
 

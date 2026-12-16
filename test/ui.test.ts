@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { casesFolderItems, isDescendingSubfolder, reverseAlpha } from "../src/ui/case-view";
+import { byCorrespondanceDate, casesFolderItems, correspondanceDate, isDescendingSubfolder, reverseAlpha, sortableDate } from "../src/ui/case-view";
 import { shouldHide, OWN_MENU_SECTION, separatorFix } from "../src/ui/context-menu";
 import { hiddenPathsCss, parseHiddenPaths } from "../src/ui/explorer-css";
 import { unsentMailCss } from "../src/ui/unsent-mail";
@@ -17,6 +17,33 @@ const names = (items: { file?: { name?: string } }[]) => items.map((i) => i.file
 test("10 Dossiers : Z→A, dossiers avant fichiers, nombres comparés numériquement", () => {
   const items = [folder("2026-009 A"), file("note.md"), folder("2026-014 B"), folder("2025-120 C"), folder("2026-010 D")];
   assert.deepEqual(names(reverseAlpha(items)), ["2026-014 B", "2026-010 D", "2026-009 A", "2025-120 C", "note.md"]);
+});
+
+test("date triable : AAAA-MM-JJ[THH:mm] en tête, sinon vide", () => {
+  assert.equal(sortableDate("2026-12-16T09:41"), "2026-12-16T09:41");
+  assert.equal(sortableDate("2026-12-16 09:41"), "2026-12-16T09:41");
+  assert.equal(sortableDate("2026-12-16"), "2026-12-16");
+  assert.equal(sortableDate("2026-12-16 ← martin@avoca… - Objet"), "2026-12-16");
+  assert.equal(sortableDate("Courriel à X"), "");
+  assert.equal(sortableDate(undefined), "");
+  assert.equal(sortableDate(null), "");
+});
+
+test("date d'une correspondance : envoi si sortante, réception si entrante, l'autre à défaut", () => {
+  assert.equal(correspondanceDate({ sens: "sortant", date_envoi: "2026-12-16T10:00", date_reception: "2026-12-01" }), "2026-12-16T10:00");
+  assert.equal(correspondanceDate({ sens: "entrant", date_envoi: "2026-12-16T10:00", date_reception: "2026-12-01T08:00" }), "2026-12-01T08:00");
+  assert.equal(correspondanceDate({ sens: "sortant", date_envoi: "", date_reception: "2026-12-01" }), "2026-12-01");
+  assert.equal(correspondanceDate({ sens: "entrant", date_reception: null, date_envoi: "2026-11-30" }), "2026-11-30");
+  assert.equal(correspondanceDate({ sens: "sortant", date_envoi: "", date_reception: "" }), "");
+  assert.equal(correspondanceDate(undefined), "");
+});
+
+test("Correspondance/ : par date (propriété, sinon nom), la plus récente en haut ; égalité → Z→A ; fichiers après", () => {
+  const dates: Record<string, string> = { "2026-12-01 ← a": "2026-12-15T09:00", "2026-12-16 → b": "2026-12-16T08:00", "2026-12-16 ← c": "2026-12-16T17:30" };
+  const items = [file("x.pdf"), folder("2026-12-01 ← a"), folder("2026-12-16 → b"), folder("2026-12-16 ← c"), folder("2026-12-10 → d"), folder("sans date"), folder("2026-12-10 → e")];
+  const sorted = byCorrespondanceDate(items, (it) => dates[it.file?.name ?? ""] ?? "");
+  // d et e : pas de propriété → date du nom, égalité → Z→A ; « sans date » en dernier des dossiers
+  assert.deepEqual(names(sorted), ["2026-12-16 ← c", "2026-12-16 → b", "2026-12-01 ← a", "2026-12-10 → e", "2026-12-10 → d", "sans date", "x.pdf"]);
 });
 
 test("œil fermé : seulement le dossier ouvert (ou aucun), les fichiers restent", () => {

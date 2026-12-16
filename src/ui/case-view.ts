@@ -4,13 +4,13 @@ import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
 import { ExplorerItem, ExplorerView, collapseFolders, expandFolder, explorerView, requestSort, wrapFolderSort } from "./explorer-api";
 import { leafFile } from "../core/obsidian-internals";
-import { CORRESPONDANCE_DIR, PIECES_DIR } from "../schema";
+import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, PIECES_DIR } from "../schema";
 
 /**
  * Affichage de « 10 Dossiers » dans l'explorateur :
  *  - tri Z→A (réglage « Dossiers en ordre alphabétique inversé ») ;
- *  - dans chaque dossier, Pièces/, Notes/, Correspondance/ et Agenda/ toujours en ordre alphabétique inversé (les noms
- *    commencent par la date : le plus récent en haut) ;
+ *  - dans chaque dossier, Pièces/, Notes/ et Agenda/ toujours en ordre alphabétique inversé (les noms commencent par
+ *    la date : le plus récent en haut) ; Correspondance/ par date d'envoi ou de réception, la plus récente en haut ;
  *  - dossier ouvert : celui du fichier actif ; si le fichier actif est hors des dossiers (tableau de bord…), le
  *    précédent reste ouvert tant qu'un onglet affiche encore un de ses fichiers. Un seul à la fois ;
  *  - « œil » (`showAllCases`) : ouvert = tous les dossiers, fermé = seulement le dossier ouvert. Il bascule seul :
@@ -39,6 +39,39 @@ export function casesFolderItems<T extends ExplorerItem>(items: T[], reverse: bo
   let out = reverse ? reverseAlpha(items) : items;
   if (onlyCase !== undefined) out = out.filter((it) => !isFolder(it) || it.file?.name === onlyCase);
   return out;
+}
+
+/** Date et heure (`AAAA-MM-JJ` ou `AAAA-MM-JJTHH:mm`) en tête d'une valeur, sinon "". (fonction pure, testée) */
+export function sortableDate(v: unknown): string {
+  return /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?/.exec(String(v ?? "").trim())?.[0].replace(" ", "T") ?? "";
+}
+
+/**
+ * Date d'une correspondance d'après ses propriétés : `date_envoi` si sortante, `date_reception` si entrante (l'autre à
+ * défaut), sinon "". (fonction pure, testée)
+ */
+export function correspondanceDate(fm: Record<string, unknown> | undefined): string {
+  if (!fm) return "";
+  const [first, second] = fm.sens === "sortant" ? [fm.date_envoi, fm.date_reception] : [fm.date_reception, fm.date_envoi];
+  return sortableDate(first) || sortableDate(second);
+}
+
+/**
+ * Correspondance/ : dossiers du plus récent au plus ancien, d'après `dateOf` (date d'envoi ou de réception de la
+ * correspondance), à défaut la date en tête du nom du dossier ; à date égale, ordre alphabétique inversé. Fichiers
+ * isolés : après les dossiers. (fonction pure, testée)
+ */
+export function byCorrespondanceDate<T extends ExplorerItem>(items: T[], dateOf: (item: T) => string): T[] {
+  const key = new Map(items.map((it) => [it, sortableDate(dateOf(it)) || sortableDate(it.file?.name)]));
+  const alpha = reverseAlpha(items);
+  const rank = new Map(alpha.map((it, i) => [it, i]));
+  return alpha.sort((a, b) => {
+    const fa = isFolder(a), fb = isFolder(b);
+    if (fa !== fb) return fa ? -1 : 1;
+    const ka = key.get(a)!, kb = key.get(b)!;
+    // même jour : une date sans heure compte comme le début de la journée (comparaison de chaînes ISO)
+    return ka !== kb ? (kb > ka ? 1 : -1) : rank.get(a)! - rank.get(b)!;
+  });
 }
 
 /** Sous-dossiers d'un dossier d'affaire affichés en ordre inversé (le plus récent en haut). */
@@ -75,6 +108,12 @@ export class CaseView implements UiFeature {
         if (file) this.expandCaseOf(file.path);
       })
     );
+    // date d'envoi / de réception modifiée : retri de Correspondance/
+    this.ctx.plugin.registerEvent(
+      this.ctx.plugin.app.metadataCache.on("changed", (file) => {
+        if (file.name === CORRESPONDANCE_FOLDER_NOTE && this.wrapped && this.ctx.active) requestSort(this.wrapped.view);
+      })
+    );
     this.ctx.plugin.registerEvent(
       ws.on("layout-change", () => {
         this.updateCurrentCase();
@@ -93,7 +132,7 @@ export class CaseView implements UiFeature {
         const s = this.settings;
         if (!this.ctx.active) return items;
         const root = normalizePath(s.casesFolder);
-        if (isDescendingSubfolder(path, root)) return reverseAlpha(items);
+        if (isDescendingSubfolder(path, root)) return this.sortSubfolder(path, items);
         if (path !== root) return items;
         return casesFolderItems(items, s.casesReverseSort, s.showAllCases ? undefined : this.currentCase);
       });
@@ -101,6 +140,16 @@ export class CaseView implements UiFeature {
       this.wrapped = { view, unwrap };
     }
     requestSort(view);
+  }
+
+  /** Pièces/, Notes/, Agenda/ : ordre alphabétique inversé ; Correspondance/ : par date d'envoi ou de réception. */
+  private sortSubfolder<T extends ExplorerItem>(path: string, items: T[]): T[] {
+    if (!path.endsWith(`/${CORRESPONDANCE_DIR}`)) return reverseAlpha(items);
+    const { app } = this.ctx.plugin;
+    return byCorrespondanceDate(items, (it) => {
+      const note = it.file?.path ? app.vault.getFileByPath(`${it.file.path}/${CORRESPONDANCE_FOLDER_NOTE}`) : null;
+      return correspondanceDate(note ? app.metadataCache.getFileCache(note)?.frontmatter : undefined);
+    });
   }
 
   dispose(): void {

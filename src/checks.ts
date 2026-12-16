@@ -6,7 +6,7 @@ import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
 import { LcmSettings } from "./settings";
 import { proposedValues } from "./catalogues";
 import { NewProcedureModal, listProcedures, procFolderFromLink, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, appliesTo, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 
 /**
@@ -23,7 +23,7 @@ export interface Anomaly {
   key: string;
   /** Affaire où se trouve la note. */
   caseFolder?: string;
-  /** Correction sûre : clé → valeur à écrire. */
+  /** Correction sûre : clé → valeur à écrire (`undefined` : clé retirée). */
   fix?: Record<string, unknown>;
   /** Sinon, valeurs proposées pour `key` (liste fermée, procédures du dossier…). */
   choices?: { value: string; label: string }[];
@@ -335,9 +335,14 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
   const schema = SCHEMA[type];
 
   // clés absentes : une seule correction par note (une clé à requiredWhen n'est exigée que si sa condition est remplie)
-  const missing = requiredKeys(type).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm));
+  const missing = requiredKeys(type).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm) && appliesTo(f, fm));
   if (missing.length)
     out.push({ file: f, key: "cles", message: `Propriétés absentes : ${missing.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(missing.map(([k, d]) => [k, emptyValue(d)])) });
+
+  // clés sans objet (onlyWhen non remplie, ex. état civil d'un avocat) : retirées si vides, jamais une valeur saisie
+  const moot = fieldsOf(type).filter(([k, d]) => k in fm && !taken.has(k) && !appliesTo(d, fm) && empty(fm[k]));
+  if (moot.length)
+    out.push({ file: f, key: "sans-objet", message: `Propriétés sans objet ici (vides) : ${moot.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(moot.map(([k]) => [k, undefined])) });
 
   // valeurs : obligatoire, liste fermée, date, nombre, format
   for (const i of fieldIssues(type, fm)) {
@@ -385,7 +390,7 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
 
 // ---------------------------------------------------------------- corrections
 
-const show = (v: unknown): string => (v === null || v === undefined ? "(vide)" : JSON.stringify(v));
+const show = (v: unknown): string => (v === undefined ? "(retirée)" : v === null ? "(vide)" : JSON.stringify(v));
 
 /** Applique les corrections sûres ; renvoie le nombre de notes modifiées. */
 export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise<number> {
@@ -394,7 +399,12 @@ export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise
   let n = 0;
   for (const [file, fix] of byFile) {
     try {
-      await plugin.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => Object.assign(f, fix));
+      await plugin.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(fix)) {
+          if (v === undefined) delete f[k];
+          else f[k] = v;
+        }
+      });
       n++;
       await plugin.log("info", "correction propriétés", `${file.path} : ${Object.keys(fix).join(", ")}`);
     } catch (e) {

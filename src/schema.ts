@@ -31,6 +31,10 @@ export interface FieldDef {
   required?: boolean;
   /** Obligatoire seulement si une autre clé a l'une de ces valeurs (ex. identité d'une personne : client/adverse). */
   requiredWhen?: { key: string; values: string[] };
+  /** La propriété n'existe que si une autre clé a l'une de ces valeurs (ex. état civil et domicile d'une personne :
+   * client / adverse). Sinon elle n'est ni écrite, ni exigée, ni contrôlée ; présente et vide, elle est signalée
+   * (correction : la retirer). */
+  onlyWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
   pattern?: RegExp;
@@ -87,8 +91,10 @@ const DOSSIER_LINK = h("link");
 const PROCEDURE_LINK = h("link");
 const TAGS = h("list", { default: [] });
 
-/** Identité d'une personne : exigée seulement pour les parties au dossier (client / adverse / partie adverse). */
-const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = { key: "role", values: ["client", "adverse", "partie adverse"] };
+/** Identité d'une personne (civilité, prénom, nom) : exigée seulement pour les parties au dossier (client / adverse /
+ * partie adverse). Leur état civil et leur domicile n'existent que pour elles (`onlyWhen`). */
+const PARTIE: { key: string; values: string[] } = { key: "role", values: ["client", "adverse", "partie adverse"] };
+const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = PARTIE;
 
 /**
  * Matières (domaine du dossier), liste FERMÉE. Les 13 premières valeurs sont celles d'origine (ne pas les renommer :
@@ -366,22 +372,22 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   personne: {
     role: h("enum", {
       open: true,
-      values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme"],
+      values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme", "autre"],
     }),
     civilite: h("enum", { values: ["Monsieur", "Madame", "Maître"], required: true, requiredWhen: IDENTITE_PERSONNE }),
     prenom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
     nom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    nom_naissance: h("text"),
-    domicile_adresse_ligne1: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_code_postal: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_pays: h("text"),
-    nationalite: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    date_naissance: h("date", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    naissance_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    naissance_departement: h("text"),
-    naissance_pays: h("text"),
-    profession: h("text"),
+    nom_naissance: h("text", { onlyWhen: PARTIE }),
+    domicile_adresse_ligne1: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_code_postal: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_ville: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_pays: h("text", { onlyWhen: PARTIE }),
+    nationalite: h("text", { required: true, onlyWhen: PARTIE }),
+    date_naissance: h("date", { required: true, onlyWhen: PARTIE }),
+    naissance_ville: h("text", { required: true, onlyWhen: PARTIE }),
+    naissance_departement: h("text", { onlyWhen: PARTIE }),
+    naissance_pays: h("text", { onlyWhen: PARTIE }),
+    profession: h("text", { onlyWhen: PARTIE }),
     email: h("text"),
     telephone: h("text"),
     adresse: h("text"),
@@ -636,8 +642,13 @@ export interface FieldIssue {
  */
 /** La condition requiredWhen d'un champ est-elle satisfaite (champ exigé dans ce contexte) ? */
 /** Condition `requiredWhen` remplie (comparaison sans tenir compte de la casse : « Forfait » = « forfait »). (testée) */
-export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
-  !f.requiredWhen || f.requiredWhen.values.map((v) => v.toLowerCase()).includes(String(values[f.requiredWhen.key] ?? "").trim().toLowerCase());
+export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean => meets(f.requiredWhen, values);
+
+/** La propriété existe-t-elle pour cette note (condition `onlyWhen`, sans tenir compte de la casse) ? (testée) */
+export const appliesTo = (f: FieldDef, values: Record<string, unknown>): boolean => meets(f.onlyWhen, values);
+
+const meets = (c: { key: string; values: string[] } | undefined, values: Record<string, unknown>): boolean =>
+  !c || c.values.map((v) => v.toLowerCase()).includes(String(values[c.key] ?? "").trim().toLowerCase());
 
 /** Date et heure d'une propriété `datetime` (format d'Obsidian : AAAA-MM-JJTHH:mm, secondes admises). */
 export const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
@@ -652,7 +663,7 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>): Fi
   const out: FieldIssue[] = [];
   const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
   for (const [key, f] of fieldsOf(type)) {
-    if (f.owner === "P") continue;
+    if (f.owner === "P" || !appliesTo(f, values)) continue;
     const v = values[key];
     if (isEmpty(v)) {
       if (f.required && f.owner === "H" && meetsRequiredWhen(f, values)) add(key, "required", "valeur obligatoire.");
@@ -744,7 +755,7 @@ export function renderFrontmatter(type: NoteType, values: Record<string, unknown
   for (const [key, f] of fieldsOf(type)) {
     known.add(key);
     const v = values[key] !== undefined ? values[key] : f.default;
-    if (f.optional && isEmpty(v)) continue;
+    if ((f.optional || !appliesTo(f, values)) && isEmpty(v)) continue;
     emit(key, v, f.kind);
   }
   for (const [key, v] of Object.entries(values)) if (!known.has(key) && !isEmpty(v)) emit(key, v, "text");

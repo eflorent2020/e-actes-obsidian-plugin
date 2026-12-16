@@ -11,7 +11,7 @@ test("restriction Claudian : tous les dossiers sauf 15 Bac à sable et 60 Docume
     assert.ok(rules.includes(`Edit(./${f}/**)`), f);
   }
   assert.ok(!rules.some((r) => r.includes("15 Bac à sable") || r.includes("60 Documentation")), "bac à sable et documentation accessibles");
-  for (const r of ["Read(./agenda.ics)", "Read(./.obsidian/**)", "Edit(./.obsidian/**)", "Read(./.git/**)", "Edit(./.git/**)"]) assert.ok(rules.includes(r), r);
+  for (const r of ["Read(./agenda.ics)", "Read(./.obsidian/**)", "Edit(./.obsidian/**)"]) assert.ok(rules.includes(r), r);
   for (const r of ["Bash", "WebFetch", "WebSearch"]) assert.ok(!rules.includes(r), `${r} permis (choix du cabinet)`);
   assert.equal(new Set(rules).size, rules.length, "sans doublon");
 });

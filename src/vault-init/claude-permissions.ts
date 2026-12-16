@@ -38,9 +38,6 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
     `Read(./${normalizePath(s.icsPath)})`,
     "Read(./.obsidian/**)",
     "Edit(./.obsidian/**)",
-    // sauvegarde git (src/backup/) : copie compressée de tout le coffre, dossiers clients compris
-    "Read(./.git/**)",
-    "Edit(./.git/**)",
   ];
 }
 
