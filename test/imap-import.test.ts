@@ -12,10 +12,14 @@ test("cleanName : caractères interdits remplacés, espaces réduits, coupé san
   assert.equal(cleanName("", 10), "");
 });
 
-test("nom du sous-dossier d'un courriel : date, adresse, objet", () => {
-  assert.equal(mailFolderName("2026-11-27", "martin@avocat.fr", "RG 26/01234 Conclusions"), "2026-11-27 martin@avocat.fr - RG 26 01234 Conclusions");
-  assert.equal(mailFolderName("2026-11-27", "martin@avocat.fr", ""), "2026-11-27 martin@avocat.fr");
-  assert.equal(mailFolderName("2026-11-27", "", "Objet"), "2026-11-27 expéditeur inconnu - Objet");
+test("nom du dossier d'une correspondance : date, flèche du sens, adresse abrégée, objet", () => {
+  assert.equal(mailFolderName("2026-11-27", "martin@avocat.fr", "RG 26/01234 Conclusions", false), "2026-11-27 ← martin@avoca… - RG 26 01234 Conclusions");
+  assert.equal(mailFolderName("2026-11-27", "martin@avocat.fr", "Réponse", true), "2026-11-27 → martin@avoca… - Réponse");
+  assert.equal(mailFolderName("2026-11-27", "a@b.fr", "", false), "2026-11-27 ← a@b.fr");
+  assert.equal(mailFolderName("2026-11-27", "123456789012", "x", true), "2026-11-27 → 123456789012 - x"); // 12 : pas coupé
+  assert.equal(mailFolderName("2026-11-27", "Jean Dupont Martin", "x", true), "2026-11-27 → Jean Dupont… - x"); // espace final retiré
+  assert.equal(mailFolderName("2026-11-27", "", "Objet", false), "2026-11-27 ← inconnu - Objet");
+  assert.equal(mailFolderName("2026-11-27", "a/b:c", "", true), "2026-11-27 → a b c"); // caractères interdits
 });
 
 test("chemin IMAP : segments sans vides", () => {

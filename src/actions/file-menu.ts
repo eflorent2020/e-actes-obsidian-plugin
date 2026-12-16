@@ -3,7 +3,7 @@ import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
 import { EcheanceModal } from "../modals";
 import { importMails, mailImportAvailable } from "../import";
 import { mailBackendOf } from "../settings";
-import { resolveBundle, resolveBundles, startClassement } from "../classer";
+import { AddAsPieceModal, correspondanceFileCase, resolveBundle, resolveBundles, startClassement } from "../classer";
 import { AttachPiecesModal, NewMailModal, canAttachPieces, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
@@ -97,6 +97,13 @@ function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
     out.push(entry("Répondre à tous…", "reply-all", () => void openReply(plugin, reply, true)));
   }
   return out;
+}
+
+/** Fichier (hors note) d'une correspondance, ou d'un de ses sous-dossiers : le copier comme pièce du dossier. */
+function correspondanceFileEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  const caseFolder = correspondanceFileCase(plugin, file);
+  if (!caseFolder || !(file instanceof TFile)) return [];
+  return [entry("Ajouter comme pièce au dossier…", "file-plus", () => new AddAsPieceModal(plugin, file, caseFolder).open())];
 }
 
 /** Note d'agenda : fait / tenue, renvoi, action, éléments liés, confirmation de la date. */
@@ -217,6 +224,7 @@ function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
 const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   inboxEntries,
   outgoingMailEntries,
+  correspondanceFileEntries,
   agendaEntries,
   officeEntries,
   catalogueEntries,

@@ -375,3 +375,61 @@ class ClassementModal extends Modal {
     if (!this.finished) this.resolve(null);
   }
 }
+
+// ------------------------------------------------------------------ fichier d'une correspondance → pièce du dossier
+
+/**
+ * Fichier (hors note, message d'origine et fichiers techniques) rangé sous Correspondance/ d'un dossier d'affaire, à
+ * n'importe quelle profondeur (pièce jointe, sous-dossier d'une correspondance) : renvoie le dossier d'affaire, sinon null.
+ */
+export function correspondanceFileCase(plugin: EActesPlugin, file: TAbstractFile): string | null {
+  if (!(file instanceof TFile) || file.extension === "md" || (file.basename === ORIGINAL_MESSAGE && ["eml", "msg"].includes(file.extension.toLowerCase())) || isTechnicalFile(file.name)) return null;
+  const root = normalizePath(plugin.settings.casesFolder);
+  if (!inFolder(file.path, root)) return null;
+  const [caseFolder, zone] = file.path.slice(root.length + 1).split("/");
+  return zone === CORRESPONDANCE_DIR ? caseFolder : null;
+}
+
+/** « Ajouter comme pièce au dossier… » : COPIE du fichier dans Pièces/<pièce>/ (l'original reste dans la correspondance). */
+export class AddAsPieceModal extends Modal {
+  private description: string;
+  private partie: Partie = "nous";
+
+  constructor(private plugin: EActesPlugin, private file: TFile, private caseFolder: string) {
+    super(plugin.app);
+    this.description = pieceDescription(file.name);
+  }
+
+  onOpen(): void {
+    const el = this.contentEl;
+    this.titleEl.setText(`Ajouter « ${this.file.name} » comme pièce`);
+    new Setting(el).setName("Description").addText((t) => t.setValue(this.description).onChange((v) => (this.description = v)));
+    new Setting(el)
+      .setName("Pièce produite par")
+      .addDropdown((d) => d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" }).setValue(this.partie).onChange((v) => (this.partie = v as Partie)));
+    el.createEl("p", {
+      cls: "setting-item-description",
+      text: `Le fichier est copié dans Pièces/ de « ${this.caseFolder} », sans numéro (c'est le bordereau d'un acte qui numérote). L'original reste dans la correspondance.`,
+    });
+    new Setting(el).addButton((b) => b.setButtonText("Ajouter").setCta().onClick(() => void this.submit()));
+  }
+
+  private async submit(): Promise<void> {
+    const description = this.description.trim();
+    if (!description) return void new Notice("Indiquer une description.");
+    this.close();
+    try {
+      const note = await createPiece(this.plugin, this.caseFolder, { partie: this.partie, description }, this.file, true);
+      await this.plugin.log("info", "pièce", `${this.file.path} → ${note.parent?.path}`);
+      new Notice(`✔ Pièce ajoutée : ${note.parent?.name}.`);
+      this.plugin.scheduleSync();
+    } catch (e) {
+      new Notice(`Pièce non ajoutée : ${(e as Error).message}`, 0);
+      await this.plugin.log("error", "pièce", `ajout de ${this.file.path} comme pièce impossible`, e);
+    }
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}

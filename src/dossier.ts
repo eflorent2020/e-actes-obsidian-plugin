@@ -144,15 +144,11 @@ export async function ensurePerson(plugin: EActesPlugin, spec: PersonSpec): Prom
 // ---------------------------------------------------------------- contenu des notes d'un dossier (le code fait foi, pas de modèle)
 
 /**
- * Corps de _Dossier.md : la synthèse seulement (2026-12-05 : plus de tableau de bord « Prochaines étapes / Agenda /
- * Procédures / Pièces / Chronologie » ni de gabarit vide, comme l'import REDACTES). Les anciens dossiers sont
- * nettoyés par gabarits.ts (stripDossierTemplate).
+ * Corps de _Dossier.md : vide (2026-12-15 : plus de « # Synthèse / **Résumé :** » ; 2026-12-05 : plus de tableau de
+ * bord « Prochaines étapes / Agenda / Procédures / Pièces / Chronologie »). Les anciens dossiers sont nettoyés par
+ * gabarits.ts (stripDossierTemplate) ; une synthèse écrite par l'utilisateur est conservée.
  */
-export const DOSSIER_BODY = `
-# Synthèse
-
-**Résumé :**
-`;
+export const DOSSIER_BODY = "";
 
 
 export interface NewCaseValues {

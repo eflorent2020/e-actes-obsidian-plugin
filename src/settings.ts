@@ -141,18 +141,10 @@ export interface LcmSettings extends Arborescence {
   desktopInboxEnabled: boolean;
   /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
   desktopInboxPath: string;
-  /** Sauvegarde git du coffre (src/backup/) : git init, commit à l'ouverture et à la fermeture, push si dépôt distant. */
-  backupEnabled: boolean;
-  /** Dépôt distant (HTTPS) ; vide : sauvegarde locale seulement. */
-  backupRemote: string;
-  backupUser: string;
-  /** Jeton d'accès (ou mot de passe) du dépôt distant, ENREGISTRÉ EN CLAIR dans data.json (exclu de la sauvegarde). */
-  backupToken: string;
-  backupBranch: string;
-  backupAuthorName: string;
-  backupAuthorEmail: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
+  /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
+  claudianCaseNotes: boolean;
   /** Serveur MCP « droit français » (Légifrance, Judilibre) pour Claudian, dans Obsidian (src/mcp/). */
   mcpEnabled: boolean;
   /** Port local (127.0.0.1) du serveur MCP. */
@@ -208,14 +200,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   pisteClientSecret: "",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
-  backupEnabled: true,
-  backupRemote: "",
-  backupUser: "",
-  backupToken: "",
-  backupBranch: "main",
-  backupAuthorName: "e-actes.app",
-  backupAuthorEmail: "sauvegarde@e-actes.app",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
+  claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   mcpEnabled: true,
   mcpPort: 31780,
   anonymisationPassword: "1234",
@@ -371,7 +357,7 @@ export class LcmSettingTab extends PluginSettingTab {
       save
     );
     new Setting(containerEl)
-      .setName("Anonymiser l'export")
+      .setName("Anonymiser l'export du calendrier")
       .setDesc("N'écrit que le numéro de dossier et la nature de l'échéance, sans noms ni détails. Recommandé si le fichier est stocké dans un cloud.")
       .addToggle((t) =>
         t.setValue(s.icsAnonymize).onChange(async (v) => {
@@ -412,30 +398,6 @@ export class LcmSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl).setName("Sauvegarde (git)").setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: "Tout le coffre est versionné avec git (rien à installer) : dépôt créé au premier démarrage, puis un commit à chaque ouverture et à chaque fermeture d'Obsidian, envoyé au dépôt distant s'il est renseigné. Le dossier .obsidian (configuration d'Obsidian, plugins et leurs mots de passe) est exclu. ⚠ Le dépôt distant reçoit tous les dossiers clients (secret professionnel) : serveur privé et de confiance uniquement ; il doit accepter les gros fichiers (GitHub refuse les fichiers de plus de 100 Mo). Le premier envoi d'un gros coffre est long (par lots d'environ 200 Mo).",
-    });
-    new Setting(containerEl)
-      .setName("Sauvegarde activée")
-      .addToggle((t) =>
-        t.setValue(s.backupEnabled).onChange(async (v) => {
-          s.backupEnabled = v;
-          await save();
-        })
-      );
-    this.text("Dépôt distant", "Adresse HTTPS du dépôt (ex. https://git.cabinet.fr/cabinet/coffre.git) ; vide : sauvegarde locale seulement (dossier .git du coffre). SSH n'est pas pris en charge.", s.backupRemote, (v) => (s.backupRemote = v), save);
-    this.text("Utilisateur", "Identifiant sur le serveur git.", s.backupUser, (v) => (s.backupUser = v), save);
-    this.secret("Jeton d'accès", "Jeton (ou mot de passe) du dépôt distant, avec droit d'écriture.", s.backupToken, (v) => (s.backupToken = v), save);
-    this.text("Branche", "Branche sauvegardée (défaut main).", s.backupBranch, (v) => (s.backupBranch = v || "main"), save);
-    this.text("Auteur des commits", "Nom affiché dans l'historique.", s.backupAuthorName, (v) => (s.backupAuthorName = v), save);
-    this.text("Courriel de l'auteur", "", s.backupAuthorEmail, (v) => (s.backupAuthorEmail = v), save);
-    new Setting(containerEl)
-      .setName("Sauvegarder maintenant")
-      .setDesc("Commit de tous les changements, puis envoi au dépôt distant s'il est renseigné.")
-      .addButton((b) => b.setButtonText("Sauvegarder").onClick(() => void this.plugin.backup.run("Sauvegarde manuelle", true)));
-
     new Setting(containerEl).setName("Claudian").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
@@ -449,6 +411,18 @@ export class LcmSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.claudianSandboxOnly).onChange(async (v) => {
           s.claudianSandboxOnly = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Autoriser les Notes des dossiers")
+      .setDesc(
+        "Avec la restriction : Claudian peut aussi lire et écrire dans 10 Dossiers/<dossier>/Notes/ (notes NON anonymisées). Le reste des dossiers (_Dossier.md, actes, pièces, correspondance, agenda) reste refusé. Ouvrir une nouvelle conversation Claudian après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.claudianCaseNotes).onChange(async (v) => {
+          s.claudianCaseNotes = v;
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction();
         })
@@ -561,7 +535,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
-        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export » s'applique aussi."
+        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export du calendrier » s'applique aussi."
       )
       .addToggle((t) =>
         t.setValue(s.outlookCalendarSync).onChange(async (v) => {

@@ -12,8 +12,15 @@ import type { UiContext, UiFeature } from "./feature";
  * Chaque bloc est marqué du chemin de la note pour laquelle l'état a été appliqué (`data-lcm-props`) : un clic
  * manuel sur le titre n'est pas annulé tant que la même note reste affichée ; une autre note, un changement de mode
  * (lecture / édition) ou un nouveau rendu réappliquent l'état général.
+ * Note tout juste ouverte (notamment tout juste créée : Obsidian redessine le bloc une fois les propriétés lues) :
+ * l'état est réappliqué pendant OPEN_GRACE_MS, et à la lecture de ses propriétés (metadataCache « changed »).
  */
+const OPEN_GRACE_MS = 2000;
+
 export class PropertiesFold implements UiFeature {
+  /** Notes ouvertes récemment : chemin → heure d'ouverture (état réappliqué pendant OPEN_GRACE_MS). */
+  private opened = new Map<string, number>();
+
   constructor(private ctx: UiContext) {}
 
   private get plugin() {
@@ -28,7 +35,13 @@ export class PropertiesFold implements UiFeature {
       callback: () => void this.toggle(),
     });
     const later = () => this.schedule();
-    p.registerEvent(p.app.workspace.on("file-open", later));
+    p.registerEvent(
+      p.app.workspace.on("file-open", (file) => {
+        if (file) this.opened.set(file.path, Date.now());
+        this.schedule();
+      })
+    );
+    p.registerEvent(p.app.metadataCache.on("changed", (file) => this.fresh(file.path) && this.schedule()));
     p.registerEvent(p.app.workspace.on("layout-change", later));
     p.registerEvent(p.app.workspace.on("active-leaf-change", later));
     p.app.workspace.onLayoutReady(later);
@@ -42,7 +55,16 @@ export class PropertiesFold implements UiFeature {
   private schedule(): void {
     if (!this.on) return;
     requestAnimationFrame(() => this.apply(false));
-    window.setTimeout(() => this.apply(false), 300);
+    for (const ms of [300, 800, 1500]) window.setTimeout(() => this.apply(false), ms);
+  }
+
+  /** Note ouverte il y a moins de OPEN_GRACE_MS. */
+  private fresh(path: string): boolean {
+    const t = this.opened.get(path);
+    if (t === undefined) return false;
+    if (Date.now() - t < OPEN_GRACE_MS) return true;
+    this.opened.delete(path);
+    return false;
   }
 
   /** Applique l'état général aux blocs Propriétés des notes ouvertes. `force` : même ceux déjà traités (bascule). */
@@ -54,7 +76,7 @@ export class PropertiesFold implements UiFeature {
       if (!(view instanceof MarkdownView) || !view.file) return;
       const path = view.file.path;
       for (const box of Array.from(view.containerEl.querySelectorAll<HTMLElement>(".metadata-container"))) {
-        if (!force && box.dataset.lcmProps === path) continue;
+        if (!force && box.dataset.lcmProps === path && !this.fresh(path)) continue;
         if (!box.isShown()) continue; // bloc du mode inactif (lecture / édition) : traité quand il sera affiché
         try {
           const collapsed = box.hasClass("is-collapsed");

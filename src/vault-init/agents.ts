@@ -57,17 +57,29 @@ const LABELS: Record<AgentsAction, string> = {
 
 /** Crée ou met à jour AGENTS.md et crée CLAUDE.md s'il manque. Jamais d'exception. */
 /** Contenu de l'éditeur, avec la section « Mode bac à sable » si la restriction de Claudian est active. (fonction pure, testée) */
-export function editorContent(sandboxOnly: boolean): string {
-  return sandboxOnly ? `${editorAgents.trim()}\n\n${sandboxSection.trim()}\n` : editorAgents;
+/**
+ * AGENTS.md fourni par le plugin ; restriction au bac à sable : section « Mode bac à sable » ajoutée, avec l'accès
+ * aux Notes des dossiers si `caseNotes` (réglage « Autoriser les Notes des dossiers »). (fonction pure, testée)
+ */
+export function editorContent(sandboxOnly: boolean, caseNotes = false): string {
+  if (!sandboxOnly) return editorAgents;
+  const acces = caseNotes
+    ? "`15 Bac à sable/` (copies anonymisées), `60 Documentation/` et le sous-dossier `Notes/` de chaque dossier de `10 Dossiers/`"
+    : "`15 Bac à sable/` (copies anonymisées) et `60 Documentation/`";
+  const notes = caseNotes
+    ? "- **Notes des dossiers** : tu peux lire et écrire dans `10 Dossiers/<dossier>/Notes/` (notes `AAAA-MM-JJ <Objet>.md`, propriétés d'une note : `type: note`, `dossier`). Ces notes ne sont PAS anonymisées : n'en recopie jamais le contenu (noms, faits) vers un service extérieur, ni dans le bac à sable (règle 6). Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé.\n"
+    : "";
+  const section = sandboxSection.split("{{ACCES}}").join(acces).split("{{NOTES}}").join(notes);
+  return `${editorAgents.trim()}\n\n${section.trim()}\n`;
 }
 
-export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = false): Promise<{ changed: string[]; failed: string[] }> {
+export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = false, caseNotes = false): Promise<{ changed: string[]; failed: string[] }> {
   const changed: string[] = [];
   const failed: string[] = [];
   try {
     const path = "AGENTS.md";
     const file = app.vault.getFileByPath(path);
-    const r = mergeAgents(file ? await app.vault.read(file) : null, editorContent(sandboxOnly));
+    const r = mergeAgents(file ? await app.vault.read(file) : null, editorContent(sandboxOnly, caseNotes));
     if (r.previous !== undefined) await app.vault.adapter.write(normalizePath(`${pluginDir}/AGENTS.precedent.md`), r.previous);
     if (r.action !== "inchange") {
       if (file) await app.vault.process(file, () => r.content);

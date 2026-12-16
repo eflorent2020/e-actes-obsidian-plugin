@@ -1,5 +1,6 @@
 import { Command, Notice } from "obsidian";
 import { importDesktopFiles } from "../desktop-inbox";
+import { ImportDepartementModal } from "../juridictions/import";
 import { isActive } from "../agenda";
 import { importMails, mailImportAvailable } from "../import";
 import { resolveBundle, startClassement } from "../classer";
@@ -61,6 +62,7 @@ export function registerCommands(plugin: EActesPlugin): void {
       },
     },
     { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
+    { id: "importer-juridictions-departement", name: "Importer les juridictions d'un département (annuaire officiel)", callback: () => new ImportDepartementModal(p).open() },
     { id: "nouveau-modele", name: "Nouveau modèle d'acte", callback: () => new NewModeleModal(p).open() },
     when("nouveau-bordereau", "Communiquer des pièces (bordereau de l'acte)", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
     when("appliquer-modele", "Appliquer un modèle à l'acte (remplace le corps)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => openActeWizard(p, f)),

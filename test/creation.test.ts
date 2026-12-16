@@ -40,12 +40,12 @@ test("personne : identité obligatoire pour client/adverse seulement, facultativ
   // date de naissance au mauvais format → signalée
   assert.ok(validate("personne", { ...plein, date_naissance: "01/01/1980" }).some((e) => e.includes("personne.date_naissance")));
   // civilité hors liste fermée → signalée
-  assert.ok(validate("personne", { ...plein, civilite: "Maître" }).some((e) => e.includes("personne.civilite")));
+  assert.ok(validate("personne", { ...plein, civilite: "Docteur" }).some((e) => e.includes("personne.civilite")));
 });
 
 // ---------------------------------------------------------------- propriétés validées le 2026-12-07 (anciennement « proposées »)
 
-import { fieldsOf, renderFrontmatter } from "../src/schema";
+import { SCHEMA, appliesTo, fieldsOf, renderFrontmatter } from "../src/schema";
 
 test("propriétés validées : écrites dans les nouvelles notes", () => {
   const keys = (t: Parameters<typeof fieldsOf>[0]) => fieldsOf(t).map(([k]) => k);
@@ -57,4 +57,23 @@ test("propriétés validées : écrites dans les nouvelles notes", () => {
   const fm = renderFrontmatter("dossier", { numero_dossier: "2026-047" });
   assert.match(fm, /\nclients_associes: \[\]\n/);
   assert.match(fm, /\nmode_honoraires: *\n/);
+});
+
+test("procédure : date de saisine facultative", () => {
+  assert.deepEqual(procedureErrors({ ...proc, date_saisine: "" }, "2026-014 Dupont c. Dupont").filter((e) => e.includes("date_saisine")), []);
+});
+
+test("personne : état civil et domicile seulement pour un client ou une partie adverse (onlyWhen)", () => {
+  const ETAT_CIVIL = ["nom_naissance", "domicile_adresse_ligne1", "domicile_code_postal", "domicile_ville", "domicile_pays", "nationalite", "date_naissance", "naissance_ville", "naissance_departement", "naissance_pays", "profession"];
+  const avocat = renderFrontmatter("personne", { role: "avocat" });
+  for (const k of ETAT_CIVIL) assert.ok(!avocat.includes(`\n${k}:`), `avocat sans ${k}`);
+  assert.ok(avocat.includes("\nnom:") && avocat.includes("\ncivilite:") && avocat.includes("\nbarreau:"), "identité et champs d'avocat gardés");
+  const client = renderFrontmatter("personne", { role: "Client" });
+  for (const k of ETAT_CIVIL) assert.ok(client.includes(`\n${k}:`), `client avec ${k}`);
+  // une valeur saisie reste écrite, même sans objet
+  assert.ok(renderFrontmatter("personne", { role: "expert", profession: "architecte" }).includes("\nprofession: architecte"));
+  // contrôle : état civil exigé pour une partie adverse, pas pour un expert
+  assert.ok(validate("personne", { role: "adverse" }).some((m) => m.includes("date_naissance")));
+  assert.ok(!validate("personne", { role: "expert" }).some((m) => m.includes("date_naissance") || m.includes("domicile_ville")));
+  assert.ok(appliesTo(SCHEMA.personne.nationalite, { role: "partie adverse" }) && !appliesTo(SCHEMA.personne.nationalite, { role: "notaire" }));
 });

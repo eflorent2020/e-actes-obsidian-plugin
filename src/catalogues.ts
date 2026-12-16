@@ -4,6 +4,7 @@ import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { FieldDef, NoteType, SCHEMA, renderFrontmatter } from "./schema";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, PEOPLE_FOLDERS } from "./annuaire";
+import { ImportDepartementModal } from "./juridictions/import";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
@@ -14,8 +15,8 @@ import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
 import { NewJurisprudenceModal } from "./jurisprudence";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
-import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
-import { ACTES_LIES, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { actionSeeds, acteSeeds, matiereSeeds } from "./catalogue-seeds";
+import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -47,6 +48,8 @@ export interface CatalogueDef {
   title: string;
   /** Libellés des boutons et commandes. */
   newLabel: string;
+  /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
+  toolbarButtons?: { label: string; icon: string; run: (plugin: EActesPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
@@ -188,6 +191,7 @@ export const CATALOGUES: CatalogueDef[] = [
     usedBy: (app, code) => echeancesWith(app, "action", code),
     usedByText: (n, code) => `Utilisée par ${n} échéance(s) : elles gardent le code « ${code} », qui ne sera plus proposé (hors catalogue).`,
     body: (v) => `# ${String(v.code ?? "")}\n`,
+    seeds: () => actionSeeds().map((a) => ({ name: catalogueFileName(a.code), content: seedNote("action", { ...a }, `# ${a.code}\n`) })),
   },
   {
     id: "delais",
@@ -308,8 +312,12 @@ export const CATALOGUES: CatalogueDef[] = [
     baseTemplate: juridictionsBase,
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
-    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées
-    linkedViews: [[PROCEDURES_LIEES, ["Dossiers"]]],
+    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
+    toolbarButtons: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
+    linkedViews: [
+      [PROCEDURES_LIEES, ["Dossiers"]],
+      [AUDIENCES_A_VENIR, []],
+    ],
   },
 ];
 

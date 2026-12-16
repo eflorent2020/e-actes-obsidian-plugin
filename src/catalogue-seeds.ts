@@ -118,3 +118,18 @@ export function acteSeeds(): ActeSeed[] {
   }
   return out;
 }
+
+/** Actions de départ du catalogue (60 Documentation/Actions/), dans un coffre neuf : code = libellé, action d'agenda. */
+export const ACTIONS_DEPART = [
+  "A Faire", "A Penser", "A Préparer", "Absent", "Acheter", "Vente", "Appeler", "Assigner", "Quid", "Commission",
+  "Écrire", "Délibérer", "Dépôt", "Dire", "Étude", "Facture", "Frais", "Mise au rôle", "Notifier", "Permanence",
+  "Publier", "Rappel", "Rendez-vous", "Suivre Règlement", "Suivre Règlement AJ", "Rendez-vous Expertise",
+  "Rendez-vous téléphonique", "Rendez-vous Extérieur", "Saisie", "Signifier", "Sommation de communiquer", "Sortir dossier",
+];
+
+/** Actions de départ, par ordre alphabétique (français, sans tenir compte des accents ni de la casse). (fonction pure) */
+export function actionSeeds(): { code: string; libelle: string; agenda: boolean }[] {
+  return [...ACTIONS_DEPART]
+    .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
+    .map((code) => ({ code, libelle: code, agenda: true }));
+}

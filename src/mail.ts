@@ -3,6 +3,7 @@ import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
 import type EActesPlugin from "./main";
 import { caseLinkFull, caseOfPath, ensureFolder, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
+import { mailFolderName } from "./imap-import";
 import { formatDate, todayISO } from "./dates";
 import { defaultProcedure, listProcedures, procedureLabel } from "./procedure";
 import { ActeRef, acteSources, casePieces } from "./bordereau";
@@ -1105,9 +1106,9 @@ export class NewMailModal extends Modal {
       ...(this.reply?.quote ? [this.reply.quote, ""] : []),
     ].join("\n");
 
-    // une correspondance = un dossier (Correspondance/<date> Courriel à <qui>/) avec sa note _Correspondance.md
+    // une correspondance = un dossier (Correspondance/<date> → <destinataire abrégé> - <objet>/) avec sa note _Correspondance.md
     const corr = `${this.plugin.settings.casesFolder}/${this.caseFolder}/${CORRESPONDANCE_DIR}`;
-    const wanted = sanitizeFileName(`${todayISO()} ${this.kindLabel} à ${firstName}`);
+    const wanted = mailFolderName(todayISO(), (!this.postal && person?.email) || firstName, objet, true);
     let dir = normalizePath(`${corr}/${wanted}`);
     for (let i = 2; this.app.vault.getAbstractFileByPath(dir); i++) dir = normalizePath(`${corr}/${wanted} (${i})`);
     await ensureFolder(this.app, dir);

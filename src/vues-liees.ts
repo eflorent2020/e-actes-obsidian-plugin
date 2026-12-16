@@ -22,6 +22,8 @@ export interface LinkedViewSpec {
   type: string | string[];
   /** Cible explicite du filtre `file.hasLink` (chemin de note) ; sinon `this.file` (la note qui contient la base). */
   target?: string;
+  /** Filtres Bases supplémentaires (ex. `statut == "à venir"`). */
+  where?: string[];
   /** Formules Bases (nom → expression). */
   formulas?: Record<string, string>;
   /** Libellés des colonnes (propriété ou `formula.x` → libellé). */
@@ -42,7 +44,7 @@ const yamlStr = (s: string): string => (/^[\w.]+$/.test(s) ? s : JSON.stringify(
 export function linkedView(spec: LinkedViewSpec): LinkedView {
   const types = Array.isArray(spec.type) ? spec.type : [spec.type];
   const linkFilter = spec.target ? `file.hasLink("[[${spec.target}]]")` : "file.hasLink(this.file)";
-  const l = ["```base", "filters:", "  and:", `    - '${types.map((t) => `type == "${t}"`).join(" || ")}'`, `    - ${linkFilter}`];
+  const l = ["```base", "filters:", "  and:", `    - '${types.map((t) => `type == "${t}"`).join(" || ")}'`, `    - ${linkFilter}`, ...(spec.where ?? []).map((w) => `    - '${w}'`)];
   if (spec.formulas && Object.keys(spec.formulas).length) {
     l.push("formulas:");
     for (const [k, v] of Object.entries(spec.formulas)) l.push(`  ${k}: ${JSON.stringify(v)}`);
@@ -75,6 +77,17 @@ export const DOSSIERS_LIES = linkedView({
   labels: { "formula.dossier": "Dossier", matiere: "Matière", statut: "Statut", prochaine_audience: "Prochaine audience", prochaine_echeance: "Prochaine échéance" },
   order: ["formula.dossier", "matiere", "statut", "prochaine_audience", "prochaine_echeance"],
   sort: [{ property: "numero_dossier", direction: "DESC" }],
+});
+
+/** Audiences à venir devant la juridiction (propriété `juridiction` de l'audience). Fiches de juridictions. */
+export const AUDIENCES_A_VENIR = linkedView({
+  heading: "Audiences à venir",
+  name: "Audiences à venir",
+  type: "audience",
+  where: ['statut == "à venir"'],
+  labels: { date: "Date", heure: "Heure", objet: "Objet", dossier: "Dossier", procedure: "Procédure", salle: "Salle" },
+  order: ["date", "heure", "objet", "dossier", "procedure", "salle"],
+  sort: [{ property: "date", direction: "ASC" }],
 });
 
 /** Procédures qui citent la note (propriété `juridiction`…). Fiches de juridictions. */

@@ -221,6 +221,9 @@ src/
                        noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
                        @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
                        scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+  juridictions/        annuaire officiel des juridictions (Service-Public.fr) : annuaire-officiel.ts (requêtes, correspondance
+                       des champs, ville, horaires, ressort des cours ; fonctions pures) ; import.ts (recherche, import
+                       d'un département, fiches complétées sans rien écraser)
   desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
@@ -238,9 +241,6 @@ src/
                        outil MCP jurisprudence_locale ; testé :
                        test/jurisprudence.test.ts), index.ts (fenêtre « Nouvelle fiche », outil MCP
                        creer_fiche_jurisprudence ; anti-doublon par source_id)
-  backup/              sauvegarde git du coffre (isolé) : git.ts (isomorphic-git, sans « obsidian » : git init,
-                       .gitignore par défaut (.obsidian exclu), changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
-                       dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)

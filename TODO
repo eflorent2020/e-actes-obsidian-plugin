@@ -30,3 +30,140 @@ Europe
 
 Cabinet
 - Chorus Pro / facturation électronique, déjà dans le catalogue PISTE : factures aux personnes publiques. La réforme de la facture électronique entre entreprises s'applique aux cabinets, avec une réception obligatoire à partir de septembre 2026 si je ne me trompe pas, ce qui concerne votre module Facturation.
+
+
+## Facturation et règlements — schéma et cycle de vie (projet)
+
+Principe : tout reste en notes (source de vérité lisible par Claudian, Bases, recherche, liens). Pas de SQLite pour les
+données ; au plus un index jetable (comme src/mcp/cache.ts) si les rapports devenaient lents. Ce qui compte : la
+numérotation sans trou et l'inaltérabilité des factures émises.
+
+### Rangement
+
+10 Dossiers/<dossier>/Facturation/
+  _Convention d'honoraires.md         (existant : note `facturation`, mode / taux / forfait sur _Dossier.md)
+  Temps passés.md                      une note `temps` par dossier, lignes ajoutées par une fenêtre de saisie
+  Factures/<AAAA-NNNN> <objet>/        UN DOSSIER par facture (comme les actes)
+    _Facture.md                        note `facture`
+    <AAAA-NNNN> <objet>.pdf            PDF émis (pièce légale) ; Factur-X plus tard
+  Règlements/<AAAA-MM-JJ> <mode> <montant>.md   une note `reglement` par encaissement
+20 Tableaux de bord/Facturation/       vues Bases : impayés, relances, CA, temps non facturé
+Facturation/Registre des factures.md   (racine du coffre) registre unique, ajout seul : n°, date, dossier, client,
+                                       HT, TVA, TTC, empreinte ; source de la numérotation
+
+### Schéma (src/schema.ts)
+
+facture: {
+  dossier: DOSSIER_LINK,
+  statut: h("enum", { values: ["brouillon", "émise", "annulée"], default: "brouillon" }),
+  nature: h("enum", { values: ["facture", "provision", "avoir"], default: "facture" }),
+  numero: p("text"),                     // GÉRÉ PAR LE PLUGIN : attribué à l'émission (AAAA-NNNN), jamais saisi
+  date: h("date"),                       // date d'émission (fixée à l'émission, = aujourd'hui par défaut)
+  client: h("link", { from: "clients", required: true }),   // destinataire (peut différer du client du dossier : payeur)
+  objet: h("text", { required: true }),
+  montant_ht: h("number", { required: true }),              // somme des lignes du corps, recalculée tant que brouillon
+  taux_tva: h("number", { default: 20 }),                   // 0 : franchise / exonération (mention dans le modèle)
+  montant_tva: p("number"),
+  montant_ttc: p("number"),
+  provisions_deduites: h("list", { optional: true }),       // liens vers les factures de provision imputées (facture définitive)
+  avoir_de: h("link", { optional: true }),                  // avoir : facture annulée ou réduite (obligatoire si nature = avoir)
+  echeance: h("date"),                   // date limite de paiement (date + délai du réglage, 30 j par défaut)
+  emise_a: p("datetime"),                // GÉRÉ PAR LE PLUGIN
+  empreinte: p("text"),                  // GÉRÉ PAR LE PLUGIN : SHA-256 du corps + propriétés figées + PDF, à l'émission
+  pdf: p("link"),
+  // calculés depuis les règlements (comme `actes` / `procedures` des pièces)
+  regle: p("number", { optional: false, default: 0 }),
+  reste_du: p("number"),
+  etat_paiement: p("enum", { values: ["impayée", "partielle", "payée"] }),
+  derniere_relance: h("date", { optional: true }),
+  relances: h("number", { optional: true }),
+  tags: TAGS,
+}
+
+Corps de _Facture.md : tableau « ## Lignes » (désignation | quantité | unité (h, forfait, acte) | PU HT | total HT),
+alimenté depuis Temps passés.md (« Facturer le temps non facturé ») ou à la main ; débours (non soumis à TVA) dans une
+section « ## Débours » distincte.
+
+reglement: {
+  dossier: DOSSIER_LINK,
+  date: h("date", { required: true }),
+  montant: h("number", { required: true }),
+  mode: h("enum", { values: ["virement", "chèque", "carte", "CARPA", "espèces", "prélèvement"], open: true }),
+  payeur: h("link", { from: "people", allowText: true }),
+  reference: h("text"),                  // n° de chèque, libellé du virement, n° CARPA
+  imputations: h("list", { required: true }),   // « [[2026-0042]]: 1200 » : facture → montant imputé ; somme ≤ montant
+  tags: TAGS,
+}
+
+temps: {
+  dossier: DOSSIER_LINK,
+  // lignes dans le corps : date | avocat | durée (h, pas de 0,1) | diligence | facturable (oui/non) | facture (lien, vide = non facturée)
+  non_facture_h: p("number"),            // CALCULÉ : heures facturables non encore facturées
+  non_facture_ht: p("number"),           // CALCULÉ : × taux_horaire du dossier
+}
+
+_Dossier.md : ajout de facture_total_ht, regle_total, reste_du (calculés, P) pour le tableau de bord.
+
+Réglages : coordonnées de facturation du cabinet (raison sociale, adresse, SIRET, n° TVA, IBAN, barreau), délai de
+paiement (30 j), mentions (pénalités de retard, indemnité forfaitaire de 40 € pour les professionnels, franchise de
+TVA éventuelle), modèle Word/PDF de facture (src/export), préfixe de numérotation (AAAA-).
+
+### Cycle de vie d'une facture
+
+  brouillon ──« Émettre »──▶ émise ──(règlements)──▶ partielle ──▶ payée
+      │                        │
+      │ supprimable            └──« Annuler par un avoir »──▶ annulée (+ note avoir émise, liée par avoir_de)
+      ▼
+  (corbeille : aucun numéro consommé)
+
+1. Brouillon : créé par clic droit sur Facturation/ ou « Facturer le temps non facturé ». Pas de numéro, nom
+   provisoire « Brouillon <objet> ». Tout est modifiable ; montants recalculés depuis les lignes ; supprimable.
+2. Émettre (commande + bouton sur la note) :
+   - contrôles bloquants : client avec identité et adresse, objet, au moins une ligne, total = somme des lignes,
+     coordonnées du cabinet renseignées, date ≥ date de la dernière facture émise (ordre chronologique) ;
+   - numéro = suivant du registre (AAAA-NNNN, remise à 1 chaque année), écrit dans le registre AVANT la note (en cas
+     d'échec, le registre fait foi et le contrôle signale la note sans numéro) ;
+   - PDF généré depuis le modèle, dossier et note renommés « <numéro> <objet> » ;
+   - emise_a, empreinte posés ; lignes du temps passé marquées facturées (lien vers la facture) ;
+   - journal.log : émission.
+3. Émise = figée : le contrôle (checks.ts) recalcule l'empreinte ; toute différence → anomalie « Facture émise
+   modifiée » (sans correction automatique : revenir à la version émise ou émettre un avoir). Seuls derniere_relance,
+   relances, tags et les propriétés calculées restent modifiables (exclus de l'empreinte).
+4. Règlements : chaque note `reglement` impute des montants sur une ou plusieurs factures ; le plugin recalcule
+   regle / reste_du / etat_paiement (partielle, payée). Trop-perçu → anomalie sur le règlement.
+5. Relances : vue « À relancer » (émise, reste_du > 0, échéance dépassée) ; action « Relancer » = nouveau courriel
+   (modèle) au client, derniere_relance et relances mis à jour.
+6. Annuler : jamais de suppression ni de modification d'une émise. « Annuler par un avoir » crée un brouillon
+   nature = avoir, montants négatifs, avoir_de = la facture ; à son émission (numéro dans la même suite), la facture
+   passe à statut annulée (avoir total) ou garde son statut avec reste_du réduit (avoir partiel).
+7. Provisions : facture nature = provision (émise et numérotée comme les autres) ; la facture définitive liste les
+   provisions dans provisions_deduites et les déduit en pied (« dont provisions déjà réglées »).
+
+### Contrôles (checks.ts)
+
+- registre : numéros continus sans trou ni doublon ; chaque numéro du registre a sa note ; dates croissantes.
+- facture émise sans numéro, sans PDF ou dont l'empreinte diffère.
+- règlement : somme des imputations ≠ montant (inférieure : signalée « non imputé » ; supérieure : erreur).
+- avoir sans avoir_de ; avoir dont le montant dépasse le reste de la facture d'origine.
+- temps passé facturable non facturé depuis plus de N jours (réglage) : signalé sur le dossier.
+
+### Vues et sorties
+
+- Bases : factures impayées (balance âgée 0-30 / 30-60 / 60-90 / +90 j), à relancer, CA HT du mois et de l'année,
+  temps non facturé par dossier, règlements du mois par mode.
+- Export du livre des recettes (CSV) pour le comptable (comptabilité recettes-dépenses, BNC) ; FEC plus tard.
+- Hors périmètre : comptabilité, fonds de tiers (CARPA : seule la référence est notée), émission électronique
+  (Factur-X transmis à une plateforme agréée : réception obligatoire depuis sept. 2026, émission en sept. 2027 pour
+  les petites entreprises).
+
+### Étapes
+
+1. Schéma facture / reglement / temps, création des brouillons, lignes et totaux, PDF depuis le modèle.
+2. Émission : registre, numérotation, empreinte, contrôle d'inaltérabilité.
+3. Règlements, imputations, propriétés calculées, vues impayés et relances.
+4. Avoirs et provisions.
+5. Export CSV du livre des recettes ; Factur-X et plateforme agréée.
+
+Questions ouvertes : facture au nom de plusieurs clients (indivision, époux) ? numérotation par avocat ou par cabinet ?
+certification anti-fraude TVA (art. 286 I 3° bis CGI) pour les encaissements de particuliers : à vérifier avec
+l'expert-comptable ; migration des notes `facturation` REDACTES existantes (restent en l'état, nature inconnue).
