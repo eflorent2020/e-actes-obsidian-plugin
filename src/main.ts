@@ -21,6 +21,7 @@ import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { DroitMcp } from "./mcp";
 import { registerJurisprudence } from "./jurisprudence";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
+import { watchLongTasks } from "./core/perf";
 
 /**
  * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -56,6 +57,8 @@ export default class EActesPlugin extends Plugin {
     this.settings = this.store.settings;
     this.state = this.store.state;
 
+    // tâches longues du fil principal (gel de l'interface), pour la commande « Mesures de performance »
+    this.register(watchLongTasks());
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());
     this.sync.register();

@@ -41,6 +41,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   « 00 A classer ») : (1) emplacement : `dossier` / `procedure` = dossier et procédure où se trouve la note,
   `numero_dossier` = préfixe ; (2) générique, tous types : clés absentes, valeurs (`fieldIssues` : obligatoire, liste
   fermée, date, nombre, format), liens (cassé, mauvais dossier source `from`, texte au lieu d'un lien).
+  Les résultats sont gardés en mémoire par affaire (`CheckCache`) : une note modifiée dans une affaire ne fait
+  recontrôler que cette affaire ; tout le coffre est recontrôlé au démarrage, à l'intervalle, en manuel, après une
+  pause ou quand une note hors affaire change (personnes, juridictions, agenda du cabinet).
   Chaque anomalie porte une correction sûre (`fix`) ou des choix (`choices`) ; elle s'affiche dans un **bandeau en haut
   de la note** (Corriger / liste + Appliquer). Commande « Corriger les propriétés des notes » pour le coffre entier.
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :

@@ -15,6 +15,7 @@ const context = await esbuild.context({
   sourcemap: prod ? false : "inline",
   treeShaking: true,
   outfile: "main.js",
+  define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) }, // en-tête des mesures de performance (src/core/perf.ts)
   loader: { ".base": "text", ".md": "text", ".wasm": "binary" }, // modèles de src/vault-init/templates/ ; moteur d'anonymisation
   plugins: [stellaWasm], // @stll/anonymize-wasm intégré à main.js (scripts/esbuild-stella-wasm.mjs)
 });

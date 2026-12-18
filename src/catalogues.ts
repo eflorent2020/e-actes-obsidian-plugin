@@ -1,4 +1,6 @@
-import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { compareText } from "./locale";
+import { timed } from "./core/perf";
 import type EActesPlugin from "./main";
 import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
@@ -331,14 +333,27 @@ export function catalogueFileName(code: string): string {
 
 /** Notes Markdown du dossier d'un catalogue (sous-dossiers compris). */
 export function catalogueFiles(app: App, folder: string): TFile[] {
-  const dir = normalizePath(folder);
-  return dir ? app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(dir + "/")) : [];
+  // parcours du seul dossier du catalogue (pas des ~20 000 notes du coffre : appelé pour chaque note contrôlée)
+  const root = folder ? app.vault.getAbstractFileByPath(normalizePath(folder)) : null;
+  const out: TFile[] = [];
+  const walk = (dir: TFolder): void => {
+    for (const c of dir.children) {
+      if (c instanceof TFolder) walk(c);
+      else if (c instanceof TFile && c.extension === "md") out.push(c);
+    }
+  };
+  if (root instanceof TFolder) walk(root);
+  return out;
 }
 
 /** Codes d'un catalogue : propriété `code` de chaque note, à défaut son nom ; sans doublon, triés. */
 export function catalogueCodes(app: App, folder: string): string[] {
+  return timed("contrôles · catalogueCodes (dossier du catalogue)", () => catalogueCodesNow(app, folder));
+}
+
+function catalogueCodesNow(app: App, folder: string): string[] {
   const codes = catalogueFiles(app, folder).map((f) => String(app.metadataCache.getFileCache(f)?.frontmatter?.code ?? "").trim() || f.basename);
-  return [...new Set(codes)].sort((a, b) => a.localeCompare(b));
+  return [...new Set(codes)].sort(compareText);
 }
 
 /** Valeurs proposées d'un champ (liste d'un réglage ou codes d'un catalogue), ou null s'il n'en a pas. */

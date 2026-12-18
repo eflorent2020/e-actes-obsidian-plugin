@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { timed } from "../core/perf";
 import type { UiContext, UiFeature } from "./feature";
 import { explorerFiles } from "./explorer-api";
 
@@ -47,6 +48,10 @@ export class FolderIcons implements UiFeature {
 
   /** Pose les icônes (idempotent) ; un observateur les remet quand l'explorateur redessine ses titres. */
   apply(): void {
+    timed("déco · icônes de dossiers", () => this.applyNow());
+  }
+
+  private applyNow(): void {
     const container = explorerFiles();
     if (!this.ctx.active || !this.ctx.plugin.settings.folderIcons || !container) return this.dispose();
     this.applying = true;

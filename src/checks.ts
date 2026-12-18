@@ -1,4 +1,5 @@
-import { App, MarkdownView, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { App, MarkdownView, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { compareText } from "./locale";
 import type EActesPlugin from "./main";
 import { caseLink, caseLinkFull, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
@@ -127,23 +128,78 @@ export function toIsoDate(v: unknown): string | null {
   return m ? normalizeDate(`${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`) : null;
 }
 
+/** Contrôles de tout le coffre (hors archives, boîte de réception et bac à sable). */
 export function checkLinks(app: App, s: LcmSettings): Anomaly[] {
   const out: Anomaly[] = [];
-  const skipped = [s.archivesFolder, s.inboxFolder, s.sandboxFolder];
-  for (const f of app.vault.getMarkdownFiles()) {
-    if (skipped.some((root) => inFolder(f.path, root))) continue;
-    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
-    const type = str(fm?.type);
-    const t = typeCheck(s, f, type);
-    if (t) {
-      out.push(t); // les autres contrôles dépendent du type : on attend qu'il soit corrigé
-      continue;
+  for (const f of app.vault.getMarkdownFiles()) out.push(...checkNote(app, s, f));
+  return out.sort((a, b) => compareText(a.file.path, b.file.path));
+}
+
+/** Contrôles des notes d'une seule affaire (`10 Dossiers/<affaire>/`, sous-dossiers compris) ; [] si elle n'existe plus. */
+export function checkCase(app: App, s: LcmSettings, caseFolder: string): Anomaly[] {
+  const root = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}`));
+  const out: Anomaly[] = [];
+  const walk = (dir: TFolder): void => {
+    for (const c of dir.children) {
+      if (c instanceof TFolder) walk(c);
+      else if (c instanceof TFile && c.extension === "md") out.push(...checkNote(app, s, c));
     }
-    if (!fm || !(type in SCHEMA)) continue;
-    const loc = locationChecks(app, s, f, fm, type);
-    out.push(...loc, ...fieldChecks(app, s, f, fm, type as NoteType, new Set(loc.map((a) => a.key))));
+  };
+  if (root instanceof TFolder) walk(root);
+  return out;
+}
+
+/** Contrôles d'une note : type, puis emplacement et propriétés. */
+function checkNote(app: App, s: LcmSettings, f: TFile): Anomaly[] {
+  if ([s.archivesFolder, s.inboxFolder, s.sandboxFolder].some((root) => inFolder(f.path, root))) return [];
+  const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+  const type = str(fm?.type);
+  const t = typeCheck(s, f, type);
+  if (t) return [t]; // les autres contrôles dépendent du type : on attend qu'il soit corrigé
+  if (!fm || !(type in SCHEMA)) return [];
+  const loc = locationChecks(app, s, f, fm, type);
+  return [...loc, ...fieldChecks(app, s, f, fm, type as NoteType, new Set(loc.map((a) => a.key)))];
+}
+
+/**
+ * Contrôles gardés en mémoire par affaire : une passe ne recontrôle que les affaires modifiées (~150 notes en moyenne
+ * au lieu des ~20 000 du coffre). Passe complète : au premier appel, ou quand `cases` est null (note modifiée hors
+ * d'une affaire, intervalle, commande manuelle, reprise après pause, erreur). Limite assumée : une anomalie qui dépend
+ * d'une note d'une AUTRE affaire n'est mise à jour qu'à la passe complète suivante (les liens contrôlés restent dans
+ * l'affaire, sauf personnes et juridictions, hors affaire : passe complète).
+ */
+export class CheckCache {
+  private byCase = new Map<string, Anomaly[]>();
+  private outside: Anomaly[] = [];
+  private ready = false;
+
+  /** Anomalies de tout le coffre (non triées), en recontrôlant `cases` seulement, ou tout si null. */
+  run(app: App, s: LcmSettings, cases: ReadonlySet<string> | null): Anomaly[] {
+    if (cases === null || !this.ready) this.full(app, s);
+    else for (const c of cases) this.setCase(c, checkCase(app, s, c));
+    return [...this.outside, ...[...this.byCase.values()].flat()];
   }
-  return out.sort((a, b) => a.file.path.localeCompare(b.file.path));
+
+  /** La prochaine passe sera complète. */
+  invalidate(): void {
+    this.ready = false;
+  }
+
+  private full(app: App, s: LcmSettings): void {
+    this.byCase.clear();
+    this.outside = [];
+    for (const a of checkLinks(app, s)) {
+      const c = caseOfPath(a.file.path, s);
+      if (c === null) this.outside.push(a);
+      else this.byCase.set(c, [...(this.byCase.get(c) ?? []), a]);
+    }
+    this.ready = true;
+  }
+
+  private setCase(caseFolder: string, anomalies: Anomaly[]): void {
+    if (anomalies.length) this.byCase.set(caseFolder, anomalies);
+    else this.byCase.delete(caseFolder);
+  }
 }
 
 // ---------------------------------------------------------------- 1. emplacement (dossier / procédure)

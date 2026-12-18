@@ -1,4 +1,5 @@
 import { App } from "obsidian";
+import { count, timed } from "../core/perf";
 
 /**
  * SEUL point d'accès à l'API interne (non documentée) de l'explorateur de fichiers d'Obsidian.
@@ -50,6 +51,11 @@ export const canCollapse = (v: ExplorerView | undefined): boolean =>
 
 /** Relance le tri de l'explorateur. */
 export function requestSort(view: ExplorerView): void {
+  count("explorateur · retri demandé (requestSort)");
+  requestSortNow(view);
+}
+
+function requestSortNow(view: ExplorerView): void {
   try {
     if (typeof view.requestSort === "function") view.requestSort();
     else view.sort?.();
@@ -66,12 +72,14 @@ export function wrapFolderSort(view: ExplorerView, transform: (folderPath: strin
   if (!canWrapSort(view)) return null;
   const orig: SortFn = view.getSortedFolderItems!;
   view.getSortedFolderItems = function (this: ExplorerView, folder) {
-    const items = orig.call(this, folder);
-    try {
-      return transform(folder?.path ?? "", items);
-    } catch {
-      return items;
-    }
+    return timed("explorateur · tri d'un dossier (Obsidian + plugin)", () => {
+      const items = orig.call(this, folder);
+      try {
+        return transform(folder?.path ?? "", items);
+      } catch {
+        return items;
+      }
+    });
   };
   return () => {
     view.getSortedFolderItems = orig;

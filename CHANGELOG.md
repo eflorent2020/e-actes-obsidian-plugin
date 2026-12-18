@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Fluidité : contrôles des propriétés limités à l'affaire modifiée (résultats des autres affaires gardés en mémoire) ;
+  catalogue des matières lu dans son seul dossier (et non dans tout le coffre) pour chaque note contrôlée ;
+  explorateur retrié seulement quand l'affaire ouverte change ou qu'une date de correspondance change ;
+  commande « Mesures de performance… » (durées de la synchronisation, des contrôles, de l'explorateur, gels).
 - Facturation (étape 1) : notes `facture` (un dossier par facture, brouillon, plusieurs clients, lignes et débours,
   totaux recalculés), `reglement` et `temps` (Temps passés.md, « Saisir du temps passé … ») ; dossier neuf initialisé
   avec Facturation/Factures, Facturation/Règlements et Temps passés.md ; tableaux de bord

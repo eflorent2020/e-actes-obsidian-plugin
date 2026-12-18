@@ -32,3 +32,15 @@ export function detectObsidianLocale(): string {
   if (lang) return lang;
   return (typeof navigator !== "undefined" && navigator.language) || "fr";
 }
+
+let collator: { locale: string; c: Intl.Collator } | null = null;
+
+/**
+ * Comparaison de textes dans la locale du plugin, par un `Intl.Collator` gardé en mémoire. À préférer à
+ * `a.localeCompare(b)` dans les tris répétés : localeCompare reconstruit une collation à chaque comparaison
+ * (≈ 20 µs avec des accents : 7 ms pour trier 59 matières, ~1 400 fois par passe de contrôle).
+ */
+export function compareText(a: string, b: string): number {
+  if (collator?.locale !== current) collator = { locale: current, c: new Intl.Collator(current) };
+  return collator.c.compare(a, b);
+}
