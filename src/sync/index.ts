@@ -5,6 +5,9 @@ import { normalizeDate, todayISO } from "../dates";
 import { Anomaly, checkLinks, removeBanners, renderBanners } from "../checks";
 import { syncPieceFiles } from "../pieces";
 import { syncPieceActes } from "../bordereau";
+import { syncFacturation } from "../facturation";
+import { invoiceAnomalies } from "../facturation-emission";
+import { paymentAnomalies, syncPayments } from "../facturation-reglements";
 import { syncOutlookCalendar } from "../outlook-calendar";
 import type EActesPlugin from "../main";
 import { mailBackendOf } from "../settings";
@@ -21,6 +24,7 @@ import { systemPathMoved } from "../arborescence";
  *   1. lit l'agenda (`collectItems`) et contrôle les propriétés (`checkLinks`) ;
  *   2. écrit les propriétés calculées : debut_alerte / prochain_rappel (notes d'agenda), prochaine_audience /
  *      prochaine_echeance / echeance_en_retard (_Dossier.md) ; retire les anciennes propriétés des pièces ;
+ *      totaux des factures en brouillon et temps non facturé (src/facturation.ts) ;
  *   3. affiche les rappels dus, met à jour la barre d'état et les bandeaux ;
  *   4. exporte agenda.ics et synchronise le calendrier Outlook.
  * En pause : rien, sauf l'indicateur de la barre d'état.
@@ -93,11 +97,13 @@ export class SyncEngine {
     this.running = true;
     try {
       this.items = collectItems(p.app, p.settings);
-      this.anomalies = [...checkLinks(p.app, p.settings), ...(await syncOutgoing(p))].sort((a, b) => a.file.path.localeCompare(b.file.path));
+      this.anomalies = [...checkLinks(p.app, p.settings), ...(await syncOutgoing(p)), ...(await invoiceAnomalies(p)), ...paymentAnomalies(p)].sort((a, b) => a.file.path.localeCompare(b.file.path));
       await this.writeAgendaDerived();
       await this.writeCaseDates();
       await syncPieceFiles(p);
       await syncPieceActes(p);
+      await syncFacturation(p);
+      await syncPayments(p);
       await this.reminders(manual);
       this.updateStatus();
       renderBanners(p);

@@ -5,7 +5,7 @@
  * peut avoir un vocabulaire différent selon le type de note (statut d'un dossier ≠ statut d'une échéance).
  */
 
-import { STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_PROCEDURE } from "./vocabulaire";
+import { ETAT_PAIEMENT, STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_FACTURE, STATUT_PROCEDURE } from "./vocabulaire";
 
 export type FieldKind = "text" | "enum" | "date" | "datetime" | "link" | "list" | "number" | "checkbox";
 
@@ -74,6 +74,9 @@ export type NoteType =
   | "note"
   | "chronologie"
   | "facturation"
+  | "facture"
+  | "reglement"
+  | "temps"
   | "documentation"
   | "action"
   | "delai"
@@ -277,6 +280,11 @@ export const TYPES_JURIDICTION = [
   "autre",
 ];
 
+/** Natures d'une facture (liste fermée). */
+export const NATURES_FACTURE = ["facture", "provision", "avoir"];
+/** Modes de règlement (liste ouverte). */
+export const MODES_REGLEMENT = ["virement", "chèque", "carte", "CARPA", "espèces", "prélèvement"];
+
 export const SCHEMA: Record<NoteType, TypeSchema> = {
   dossier: {
     numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
@@ -300,6 +308,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     montant_forfait: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["forfait"] } }), // € HT, obligatoire au forfait
     taux_horaire: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["horaire"] } }), // € HT, obligatoire à l'heure
     aj_numero: h("text", { required: true, requiredWhen: { key: "mode_honoraires", values: ["aide juridictionnelle"] } }), // n° de décision d'AJ, obligatoire à l'aide juridictionnelle
+    facture_total_ht: p("number"), // CALCULÉ : total HT des factures émises du dossier (avoirs déduits)
+    regle_total: p("number"), // CALCULÉ : total des règlements du dossier
+    reste_du: p("number"), // CALCULÉ : reste dû des factures émises du dossier
     tags: TAGS,
     cote_archive: h("text"), // cote d'archive (dossiers clos repris) ; en dernier
   },
@@ -393,6 +404,10 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     adresse: h("text"),
     cabinet: h("text"),
     nature: h("enum", { values: ["physique", "morale"] }),
+    // client professionnel (société, entrepreneur individuel) : identifiants de la facture électronique (facturx.ts) ;
+    // facultatifs, vides pour un particulier
+    siren: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // 9 chiffres
+    tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // FR + 11 caractères
     barreau: h("text"), // avocats
     formule_politesse: h("text"), // avocats
     tags: TAGS,
@@ -492,6 +507,61 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     objet: h("text", { optional: true }),
     montant_ht: h("number", { optional: true }),
   },
+  /**
+   * Facture : UN DOSSIER par facture, Facturation/Factures/<facture>/ avec sa note _Facture.md (src/facturation.ts).
+   * Brouillon (nom « Brouillon <objet> », sans numéro, modifiable ; montants recalculés depuis les tableaux « ## Lignes »
+   * et « ## Débours » du corps) → émise (numéro AAAA-NNNN du registre du cabinet, figée : étape 2) → annulée (avoir).
+   * Plusieurs destinataires possibles (époux, indivision) : `clients`.
+   */
+  facture: {
+    dossier: DOSSIER_LINK,
+    statut: h("enum", { values: Object.values(STATUT_FACTURE), default: STATUT_FACTURE.BROUILLON, required: true }),
+    nature: h("enum", { values: NATURES_FACTURE, default: "facture", required: true }),
+    // noms propres à la facture : le type d'une propriété est commun à tout le coffre dans Obsidian (`numero` d'un acte
+    // est un nombre, `echeance` d'une pièce un lien)
+    numero_facture: p("text"), // GÉRÉ PAR LE PLUGIN : attribué à l'émission (AAAA-NNNN, registre du cabinet), jamais saisi
+    date: h("date"), // date d'émission (fixée à l'émission)
+    clients: h("list", { from: "clients", required: true, default: [] }), // destinataires (liens) : un ou plusieurs
+    objet: h("text", { required: true }),
+    taux_tva: h("number", { default: 20 }), // 0 : franchise / exonération
+    montant_ht: p("number"), // CALCULÉ : total des lignes (honoraires), tant que brouillon
+    montant_tva: p("number"), // CALCULÉ
+    montant_debours: p("number"), // CALCULÉ : débours (non soumis à TVA)
+    montant_ttc: p("number"), // CALCULÉ : HT + TVA + débours
+    provisions_deduites: h("list", { optional: true }), // facture définitive : provisions imputées (étape 4)
+    avoir_de: h("link", { optional: true }), // avoir : facture d'origine (étape 4)
+    date_echeance: h("date"), // date limite de paiement
+    emise_a: p("datetime"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    empreinte: p("text"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    pdf: p("link"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    // CALCULÉS d'après les règlements imputés (src/facturation-reglements.ts), hors empreinte
+    regle: p("number"),
+    reste_du: p("number"),
+    etat_paiement: p("enum", { values: Object.values(ETAT_PAIEMENT) }),
+    derniere_relance: h("date", { optional: true }), // posée par « Relancer le client »
+    relances: h("number", { optional: true }), // nombre de relances
+    soldee_le: h("date", { optional: true }), // soldée sans encaissement (créance abandonnée) : reste dû 0, état « soldée » ; « Solder sans règlement »
+    motif_solde: h("text", { optional: true }),
+    tags: TAGS,
+  },
+  /** Règlement : une note par encaissement, Facturation/Règlements/<AAAA-MM-JJ> <mode> <montant>.md (imputations : étape 3). */
+  reglement: {
+    dossier: DOSSIER_LINK,
+    date: h("date", { required: true }),
+    montant: h("number", { required: true }),
+    mode: h("enum", { values: MODES_REGLEMENT, open: true }),
+    payeur: h("link", { from: "people", allowText: true }),
+    reference: h("text"), // n° de chèque, libellé du virement, n° CARPA
+    imputations: h("list", { default: [] }), // « [[2026-0042]]: 1200 » : facture → montant imputé (étape 3)
+    tags: TAGS,
+  },
+  /** Temps passé du dossier : UNE note, Facturation/Temps passés.md ; lignes dans le tableau « ## Temps passé » du corps. */
+  temps: {
+    dossier: DOSSIER_LINK,
+    non_facture_h: p("number"), // CALCULÉ : heures facturables non encore facturées
+    non_facture_ht: p("number"), // CALCULÉ : × taux_horaire du dossier
+    tags: TAGS,
+  },
   /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai).
    *  Les modèles d'actes (Modèles/Actes/, src/modeles.ts) sont des notes `documentation` : `acte_type` facultatif
    *  vers le catalogue des actes types ; l'acte type affiche ses modèles (vue liée « Modèles »). */
@@ -574,8 +644,25 @@ export const CORRESPONDANCE_FOLDER_NOTE = "_Correspondance.md";
 /** Nom (sans extension) du message d'origine dans le dossier d'une correspondance. */
 export const ORIGINAL_MESSAGE = "original";
 
+/** Facturation d'une affaire : Factures/<facture>/_Facture.md, Règlements/<règlement>.md, Temps passés.md. */
+export const FACTURATION_DIR = "Facturation";
+export const FACTURES_DIR = "Factures";
+export const REGLEMENTS_DIR = "Règlements";
+export const FACTURE_NOTE = "_Facture.md";
+export const TEMPS_NOTE = "Temps passés.md";
+
 /** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
-export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, CORRESPONDANCE_DIR, "Notes", "Facturation"];
+export const DOSSIER_SUBFOLDERS = [
+  "{agenda}",
+  ACTES_DIR,
+  PROCEDURES_DIR,
+  PIECES_DIR,
+  CORRESPONDANCE_DIR,
+  "Notes",
+  FACTURATION_DIR,
+  `${FACTURATION_DIR}/${FACTURES_DIR}`,
+  `${FACTURATION_DIR}/${REGLEMENTS_DIR}`,
+];
 
 /** Sous-dossiers créés pour chaque procédure : ses actes (Procédures/<procédure>/Actes/<acte>/). */
 export const PROCEDURE_SUBFOLDERS: string[] = [ACTES_DIR];

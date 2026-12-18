@@ -6,7 +6,7 @@ import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
 import { LcmSettings } from "./settings";
 import { proposedValues } from "./catalogues";
 import { NewProcedureModal, listProcedures, procFolderFromLink, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, appliesTo, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, FieldDef, REGLEMENTS_DIR, TEMPS_NOTE, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, appliesTo, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 
 /**
@@ -32,7 +32,7 @@ export interface Anomaly {
 }
 
 /** Types de note qui portent une propriété `dossier`. */
-const WITH_DOSSIER = new Set(["procedure", "acte", "bordereau", "piece", "echeance", "audience", "correspondance", "note", "chronologie", "facturation"]);
+const WITH_DOSSIER = new Set(["procedure", "acte", "bordereau", "piece", "echeance", "audience", "correspondance", "note", "chronologie", "facturation", "facture", "reglement", "temps"]);
 
 /** Type(s) attendu(s) d'après l'emplacement de la note, ou null si l'emplacement n'impose rien. */
 /** Notes d'un dossier d'acte : _Acte.md (acte), Bordereau des pièces.md (bordereau) ; Correspondances.md et le reste : libres. */
@@ -40,6 +40,18 @@ function acteNoteTypes(name: string): NoteType[] | null {
   if (name === ACTE_NOTE) return ["acte"];
   if (name === BORDEREAU_NOTE) return ["bordereau"];
   return null;
+}
+
+/**
+ * Notes de Facturation/ : Factures/<facture>/_Facture.md (facture ; autres fichiers du dossier de la facture libres),
+ * Règlements/<règlement>.md (reglement), Temps passés.md (temps) ; le reste (convention d'honoraires, anciennes
+ * factures REDACTES) : facturation.
+ */
+function facturationNoteTypes(parts: string[], name: string): NoteType[] | null {
+  if (parts[1] === FACTURES_DIR) return parts.length === 4 && name === FACTURE_NOTE ? ["facture"] : parts.length === 3 ? ["facturation"] : null;
+  if (parts[1] === REGLEMENTS_DIR) return parts.length === 3 ? ["reglement"] : null;
+  if (parts.length === 2 && name === TEMPS_NOTE) return ["temps"];
+  return ["facturation"];
 }
 
 export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
@@ -64,7 +76,7 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
     // Correspondance/<correspondance>/_Correspondance.md = correspondance ; autres notes du dossier libres
     if (parts[0] === CORRESPONDANCE_DIR) return parts.length === 3 && name === CORRESPONDANCE_FOLDER_NOTE ? ["correspondance"] : null;
     if (parts[0] === "Notes") return ["note"];
-    if (parts[0] === "Facturation") return ["facturation"];
+    if (parts[0] === FACTURATION_DIR) return facturationNoteTypes(parts, name);
     return null;
   }
   if (inFolder(path, s.officeFolder)) return ["echeance"];
@@ -98,7 +110,7 @@ function typeCheck(s: LcmSettings, f: TFile, type: string): Anomaly | null {
 /** Types pour lesquels `procedure` est obligatoire. */
 const PROC_REQUIRED = new Set(["audience"]); // un acte (et son bordereau) peut être hors procédure
 /** Types sans `procedure` (une pièce appartient au dossier, pas à une procédure). */
-const NO_PROCEDURE = new Set(["piece", "procedure"]);
+const NO_PROCEDURE = new Set(["piece", "procedure", "facture", "reglement", "temps"]);
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const empty = (v: unknown): boolean => str(v) === "" || (Array.isArray(v) && v.length === 0);

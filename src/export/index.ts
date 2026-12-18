@@ -120,6 +120,29 @@ async function produce(job: ExportJob): Promise<{ bytes: Uint8Array; via: string
   return { bytes: pdf.bytes, via, extra, ignored: doc.ignored.length };
 }
 
+/**
+ * Texte Markdown quelconque → Word rempli dans un modèle du cabinet, puis PDF (même circuit que l'export d'un acte) :
+ * utilisé par l'émission des factures (src/facturation-emission.ts). Rien n'est écrit : octets rendus.
+ */
+export async function renderWithTemplate(
+  plugin: EActesPlugin,
+  markdown: string,
+  sourcePath: string,
+  meta: { title: string; subject?: string },
+  choice: TemplateChoice,
+  chain: PdfConverter[],
+  opts: { pdfa?: boolean } = {}
+): Promise<{ docx: Uint8Array; pdf: Uint8Array; via: string; pdfa: boolean; warnings: string[] }> {
+  const doc = await renderActe(plugin, markdown, sourcePath, meta);
+  const template = await templateBytes(plugin, choice);
+  const filled = await fillTemplate(template, doc);
+  const html = async () => acteHtml(doc, await templateLayout(template));
+  const pluginDir = `${vaultBasePath(plugin.app) ?? ""}/${plugin.manifest.dir ?? ""}`;
+  const pdf = await convertPdf({ docx: filled.bytes, html }, chain, pluginDir, plugin.settings.sofficePath, opts);
+  const via = `${CONVERTER_LABEL[pdf.via]}${pdf.failures.length ? ` ; échec : ${pdf.failures.join(" ; ")}` : ""}`;
+  return { docx: filled.bytes, pdf: pdf.bytes, via, pdfa: pdf.pdfa, warnings: [...filled.warnings, ...doc.ignored.map((i) => `ignoré : ${i}`)] };
+}
+
 async function rememberTemplate(plugin: EActesPlugin, choice: TemplateChoice): Promise<void> {
   if (choice.kind !== "file" || plugin.state.lastExportTemplate === choice.file.path) return;
   plugin.state.lastExportTemplate = choice.file.path;

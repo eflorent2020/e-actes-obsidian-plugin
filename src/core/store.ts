@@ -10,6 +10,8 @@ export interface PluginState {
   diagnosticSignature: string;
   /** Dernier modèle Word utilisé à l'export (proposé en premier ; src/export/). */
   lastExportTemplate: string;
+  /** Dernier modèle Word utilisé pour une facture (src/facturation-emission.ts). */
+  lastInvoiceTemplate: string;
   /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
@@ -20,7 +22,7 @@ export interface PluginState {
   claudeRules: string[];
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [] };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [] };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -44,6 +46,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   return {
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
+    lastInvoiceTemplate: str(st.lastInvoiceTemplate),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
     // rangé dans les réglages par la première version du serveur MCP : repris pour garder .mcp.json inchangé

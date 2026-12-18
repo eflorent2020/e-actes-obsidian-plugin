@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { caseMenuEntries, caseZoneOf } from "../src/actions/case-menu";
-import { invoiceFileName } from "../src/facturation";
+import { draftFolderName } from "../src/facturation";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 const s = { ...DEFAULT_SETTINGS };
@@ -44,6 +44,7 @@ test("clic droit sur un acte : « Nouvel acte » seulement sur le conteneur Acte
 });
 
 test("facture : nom de la note", () => {
-  assert.equal(invoiceFileName("2026-12-05", "Honoraires divorce"), "2026-12-05 Facture - Honoraires divorce");
-  assert.equal(invoiceFileName("2026-12-05", " Provision ", "2026/042"), "2026-12-05 Facture 2026-042 - Provision");
+  assert.equal(draftFolderName("Honoraires divorce"), "Brouillon Honoraires divorce");
+  assert.equal(draftFolderName(" Provision 2026/1 "), "Brouillon Provision 2026-1");
+  assert.equal(draftFolderName(""), "Brouillon facture");
 });
