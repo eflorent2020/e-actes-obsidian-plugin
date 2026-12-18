@@ -196,6 +196,20 @@ function dossierLinkChecks(c: LocCtx): Anomaly[] {
   return [{ ...D, message }];
 }
 
+/**
+ * `avocat_adverse` (dossier, procédure) : la fiche liée doit avoir un barreau (variable {{avocat_adverse_barreau}}
+ * des modèles d'actes). Lien vide ou cassé : rien ici (signalé par le contrôle des liens).
+ */
+function avocatBarreauChecks(c: LocCtx): Anomaly[] {
+  if (empty(c.fm.avocat_adverse)) return [];
+  const t = c.resolve(c.fm.avocat_adverse);
+  if (!t || !missingBarreau(c.app.metadataCache.getFileCache(t)?.frontmatter)) return [];
+  return [{ file: c.f, key: "avocat_adverse_barreau", caseFolder: c.caseFolder, message: `Avocat adverse « ${t.basename} » : barreau non renseigné sur sa fiche (propriété « barreau », ex. Lyon).` }];
+}
+
+/** Fiche d'avocat sans barreau (propriété `barreau` absente ou vide). (fonction pure, testée) */
+export const missingBarreau = (fm: Record<string, unknown> | null | undefined): boolean => empty(fm?.barreau);
+
 /** _Procédure.md : seulement en Procédures/<procédure>/_Procédure.md. */
 function procedureNoteChecks(c: LocCtx): Anomaly[] {
   if (procOfPath(c.f.path, c.s) && c.f.name === "_Procédure.md") return [];
@@ -314,10 +328,10 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
     },
     typeOf: (t) => (t ? str(app.metadataCache.getFileCache(t)?.frontmatter?.type) : ""),
   };
-  if (type === "dossier") return dossierNoteChecks(c);
+  if (type === "dossier") return [...dossierNoteChecks(c), ...avocatBarreauChecks(c)];
   if (!WITH_DOSSIER.has(type)) return [];
   const out = dossierLinkChecks(c);
-  if (type === "procedure") return [...out, ...procedureNoteChecks(c)];
+  if (type === "procedure") return [...out, ...procedureNoteChecks(c), ...avocatBarreauChecks(c)];
   if (type === "piece") out.push(...pieceChecks(c));
   out.push(...echeanceLinkChecks(c));
   if (NO_PROCEDURE.has(type)) return out;

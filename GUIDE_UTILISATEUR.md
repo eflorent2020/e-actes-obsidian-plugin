@@ -274,6 +274,19 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 | `{{naissance_region}}` | département de naissance, sinon pays de naissance (ex. « PAS-DE-CALAIS », « SINGAPOUR ») |
 | `{{nationalite}}`, `{{profession}}` | nationalité, profession |
 | `{{domicile_adresse_ligne1}}`, `{{domicile_code_postal}}`, `{{domicile_ville}}` | domicile (adresse, code postal, ville) |
+| `{{date_mariage}}` | date ISO `date_mariage` en toutes lettres (facultative) |
+| `{{lieu_mariage}}`, `{{regime_matrimonial}}` | lieu du mariage, régime matrimonial (facultatifs) |
+| `{{numero_securite_sociale}}`, `{{numero_caf}}` | n° de sécurité sociale, n° d'allocataire CAF (facultatifs) |
+| `{{enfant_1_prenoms}}` … `{{enfant_5_prenoms}}` | prénoms des enfants 1 à 5 (facultatifs) |
+
+Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimonial`, `numero_securite_sociale`,
+`numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
+ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
+
+**Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
+(propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
+l'acte, à défaut de celle du dossier. Le contrôle signale un dossier ou une procédure dont l'avocat adverse lié n'a
+pas de barreau, et la fenêtre de confirmation du modèle l'indique.
 
 Une variable sans valeur (fiche absente ou incomplète) reste en place dans la note, avec une notice. Les autres
 variables ne sont pas encore résolues.
