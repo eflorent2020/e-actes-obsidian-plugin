@@ -1,4 +1,5 @@
 import { TFile, debounce } from "obsidian";
+import { timed } from "../core/perf";
 import type { UiContext, UiFeature } from "./feature";
 import { isOutgoingEmail, isSent } from "../mail";
 import { inFolder } from "../agenda";
@@ -36,6 +37,10 @@ export class UnsentMailHighlight implements UiFeature {
   }
 
   apply(): void {
+    timed("déco · courriels non envoyés", () => this.applyNow());
+  }
+
+  private applyNow(): void {
     const { app, settings } = this.ctx.plugin;
     const paths = this.ctx.active
       ? app.vault

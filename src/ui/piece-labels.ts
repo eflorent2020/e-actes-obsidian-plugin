@@ -1,4 +1,5 @@
 import { TFile, TFolder, debounce } from "obsidian";
+import { record, timed } from "../core/perf";
 import type { UiContext, UiFeature } from "./feature";
 import { listCases } from "../agenda";
 import { caseNumbers } from "../bordereau";
@@ -51,7 +52,7 @@ export class PieceLabels implements UiFeature {
   }
 
   apply(): void {
-    void this.compute();
+    void timed("déco · libellés des pièces", () => this.compute());
   }
 
   private async compute(): Promise<void> {
@@ -73,6 +74,7 @@ export class PieceLabels implements UiFeature {
       }
     if (run !== this.run) return; // un calcul plus récent est en cours
     const css = pieceLabelsCss(labels);
+    if (this.style?.textContent !== css) record("déco · libellés des pièces : feuille de style réécrite (règles)", labels.length);
     if (!css) return this.dispose();
     this.style ??= document.head.createEl("style", { attr: { id: "lcm-piece-labels" } });
     if (this.style.textContent !== css) this.style.textContent = css;

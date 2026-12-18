@@ -1,4 +1,5 @@
 import { normalizePath } from "obsidian";
+import { count } from "../core/perf";
 import { caseOfPath } from "../agenda";
 import { appLocale } from "../locale";
 import type { UiContext, UiFeature } from "./feature";
@@ -92,6 +93,8 @@ export class CaseView implements UiFeature {
   private evaluated = false;
   /** Explorateur dont le tri est enveloppé, et la fonction qui remet le tri d'origine. */
   private wrapped: { view: ExplorerView; unwrap: () => void } | null = null;
+  /** Date de chaque _Correspondance.md lue au dernier tri (évite un retri complet quand elle n'a pas changé). */
+  private readonly sortedDates = new Map<string, string>();
 
   constructor(private ctx: UiContext) {}
 
@@ -111,35 +114,49 @@ export class CaseView implements UiFeature {
     // date d'envoi / de réception modifiée : retri de Correspondance/
     this.ctx.plugin.registerEvent(
       this.ctx.plugin.app.metadataCache.on("changed", (file) => {
-        if (file.name === CORRESPONDANCE_FOLDER_NOTE && this.wrapped && this.ctx.active) requestSort(this.wrapped.view);
+        if (file.name !== CORRESPONDANCE_FOLDER_NOTE || !this.wrapped || !this.ctx.active) return;
+        // retri seulement si la date a changé (pas à chaque enregistrement pendant la saisie)
+        const date = correspondanceDate(this.ctx.plugin.app.metadataCache.getFileCache(file)?.frontmatter);
+        if (this.sortedDates.get(file.path) === date) return;
+        this.sortedDates.set(file.path, date);
+        requestSort(this.wrapped.view);
       })
     );
     this.ctx.plugin.registerEvent(
       ws.on("layout-change", () => {
+        count("explorateur · layout-change");
         this.updateCurrentCase();
-        this.apply(); // l'explorateur a pu être recréé (fermé / rouvert)
+        // l'explorateur a pu être recréé (fermé / rouvert) : retri seulement dans ce cas ; un retri complet coûte
+        // ~0,35 s (≈ 8 000 dossiers) et layout-change suit chaque ouverture de note ou changement d'onglet
+        const view = this.wrap();
+        if (view) requestSort(view);
       })
     );
   }
 
   /** Enveloppe le tri de l'explorateur (une fois par explorateur) et relance le tri. Réglages et pause lus à chaque tri. */
   apply(): void {
+    this.wrap();
+    if (this.wrapped) requestSort(this.wrapped.view);
+  }
+
+  /** Pose l'enveloppe du tri si elle manque ; renvoie l'explorateur s'il vient d'être enveloppé (à retrier), sinon null. */
+  private wrap(): ExplorerView | null {
     const view = explorerView(this.ctx.plugin.app);
-    if (!view) return;
+    if (!view) return null;
     if (this.wrapped && this.wrapped.view !== view) this.dispose(); // explorateur recréé
-    if (!this.wrapped) {
-      const unwrap = wrapFolderSort(view, (path, items) => {
-        const s = this.settings;
-        if (!this.ctx.active) return items;
-        const root = normalizePath(s.casesFolder);
-        if (isDescendingSubfolder(path, root)) return this.sortSubfolder(path, items);
-        if (path !== root) return items;
-        return casesFolderItems(items, s.casesReverseSort, s.showAllCases ? undefined : this.currentCase);
-      });
-      if (!unwrap) return; // API absente : ordre normal
-      this.wrapped = { view, unwrap };
-    }
-    requestSort(view);
+    if (this.wrapped) return null;
+    const unwrap = wrapFolderSort(view, (path, items) => {
+      const s = this.settings;
+      if (!this.ctx.active) return items;
+      const root = normalizePath(s.casesFolder);
+      if (isDescendingSubfolder(path, root)) return this.sortSubfolder(path, items);
+      if (path !== root) return items;
+      return casesFolderItems(items, s.casesReverseSort, s.showAllCases ? undefined : this.currentCase);
+    });
+    if (!unwrap) return null; // API absente : ordre normal
+    this.wrapped = { view, unwrap };
+    return view;
   }
 
   /** Pièces/, Notes/, Agenda/ : ordre alphabétique inversé ; Correspondance/ : par date d'envoi ou de réception. */
@@ -148,7 +165,9 @@ export class CaseView implements UiFeature {
     const { app } = this.ctx.plugin;
     return byCorrespondanceDate(items, (it) => {
       const note = it.file?.path ? app.vault.getFileByPath(`${it.file.path}/${CORRESPONDANCE_FOLDER_NOTE}`) : null;
-      return correspondanceDate(note ? app.metadataCache.getFileCache(note)?.frontmatter : undefined);
+      const date = correspondanceDate(note ? app.metadataCache.getFileCache(note)?.frontmatter : undefined);
+      if (note) this.sortedDates.set(note.path, date);
+      return date;
     });
   }
 

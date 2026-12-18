@@ -26,6 +26,7 @@ import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
+import { PerfModal } from "../ui/perf-modal";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
 import { VerifyReferencesModal, verifiableNote } from "../references";
 import { CheckDelaisModal } from "../references/delais";
@@ -117,6 +118,7 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("confirmer-date", "Confirmer la date calculée", () => { const it = activeItem(p); return it && it.aVerifier && it; }, (it) => void confirmDate(p, it)),
     when("renvoyer-audience", "Renvoyer l'audience (créer la suivante)", () => { const it = activeItem(p); return it && it.kind === "audience" && isActive(it) && it; }, (it) => renvoi(p, it)),
     { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },
+    { id: "mesures-performance", name: "Mesures de performance…", callback: () => new PerfModal(p.app).open() },
     { id: "ouvrir-aujourdhui", name: "Ouvrir l'agenda (tableau de bord)", callback: () => void p.activateView() },
     { id: "exporter-ics", name: "Exporter l'agenda (.ics)", callback: () => void p.sync.exportIcs(true) },
     when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => localOutlookEnabled(p), () => void syncOutlookCalendar(p, true)),
