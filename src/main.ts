@@ -1,4 +1,5 @@
 import { migrateMessageIdKey } from "./import";
+import { migrateRegistre } from "./facturation-emission";
 import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { LcmSettings, LcmSettingTab } from "./settings";
@@ -84,6 +85,8 @@ export default class EActesPlugin extends Plugin {
       window.setTimeout(() => void checkSent(this, false), 15000);
       // ancienne propriété des courriels importés : outlook_message_id → message_id (hors archives)
       void migrateMessageIdKey(this);
+      // registre des factures : Facturation/ (racine) → 20 Tableaux de bord/Facturation/
+      void migrateRegistre(this).catch((e) => this.log("error", "facturation", "déplacement du registre des factures impossible", e));
       // dossiers de la messagerie (A classer, Importés, A envoyer) : créés s'ils manquent, une fois par configuration
       window.setTimeout(() => void ensureMailFolders(this, "startup"), 20000);
     });

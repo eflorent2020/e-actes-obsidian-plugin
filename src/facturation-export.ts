@@ -3,7 +3,10 @@ import type EActesPlugin from "./main";
 import { caseOfPath, ensureFolder, inFolder } from "./agenda";
 import { todayISO } from "./dates";
 import { parseAmount, round2 } from "./facturation";
-import { REGISTRE_DIR, linkPath } from "./facturation-emission";
+import { linkPath } from "./facturation-emission";
+
+/** Exports CSV pour le comptable (racine du coffre). */
+const EXPORTS_DIR = "Facturation/Exports";
 import { parseImputation } from "./facturation-reglements";
 import { FACTURE_NOTE } from "./schema";
 import { STATUT_FACTURE } from "./vocabulaire";
@@ -190,7 +193,7 @@ export function collectExport(plugin: EActesPlugin): { receipts: Receipt[]; invo
 }
 
 async function writeExport(plugin: EActesPlugin, name: string, content: string): Promise<string> {
-  const dir = normalizePath(`${REGISTRE_DIR}/Exports`);
+  const dir = normalizePath(EXPORTS_DIR);
   await ensureFolder(plugin.app, dir);
   let path = `${dir}/${name}.csv`;
   for (let i = 2; plugin.app.vault.getAbstractFileByPath(path); i++) path = `${dir}/${name} (${i}).csv`;
@@ -231,7 +234,7 @@ export class ExportModal extends Modal {
     const a = await writeExport(this.plugin, `Livre des recettes ${period}`, toCsv(receipts));
     const b = await writeExport(this.plugin, `Journal des factures ${period}`, toCsv(journal));
     await this.plugin.log("info", "facturation", `exports : ${a} (${receipts.length - 2} encaissement(s)), ${b} (${journal.length - 2} facture(s))`);
-    new Notice(`Exporté dans ${REGISTRE_DIR}/Exports : ${receipts.length - 2} encaissement(s), ${journal.length - 2} facture(s).`, 8000);
+    new Notice(`Exporté dans ${EXPORTS_DIR} : ${receipts.length - 2} encaissement(s), ${journal.length - 2} facture(s).`, 8000);
     this.close();
   }
 

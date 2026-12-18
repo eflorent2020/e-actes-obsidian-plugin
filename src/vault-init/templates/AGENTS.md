@@ -23,7 +23,7 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
 10 Dossiers/             un dossier par affaire en cours (voir « Dossier d'une affaire »)
 15 Bac à sable/          copies ANONYMISÉES de dossiers d'affaire, faites par le plugin (voir « Bac à sable »)
 20 Tableaux de bord/     Agenda, Rôle, Échéances, Audiences, Correspondance (fichiers .base d'Obsidian Bases)
-   Facturation/          Factures, Règlements, Temps non facturé
+   Facturation/          Factures, Règlements, Temps non facturé ; Registre des factures.md (tenu par le plugin)
 30 Agenda Cabinet/       échéances hors dossier : cotisations, formation, assurance, TVA...
 40 Personnes/             une note par personne ; chaque sous-dossier a sa vue (Clients.base, Avocats.base…)
    Clients/
@@ -41,6 +41,7 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
       Présentations/      modèles de présentations
       Actes/              modèles d'actes
       Courriels/          Signature.md : signature ajoutée aux courriels envoyés par SMTP (pas avec Outlook) ; fournie à l'initialisation
+      Factures/           Facture.md : modèle Markdown de la facture imprimée (variables entre doubles accolades) ; fourni à l'initialisation
 70 Archives/             LECTURE SEULE (règle 2)
    Agenda Cabinet/       échéances du cabinet passées
    Dossiers/             dossiers clos, par année de clôture : 70 Archives/Dossiers/2026/2026-014 Dupont c. Dupont/
@@ -385,7 +386,7 @@ Facturation d'une affaire dans `Facturation/` du dossier (clic droit sur `Factur
 
 - **Temps passé** : une seule note `Facturation/Temps passés.md` (`type: temps`, créée avec le dossier), tableau « ## Temps passé » `| Date | Avocat | Durée (h) | Diligence | Facturable | Facture |` (durée au dixième d'heure, « 0,5 » ; facturable `oui` / `non` ; colonne Facture vide tant que la ligne n'est pas facturée). Ajout : « Saisir du temps passé … ». `non_facture_h` et `non_facture_ht` (× `taux_horaire` du dossier) sont CALCULÉS.
 - **Facture** : un **dossier** par facture dans `Facturation/Factures/`, avec la note `_Facture.md` (`type: facture`). Créée en **brouillon** (« Nouvelle facture (brouillon) … », dossier `Brouillon <objet>`, sans numéro). Corps : tableau « ## Lignes » `| Désignation | Quantité | Unité | PU HT | Total HT |` (une ligne vaut quantité × PU HT, à défaut son total) et tableau « ## Débours » `| Désignation | Montant |` (non soumis à TVA). Tant que la facture est un brouillon, `montant_ht`, `montant_tva`, `montant_debours` et `montant_ttc` sont recalculés par le plugin : modifie les tableaux, jamais ces montants.
-- **Émission** : par l'utilisateur seulement (« Émettre la facture … » : bouton de la note, clic droit, commande ; jamais toi). Le plugin contrôle le brouillon, attribue le numéro (suite unique du cabinet `AAAA-NNNN`, sans trou, remise à 1 chaque année), produit le Word et le PDF depuis un modèle du cabinet, inscrit la facture au **registre** `Facturation/Registre des factures.md` (racine du coffre ; ne le modifie jamais), renomme le dossier `<numéro> <objet>` et pose `statut: émise`, `numero_facture`, `date`, `date_echeance`, `emise_a`, `empreinte` et `pdf`.
+- **Émission** : par l'utilisateur seulement (« Émettre la facture … » : bouton de la note, clic droit, commande ; jamais toi). Le plugin contrôle le brouillon, attribue le numéro (suite unique du cabinet `AAAA-NNNN`, sans trou, remise à 1 chaque année), produit le Word et le PDF depuis un modèle du cabinet (texte : `60 Documentation/Modèles/Factures/Facture.md`, variables entre doubles accolades ; mise en page et papier à en-tête : modèle Word de `Présentations/`), inscrit la facture au **registre** `20 Tableaux de bord/Facturation/Registre des factures.md` (ne le modifie jamais), renomme le dossier `<numéro> <objet>` et pose `statut: émise`, `numero_facture`, `date`, `date_echeance`, `emise_a`, `empreinte` et `pdf`.
 - **Une facture émise est figée** : ne la modifie jamais (ni propriétés, ni corps, ni PDF), ne renseigne jamais `numero_facture`, `emise_a`, `empreinte` ni `pdf` à la main ; toute modification est signalée « Facture émise modifiée ». Une erreur se corrige par un avoir. Les factures reprises de REDACTES (`origine_redactes: FACTURE/…`) sont émises sans empreinte : même règle.
 - **Facturer le temps passé** : « Facturer le temps non facturé … » (clic droit sur `Facturation/`) crée un brouillon avec les lignes facturables non facturées ; leur colonne Facture reçoit un lien vers le brouillon, remplacé par le numéro à l'émission.
 

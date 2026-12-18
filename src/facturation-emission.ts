@@ -1,6 +1,7 @@
 import { FACTURX_PRODUCER, ciiDataOf, ciiIssues, ciiXml, embedFacturX } from "./facturx";
 import { Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
+import { ARBORESCENCE } from "./arborescence";
 import type { Anomaly } from "./checks";
 import { caseLink, caseOfPath, ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { addDays, todayISO } from "./dates";
@@ -10,6 +11,7 @@ import { TemplateChoice, TemplatePickerModal, listTemplates } from "./export/tem
 import { INVOICE_BODY, InvoiceTotals, TimeRow, caseClients, draftFolderName, ensureTimeNote, invoiceTotals, parseAmount, round2, tableRows, timeRowOf, timeRows } from "./facturation";
 import { FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, TEMPS_NOTE, asLink, renderFrontmatter, stripFrontmatter, toDatetime } from "./schema";
 import { STATUT_FACTURE } from "./vocabulaire";
+import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, readInvoiceModel } from "./facturation-modele";
 
 /**
  * Facturation, étape 2 (TODO) : émission d'une facture, registre, empreinte, « Facturer le temps non facturé ».
@@ -18,7 +20,7 @@ import { STATUT_FACTURE } from "./vocabulaire";
  *  1. contrôles bloquants (emissionIssues) : brouillon, objet, au moins une ligne, clients avec une fiche et une adresse,
  *     identité du cabinet dans les réglages, date ≥ dernière facture émise ;
  *  2. choix du modèle Word du cabinet (comme l'export d'un acte), confirmation (numéro, montants) ;
- *  3. numéro : suivant du REGISTRE (Facturation/Registre des factures.md, racine du coffre) et des factures déjà émises
+ *  3. numéro : suivant du REGISTRE (20 Tableaux de bord/Facturation/Registre des factures.md) et des factures déjà émises
  *     (reprises REDACTES comprises), AAAA-NNNN, une seule série pour le cabinet, remise à 1 chaque année ; une ligne du
  *     registre sans facture émise (émission interrompue) pour le même dossier et le même montant est reprise ;
  *  4. Word puis PDF produits en mémoire (export/renderWithTemplate), empreinte calculée ;
@@ -30,8 +32,10 @@ import { STATUT_FACTURE } from "./vocabulaire";
  * FACTURE/…) : émises sans empreinte ni registre, non contrôlées.
  */
 
-export const REGISTRE_DIR = "Facturation";
-export const REGISTRE_PATH = `${REGISTRE_DIR}/Registre des factures.md`;
+/** Registre des factures (emplacement fixe, src/arborescence.ts). */
+export const REGISTRE_PATH = ARBORESCENCE.invoiceRegister;
+/** Emplacement des versions antérieures (racine du coffre), déplacé au démarrage par migrateRegistre. */
+export const OLD_REGISTRE_PATH = "Facturation/Registre des factures.md";
 const REGISTRE_HEADING = "Factures émises";
 export const REGISTRE_COLUMNS = ["N°", "Date", "Nature", "Dossier", "Clients", "HT", "TVA", "Débours", "TTC", "Empreinte", "Facture"];
 
@@ -287,52 +291,86 @@ export interface InvoiceDocData {
 
 const esc = (s: string): string => s.replace(/([\\*_`[\]<>#|])/g, "\\$1");
 
-/** Texte Markdown de la facture imprimée (rendu puis rempli dans le modèle Word, comme un acte). */
-export function invoiceDocument(d: InvoiceDocData): string {
+/**
+ * Texte Markdown de la facture imprimée (rendu puis rempli dans le modèle Word, comme un acte) : `model` rempli par
+ * invoiceVariables (src/facturation-modele.ts) ; modèle intégré par défaut (identité du cabinet en tête).
+ * Une variable inconnue du modèle est laissée telle quelle ici : l'émission la refuse avant (invoiceModelIssues).
+ */
+export function invoiceDocument(d: InvoiceDocData, model: string = BUILTIN_INVOICE_MODEL): string {
+  return fillInvoiceModel(model, invoiceVariables(d)).text;
+}
+
+/** Problèmes bloquants d'un modèle de facture du cabinet : variables inconnues. (fonction pure, testée) */
+export function invoiceModelIssues(model: string, path: string): string[] {
+  const unknown = fillInvoiceModel(model, Object.fromEntries(Object.keys(INVOICE_VARIABLES).map((k) => [k, "x"]))).unknown;
+  return unknown.length ? [`modèle de facture « ${path} » : variable(s) inconnue(s) ${unknown.map((k) => `{{${k}}}`).join(", ")} (variables possibles : en tête du modèle livré)`] : [];
+}
+
+/** Valeurs des variables du modèle de facture (Markdown échappé ; "" si sans objet). (fonction pure, testée) */
+export function invoiceVariables(d: InvoiceDocData): Record<keyof typeof INVOICE_VARIABLES, string> {
   const title = d.nature === "avoir" ? `Avoir n° ${d.numero}` : d.nature === "provision" ? `Facture de provision n° ${d.numero}` : `Facture n° ${d.numero}`;
   const block = (lines: string[]) => lines.filter(Boolean).map(esc).join("  \n");
   const c = d.cabinet;
   const ids = [c.siret && `SIRET ${c.siret}`, c.tva && `TVA ${c.tva}`, c.barreau && `Barreau de ${c.barreau}`].filter(Boolean).join(" · ");
-  const lines = tableRows(d.body, "Lignes").filter((r) => r.some((x) => x.trim()));
-  const debours = tableRows(d.body, "Débours").filter((r) => r.some((x) => x.trim()));
+  const address = [...c.adresse.split(/\r?\n/), [c.codePostal, c.ville].filter(Boolean).join(" ")];
+  return {
+    titre: esc(title),
+    numero: esc(d.numero),
+    date: frDate(d.date),
+    echeance: frDate(d.echeance),
+    dossier: esc(d.dossier),
+    objet: esc(d.objet),
+    reference: d.reference ? esc(d.reference) : "",
+    destinataires_libelle: d.clients.length > 1 ? "Destinataires" : "Destinataire",
+    destinataires: d.clients.map((cl) => block([cl.name, ...cl.address])).join("\n\n"),
+    honoraires: honorairesTable(d.body),
+    debours: deboursTable(d.body),
+    totaux: totalsTable(d),
+    provisions: d.provisions?.length ? `Provisions déduites : ${d.provisions.map(esc).join(" ; ")}.` : "",
+    mention_tva: d.tauxTva === 0 && d.mentionTvaZero.trim() ? esc(d.mentionTvaZero.trim()) : "",
+    reglement: c.iban ? `Règlement par virement : IBAN ${esc(c.iban)}${c.bic ? ` · BIC ${esc(c.bic)}` : ""}` : "",
+    mentions: d.mentions.trim() ? esc(d.mentions.trim()) : "",
+    cabinet_identite: `**${esc(c.raisonSociale)}**  \n${block([...address, ids])}`,
+    cabinet_raison_sociale: esc(c.raisonSociale),
+    cabinet_adresse: block(address),
+    cabinet_siret: esc(c.siret),
+    cabinet_tva: esc(c.tva),
+    cabinet_barreau: esc(c.barreau),
+  };
+}
+
+/** « ## Honoraires » et le tableau des lignes de la facture ; "" sans ligne. */
+function honorairesTable(body: string): string {
+  const lines = tableRows(body, "Lignes").filter((r) => r.some((x) => x.trim()));
+  if (!lines.length) return "";
+  const out = ["## Honoraires", "", "| Désignation | Quantité | Unité | PU HT | Total HT |", "| --- | ---: | --- | ---: | ---: |"];
+  for (const [des = "", qte = "", unite = "", pu = "", total = ""] of lines) {
+    const q = parseAmount(qte);
+    const u = parseAmount(pu);
+    const t = q !== null && u !== null ? q * u : parseAmount(total);
+    out.push(`| ${esc(des)} | ${q === null ? esc(qte) : frNumber(q)} | ${esc(unite)} | ${u === null ? esc(pu) : frMoney(u)} | ${t === null ? "" : frMoney(t)} |`);
+  }
+  return out.join("\n");
+}
+
+/** « ## Débours » et leur tableau ; "" sans débours. */
+function deboursTable(body: string): string {
+  const debours = tableRows(body, "Débours").filter((r) => r.some((x) => x.trim()));
+  if (!debours.length) return "";
   const money = (s: string) => {
     const n = parseAmount(s);
     return n === null ? esc(s) : frMoney(n);
   };
-  const out: string[] = [
-    `# ${title}`,
-    "",
-    `**${esc(c.raisonSociale)}**  \n${block([...c.adresse.split(/\r?\n/), [c.codePostal, c.ville].filter(Boolean).join(" "), ids])}`,
-    "",
-    `**${d.clients.length > 1 ? "Destinataires" : "Destinataire"}**`,
-    "",
-    ...d.clients.flatMap((cl) => [block([cl.name, ...cl.address]), ""]),
-    `Date : ${frDate(d.date)}  \nÉchéance : ${frDate(d.echeance)}  \nDossier : ${esc(d.dossier)}  \nObjet : ${esc(d.objet)}${d.reference ? `  \n${esc(d.reference)}` : ""}`,
-    "",
-  ];
-  if (lines.length) {
-    out.push("## Honoraires", "", "| Désignation | Quantité | Unité | PU HT | Total HT |", "| --- | ---: | --- | ---: | ---: |");
-    for (const [des = "", qte = "", unite = "", pu = "", total = ""] of lines) {
-      const q = parseAmount(qte);
-      const u = parseAmount(pu);
-      const t = q !== null && u !== null ? q * u : parseAmount(total);
-      out.push(`| ${esc(des)} | ${q === null ? esc(qte) : frNumber(q)} | ${esc(unite)} | ${u === null ? esc(pu) : frMoney(u)} | ${t === null ? "" : frMoney(t)} |`);
-    }
-    out.push("");
-  }
-  if (debours.length) {
-    out.push("## Débours", "", "| Désignation | Montant |", "| --- | ---: |");
-    for (const [des = "", m = ""] of debours) out.push(`| ${esc(des)} | ${money(m)} |`);
-    out.push("");
-  }
+  return ["## Débours", "", "| Désignation | Montant |", "| --- | ---: |", ...debours.map(([des = "", m = ""]) => `| ${esc(des)} | ${money(m)} |`)].join("\n");
+}
+
+/** « ## Total » : HT, TVA, débours, TTC (ou net à payer / total de l'avoir). */
+function totalsTable(d: InvoiceDocData): string {
   const t = d.totals;
-  out.push("## Total", "", "| | |", "| --- | ---: |", `| Total HT | ${frMoney(t.montant_ht)} |`, `| TVA ${frNumber(d.tauxTva)} % | ${frMoney(t.montant_tva)} |`);
+  const out = ["## Total", "", "| | |", "| --- | ---: |", `| Total HT | ${frMoney(t.montant_ht)} |`, `| TVA ${frNumber(d.tauxTva)} % | ${frMoney(t.montant_tva)} |`];
   if (t.montant_debours) out.push(`| Débours (non soumis à TVA) | ${frMoney(t.montant_debours)} |`);
-  out.push(`| **${d.nature === "avoir" ? "Total TTC de l'avoir" : d.provisions?.length ? "Net à payer TTC" : "Total TTC"}** | **${frMoney(t.montant_ttc)}** |`, "");
-  if (d.provisions?.length) out.push(`Provisions déduites : ${d.provisions.map(esc).join(" ; ")}.`, "");
-  if (d.tauxTva === 0 && d.mentionTvaZero.trim()) out.push(esc(d.mentionTvaZero.trim()), "");
-  if (c.iban) out.push(`Règlement par virement : IBAN ${esc(c.iban)}${c.bic ? ` · BIC ${esc(c.bic)}` : ""}`, "");
-  if (d.mentions.trim()) out.push(esc(d.mentions.trim()), "");
+  const label = d.nature === "avoir" ? "Total TTC de l'avoir" : d.provisions?.length ? "Net à payer TTC" : "Total TTC";
+  out.push(`| **${label}** | **${frMoney(t.montant_ttc)}** |`);
   return out.join("\n");
 }
 
@@ -448,9 +486,26 @@ async function appendToRegistre(plugin: EActesPlugin, row: RegistreRow): Promise
   const f = vault.getAbstractFileByPath(REGISTRE_PATH);
   if (f instanceof TFile) await vault.process(f, (c) => appendRegistre(c, registreLine(row)));
   else {
-    await ensureFolder(plugin.app, REGISTRE_DIR);
+    await ensureFolder(plugin.app, REGISTRE_PATH.slice(0, REGISTRE_PATH.lastIndexOf("/")));
     await vault.create(REGISTRE_PATH, appendRegistre(REGISTRE_BODY, registreLine(row)));
   }
+}
+
+/**
+ * Registre des versions antérieures (Facturation/ à la racine du coffre) déplacé à son emplacement actuel, par
+ * Obsidian (liens mis à jour). Rien si l'ancien manque ou si le nouveau existe déjà (signalé : à fusionner à la main).
+ */
+export async function migrateRegistre(plugin: EActesPlugin): Promise<void> {
+  const { app } = plugin;
+  const old = app.vault.getAbstractFileByPath(OLD_REGISTRE_PATH);
+  if (!(old instanceof TFile)) return;
+  if (app.vault.getAbstractFileByPath(REGISTRE_PATH)) {
+    await plugin.log("warn", "facturation", `deux registres des factures : « ${OLD_REGISTRE_PATH} » (ancien) et « ${REGISTRE_PATH} » ; à fusionner à la main`);
+    return;
+  }
+  await ensureFolder(app, REGISTRE_PATH.slice(0, REGISTRE_PATH.lastIndexOf("/")));
+  await app.fileManager.renameFile(old, REGISTRE_PATH);
+  await plugin.log("info", "facturation", `registre des factures déplacé : ${OLD_REGISTRE_PATH} → ${REGISTRE_PATH}`);
 }
 
 const caseFolderName = (plugin: EActesPlugin, file: TFile): string => caseOfPath(file.path, plugin.settings) ?? "";
@@ -578,13 +633,16 @@ export async function emitInvoice(plugin: EActesPlugin, file: TFile): Promise<vo
     await plugin.log("error", "facturation", `préparation de l'émission impossible : ${file.path}`, e);
     return void new Notice(`Émission impossible : ${(e as Error).message}`);
   }
-  const issues = emissionIssues(plan.input);
+  // modèle Markdown du cabinet (60 Documentation/Modèles/Factures/Facture.md) : vérifié avant tout choix
+  const model = await readInvoiceModel(plugin.app, plugin.settings.invoiceModel);
+  const issues = [...emissionIssues(plan.input), ...(model === null ? [] : invoiceModelIssues(model, plugin.settings.invoiceModel))];
   if (issues.length) return void new EmissionIssuesModal(plugin, issues).open();
   const chain = await availableConverters(plugin.settings.sofficePath);
   if (!chain.length) return void new Notice("Émission impossible : ni Microsoft Word, ni LibreOffice, ni impression intégrée disponibles pour le PDF.");
   const go = async (choice: TemplateChoice) => {
     const ok = await new Promise<boolean>((resolve) => new ConfirmEmissionModal(plugin, plan, chain[0] === "electron" ? [SIMPLIFIED_PDF] : [], resolve).open());
-    if (ok) await runEmission(plugin, plan, choice, chain);
+    // modèle du cabinet avec un modèle Word (papier à en-tête) ; sinon modèle intégré, identité du cabinet comprise
+    if (ok) await runEmission(plugin, plan, choice, chain, choice.kind === "file" && model !== null ? model : BUILTIN_INVOICE_MODEL);
   };
   const templates = listTemplates(plugin.app, plugin.settings.presentationsFolder);
   if (!templates.length) {
@@ -610,7 +668,7 @@ async function writeBinary(plugin: EActesPlugin, path: string, bytes: Uint8Array
   await plugin.app.vault.createBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
 }
 
-async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateChoice, chain: Awaited<ReturnType<typeof availableConverters>>): Promise<void> {
+async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateChoice, chain: Awaited<ReturnType<typeof availableConverters>>, model: string): Promise<void> {
   const { app } = plugin;
   const { file, numero, input } = plan;
   const notice = new Notice(`Émission de la facture n° ${numero}…`, 0);
@@ -638,7 +696,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
       mentionTvaZero: plugin.settings.mentionTvaZero,
       reference: plan.origin ? `Avoir sur la facture n° ${plan.origin.numero} du ${frDate(plan.origin.date)}` : undefined,
       provisions: plan.provisions,
-    });
+    }, model);
     const title = `${input.nature === "avoir" ? "Avoir" : "Facture"} n° ${numero}`;
     const doc = await renderWithTemplate(plugin, markdown, file.path, { title, subject: plan.caseFolder }, choice, chain, { pdfa: true });
     // 1 bis. Factur-X : XML CII EN 16931 intégré au PDF (PDF/A-3), AVANT l'empreinte : le PDF émis est la Factur-X
@@ -714,7 +772,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
       plugin.state.lastInvoiceTemplate = choice.file.path;
       await plugin.saveSettings();
     }
-    await plugin.log("info", "facturation", `facture ${numero} émise : ${finalDir} (TTC ${input.totals.montant_ttc}, PDF ${doc.via}, modèle ${choice.kind === "file" ? choice.file.basename : "sans modèle"}, ${billed} ligne(s) de temps, ${Date.now() - started} ms, ${facturx || "Factur-X PDF/A-3 intégrée"})${doc.warnings.length ? " ; " + doc.warnings.join(" ; ") : ""}`);
+    await plugin.log("info", "facturation", `facture ${numero} émise : ${finalDir} (TTC ${input.totals.montant_ttc}, PDF ${doc.via}, modèle ${choice.kind === "file" ? choice.file.basename : "sans modèle"}, texte ${model === BUILTIN_INVOICE_MODEL ? "intégré" : plugin.settings.invoiceModel}, ${billed} ligne(s) de temps, ${Date.now() - started} ms, ${facturx || "Factur-X PDF/A-3 intégrée"})${doc.warnings.length ? " ; " + doc.warnings.join(" ; ") : ""}`);
     new Notice(`Facture n° ${numero} émise (${frMoney(input.totals.montant_ttc)} TTC).${facturx ? `\n⚠ ${facturx}.` : "\nFactur-X intégrée au PDF."}${billed ? `\n${billed} ligne(s) de temps passé marquée(s) facturée(s).` : ""}`, 8000);
   } catch (e) {
     await plugin.log("error", "facturation", `émission de la facture ${numero} interrompue : ${file.path}`, e);
