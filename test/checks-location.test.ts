@@ -131,3 +131,19 @@ const EXPECTED: string[] = [
   "30 Agenda Cabinet/2026-12-10 Échéance - TVA.md | cles | Propriétés absentes : procedure, date, point_de_depart, criticite, rappels, statut, fait_le. | {\"procedure\":null,\"date\":null,\"point_de_depart\":null,\"criticite\":\"importante\",\"rappels\":[],\"statut\":\"à faire\",\"fait_le\":null} | ",
   "30 Agenda Cabinet/2026-12-11 Audience - Erreur.md | type | type « audience » ne correspond pas à l'emplacement (attendu : echeance) : change le type ou déplace la note. Une audience relève toujours d'une procédure. |  | [{\"value\":\"echeance\",\"label\":\"echeance\"}]",
 ];
+
+test("avocat_adverse (dossier, procédure) : fiche liée sans barreau → signalée ; avec barreau ou sans lien → rien", () => {
+  const F = "10 Dossiers/2026-020 Roux c. Roux";
+  const G = "10 Dossiers/2026-021 Blanc c. Blanc";
+  const PR = `${F}/Procédures/2026-03-01 Divorce - JAF Lyon`;
+  const v = fakeVault({
+    ["40 Personnes/Avocats/Me Martin.md"]: { fm: { type: "personne", role: "avocat", civilite: "Maître", prenom: "Paul", nom: "MARTIN", barreau: "" } },
+    ["40 Personnes/Avocats/Me Durand.md"]: { fm: { type: "personne", role: "avocat", civilite: "Maître", prenom: "Anne", nom: "DURAND", barreau: "Lyon" } },
+    [`${F}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-020", avocat_adverse: "[[Me Martin]]" } },
+    [`${PR}/_Procédure.md`]: { fm: { type: "procedure", dossier: `[[${F}/_Dossier|2026-020]]`, avocat_adverse: "[[Me Martin]]" } },
+    [`${G}/_Dossier.md`]: { fm: { type: "dossier", numero_dossier: "2026-021", avocat_adverse: "[[Me Durand]]" } },
+  }).app;
+  const found = checkLinks(v, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "avocat_adverse_barreau");
+  assert.deepEqual(found.map((a) => a.file.path).sort(), [`${F}/_Dossier.md`, `${PR}/_Procédure.md`].sort());
+  assert.ok(found[0].message.includes("Me Martin") && found[0].message.includes("barreau"));
+});

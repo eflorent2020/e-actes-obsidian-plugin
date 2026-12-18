@@ -98,6 +98,8 @@ const TAGS = h("list", { default: [] });
  * partie adverse). Leur état civil et leur domicile n'existent que pour elles (`onlyWhen`). */
 const PARTIE: { key: string; values: string[] } = { key: "role", values: ["client", "adverse", "partie adverse"] };
 const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = PARTIE;
+/** Enfants d'une partie (prénoms facultatifs `enfant_1_prenoms` … `enfant_5_prenoms` de sa fiche). */
+export const ENFANTS = [1, 2, 3, 4, 5] as const;
 
 /**
  * Matières (domaine du dossier), liste FERMÉE. Les 13 premières valeurs sont celles d'origine (ne pas les renommer :
@@ -399,6 +401,14 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     naissance_departement: h("text", { onlyWhen: PARTIE }),
     naissance_pays: h("text", { onlyWhen: PARTIE }),
     profession: h("text", { onlyWhen: PARTIE }),
+    // famille et organismes (facultatifs, écrits seulement s'ils ont une valeur) : variables des modèles d'actes
+    // (convention de divorce…, src/modeles.ts identityValues)
+    date_mariage: h("date", { optional: true, onlyWhen: PARTIE }),
+    lieu_mariage: h("text", { optional: true, onlyWhen: PARTIE }),
+    regime_matrimonial: h("text", { optional: true, onlyWhen: PARTIE }),
+    numero_securite_sociale: h("text", { optional: true, onlyWhen: PARTIE }),
+    numero_caf: h("text", { optional: true, onlyWhen: PARTIE }),
+    ...Object.fromEntries(ENFANTS.map((n) => [`enfant_${n}_prenoms`, h("text", { optional: true, onlyWhen: PARTIE })])),
     email: h("text"),
     telephone: h("text"),
     adresse: h("text"),
