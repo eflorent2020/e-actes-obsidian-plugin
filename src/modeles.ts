@@ -5,7 +5,7 @@ import { acteOfPath } from "./bordereau";
 import { linkPathOf } from "./checks";
 import { formatDateLong, normalizeDate } from "./dates";
 import { appLocale } from "./locale";
-import { ACTE_NOTE, NATURES_ACTE, stripFrontmatter } from "./schema";
+import { ACTE_NOTE, ENFANTS, NATURES_ACTE, PROCEDURES_DIR, PROCEDURE_NOTE, stripFrontmatter } from "./schema";
 import type { LcmSettings } from "./settings";
 import { catalogueCodes, catalogueLink } from "./catalogues";
 import { ACTES_DU_MODELE, linkedViewSection, stripLinkedView, withLinkedView } from "./vues-liees";
@@ -106,6 +106,37 @@ export function identityValues(fm: Record<string, unknown> | null | undefined): 
     domicile_adresse_ligne1: str(f.domicile_adresse_ligne1),
     domicile_code_postal: str(f.domicile_code_postal),
     domicile_ville: str(f.domicile_ville),
+    ...familleValues(f),
+  };
+}
+
+/**
+ * Variables facultatives de la fiche (famille, organismes) : `date_mariage` (en toutes lettres), `lieu_mariage`,
+ * `regime_matrimonial`, `numero_securite_sociale`, `numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`. (fonction pure, testée)
+ */
+export function familleValues(f: Record<string, unknown>): Record<string, string> {
+  const str = (v: unknown) => String(v ?? "").trim();
+  const dm = normalizeDate(f.date_mariage);
+  return {
+    date_mariage: dm ? formatDateLong(dm) : "",
+    lieu_mariage: str(f.lieu_mariage),
+    regime_matrimonial: str(f.regime_matrimonial),
+    numero_securite_sociale: str(f.numero_securite_sociale),
+    numero_caf: str(f.numero_caf),
+    ...Object.fromEntries(ENFANTS.map((n) => [`enfant_${n}_prenoms`, str(f[`enfant_${n}_prenoms`])])),
+  };
+}
+
+/**
+ * Variables de l'avocat adverse depuis sa fiche : `avocat_adverse` (« Prénom NOM », sans « Maître »),
+ * `avocat_adverse_barreau` (propriété `barreau`, ex. « Lyon »). Vides si pas de fiche. (fonction pure, testée)
+ */
+export function avocatAdverseValues(fm: Record<string, unknown> | null | undefined): Record<string, string> {
+  const f = fm ?? {};
+  const str = (v: unknown) => String(v ?? "").trim();
+  return {
+    avocat_adverse: [str(f.prenom), str(f.nom)].filter(Boolean).join(" "),
+    avocat_adverse_barreau: str(f.barreau),
   };
 }
 
@@ -149,6 +180,23 @@ export function clientValues(app: App, s: LcmSettings, caseFolder: string): Reco
 export function adverseValues(app: App, s: LcmSettings, caseFolder: string): Record<string, string> {
   const d = dossierFrontmatter(app, s, caseFolder);
   return d ? withPrefix(identityValues(linkedFicheFm(app, d.note, d.fm.partie_adverse)), "adverse_") : {};
+}
+
+/**
+ * Variables de l'avocat adverse : celui de la procédure de l'acte (`avocat_adverse` de `_Procédure.md`) s'il est
+ * renseigné, sinon celui du dossier (`avocat_adverse` de `_Dossier.md`) ; vides si aucun.
+ */
+export function avocatValues(app: App, s: LcmSettings, caseFolder: string, procFolder: string | null): Record<string, string> {
+  if (procFolder) {
+    const proc = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/${PROCEDURES_DIR}/${procFolder}/${PROCEDURE_NOTE}`));
+    if (proc instanceof TFile) {
+      const pfm = app.metadataCache.getFileCache(proc)?.frontmatter ?? {};
+      const fiche = linkedFicheFm(app, proc, pfm.avocat_adverse);
+      if (fiche) return avocatAdverseValues(fiche);
+    }
+  }
+  const d = dossierFrontmatter(app, s, caseFolder);
+  return avocatAdverseValues(d ? linkedFicheFm(app, d.note, d.fm.avocat_adverse) : null);
 }
 
 /** La note elle-même si c'est le `_Acte.md` d'un acte (type « acte »), sinon null. */
@@ -275,6 +323,16 @@ class ConfirmApplyModal extends Modal {
       cls: adverse ? undefined : "mod-warning",
       text: adverse ? `Partie adverse (fiche du dossier) : ${adverse}${naissance("adverse_")}` : "Partie adverse : pas de fiche liée (propriété « partie_adverse » du dossier).",
     });
+    const avocat = this.values.avocat_adverse;
+    const barreau = this.values.avocat_adverse_barreau;
+    el.createEl("p", {
+      cls: avocat && barreau ? undefined : "mod-warning",
+      text: !avocat
+        ? "Avocat adverse : pas de fiche liée (propriété « avocat_adverse » de la procédure ou du dossier)."
+        : barreau
+          ? `Avocat adverse : Maître ${avocat}, barreau de ${barreau}`
+          : `Avocat adverse : Maître ${avocat} — barreau non renseigné sur sa fiche (propriété « barreau »).`,
+    });
     el.createEl("p", { cls: "lcm-muted", text: "Les variables sans valeur restent en place dans la note (notice après application)." });
     new Setting(el)
       .addButton((b) =>
@@ -302,7 +360,9 @@ export function openActeWizard(plugin: EActesPlugin, acte: TFile): void {
     return;
   }
   const ref = acteOfPath(plugin.app, s, acte.path);
-  const values = ref ? { ...clientValues(plugin.app, s, ref.caseFolder), ...adverseValues(plugin.app, s, ref.caseFolder) } : {};
+  const values = ref
+    ? { ...clientValues(plugin.app, s, ref.caseFolder), ...adverseValues(plugin.app, s, ref.caseFolder), ...avocatValues(plugin.app, s, ref.caseFolder, ref.procFolder) }
+    : {};
   new ModelePickerModal(plugin.app, modeles, normalizePath(s.modelesFolder), (modele) => {
     new ConfirmApplyModal(plugin, acte, ref?.acteName ?? acte.basename, modele, values).open();
   }).open();

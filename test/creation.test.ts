@@ -75,5 +75,14 @@ test("personne : état civil et domicile seulement pour un client ou une partie 
   // contrôle : état civil exigé pour une partie adverse, pas pour un expert
   assert.ok(validate("personne", { role: "adverse" }).some((m) => m.includes("date_naissance")));
   assert.ok(!validate("personne", { role: "expert" }).some((m) => m.includes("date_naissance") || m.includes("domicile_ville")));
+  // famille et organismes : facultatifs (jamais exigés ni écrits vides), seulement pour les parties
+  const FAMILLE = ["date_mariage", "lieu_mariage", "regime_matrimonial", "numero_securite_sociale", "numero_caf", "enfant_1_prenoms", "enfant_5_prenoms"];
+  for (const k of FAMILLE) {
+    assert.ok(!client.includes(`\n${k}:`), `client sans ${k} vide`);
+    assert.ok(appliesTo(SCHEMA.personne[k], { role: "client" }) && !appliesTo(SCHEMA.personne[k], { role: "avocat" }), `${k} réservé aux parties`);
+  }
+  assert.ok(!validate("personne", { role: "client" }).some((m) => FAMILLE.some((k) => m.includes(k))));
+  assert.ok(renderFrontmatter("personne", { role: "client", date_mariage: "1985-06-01" }).includes("\ndate_mariage: 1985-06-01"));
+  assert.ok(validate("personne", { role: "client", date_mariage: "01/06/1985" }).some((m) => m.includes("date_mariage")));
   assert.ok(appliesTo(SCHEMA.personne.nationalite, { role: "partie adverse" }) && !appliesTo(SCHEMA.personne.nationalite, { role: "notaire" }));
 });
