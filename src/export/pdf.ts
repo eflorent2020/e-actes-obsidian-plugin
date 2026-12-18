@@ -148,7 +148,7 @@ function cleanupOld(n: Node, tmp: string): void {
   }
 }
 
-async function viaWord(pluginDir: string, input: string, output: string, n: Node): Promise<void> {
+async function viaWord(pluginDir: string, input: string, output: string, n: Node, pdfa = false): Promise<void> {
   if (Platform.isMacOS) {
     try {
       await run("osascript", [n.path.join(pluginDir, WORD_PDF_APPLESCRIPT), input, output], MAC_WORD_TIMEOUT_MS);
@@ -158,16 +158,16 @@ async function viaWord(pluginDir: string, input: string, output: string, n: Node
     return;
   }
   const script = n.path.join(pluginDir, WORD_PDF_SCRIPT);
-  await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-In", input, "-Out", output]);
+  await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-In", input, "-Out", output, ...(pdfa ? ["-PdfA"] : [])]);
 }
 
-async function viaSoffice(soffice: string, input: string, dir: string, n: Node): Promise<void> {
+async function viaSoffice(soffice: string, input: string, dir: string, n: Node, pdfa = false): Promise<void> {
   const profile = "file:///" + n.path.join(dir, "profile").replace(/\\/g, "/").replace(/^\/+/, "");
-  await run(soffice, [`-env:UserInstallation=${profile}`, "--headless", "--norestore", "--convert-to", "pdf", "--outdir", dir, input]);
+  await run(soffice, [`-env:UserInstallation=${profile}`, "--headless", "--norestore", "--convert-to", pdfa ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"3"}}' : "pdf", "--outdir", dir, input]);
 }
 
 /** Conversion d'un .docx par un programme externe (Word ou LibreOffice), dans un dossier temporaire privé. */
-async function viaExternal(converter: "word" | "libreoffice", docx: Uint8Array, pluginDir: string, sofficeSetting: string): Promise<Uint8Array> {
+async function viaExternal(converter: "word" | "libreoffice", docx: Uint8Array, pluginDir: string, sofficeSetting: string, pdfa = false): Promise<Uint8Array> {
   const n = node();
   const base = workBase(converter, platformName(), n.os.homedir(), n.os.tmpdir(), (p) => n.fs.existsSync(p));
   cleanupOld(n, base);
@@ -176,8 +176,8 @@ async function viaExternal(converter: "word" | "libreoffice", docx: Uint8Array, 
     const input = n.path.join(dir, "acte.docx");
     const output = n.path.join(dir, "acte.pdf");
     n.fs.writeFileSync(input, docx);
-    if (converter === "word") await viaWord(pluginDir, input, output, n);
-    else await viaSoffice(findSoffice(sofficeSetting) ?? "soffice", input, dir, n);
+    if (converter === "word") await viaWord(pluginDir, input, output, n, pdfa);
+    else await viaSoffice(findSoffice(sofficeSetting) ?? "soffice", input, dir, n, pdfa);
     if (!n.fs.existsSync(output)) throw new Error("le convertisseur n'a pas produit de PDF.");
     return new Uint8Array(n.fs.readFileSync(output));
   } finally {
@@ -195,17 +195,20 @@ export interface PdfSource {
 export interface PdfResult {
   bytes: Uint8Array;
   via: PdfConverter;
+  /** PDF/A demandé ET produit par le convertisseur (Word sous Windows, LibreOffice) ; pas par Word pour Mac ni Electron. */
+  pdfa: boolean;
   /** Convertisseurs qui ont échoué avant celui-ci (« Word : message »). */
   failures: string[];
 }
 
 /** Essaie les convertisseurs de `chain` dans l'ordre ; le premier qui réussit donne le PDF. */
-export async function convertPdf(src: PdfSource, chain: PdfConverter[], pluginDir: string, sofficeSetting: string): Promise<PdfResult> {
+export async function convertPdf(src: PdfSource, chain: PdfConverter[], pluginDir: string, sofficeSetting: string, opts: { pdfa?: boolean } = {}): Promise<PdfResult> {
   const failures: string[] = [];
   for (const via of chain) {
     try {
-      const bytes = via === "electron" ? await printHtmlToPdf(await src.html()) : await viaExternal(via, src.docx, pluginDir, sofficeSetting);
-      return { bytes, via, failures };
+      const bytes = via === "electron" ? await printHtmlToPdf(await src.html()) : await viaExternal(via, src.docx, pluginDir, sofficeSetting, !!opts.pdfa);
+      const pdfa = !!opts.pdfa && (via === "libreoffice" || (via === "word" && Platform.isWin));
+      return { bytes, via, failures, pdfa };
     } catch (e) {
       failures.push(`${CONVERTER_LABEL[via]} : ${(e as Error).message}`);
     }

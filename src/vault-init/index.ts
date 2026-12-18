@@ -8,6 +8,9 @@ import audiencesBase from "./templates/Audiences.base";
 import correspondanceBase from "./templates/Correspondance.base";
 import echeancesBase from "./templates/Échéances.base";
 import roleBase from "./templates/Rôle.base";
+import facturesBase from "./templates/Factures.base";
+import reglementsBase from "./templates/Règlements.base";
+import tempsBase from "./templates/Temps non facturé.base";
 import signatureNote from "./templates/Signature.md";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
@@ -60,6 +63,14 @@ const DASHBOARDS: [string, string][] = [
   ["Correspondance.base", correspondanceBase],
 ];
 
+/** Sous-dossier des tableaux de bord de la facturation, et ses vues (factures, règlements, temps non facturé). */
+export const FACTURATION_DASHBOARD_DIR = "Facturation";
+const FACTURATION_DASHBOARDS: [string, string][] = [
+  ["Factures.base", facturesBase],
+  ["Règlements.base", reglementsBase],
+  ["Temps non facturé.base", tempsBase],
+];
+
 /** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
 export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels"];
 
@@ -96,6 +107,8 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(dash);
   file(s.sidebarDashboard, agendaBase);
   for (const [name, t] of DASHBOARDS) file(`${dash}/${name}`, t);
+  folder(`${dash}/${FACTURATION_DASHBOARD_DIR}`);
+  for (const [name, t] of FACTURATION_DASHBOARDS) file(`${dash}/${FACTURATION_DASHBOARD_DIR}/${name}`, t);
 
   folder(s.officeFolder);
 

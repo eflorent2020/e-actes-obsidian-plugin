@@ -8,6 +8,7 @@ import { LcmSettings } from "./settings";
 import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { catalogueCodes } from "./catalogues";
+import { ensureTimeNote } from "./facturation";
 
 // ---------------------------------------------------------------- dossiers sources des listes
 
@@ -199,6 +200,7 @@ export async function createCase(plugin: EActesPlugin, v: NewCaseValues): Promis
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
   const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm)}\n${DOSSIER_BODY}`);
+  await ensureTimeNote(plugin, folderName); // Facturation/Temps passés.md (type temps), tableau vide
   if (created.length) new Notice(`Fiche(s) créée(s) : ${created.join(", ")}. Complète leurs propriétés (email, adresse…).`);
   return note;
 }

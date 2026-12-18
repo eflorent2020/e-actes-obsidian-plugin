@@ -1,0 +1,27 @@
+filters:
+  and:
+    - type == "temps"
+    - file.inFolder("{{casesFolder}}")
+views:
+  - type: table
+    name: Temps non facturé
+    filters:
+      and:
+        - non_facture_h > 0
+    order:
+      - dossier
+      - non_facture_h
+      - non_facture_ht
+      - file.mtime
+    sort:
+      - property: non_facture_h
+        direction: DESC
+  - type: table
+    name: Tous les dossiers
+    order:
+      - dossier
+      - non_facture_h
+      - non_facture_ht
+    sort:
+      - property: dossier
+        direction: ASC

@@ -1,0 +1,145 @@
+filters:
+  and:
+    - type == "facture"
+    - file.inFolder("{{casesFolder}}")
+formulas:
+  retard: 'if(note.date_echeance && note.date_echeance < today(), (today() - note.date_echeance).days, 0)'
+  anciennete: 'if(!note.date_echeance || note.date_echeance >= today(), "non échue", if((today() - note.date_echeance).days <= 30, "0-30 j", if((today() - note.date_echeance).days <= 60, "30-60 j", if((today() - note.date_echeance).days <= 90, "60-90 j", "+90 j"))))'
+properties:
+  formula.retard:
+    displayName: Jours de retard
+  formula.anciennete:
+    displayName: Ancienneté
+views:
+  - type: table
+    name: Impayées
+    filters:
+      and:
+        - statut == "{{STATUT_FACTURE.EMISE}}"
+        - note.reste_du > 0
+    order:
+      - numero_facture
+      - date
+      - dossier
+      - clients
+      - montant_ttc
+      - regle
+      - reste_du
+      - date_echeance
+      - formula.anciennete
+      - formula.retard
+      - relances
+      - derniere_relance
+    sort:
+      - property: formula.retard
+        direction: DESC
+  - type: table
+    name: À relancer
+    filters:
+      and:
+        - statut == "{{STATUT_FACTURE.EMISE}}"
+        - note.reste_du > 0
+        - note.date_echeance < today()
+    order:
+      - numero_facture
+      - dossier
+      - clients
+      - reste_du
+      - date_echeance
+      - formula.retard
+      - relances
+      - derniere_relance
+    sort:
+      - property: date_echeance
+        direction: ASC
+  - type: table
+    name: Brouillons
+    filters:
+      and:
+        - (statut == "{{STATUT_FACTURE.BROUILLON}}" || statut.isEmpty())
+    order:
+      - file.folder
+      - dossier
+      - nature
+      - clients
+      - objet
+      - montant_ht
+      - montant_ttc
+    sort:
+      - property: dossier
+        direction: ASC
+  - type: table
+    name: Émises
+    filters:
+      and:
+        - statut == "{{STATUT_FACTURE.EMISE}}"
+    order:
+      - numero_facture
+      - date
+      - dossier
+      - nature
+      - clients
+      - objet
+      - montant_ht
+      - montant_ttc
+      - etat_paiement
+      - reste_du
+      - date_echeance
+    sort:
+      - property: numero_facture
+        direction: DESC
+  - type: table
+    name: CA du mois
+    filters:
+      and:
+        - statut == "{{STATUT_FACTURE.EMISE}}" || statut == "{{STATUT_FACTURE.ANNULEE}}"
+        - note.date.year == today().year
+        - note.date.month == today().month
+    order:
+      - numero_facture
+      - date
+      - statut
+      - dossier
+      - nature
+      - montant_ht
+      - montant_tva
+      - montant_debours
+      - montant_ttc
+    sort:
+      - property: numero_facture
+        direction: ASC
+  - type: table
+    name: CA de l'année
+    filters:
+      and:
+        - statut == "{{STATUT_FACTURE.EMISE}}" || statut == "{{STATUT_FACTURE.ANNULEE}}"
+        - note.date.year == today().year
+    order:
+      - numero_facture
+      - date
+      - statut
+      - dossier
+      - nature
+      - montant_ht
+      - montant_tva
+      - montant_debours
+      - montant_ttc
+    sort:
+      - property: numero_facture
+        direction: ASC
+  - type: table
+    name: Toutes les factures
+    order:
+      - numero_facture
+      - date
+      - statut
+      - dossier
+      - nature
+      - clients
+      - objet
+      - montant_ht
+      - montant_ttc
+      - etat_paiement
+    sort:
+      - property: date
+        direction: DESC

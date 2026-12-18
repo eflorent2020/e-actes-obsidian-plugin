@@ -15,6 +15,11 @@ import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { acteNoteOf, NewModeleModal, openActeWizard, updateModeleViews } from "../modeles";
 import { exportActe } from "../export";
+import { draftInvoiceOf, emitInvoice, invoiceUnbilledTime } from "../facturation-emission";
+import { NewPaymentModal, SettleModal, emittedInvoiceOf, remindInvoice, unpaidInvoiceOf } from "../facturation-reglements";
+import { ExportModal } from "../facturation-export";
+import { einvoiceTargetOf, generateCii } from "../facturx";
+import { CreditNoteModal, ProvisionModal, creditableInvoiceOf, provisionTargetOf } from "../facturation-avoirs";
 import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPicker, openValuePicker } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
@@ -75,6 +80,15 @@ export function registerCommands(plugin: EActesPlugin): void {
     ...DOSSIER_VALUE_PICKERS.map((vp) =>
       when(`dossier-choisir-${vp.key}`, `Dossier : choisir ${vp.command}`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
     ),
+    when("emettre-facture", "Émettre la facture (numéro, PDF, registre)", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && draftInvoiceOf(p, f.path); }, (f) => void emitInvoice(p, f)),
+    when("facturer-temps", "Facturer le temps non facturé du dossier", () => activeCase(p), (c) => void invoiceUnbilledTime(p, c)),
+    when("nouveau-reglement", "Nouveau règlement (dossier, ou facture ouverte)", () => activeCase(p), (c) => { const f = active(); new NewPaymentModal(p, c, f ? emittedInvoiceOf(p, f.path) : null).open(); }),
+    when("relancer-facture", "Relancer le client (facture impayée)", () => { const f = active(); return f && unpaidInvoiceOf(p, f.path); }, (f) => void remindInvoice(p, f)),
+    when("facture-electronique", "Générer la Factur-X d'une facture déjà émise (copie PDF avec XML)", () => { const f = active(); return f && einvoiceTargetOf(p, f.path); }, (f) => void generateCii(p, f)),
+    { id: "exporter-livre-recettes", name: "Exporter le livre des recettes et le journal des factures (CSV)", callback: () => new ExportModal(p).open() },
+    when("annuler-par-avoir", "Annuler la facture par un avoir", () => { const f = active(); return f && creditableInvoiceOf(p, f.path); }, (f) => new CreditNoteModal(p, f).open()),
+    when("solder-facture", "Solder la facture sans règlement (créance abandonnée)", () => { const f = active(); return f && unpaidInvoiceOf(p, f.path); }, (f) => new SettleModal(p, f).open()),
+    when("deduire-provisions", "Déduire des provisions (brouillon de facture)", () => { const f = active(); return f && provisionTargetOf(p, f.path); }, (f) => new ProvisionModal(p, f).open()),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
