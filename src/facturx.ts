@@ -1,5 +1,4 @@
 import { Notice, TFile } from "obsidian";
-import { AFRelationship, PDFDocument, PDFName, PDFRef } from "pdf-lib";
 import type EActesPlugin from "./main";
 import { parseAmount, round2, tableRows } from "./facturation";
 import { cabinetOf, clientInfo, invoiceNoteOf, linkPath, type Cabinet, type ClientInfo } from "./facturation-emission";
@@ -234,6 +233,8 @@ export const hasFacturX = (pdf: Uint8Array): boolean => new TextDecoder("latin1"
  * résultat soit conforme.
  */
 export async function embedFacturX(pdf: Uint8Array, xml: string, meta: { title: string; author: string; producer: string; now?: Date }): Promise<Uint8Array> {
+  // pdf-lib chargé à la première facture seulement (son initialisation coûte au démarrage d'Obsidian)
+  const { AFRelationship, PDFDocument, PDFName, PDFRef } = await import("pdf-lib");
   const doc = await PDFDocument.load(pdf, { updateMetadata: false });
   const now = meta.now ?? new Date();
   now.setMilliseconds(0);

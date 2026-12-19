@@ -14,6 +14,7 @@ import tempsBase from "./templates/Temps non facturé.base";
 import signatureNote from "./templates/Signature.md";
 import invoiceModelNote from "./templates/Facture.md";
 import standardPresentation from "./templates/Standard.docx";
+import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
@@ -84,6 +85,14 @@ export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", 
  */
 export const STANDARD_PRESENTATION = "Standard.docx";
 
+/**
+ * Modèle d'acte de départ (dossier `modelesFolder`) : créé seulement avec le dossier (coffre neuf). Ses variables
+ * `{{prenom}}`… sont celles des modèles d'actes (src/modeles.ts), remplies à la génération : pas de `renderTemplate`.
+ */
+export const ACTE_MODEL_SEEDS: [string, string][] = [
+  ["ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md", assignationDivorce],
+];
+
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
 
@@ -137,6 +146,9 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   const pres = n(s.presentationsFolder);
   folder(pres);
   items.push({ kind: "file", path: n(`${pres}/${STANDARD_PRESENTATION}`), binary: standardPresentation, seedOf: pres });
+  const actes = n(s.modelesFolder);
+  folder(actes);
+  for (const [name, content] of ACTE_MODEL_SEEDS) items.push({ kind: "file", path: n(`${actes}/${name}`), content, seedOf: actes });
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
   // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {

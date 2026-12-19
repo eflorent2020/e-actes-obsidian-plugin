@@ -4,6 +4,12 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffre neuf : modèle d'acte de départ dans `60 Documentation/Modèles/Actes/` (assignation en divorce devant le JAF,
+  variables du client et de la partie adverse ; avocat du cabinet à compléter : `Maître [Prénom NOM]`).
+- Démarrage plus rapide : moteur d'anonymisation (WebAssembly et dictionnaires) intégré compressé dans `main.js`
+  (28 → 12 Mo), décompressé au premier usage ; lecture et compilation de `main.js` au lancement ~2× plus rapides.
+  jszip et pdf-lib chargés au premier export / à la première facture (code exécuté au chargement : 30 → 14 ms).
+  « Mesures de performance » : étapes du démarrage chronométrées (`démarrage · …`).
 - Coffre neuf : modèle de présentation `60 Documentation/Modèles/Présentations/Standard.docx` livré (en-tête et
   pied de page génériques `[Nom du cabinet]`… à personnaliser), avec `Courriels/Signature.md` et `Factures/Facture.md`.
 - Registre des factures déplacé dans `20 Tableaux de bord/Facturation/` (à côté des vues de facturation) ; un registre

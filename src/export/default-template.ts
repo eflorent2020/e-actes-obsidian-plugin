@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 
 /**
  * Modèle Word minimal intégré au plugin : choix « Sans modèle (mise en page simple) » de l'export, ou dossier des
@@ -88,6 +87,7 @@ const NUMBERING = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 /** Octets du modèle intégré (.docx). */
 export async function defaultTemplate(): Promise<Uint8Array> {
+  const JSZip = (await import("jszip")).default; // chargé au premier export seulement
   const zip = new JSZip();
   zip.file("[Content_Types].xml", CONTENT_TYPES);
   zip.file("_rels/.rels", ROOT_RELS);
