@@ -22,7 +22,7 @@ import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { DroitMcp } from "./mcp";
 import { registerJurisprudence } from "./jurisprudence";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
-import { watchLongTasks } from "./core/perf";
+import { record, timed, watchLongTasks } from "./core/perf";
 
 /**
  * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -50,11 +50,13 @@ export default class EActesPlugin extends Plugin {
   droitMcp = new DroitMcp(this);
 
   async onload(): Promise<void> {
+    // étapes du démarrage chronométrées (« démarrage · … » dans la commande « Mesures de performance »)
+    const t0 = performance.now();
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
     setAppLocale(detectObsidianLocale());
     this.journal = new Journal(this.app.vault.adapter, this.manifest.dir ?? "");
     this.store = new Store(this, this.journal);
-    await this.store.load();
+    await timed("démarrage · lecture des réglages", () => this.store.load());
     this.settings = this.store.settings;
     this.state = this.store.state;
 
@@ -70,15 +72,18 @@ export default class EActesPlugin extends Plugin {
     this.droitMcp.register();
     registerJurisprudence(this); // lien « créer la fiche » des rapports de vérification des références
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
+    record("démarrage · onload", performance.now() - t0);
 
     this.app.workspace.onLayoutReady(async () => {
+      record("démarrage · onload → interface prête", performance.now() - t0);
+      const t1 = performance.now();
       // dossiers système manquants (src/arborescence.ts)
-      if (!this.ui.paused) await this.vaultInit.run(false);
+      if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
-      await this.dependencies.ensure();
+      await timed("démarrage · dépendances", () => this.dependencies.ensure());
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);
@@ -92,6 +97,7 @@ export default class EActesPlugin extends Plugin {
       void migrateRegistre(this).catch((e) => this.log("error", "facturation", "déplacement du registre des factures impossible", e));
       // dossiers de la messagerie (A classer, Importés, A envoyer) : créés s'ils manquent, une fois par configuration
       window.setTimeout(() => void ensureMailFolders(this, "startup"), 20000);
+      record("démarrage · interface prête (total)", performance.now() - t1);
     });
   }
 

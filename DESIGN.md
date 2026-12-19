@@ -223,7 +223,9 @@ src/
   anonymisation/       bac à sable : index.ts (clic droit Anonymiser / Dé-anonymiser), redactor.ts (session stella,
                        noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
                        @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
-                       scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+                       scripts/esbuild-stella-wasm.mjs ; .wasm et dictionnaires compressés (brotli) dans main.js,
+                       décompressés au premier usage : main.js lu et compilé à chaque lancement, 28 → 12 Mo ;
+                       mêmes archives chiffrées que l'ancien moteur natif)
   juridictions/        annuaire officiel des juridictions (Service-Public.fr) : annuaire-officiel.ts (requêtes, correspondance
                        des champs, ville, horaires, ressort des cours ; fonctions pures) ; import.ts (recherche, import
                        d'un département, fiches complétées sans rien écraser)
