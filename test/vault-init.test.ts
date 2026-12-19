@@ -36,7 +36,8 @@ test("modèles : dossiers renommés dans les réglages repris dans les tableaux 
 test("modèles : valeurs de statut reprises du vocabulaire (src/vocabulaire.ts)", () => {
   assert.equal(renderTemplate('statut == "{{STATUT_ECHEANCE.A_FAIRE}}"', DEFAULT_SETTINGS), 'statut == "à faire"');
   assert.equal(renderTemplate("{{STATUT_ECHEANCE.INCONNU}}", DEFAULT_SETTINGS), "{{STATUT_ECHEANCE.INCONNU}}");
-  for (const i of vaultSpec({ ...DEFAULT_SETTINGS })) if (i.content) assert.ok(!i.content.includes("{{"), i.path);
+  // sauf le modèle de facture, dont les variables {{…}} sont remplies à l'émission (src/facturation-modele.ts)
+  for (const i of vaultSpec({ ...DEFAULT_SETTINGS })) if (i.content && i.path !== DEFAULT_SETTINGS.invoiceModel) assert.ok(!i.content.includes("{{"), i.path);
 });
 
 test("catalogue des délais : notes de départ seulement dans un dossier neuf, lisibles par le plugin", () => {

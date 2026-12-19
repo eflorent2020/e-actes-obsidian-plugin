@@ -4,10 +4,12 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
-- Fluidité : contrôles des propriétés limités à l'affaire modifiée (résultats des autres affaires gardés en mémoire) ;
-  catalogue des matières lu dans son seul dossier (et non dans tout le coffre) pour chaque note contrôlée ;
-  explorateur retrié seulement quand l'affaire ouverte change ou qu'une date de correspondance change ;
-  commande « Mesures de performance… » (durées de la synchronisation, des contrôles, de l'explorateur, gels).
+- Registre des factures déplacé dans `20 Tableaux de bord/Facturation/` (à côté des vues de facturation) ; un registre
+  à l'ancien emplacement (`Facturation/`, racine du coffre) est déplacé au démarrage, liens mis à jour.
+- Facture imprimée : modèle Markdown du cabinet `60 Documentation/Modèles/Factures/Facture.md` (variables
+  `{{titre}}`, `{{destinataires}}`, `{{honoraires}}`, `{{totaux}}`, `{{mentions}}`, `{{cabinet_tva}}`…), rempli puis
+  mis en page par le modèle Word choisi ; le modèle livré ne répète plus l'identité du cabinet (portée par le papier à
+  en-tête) ; « sans modèle » garde le texte intégré, identité comprise ; une variable inconnue bloque l'émission.
 - Facturation (étape 1) : notes `facture` (un dossier par facture, brouillon, plusieurs clients, lignes et débours,
   totaux recalculés), `reglement` et `temps` (Temps passés.md, « Saisir du temps passé … ») ; dossier neuf initialisé
   avec Facturation/Factures, Facturation/Règlements et Temps passés.md ; tableaux de bord

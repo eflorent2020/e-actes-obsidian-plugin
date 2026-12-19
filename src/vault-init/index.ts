@@ -12,6 +12,7 @@ import facturesBase from "./templates/Factures.base";
 import reglementsBase from "./templates/Règlements.base";
 import tempsBase from "./templates/Temps non facturé.base";
 import signatureNote from "./templates/Signature.md";
+import invoiceModelNote from "./templates/Facture.md";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
@@ -122,6 +123,8 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
   folder(dirOf(n(s.mailSignature)));
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
+  folder(dirOf(n(s.invoiceModel)));
+  file(s.invoiceModel, invoiceModelNote); // modèle de la facture imprimée, créé s'il manque (jamais réécrit)
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
   // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {

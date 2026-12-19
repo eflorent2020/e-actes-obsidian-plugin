@@ -48,7 +48,7 @@ numérotation sans trou et l'inaltérabilité des factures émises.
     <AAAA-NNNN> <objet>.pdf            PDF émis (pièce légale) ; Factur-X plus tard
   Règlements/<AAAA-MM-JJ> <mode> <montant>.md   une note `reglement` par encaissement
 20 Tableaux de bord/Facturation/       vues Bases : impayés, relances, CA, temps non facturé
-Facturation/Registre des factures.md   (racine du coffre) registre unique, ajout seul : n°, date, dossier, client,
+20 Tableaux de bord/Facturation/Registre des factures.md   registre unique, ajout seul : n°, date, dossier, client,
                                        HT, TVA, TTC, empreinte ; source de la numérotation
 
 ### Schéma (src/schema.ts)
@@ -177,7 +177,9 @@ TVA éventuelle), modèle Word/PDF de facture (src/export), préfixe de numérot
    section Facturation (identité du cabinet, délai, mentions, mention TVA 0 %). « Facturer le temps non facturé » :
    brouillon depuis les lignes facturables non facturées (lien « brouillon » posé dans leur colonne Facture, remplacé
    par le n° à l'émission ; brouillon supprimé = lien mort signalé). Écarts : date d'émission = toujours aujourd'hui ;
-   l'en-tête de la facture imprime l'identité du cabinet même si le papier à en-tête du modèle la porte déjà.
+   texte de la facture : modèle Markdown 60 Documentation/Modèles/Factures/Facture.md (variables {{…}},
+   src/facturation-modele.ts), sans l'identité du cabinet (papier à en-tête Word) ; « sans modèle » : texte intégré,
+   identité comprise.
    À VÉRIFIER par le cabinet : texte par défaut des mentions (C. com. L. 441-10, D. 441-5 ; CGI 293 B).
 3. Règlements : FAIT (src/facturation-reglements.ts, test/facturation-reglements.test.ts). « Nouveau règlement … »
    (clic droit sur Facturation/, commande) et « Enregistrer un règlement … » (facture émise : bouton, clic droit) :
