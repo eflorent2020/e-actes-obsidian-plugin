@@ -86,3 +86,23 @@ test("configToApply : au démarrage une seule fois par coffre ; la commande réi
   assert.deepEqual(configToApply(() => true, [], true), [], "déjà activé");
   assert.deepEqual(configToApply(() => undefined, [], false).map((c) => c.key), ["showUnsupportedFiles"], "clé absente d'app.json");
 });
+
+test("modèles de départ : signature, facture et présentation standard (Word, anonyme)", async () => {
+  const spec = vaultSpec({ ...DEFAULT_SETTINGS });
+  const sig = spec.find((i) => i.path === "60 Documentation/Modèles/Courriels/Signature.md");
+  const fac = spec.find((i) => i.path === "60 Documentation/Modèles/Factures/Facture.md");
+  const std = spec.find((i) => i.path === "60 Documentation/Modèles/Présentations/Standard.docx");
+  assert.ok(sig?.content && fac?.content);
+  assert.ok(std?.binary && std.binary.length > 1000);
+  // contenu de départ : seulement avec un dossier Présentations neuf, créé avant lui
+  assert.equal(std.seedOf, "60 Documentation/Modèles/Présentations");
+  const paths = spec.map((i) => i.path);
+  assert.ok(paths.indexOf(std.seedOf) < paths.indexOf(std.path));
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(std.binary);
+  assert.ok(zip.file("word/document.xml") && zip.file("word/styles.xml"));
+  let text = "";
+  for (const f of Object.values(zip.files)) if (!f.dir && /\.(xml|rels)$/.test(f.name)) text += await f.async("string");
+  assert.ok(text.includes("[Nom du cabinet]"));
+  assert.doesNotMatch(text, /rostaing|tayard|garibaldi|irt-avocat|529 672/i);
+});

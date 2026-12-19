@@ -13,6 +13,7 @@ import reglementsBase from "./templates/Règlements.base";
 import tempsBase from "./templates/Temps non facturé.base";
 import signatureNote from "./templates/Signature.md";
 import invoiceModelNote from "./templates/Facture.md";
+import standardPresentation from "./templates/Standard.docx";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
@@ -46,6 +47,8 @@ export interface InitItem {
   kind: "folder" | "file";
   path: string;
   content?: string;
+  /** Contenu binaire (modèle Word), à la place de `content`. */
+  binary?: Uint8Array;
   /**
    * Contenu de départ : créé seulement si ce dossier vient d'être créé dans la même passe (coffre neuf, dossier
    * absent). Un élément que l'utilisateur a supprimé n'est donc jamais recréé au démarrage suivant.
@@ -74,6 +77,12 @@ const FACTURATION_DASHBOARDS: [string, string][] = [
 
 /** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
 export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels"];
+
+/**
+ * Modèle Word de départ du dossier des présentations (export des actes, factures) : en-tête et pied de page génériques
+ * (« [Nom du cabinet] »…) à personnaliser. Contenu de départ : créé seulement avec le dossier (coffre neuf).
+ */
+export const STANDARD_PRESENTATION = "Standard.docx";
 
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
@@ -125,6 +134,9 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
   folder(dirOf(n(s.invoiceModel)));
   file(s.invoiceModel, invoiceModelNote); // modèle de la facture imprimée, créé s'il manque (jamais réécrit)
+  const pres = n(s.presentationsFolder);
+  folder(pres);
+  items.push({ kind: "file", path: n(`${pres}/${STANDARD_PRESENTATION}`), binary: standardPresentation, seedOf: pres });
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
   // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {
@@ -255,6 +267,7 @@ export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ 
         await app.vault.createFolder(it.path);
         createdNow.add(it.path);
       }
+      else if (it.binary) await app.vault.createBinary(it.path, it.binary.slice().buffer);
       else await app.vault.create(it.path, it.content ?? "");
       created.push(it.kind === "folder" ? it.path + "/" : it.path);
     } catch (e) {

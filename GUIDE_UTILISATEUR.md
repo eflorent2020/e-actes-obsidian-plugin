@@ -15,7 +15,7 @@ L'arborescence est installée au premier lancement:
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `Juridictions` | — |
-| `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/`, `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
@@ -324,7 +324,8 @@ ses actes. « Mettre à jour les vues liées » pose la section dans les actes t
 Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présentation** donne la **mise en page** du
 document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
 « Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
-**`60 Documentation/Modèles/Présentations/`**.
+**`60 Documentation/Modèles/Présentations/`**. Un coffre neuf y reçoit **`Standard.docx`** : en-tête et pied de page
+génériques (`[Nom du cabinet]`, `[Adresse du cabinet]`…) à remplacer dans Word par ceux du cabinet.
 
 - **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
   **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.

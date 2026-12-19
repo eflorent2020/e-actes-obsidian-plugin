@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffre neuf : modèle de présentation `60 Documentation/Modèles/Présentations/Standard.docx` livré (en-tête et
+  pied de page génériques `[Nom du cabinet]`… à personnaliser), avec `Courriels/Signature.md` et `Factures/Facture.md`.
 - Registre des factures déplacé dans `20 Tableaux de bord/Facturation/` (à côté des vues de facturation) ; un registre
   à l'ancien emplacement (`Facturation/`, racine du coffre) est déplacé au démarrage, liens mis à jour.
 - Facture imprimée : modèle Markdown du cabinet `60 Documentation/Modèles/Factures/Facture.md` (variables
