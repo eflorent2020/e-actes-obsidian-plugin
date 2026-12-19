@@ -4,6 +4,13 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Configuration initiale du cabinet par l'assistant (onboarding) : tant qu'elle n'est pas terminée, Claudian s'ouvre
+  comme une note au démarrage et suit les instructions cachées `.claude/AGENT-onboarding.md` (liste de contrôle :
+  identité du cabinet, avocat par défaut, messagerie, clé OCR, identifiants PISTE pas à pas, mot de passe
+  d'anonymisation, réglages de Claudian). Il enregistre les réglages dans `data.json`, relu aussitôt par le plugin ;
+  la restriction au bac à sable est suspendue pendant la configuration et rétablie quand l'assistant la marque
+  terminée (`state.onboardingDone`), panneau replacé à son emplacement d'avant. Coffre existant : considéré
+  configuré si tout est déjà renseigné. Réglage « Configuration initiale terminée » (décocher pour relancer).
 - Coffre neuf : modèle d'acte de départ dans `60 Documentation/Modèles/Actes/` (assignation en divorce devant le JAF,
   variables du client et de la partie adverse ; avocat du cabinet à compléter : `Maître [Prénom NOM]`).
 - Démarrage plus rapide : moteur d'anonymisation (WebAssembly et dictionnaires) intégré compressé dans `main.js`

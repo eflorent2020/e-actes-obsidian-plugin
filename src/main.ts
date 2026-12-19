@@ -17,6 +17,7 @@ import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
+import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { DroitMcp } from "./mcp";
@@ -44,6 +45,8 @@ export default class EActesPlugin extends Plugin {
   vaultInit = new VaultInit(this);
   /** Panneau du plugin Claudian, dépendance de e-actes.app (src/claudian.ts). */
   claudian = new Claudian(this);
+  /** Configuration initiale du cabinet par l'assistant (src/onboarding.ts). */
+  onboarding = new Onboarding(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
   /** Serveur MCP Légifrance / Judilibre pour Claudian, dans Obsidian (src/mcp/). */
@@ -84,6 +87,8 @@ export default class EActesPlugin extends Plugin {
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
       await timed("démarrage · dépendances", () => this.dependencies.ensure());
+      // configuration initiale non terminée : panneau de Claudian ouvert comme une note (src/onboarding.ts)
+      void this.onboarding.startup().catch((e) => this.log("error", "onboarding", "démarrage de la configuration initiale", e));
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);
@@ -111,6 +116,25 @@ export default class EActesPlugin extends Plugin {
   /** Propriétés incohérentes trouvées à la dernière synchronisation. */
   get anomalies(): Anomaly[] {
     return this.sync.anomalies;
+  }
+
+  /**
+   * data.json modifié hors du plugin (l'assistant, pendant la configuration initiale) : relu, puis restriction,
+   * AGENTS.md et réglages de Claudian mis à jour (src/onboarding.ts).
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    const wasPending = this.onboarding.pending;
+    const wasRestricted = this.onboarding.restricted;
+    try {
+      await this.store.reload();
+    } catch (e) {
+      await this.log("error", "réglages", "data.json modifié hors du plugin : relecture impossible", e);
+      return;
+    }
+    await this.log("info", "réglages", "data.json modifié hors du plugin : réglages relus");
+    this.sync.resetInterval();
+    this.scheduleSync();
+    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
   }
 
   async saveSettings(): Promise<void> {
