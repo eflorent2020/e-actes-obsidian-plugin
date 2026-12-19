@@ -88,7 +88,7 @@ export default class EActesPlugin extends Plugin {
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
       await timed("démarrage · dépendances", () => this.dependencies.ensure());
       // configuration initiale non terminée : panneau de Claudian ouvert comme une note (src/onboarding.ts)
-      void this.onboarding.startup().catch((e) => this.log("error", "onboarding", "démarrage de la configuration initiale", e));
+      void this.onboarding.startup();
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);

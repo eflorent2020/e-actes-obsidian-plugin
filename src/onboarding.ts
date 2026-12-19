@@ -62,8 +62,16 @@ export class Onboarding {
     }
   }
 
-  /** Démarrage (interface prête, dépendances vérifiées) : panneau de Claudian ouvert dans la zone principale. */
+  /** Démarrage (interface prête, dépendances vérifiées) : panneau de Claudian ouvert dans la zone principale. Jamais d'exception. */
   async startup(): Promise<void> {
+    try {
+      await this.openAtStartup();
+    } catch (e) {
+      await this.plugin.log("error", "onboarding", "démarrage de la configuration initiale", e);
+    }
+  }
+
+  private async openAtStartup(): Promise<void> {
     await this.applyClaudianReglages();
     if (!this.pending) return;
     await this.claudianToMain();
