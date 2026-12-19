@@ -189,7 +189,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 | Terme | Ce que c'est | Où | Code |
 |---|---|---|---|
 | **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (`modelesFolder`, src/arborescence.ts) | `src/modeles.ts`, `ui/acte-header.ts` |
-| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
+| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) ; `Standard.docx` anonyme livré avec un dossier neuf (src/vault-init/templates/) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
 | **Gabarit** (corps de note) | Texte de départ des notes créées par le plugin (`DOSSIER_BODY`, `ACTE_BODY`…) ; anciens gabarits retirés des vieilles notes | dans le code | `src/gabarits.ts`, `src/pieces.ts`, `src/dossier.ts`… |
 | **Templater** | Plugin tiers (dépendance), réservé aux modèles avancés (prévu) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
 
