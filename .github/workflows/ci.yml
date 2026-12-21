@@ -1,6 +1,7 @@
 # Intégration continue : à chaque push et pull request (toutes branches du gitflow), et sur demande
-# (workflow_dispatch : lancé par release-start pour la branche de release, car un push fait avec GITHUB_TOKEN ne
-# déclenche pas les workflows). Même commande qu'en local : npm run build (TypeScript, docs, tests, main.js).
+# (workflow_dispatch : lancé par release-start pour la branche de release et par release pour main, car un push ou
+# une pull request faits avec GITHUB_TOKEN ne déclenchent pas les workflows). Même commande qu'en local :
+# npm run build (TypeScript, docs, tests, main.js). Mêmes règles de branches que e-actes.app, legi et openpaddle.
 name: ci
 
 on:
@@ -11,12 +12,38 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  gitflow:
+    name: Git flow branch rules
+    # Pull requests et lancements à la demande (release-start, release) ; pas sur un simple push.
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Branche source autorisée pour cette cible
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD: ${{ github.head_ref || github.ref_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          # lancé à la demande : pas encore de cible, la branche elle-même doit être une branche du gitflow
+          if [ "$EVENT" != pull_request ]; then BASE=any; fi
+          case "$BASE:$HEAD" in
+            main:release/*|main:hotfix/*) ;;
+            develop:feature/*|develop:feat/*|develop:fix/*|develop:chore/*|develop:perf/*|develop:docs/*|develop:dependabot/*) ;;
+            develop:release/*|develop:hotfix/*|develop:main) ;;
+            any:main|any:develop|any:release/*|any:hotfix/*|any:feature/*|any:feat/*|any:fix/*|any:chore/*|any:perf/*|any:docs/*|any:dependabot/*) ;;
+            *) echo "::error::$HEAD -> $BASE n'est pas une fusion du gitflow (voir DEVELOPER.md)"; exit 1 ;;
+          esac
+
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -34,3 +61,11 @@ jobs:
             manifest.json
             styles.css
           retention-days: 14
+
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint (+ shellcheck des blocs run)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
