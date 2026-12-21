@@ -33,6 +33,12 @@
 
 - **CI** (`.github/workflows/ci.yml`): `npm run build` and version checks on every push and pull request; the
   built plugin (`main.js`, `manifest.json`, `styles.css`) is attached to pull requests to try it before merging.
+  On pull requests and dispatched runs, `Git flow branch rules` rejects merges outside git flow (`feature/`, `feat/`,
+  `fix/`, `chore/`, `perf/`, `docs/`, `dependabot/` → `develop`; `release/*`, `hotfix/*` → `main`; `main` →
+  `develop`); `Workflow lint` runs actionlint. Dependabot (npm, GitHub Actions) targets `develop`. Same rules and
+  release workflows as e-actes.app, legi.e-actes.app and openpaddle.
+- **Repository settings**: `main` and `develop` protected (pull request, checks `build`, `Git flow branch rules`,
+  `Workflow lint`), merge commits only (a squash would break the back-merges), merged branches deleted.
 
 ### Publishing a version
 
@@ -47,8 +53,9 @@
 4. Merge the pull request: the **release** workflow (`.github/workflows/release.yml`) checks the versions, builds,
    tests, tags `X.Y.Z` and publishes the GitHub release — `main.js`, `manifest.json`, `styles.css` (Obsidian store,
    BRAT) and `e-actes-X.Y.Z.zip` (manual install, with `LICENSE` and `THIRD-PARTY-NOTICES.md`); a `X.Y.Z-beta.N`
-   version is published as a pre-release. It then deletes the release branch and opens the pull request merging
-   `main` back into `develop`: merge it.
+   version is published as a pre-release. It then deletes the release branch, runs the CI on `main` (the checks of the
+   next pull request, which `GITHUB_TOKEN` cannot trigger) and opens the pull request merging `main` back into
+   `develop`: merge it.
 
 Locally: `npm run check-version`, `npm run version-bump -- beta`, `npm run package-release` (after `npm run build`).
 

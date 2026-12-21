@@ -2,7 +2,8 @@
 #  1. contrôle (version de la branche = manifest.json = package.json = versions.json), build complet et tests ;
 #  2. release GitHub X.Y.Z (tag sans « v », exigé par Obsidian ; pré-version si X.Y.Z-beta.N) avec main.js,
 #     manifest.json, styles.css (boutique d'Obsidian, BRAT) et le zip d'installation (scripts/package-release.mjs) ;
-#  3. suppression de la branche fusionnée, pull request de report main → develop.
+#  3. suppression de la branche fusionnée, CI lancée sur main (les vérifications exigées de la pull request de
+#     report, qu'une pull request ouverte avec GITHUB_TOKEN ne déclenche pas) et pull request de report main → develop.
 name: release
 
 on:
@@ -13,20 +14,21 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 jobs:
   release:
     if: github.event.pull_request.merged == true && (startsWith(github.event.pull_request.head.ref, 'release/') || startsWith(github.event.pull_request.head.ref, 'hotfix/'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       BRANCH: ${{ github.event.pull_request.head.ref }}
       SHA: ${{ github.event.pull_request.merge_commit_sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -52,6 +54,7 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
           git push origin --delete "$BRANCH" || true
+          gh workflow run ci.yml --ref main
           gh pr create --base develop --head main --title "Report de la version $VERSION dans develop" \
             --body "Report automatique de \`main\` (release $VERSION) dans \`develop\` : à fusionner pour que develop contienne le numéro de version et les corrections de la release." \
             || echo "Rien à reporter dans develop."
