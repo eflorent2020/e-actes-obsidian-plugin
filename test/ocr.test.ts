@@ -26,7 +26,8 @@ test("OCR : présence de texte sous les propriétés", () => {
 });
 
 test("OCR : messages d'erreur de l'API en français", () => {
-  assert.match(ocrErrorMessage(401, { error: { code: "API_KEY_INVALID", message: "Invalid API key." } }), /clé d'API invalide/);
+  assert.match(ocrErrorMessage(401, { error: { code: "INVALID_TOKEN", message: "x" } }), /heure de l'ordinateur/);
+  assert.match(ocrErrorMessage(403, { error: { code: "INSUFFICIENT_SCOPE", message: "x" } }), /abonnement/);
   assert.match(ocrErrorMessage(402, { error: { code: "USAGE_LIMIT_EXCEEDED", message: "x" } }), /quota/);
   assert.equal(ocrErrorMessage(418, { error: { code: "AUTRE", message: "Teapot" } }), "erreur 418 : Teapot");
   assert.equal(ocrErrorMessage(502, null), "erreur 502");

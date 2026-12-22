@@ -111,9 +111,11 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
   a second 401 → `AuthError("rejected")` (clock); 403 `insufficient_scope` → `AuthError("forbidden")`; any other
   status is returned to the caller (402 quota, 413…).
 
-### T6 — OCR on the new auth
-- `convertToMarkdown` uses `authFetch`; error map: `401`, `403`, `402 USAGE_LIMIT_EXCEEDED`.
-- Remove `ocrApiKey` (setting, UI, migration from `data.json`); texts « sans clé d'API » → « non connecté ».
+### T6 — OCR on the new auth ✅ (manual test in Obsidian pending)
+- `convertToMarkdown` → `account.fetch("ocr", "/v1/convert")` (DPoP); `AuthError` messages surface as is;
+  `INVALID_TOKEN` / `INSUFFICIENT_SCOPE` translated; batch stops on an `AuthError` or the quota.
+- `ocrApiKey` removed (setting, UI; deleted from `data.json` by the obsolete-keys migration). « API key set » became
+  « signed in ». New setting `ocrAuto` (default on): automatic OCR of new exhibits; off = on demand only.
 
 ### T7 — Development environment ✅ (with T3)
 - Hidden setting production / local: issuer `http://localhost:8085/api` (token, revoke, JWKS, consent page follow)

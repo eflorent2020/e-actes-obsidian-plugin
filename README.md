@@ -19,7 +19,8 @@ Requires the **Claudian** and **Templater** plugins.
 
 ## Your data stays yours
 
-> **No telemetry. No ads. No e-actes server, no account, no cloud.**
+> **No telemetry. No ads. No cloud for your case files.** An e-actes.app account is only needed for OCR (and,
+> soon, the legal tools).
 
 - **Your files, on your disk** – every case is plain Markdown in your Obsidian vault: readable without the plugin,
   without Obsidian, in twenty years. No database, no proprietary format, no lock-in.
@@ -68,9 +69,10 @@ assistant can work without seeing any client name.
 ### 3. OCR integration
 
 - Right-click an exhibit → **Optical character recognition**, or **Digitise all exhibits** of a case: scans and PDFs
-  are sent to the `ocr.e-actes.app` service (API key required) and the recognised text, as Markdown, becomes the
+  are sent to the `ocr.e-actes.app` service (e-actes.app account required) and the recognised text, as Markdown, becomes the
   body of the exhibit's note — searchable, quotable, and readable by the assistant. A `numerise_a` property records
-  when each exhibit was digitised; with an API key, new exhibits are recognised automatically.
+  when each exhibit was digitised; with the account signed in, new exhibits are recognised automatically (can be
+  turned off).
 - Emails filed as exhibits (`.eml`, `.msg`) are converted **locally**, without any network call.
 - Recognition language selectable (French by default).
 
@@ -180,7 +182,9 @@ and releases: [`DEVELOPER.md`](DEVELOPER.md).
 As required by the Obsidian developer policies:
 
 - **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.e-actes.app`
-  (an API key is required; documents are sent only when the user runs OCR); the user's own IMAP/SMTP mail server;
+  (e-actes.app account, signed in from the settings through the system browser; documents are sent when the user
+  runs OCR, or for each new exhibit if automatic OCR is on); the account itself at `api.e-actes.app` (sign-in,
+  DPoP-bound tokens, no password stored); the user's own IMAP/SMTP mail server;
   the user's own git server for the vault backup (the whole vault is pushed there: use a private, trusted server).
 - **Files outside the vault** — files dropped in the `A classer e-actes` folder on the user's desktop (or the folder
   chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; Outlook

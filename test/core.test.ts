@@ -67,6 +67,7 @@ test("hasObsoleteKeys : identifiants PISTE et ancien serveur MCP local repérés
   assert.equal(hasObsoleteKeys({ pisteClientSecret: "s" }, {}), true);
   assert.equal(hasObsoleteKeys({ mcpPort: 31780 }, undefined), true);
   assert.equal(hasObsoleteKeys({}, { mcpToken: "abc" }), true);
+  assert.equal(hasObsoleteKeys({ ocrApiKey: "k" }, {}), true, "clé d'API de l'OCR");
   assert.equal(hasObsoleteKeys({ ocrLanguage: "fr" }, { claudeRules: [] }), false);
   assert.equal(hasObsoleteKeys(undefined, null), false);
 });

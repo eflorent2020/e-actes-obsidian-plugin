@@ -55,10 +55,10 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
 }
 
 /**
- * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair) et ancien serveur
- * MCP local du plugin, supprimés.
+ * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair), ancien serveur
+ * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), supprimés.
  */
-export const OBSOLETE_KEYS = ["pisteClientId", "pisteClientSecret", "mcpEnabled", "mcpPort", "mcpToken"];
+export const OBSOLETE_KEYS = ["pisteClientId", "pisteClientSecret", "mcpEnabled", "mcpPort", "mcpToken", "ocrApiKey"];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
 export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolean {
@@ -95,7 +95,7 @@ export class Store {
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
-      await this.journal.log("info", "store", "data.json : identifiants PISTE et réglages de l'ancien serveur MCP retirés");
+      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP et clé d'API de l'OCR retirés");
     }
   }
 

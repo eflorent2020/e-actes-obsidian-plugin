@@ -9,6 +9,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.e-actes.app (compte e-actes.app).
 - Au démarrage : identifiants PISTE et réglages du serveur MCP effacés de `data.json`, entrée `e-actes-droit` retirée
   de `.mcp.json`, ancien cache `piste-cache.sqlite` supprimé.
+- Compte e-actes.app : connexion de l'appareil depuis les réglages (navigateur du système, sans mot de passe dans
+  Obsidian), un appareil par coffre, jetons DPoP par service renouvelés automatiquement, déconnexion.
+- OCR : par le compte e-actes.app au lieu de la clé d'API (retirée de `data.json`) ; réglage « OCR automatique des
+  nouvelles pièces ».
 - Fiches de jurisprudence : saisies à la main (référence, juridiction, date, numéro, lien) ; les fiches existantes
   sont conservées.
 

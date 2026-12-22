@@ -65,8 +65,8 @@ des fichiers — scans, PDF, photos, documents reçus par clé USB… — même 
   fichiers du dossier du Bureau » (aussi au clic droit sur `00 A classer`). **Chaque fichier** devient une **pièce à
   classer** dans `00 A classer` : un dossier `AAAA-MM-JJ <nom du fichier>` avec la note `_Piece.md` (date du document,
   métadonnées, empreinte) et le fichier. La pièce est **numérisée** automatiquement (texte reconnu dans la note), comme
-  une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si une clé d'API est
-  renseignée.
+  une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si le compte
+  e-actes.app est connecté et l'OCR automatique activé (réglages, section « OCR »).
 - **Les originaux** sont déplacés dans le sous-dossier **`Importés`** du dossier du Bureau : rien n'est supprimé,
   rien n'est importé deux fois.
 - **Classer** : clic droit sur la pièce (ou sur plusieurs, sélectionnées) → **« Classer la pièce dans un dossier… »** :
@@ -88,8 +88,9 @@ comprendre pour une intelligence artificielle.
     **« Écraser le texte existant »** est cochée : ce texte est alors remplacé par le texte reconnu (les propriétés
     sont conservées) ;
   - le fichier traité est le fichier principal de la pièce (à défaut, le premier fichier reconnaissable) ; les PDF,
-    documents Word et images sont envoyés au service ocr.e-actes.app (clé d'API des réglages, section « OCR » ;
-    crédits décomptés), les courriels sont convertis sur le poste.
+    documents Word et images sont envoyés au service ocr.e-actes.app (compte e-actes.app connecté, voir
+    « Compte e-actes.app » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
+    automatique si le réglage « OCR automatique des nouvelles pièces » est activé (par défaut).
 - **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
   dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
   renuméroter une pièce par « Numériser toutes les pièces », videz cette propriété.

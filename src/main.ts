@@ -67,7 +67,7 @@ export default class EActesPlugin extends Plugin {
     this.vaultInit.register();
     registerFileMenus(this);
     this.backup.register(); // sauvegarde git : ouverture (après la structure du coffre) et fermeture
-    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
+    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
 
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)

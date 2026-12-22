@@ -135,8 +135,11 @@ export interface LcmSettings extends Arborescence {
    * développement). Pas dans l'onglet des réglages : data.json (DEVELOPER.md).
    */
   authEnvironment: "production" | "local";
-  /** Clé d'API du service d'OCR ocr.e-actes.app, ENREGISTRÉE EN CLAIR dans data.json. */
-  ocrApiKey: string;
+  /**
+   * OCR automatique des nouvelles pièces (src/ocr.ts registerAutoOcr) : avec le compte e-actes.app connecté, le
+   * fichier principal de chaque nouvelle pièce est envoyé au service. Les courriels sont toujours convertis sur le poste.
+   */
+  ocrAuto: boolean;
   /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
   ocrLanguage: string;
   /** Dossier « A classer e-actes » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
@@ -201,7 +204,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookCalendarSync: true,
   outlookCalendarName: "e-actes.app",
   authEnvironment: "production",
-  ocrApiKey: "",
+  ocrAuto: true,
   ocrLanguage: "fr",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
@@ -393,13 +396,19 @@ export class LcmSettingTab extends PluginSettingTab {
     if (mailBackendOf(s) === "outlook") this.outlookCalendarSettings(save); // agenda Outlook : seulement avec Outlook local
 
     new Setting(containerEl).setName("OCR (ocr.e-actes.app)").setHeading();
-    this.secret(
-      "Clé d'API",
-      "Clé fournie par ocr.e-actes.app pour la reconnaissance de texte des documents. Clé renseignée : le fichier principal de chaque nouvelle pièce est envoyé automatiquement au service et le texte reconnu écrit dans sa note. Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, même sans clé. ⚠ ne pas partager.",
-      s.ocrApiKey,
-      (v) => (s.ocrApiKey = v),
-      save
-    );
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Reconnaissance de texte des documents (PDF, Word, images) par le service ocr.e-actes.app, avec le compte e-actes.app (section ci-dessus). Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, sans compte.",
+    });
+    new Setting(containerEl)
+      .setName("OCR automatique des nouvelles pièces")
+      .setDesc("Compte connecté : le fichier principal de chaque nouvelle pièce est envoyé au service et le texte reconnu écrit dans sa note. Désactivé : seulement sur demande (clic droit → « Reconnaissance optique de caractères … »). ⚠ Le document quitte le poste (secret professionnel).")
+      .addToggle((t) =>
+        t.setValue(s.ocrAuto).onChange(async (v) => {
+          s.ocrAuto = v;
+          await save();
+        })
+      );
     new Setting(containerEl)
       .setName("Langue des documents")
       .setDesc("Langue envoyée au service avec chaque document (OCR automatique des nouvelles pièces, et choix par défaut de la fenêtre d'OCR). Les langues latines partagent le même modèle : un document mixte français / anglais passe en « Français ».")
