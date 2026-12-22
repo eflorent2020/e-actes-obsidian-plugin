@@ -28,8 +28,6 @@ import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { PerfModal } from "../ui/perf-modal";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
-import { VerifyReferencesModal, verifiableNote } from "../references";
-import { CheckDelaisModal } from "../references/delais";
 import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
 /**
@@ -137,10 +135,6 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("importer-outlook", "Importer les courriels de la messagerie dans la boîte de réception", () => mailImportAvailable(p), () => void importMails(p)),
     when("classer-courriel", "Classer ce courriel dans un dossier…", () => { const f = active(); return f && resolveBundle(p, f); }, (b) => void startClassement(p, [b])),
 
-    // références juridiques (Légifrance, Judilibre) : rapport dans Notes/ du dossier
-    { id: "controler-fondements-delais", name: "Contrôler les fondements du catalogue des délais (Légifrance)…", callback: () => new CheckDelaisModal(p).open() },
-    when("verifier-references", "Vérifier les références juridiques de la note…", () => { const f = active(); return f && verifiableNote(p, f.path); }, (f) => new VerifyReferencesModal(p, f).open()),
-
     // images
     ...[true, false].map((clockwise) =>
       when(
@@ -150,6 +144,11 @@ export function registerCommands(plugin: EActesPlugin): void {
         (f) => void rotateWithNotice(p, f, clockwise)
       )
     ),
+
+    // compte e-actes.app (src/auth/) : aussi dans les réglages
+    when("compte-se-connecter", "Se connecter au compte e-actes.app", () => p.account.available && !p.account.inProgress, () => void p.account.signIn()),
+    { id: "compte-se-deconnecter", name: "Se déconnecter du compte e-actes.app", callback: () => void p.account.signOut() },
+    when("claudian-connecter-outils-juridiques", "Connecter Claudian aux outils juridiques (Légifrance, Judilibre)", () => p.claudianMcp.available && p.settings.assistantMcp && !p.claudianMcp.busy, () => void p.claudianMcp.login()),
   ];
   for (const c of commands) p.addCommand(c);
 }

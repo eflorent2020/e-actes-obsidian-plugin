@@ -20,8 +20,9 @@ import { Claudian } from "./claudian";
 import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { DroitMcp } from "./mcp";
-import { registerJurisprudence } from "./jurisprudence";
+import { removeLegacyMcp } from "./vault-init/mcp-config";
+import { ClaudianMcp } from "./claudian-mcp";
+import { Account } from "./auth";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
 
@@ -49,8 +50,10 @@ export default class EActesPlugin extends Plugin {
   onboarding = new Onboarding(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
-  /** Serveur MCP Légifrance / Judilibre pour Claudian, dans Obsidian (src/mcp/). */
-  droitMcp = new DroitMcp(this);
+  /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
+  account = new Account(this);
+  /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
+  claudianMcp = new ClaudianMcp(this);
 
   async onload(): Promise<void> {
     // étapes du démarrage chronométrées (« démarrage · … » dans la commande « Mesures de performance »)
@@ -72,9 +75,7 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
-    this.droitMcp.register();
-    registerJurisprudence(this); // lien « créer la fiche » des rapports de vérification des références
-    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
+    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);
 
     this.app.workspace.onLayoutReady(async () => {
@@ -82,6 +83,10 @@ export default class EActesPlugin extends Plugin {
       const t1 = performance.now();
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
+      // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
+      void this.account.keepAlive();
+      // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
+      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;

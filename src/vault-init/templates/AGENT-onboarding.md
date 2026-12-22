@@ -48,20 +48,14 @@ rien à recharger.
      défaut (`imapPort` 993, `smtpPort` 465, sécurité `"tls"`) sauf indication contraire du fournisseur ; pour
      STARTTLS : `smtpPort` 587 et `smtpSecurity` = `"starttls"`. Si l'utilisateur ne connaît pas ses serveurs,
      propose ceux de son fournisseur (OVH, Gandi, Gmail, Microsoft 365…) en le disant clairement, à confirmer.
-4. **Reconnaissance de texte (OCR)** — `ocrApiKey`. La clé s'obtient sur https://ocr.e-actes.app (compte et
-   crédits). Sans clé, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
-5. **Légifrance et Judilibre (API PISTE)** — `pisteClientId`, `pisteClientSecret`. Accès gratuit, à créer sur
-   https://piste.gouv.fr. Guide l'utilisateur pas à pas, une étape après l'autre (attends qu'il ait fini) :
-   1. créer un compte sur https://piste.gouv.fr (« Créer un compte Piste »), puis se connecter ;
-   2. menu **API** → **Consentement CGU API** : cocher **JUDILIBRE** et **Légifrance** (environnement PROD), puis
-      **Valider mes choix CGU** ;
-   3. menu **APPLICATIONS** → **Créer une application** → environnement **Production** (pas l'application SANDBOX) ;
-   4. ouvrir l'application → **Modifier l'application** → cocher **Souscrite** sur JUDILIBRE et Légifrance →
-      **Appliquer les modifications** ; la rubrique « API Souscrites » doit lister les deux ;
-   5. rubrique **Identifiants Oauth** : copier le **Client ID** et, via **Consulter le secret**, la **Secret key**.
-6. **Mot de passe des copies anonymisées** — `anonymisationPassword` (protège le dictionnaire qui permet de
+4. **Compte e-actes.app** (reconnaissance de texte des pièces, outils juridiques Légifrance / Judilibre) — rien à
+   écrire dans `data.json`, et tu ne peux pas le faire à sa place : la connexion se fait dans le navigateur. Demande à
+   l'utilisateur, dans les réglages du plugin, section **Compte e-actes.app**, de cliquer sur **Se connecter** et
+   d'accepter dans le navigateur ; puis, section **Claudian**, sur **Connecter Claudian** (tes outils juridiques).
+   Sans compte, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
+5. **Mot de passe des copies anonymisées** — `anonymisationPassword` (protège le dictionnaire qui permet de
    retrouver les vrais noms des copies du bac à sable). La valeur par défaut `1234` doit être changée.
-7. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
+6. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
    langue française. À écrire dans `state.claudianReglages` (le plugin les applique dans Claudian puis vide cette
    clé) ; clés possibles : `userName` (texte), `locale` (`"fr"`), `model`, `effortLevel` (texte),
    `titleGenerationLocale` (`"fr"`), `enableAutoTitleGeneration` (vrai / faux), `chatFontScale` (nombre, 100 = normal).

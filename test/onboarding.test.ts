@@ -16,9 +16,6 @@ const complete = {
   cabinetSiret: "12345678900012",
   cabinetBarreau: "Lyon",
   avocatParDefaut: "Me Dupont",
-  ocrApiKey: "k",
-  pisteClientId: "id",
-  pisteClientSecret: "secret",
   anonymisationPassword: "un vrai mot de passe",
 };
 
@@ -81,5 +78,6 @@ test("configuration initiale : instructions avec le chemin de data.json, sans va
   const t = onboardingInstructions(".obsidian/plugins/e-actes");
   assert.ok(t.includes("`.obsidian/plugins/e-actes/data.json`"));
   assert.doesNotMatch(t, /\{\{/);
-  for (const k of ["cabinetSiret", "mailBackend", "ocrApiKey", "pisteClientSecret", "anonymisationPassword", "avocatParDefaut", "onboardingDone"]) assert.ok(t.includes(k), k);
+  for (const k of ["cabinetSiret", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte e-actes.app", "Connecter Claudian"]) assert.ok(t.includes(k), k);
+  assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
 });

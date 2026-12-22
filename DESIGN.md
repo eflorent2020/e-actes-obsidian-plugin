@@ -228,39 +228,44 @@ src/
                        mêmes archives chiffrées que l'ancien moteur natif)
   juridictions/        annuaire officiel des juridictions (Service-Public.fr) : annuaire-officiel.ts (requêtes, correspondance
                        des champs, ville, horaires, ressort des cours ; fonctions pures) ; import.ts (recherche, import
-                       d'un département, fiches complétées sans rien écraser)
+                       d'un département, fiches complétées sans rien écraser) ; judilibre-codes.ts (code Judilibre d'une
+                       cour d'appel d'après sa ville ; celui d'un tribunal judiciaire venait de PISTE, laissé vide ;
+                       testé : test/judilibre-codes.test.ts)
   desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
-  references/          vérification des références juridiques d'un acte ou d'une pièce, SEULEMENT dans une copie du
-                       bac à sable (target.ts : acte / pièce de la copie, date de référence) (isolé) : parse.ts (repérage local des
-                       articles et décisions ; codes.ts : codes, chambres, cours d'appel), verify.ts (Légifrance,
-                       Judilibre, arrêt par API sur quota), report.ts (rapport Markdown), index.ts (fenêtre, note
-                       « Vérification des références » dans Notes/ de la copie, outil MCP verifier_references). Testé :
-                       test/references.test.ts, test/references-verify.test.ts
-  jurisprudence/       fiches de jurisprudence (catalogue « jurisprudence », 60 Documentation/Jurisprudence) : fiche.ts
-                       (décision Judilibre retrouvée par pourvoi / ECLI / RG / id, ou Conseil d'État via Légifrance
-                       CETAT, mise en forme), local.ts (ville → codes Judilibre cour d'appel / tribunal judiciaire,
-                       outil MCP jurisprudence_locale ; testé :
-                       test/jurisprudence.test.ts), index.ts (fenêtre « Nouvelle fiche », outil MCP
-                       creer_fiche_jurisprudence ; anti-doublon par source_id)
+  auth/                compte e-actes.app (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
+                       mcp, client eactes-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
+                       WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour),
+                       credentials.ts (clé DPoP + jeton de rafraîchissement, stockages injectés) ; sans « obsidian »,
+                       testé (test/auth.test.ts). storage.ts : clé non exportable dans IndexedDB, jeton dans les
+                       secrets d'Obsidian (app.secretStorage, 1.11.4+ ; avant : IndexedDB, repris ensuite), nommés par state.authDeviceId (un appareil
+                       par coffre) ; jetons d'accès en mémoire seulement. token-client.ts (point de jeton : échange,
+                       rafraîchissement, révocation, nonce DPoP ; transport injecté, testé), loopback.ts (retour sur
+                       127.0.0.1:<port libre>/callback, module http de Node, testé), session.ts (ServiceTokens : un
+                       jeton d'accès par service, renouvelé 30 s avant l'expiration ou sur 401, une seule file de
+                       rafraîchissement (rotation : jamais deux en parallèle), invalid_grant → identifiants effacés ;
+                       ServiceClient : Authorization DPoP + preuve avec ath, nonce par service, 401 → un nouvel essai,
+                       403 insufficient_scope → AuthError ; testés), index.ts = Account (connexion par le navigateur
+                       du système, état, déconnexion, fetch(service, chemin) pour les services, rafraîchissement au
+                       démarrage ; réglages et commandes)
+  claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
+                       (.claudian/claudian-settings.json, sinon PATH), serveur « e-actes » déclaré dans la portée
+                       LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par
+                       `claude mcp login` (exige un terminal : pseudo-terminal `script` sur Linux / macOS, adresse
+                       ouverte par le plugin ; console `start /wait` sur Windows), état par `claude mcp get` ;
+                       fonctions pures testées
+                       (test/claudian-mcp.test.ts)
+  vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « e-actes » (mcp.e-actes.app,
+                       sans secret, client OAuth eactes-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
+                       « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
   vault-init/skills.ts skills de l'assistant déposées dans .claude/skills/<nom>/SKILL.md du coffre (modèles :
                        vault-init/templates/skills/) ; réécrites si elles portent la marque de l'éditeur, jamais sinon
-  references/delais*   contrôle des fondements du catalogue des délais (Légifrance, version actuelle) : delais.ts
-                       (commande, rapport dans 60 Documentation), delais-report.ts (pur, testé)
-  mcp/                 serveur MCP « droit français » pour Claudian (isolé) : Légifrance + Judilibre via PISTE, DANS
-                       Obsidian (HTTP 127.0.0.1 + jeton, rien à installer), déclaré dans .mcp.json du coffre.
-                       index.ts (démarrage, .mcp.json, transport requestUrl), http.ts (transport MCP),
-                       protocol.ts (JSON-RPC MCP), tools.ts (liste des outils), legifrance.ts / judilibre.ts
-                       (paramètres, requêtes, mise en forme), args.ts (paramètres déclarés une fois : schéma +
-                       contrôle), piste.ts (OAuth, transport injecté), config.ts, cache.ts (réponses PISTE : base SQLite piste-cache.sqlite, node:sqlite), text.ts ; tout sauf index.ts est
-                       sans « obsidian » et testé (test/mcp.test.ts, sur des réponses réelles de
-                       test/fixtures/piste/ enregistrées par scripts/smoke-piste.mjs)
   templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
   vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
   ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature

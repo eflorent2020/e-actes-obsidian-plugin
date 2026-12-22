@@ -19,8 +19,11 @@ export interface PluginState {
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
   mailFoldersSignature: string;
-  /** Jeton d'accès au serveur MCP du plugin (aléatoire, créé au premier démarrage ; recopié dans .mcp.json ; src/mcp/). */
-  mcpToken: string;
+  /**
+   * Identifiant d'appareil du compte e-actes.app pour ce coffre (aléatoire, créé à la première connexion) : nomme la
+   * clé DPoP (IndexedDB) et le jeton de rafraîchissement (secrets d'Obsidian) de ce coffre (src/auth/storage.ts).
+   */
+  authDeviceId: string;
   /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
   claudeRules: string[];
   /** Règles allow posées par le plugin dans .claude/settings.json pendant la configuration initiale, pour les retirer. */
@@ -43,7 +46,7 @@ export const DEFAULT_STATE: PluginState = {
   lastInvoiceTemplate: "",
   vaultConfigApplied: [],
   mailFoldersSignature: "",
-  mcpToken: "",
+  authDeviceId: "",
   claudeRules: [],
   claudeAllowRules: [],
   onboardingDone: false,
@@ -78,14 +81,40 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     lastInvoiceTemplate: str(st.lastInvoiceTemplate),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
-    // rangé dans les réglages par la première version du serveur MCP : repris pour garder .mcp.json inchangé
-    mcpToken: str(pick("mcpToken")),
+    authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
     claudeRules: strings(st.claudeRules),
     claudeAllowRules: strings(st.claudeAllowRules),
     onboardingDone: st.onboardingDone === true,
     claudianPlacementBefore: str(st.claudianPlacementBefore),
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
   };
+}
+
+/**
+ * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair), ancien serveur
+ * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), sauvegarde git (retirée).
+ */
+export const OBSOLETE_KEYS = [
+  "pisteClientId",
+  "pisteClientSecret",
+  "mcpEnabled",
+  "mcpPort",
+  "mcpToken",
+  "ocrApiKey",
+  // sauvegarde git du coffre (retirée) : backupToken était un secret enregistré en clair
+  "backupEnabled",
+  "backupRemote",
+  "backupUser",
+  "backupToken",
+  "backupBranch",
+  "backupAuthorName",
+  "backupAuthorEmail",
+];
+
+/** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
+export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolean {
+  const keys = [rawSettings, rawState].flatMap((o) => (o && typeof o === "object" ? Object.keys(o) : []));
+  return keys.some((k) => OBSOLETE_KEYS.includes(k));
 }
 
 /** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « e-actes.app »). */
@@ -116,6 +145,11 @@ export class Store {
     migrateSettings(this.settings);
     // coffre existant, d'avant la configuration initiale : terminée si tout est déjà renseigné
     if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
+    // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
+    if (hasObsoleteKeys(raw.settings, raw.state)) {
+      await this.save();
+      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
+    }
   }
 
   /**

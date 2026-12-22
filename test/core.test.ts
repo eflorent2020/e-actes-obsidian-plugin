@@ -47,18 +47,34 @@ test("styleBlocks : identifiant, nom interne en minuscules, contenu", () => {
 
 // ---------------------------------------------------------------- data.json : réglages / état mémorisé (src/core/store.ts)
 
-import { DEFAULT_STATE, loadState } from "../src/core/store";
+import { DEFAULT_STATE, hasObsoleteKeys, loadState } from "../src/core/store";
 import { DEFAULT_SETTINGS, knownSettings } from "../src/settings";
 
 test("loadState : section state lue ; sinon reprise des clés rangées dans les réglages par une version antérieure", () => {
   const old = { casesFolder: "10 Dossiers", diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"] };
-  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", mcpToken: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} });
-  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "la section state l'emporte, clé par clé");
+  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} });
+  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "la section state l'emporte, clé par clé");
   assert.deepEqual(loadState(null, null), DEFAULT_STATE);
-  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", mcpToken: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "valeurs invalides écartées");
+  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "valeurs invalides écartées");
 });
 
 test("réglages : l'état mémorisé n'en fait plus partie (retiré de data.json au prochain enregistrement)", () => {
   const s = knownSettings({ ...DEFAULT_SETTINGS, diagnosticSignature: "x", lastExportTemplate: "y", vaultConfigApplied: ["z"] } as Record<string, unknown>) as unknown as Record<string, unknown>;
   for (const k of ["diagnosticSignature", "lastExportTemplate", "vaultConfigApplied"]) assert.ok(!(k in s), k);
+});
+
+test("hasObsoleteKeys : identifiants PISTE et ancien serveur MCP local repérés dans data.json", () => {
+  assert.equal(hasObsoleteKeys({ pisteClientSecret: "s" }, {}), true);
+  assert.equal(hasObsoleteKeys({ mcpPort: 31780 }, undefined), true);
+  assert.equal(hasObsoleteKeys({}, { mcpToken: "abc" }), true, "ancien jeton du serveur MCP local");
+  assert.equal(hasObsoleteKeys({ ocrApiKey: "k" }, {}), true, "clé d'API de l'OCR");
+  assert.equal(hasObsoleteKeys({ backupToken: "ghp_x" }, {}), true, "jeton de la sauvegarde git");
+  assert.equal(hasObsoleteKeys({ ocrLanguage: "fr" }, { claudeRules: [] }), false);
+  assert.equal(hasObsoleteKeys(undefined, null), false);
+});
+
+test("loadState : identifiant d'appareil du compte gardé s'il est valide (32 hexadécimaux minuscules)", () => {
+  assert.equal(loadState({ authDeviceId: "0123456789abcdef0123456789abcdef" }, {}).authDeviceId, "0123456789abcdef0123456789abcdef");
+  assert.equal(loadState({ authDeviceId: "ABC" }, {}).authDeviceId, "");
+  assert.equal(loadState({ authDeviceId: 3 }, {}).authDeviceId, "");
 });

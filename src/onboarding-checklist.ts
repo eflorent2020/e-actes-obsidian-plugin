@@ -32,8 +32,8 @@ export const ONBOARDING_ITEMS: OnboardingItem[] = [
     label: "Messagerie (Outlook local, ou serveurs IMAP / SMTP)",
     done: (s) => s.mailBackend !== "imap" || filled(s.imapHost, s.smtpHost, s.mailUser, s.mailPassword),
   },
-  { id: "ocr", label: "Clé d'API du service d'OCR (ocr.e-actes.app)", done: (s) => filled(s.ocrApiKey) },
-  { id: "piste", label: "Identifiants PISTE (Légifrance, Judilibre)", done: (s) => filled(s.pisteClientId, s.pisteClientSecret) },
+  // compte e-actes.app (OCR, outils juridiques de Claudian) : connexion par l'utilisateur dans le navigateur, pas un
+  // réglage de data.json ; proposé par l'assistant (AGENT-onboarding.md), pas contrôlé ici
   { id: "anonymisation", label: "Mot de passe des copies anonymisées (autre que 1234)", done: (s) => filled(s.anonymisationPassword) && s.anonymisationPassword !== "1234" },
 ];
 
