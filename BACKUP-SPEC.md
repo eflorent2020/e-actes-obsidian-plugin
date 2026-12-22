@@ -100,7 +100,7 @@ ni contenu.
 ```
 Plugin Obsidian (poste de confiance)          API e-actes.app (module backup)        Stockage S3
   scanner + index local (IndexedDB)    ──►      miroir du compte, fichiers,       ──►  objets chiffrés
-  chiffrement (WebCrypto + Argon2id)   DPoP     journal, objets, quota                 u/<prefix>/o/<objectId>
+  chiffrement (WebCrypto + Argon2id)   DPoP     journal, objets, quota                 v1/u/<prefix>/o/<id>
   push / pull / conflits               ◄──      PostgreSQL (schéma eactes)
            │                                              │
            └────────── PUT / GET par URL présignée ───────┘
@@ -125,8 +125,8 @@ précédent), jamais le contenu chiffré.
 
 | Besoin | Mécanisme |
 |---|---|
-| Espace | Un bucket privé, accès public bloqué, région dans l'UE (France de préférence) |
-| Clé d'objet | `u/<storage_prefix>/o/<objectId hex>`, `storage_prefix` aléatoire propre au compte ; calculée **par le serveur** seulement (jamais depuis une donnée du client), sans nom ni chemin |
+| Espace | Un bucket privé **par environnement** (section 2.1), accès public bloqué, région dans l'UE (France de préférence) |
+| Clé d'objet | `v1/u/<storage_prefix>/o/<objectId hex>` (section 2.1), `storage_prefix` aléatoire propre au miroir ; calculée **par le serveur** seulement (jamais depuis une donnée du client), sans nom ni chemin |
 | Envoi | URL présignée `PUT` (≤ 16 Mio) ; au-delà, upload multipart à parts présignées ; validité quelques minutes |
 | Création seulement | Garantie par l'API : `objects:prepare` ne délivre une URL que pour un objet **absent**, un seul envoi en cours par objet (un objet `PENDING` pour un autre appareil n'en reçoit pas) ; en plus, `If-None-Match: *` sur `PutObject` / `CompleteMultipartUpload` si l'hébergeur le prend en charge |
 | Vérification | L'URL présignée impose la somme de contrôle annoncée (`x-amz-checksum-sha256`) : le stockage refuse un contenu différent ; après l'envoi, `HeadObject` par l'API : taille (et somme de contrôle) comparées à l'annonce. Hébergeur sans sommes de contrôle : taille seulement ; un contenu altéré serait de toute façon refusé au déchiffrement (tag AES-GCM) |
@@ -135,6 +135,43 @@ précédent), jamais le contenu chiffré.
 | Hygiène | Règle de cycle de vie : abandon des uploads multipart inachevés après 1 jour |
 | Accès | Identifiants S3 du seul backend, limités à ce bucket, dans les secrets de l'hébergement : ceux de l'API qui répond aux appareils **sans droit d'effacement** (lecture, écriture, signature d'URL) ; ceux de la tâche d'effacement (section 10) séparés |
 | Copie de secours | Réplication ou sauvegarde du bucket chez l'hébergeur (autre région ou autre compte), décidée en exploitation : seul recours si le serveur est compromis |
+
+### 2.1 Buckets et racine des clés
+
+S3 n'a pas de répertoires : un bucket, puis des clés d'objet dont les `/` tiennent lieu de dossiers.
+
+| Environnement | Bucket |
+|---|---|
+| Production | `eactes-backup-prod` |
+| Recette | `eactes-backup-staging` |
+| Local (docker compose, MinIO) | `eactes-backup-dev` |
+
+- **Un bucket par environnement**, avec ses propres identifiants : une erreur de configuration en recette ne peut pas
+  toucher les données réelles ; la copie de secours ne concerne que le bucket de production. Aucun nom de client ni
+  de cabinet dans les noms.
+- **Disposition des clés** dans le bucket :
+
+```
+eactes-backup-prod/
+  v1/                              version de la disposition des clés
+    u/<storage_prefix>/            un préfixe aléatoire par miroir (32 caractères hexadécimaux)
+      o/<objectId hex>             un objet chiffré (32 caractères hexadécimaux)
+```
+
+- **`v1/`** : version de la **disposition** (distincte de la version du format chiffré, dans l'en-tête de chaque
+  objet). Une disposition `v2/` pourrait coexister le temps d'une migration.
+- **`u/<storage_prefix>/`** : aléatoire, sans lien avec le compte ; lister le bucket ne révèle rien, la correspondance
+  n'existe que dans la base (`backup_vault.storage_prefix`). Un miroir remplacé prend un **nouveau** préfixe, l'ancien
+  est effacé en entier. Les règles de droits s'écrivent sur `v1/u/*`.
+- **`o/`** : contenus ; laisse la place à d'autres familles d'objets sans toucher aux contenus.
+- **Rien d'autre dans ce bucket** : rapports d'inventaire S3 (réconciliation, section 6) et journaux d'accès dans un
+  bucket d'exploitation séparé (`eactes-backup-prod-ops`) ; les uploads multipart en cours n'ont pas de dossier (gérés
+  par S3, abandonnés après un jour par la règle de cycle de vie).
+
+Configuration de l'API (secrets de l'hébergement) : `EACTES_BACKUP_S3_ENDPOINT`, `EACTES_BACKUP_S3_REGION`,
+`EACTES_BACKUP_S3_BUCKET`, `EACTES_BACKUP_S3_PREFIX` (par défaut `v1/`), et deux jeux d'identifiants :
+`EACTES_BACKUP_S3_ACCESS_KEY` / `_SECRET_KEY` (API, sans droit d'effacement) et `EACTES_BACKUP_S3_GC_ACCESS_KEY` /
+`_GC_SECRET_KEY` (tâche d'effacement seulement).
 
 Pas de versioning ni d'Object Lock : sans historique, ils conserveraient des contenus que le service a décidé
 d'effacer. Les écritures conditionnelles ne sont pas exigées de l'hébergeur : un écrasement d'objet ne donnerait rien
