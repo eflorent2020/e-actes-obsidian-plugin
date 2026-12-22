@@ -43,6 +43,38 @@ Entiers : 8 octets big-endian. UUID : 16 octets. Chaînes : UTF-8, NFC. Aucune d
 (ambiguïtés d'ordre et d'espaces). Les structures chiffrées (métadonnées, trousseau) sont en CBOR déterministe (RFC
 8949, §4.2.1).
 
+> **Note — deux implémentations, un seul octet de vérité.** CBOR déterministe et encodage à longueurs préfixées sont
+> le bon choix, mais le plugin (TypeScript) et l'API (Java) les produisent avec des bibliothèques différentes, qui
+> divergent facilement : ordre des clés, types numériques, chaînes. Un octet de différence suffit à rendre un MAC, une
+> AAD ou un jeton de chaîne invalide d'un côté et valide de l'autre. D'où un **profil restreint**, appliqué par les
+> deux côtés, et des **vecteurs de test croisés exhaustifs** (section 11.1).
+
+**Profil CBOR du protocole** (sous-ensemble strict de RFC 8949 §4.2.1) :
+
+- **Clés de map** : petits entiers non signés (0 à 23), dans l'ordre croissant ; pas de clés texte (leur ordre varie
+  selon les bibliothèques : ordre des octets encodés pour RFC 8949, longueur d'abord pour l'ancien « canonique » de RFC
+  7049) ; la table des numéros de champs est fixée par version de format.
+- **Types admis** : entier non signé, entier négatif (si un champ l'exige), booléen, `null`, chaîne d'octets, chaîne de
+  texte (UTF-8, NFC), tableau, map. **Interdits** : flottants, tags, longueurs indéfinies, `undefined`, valeurs
+  simples autres que `true`, `false`, `null`.
+- **Entiers** : forme la plus courte ; tailles, dates (millisecondes depuis l'époque Unix, entier), révisions et
+  numéros de commit sont des **entiers**, jamais des flottants. Côté TypeScript, tout entier qui peut dépasser
+  2^53 − 1 (révisions, numéros de commit, tailles) est manipulé en `bigint` ; côté Java en `long`, en refusant les
+  valeurs négatives là où le champ est non signé.
+- **Champs absents ou nuls** : un champ facultatif est toujours présent, avec `null` s'il n'a pas de valeur (jamais
+  omis d'un côté et écrit à `null` de l'autre).
+- **Identifiants** (`vaultId`, `fileId`, `objectId`, `deviceId`) : chaînes d'octets (16 octets), jamais leur forme
+  texte.
+- **Décodage strict** : après décodage, l'objet est réencodé et comparé octet à octet à l'entrée ; toute différence
+  (encodage non minimal, ordre des clés, champ inconnu ou dupliqué) est un **refus**.
+- **Bibliothèques** : un encodeur et un décodeur propres au protocole, limités à ce profil (quelques centaines de
+  lignes de chaque côté), plutôt qu'une bibliothèque générale dont le mode « canonique » diffère d'une version et d'un
+  langage à l'autre.
+
+**Encodage à longueurs préfixées** : longueurs sur `uint32` big-endian, entiers sur `uint64` big-endian (côté
+TypeScript `DataView.setBigUint64`, jamais une multiplication sur `number`), chaînes en UTF-8 après normalisation NFC,
+booléens sur un octet (`0x00` / `0x01`), `null` interdit (un champ absent a sa propre étiquette ou sa propre forme).
+
 **Versions** : chaque objet chiffré commence par un octet de version de format et un octet de suite (`0x01` =
 AES-256-GCM / HKDF-SHA-256 / P-256 / Argon2id). Toute valeur inconnue est refusée (pas de repli silencieux).
 
@@ -296,8 +328,28 @@ chaîné sur le dernier jeton qu'il a vérifié) ou accepter l'état du serveur.
 | Paramètres Argon2id | plancher m = 64 Mio, t = 3, p = 1 ; relevés à chaque nouvelle enveloppe si le poste le permet |
 | Taille d'un objet en format `0x01` | celle de `BACKUP-SPEC.md` section 9 |
 
-Vecteurs de test publiés pour chaque dérivation, enveloppe, objet, métadonnée et maillon de chaîne, et vérifiés à la
-fois par le plugin (TypeScript) et par l'API (Java). Revue de sécurité indépendante avant la mise en production.
+### 11.1 Vecteurs de test croisés
+
+Indispensables, et à garder **exhaustifs** : tout changement de format ou de champ ajoute ses vecteurs avant le code.
+
+- **Un seul fichier de vecteurs** (`test-vectors/v1.json` : entrées et sorties attendues en hexadécimal), versionné
+  avec le protocole et lu **à l'identique** par la suite de tests du plugin (TypeScript) et par celle de l'API (Java),
+  dans l'intégration continue des deux dépôts. Les aléas (sels, nonces, clés éphémères, identifiants) y sont fixés,
+  pour que chaque sortie soit reproductible octet à octet.
+- **Couverture** : chaque dérivation HKDF (une par étiquette), chaque enveloppe (phrase de passe, secours, appareil),
+  l'en-tête et le tag du trousseau, un objet, une métadonnée de fichier et de dossier, une métadonnée supprimée, un
+  maillon de chaîne et une chaîne de plusieurs commits, un changement d'époque, chaque encodage à longueurs préfixées.
+- **Cas limites** : chaînes vides, chemins non ASCII (accents, écritures non latines), chemin fourni en NFD (le
+  vecteur attend sa forme NFC), entiers aux bornes (0, 23, 24, 255, 256, 65 535, 2^32 − 1, 2^32, 2^53 − 1, 2^53 + 1,
+  2^63 − 1), dates négatives refusées, tailles nulles, nombre maximal d'entrées dans un commit.
+- **Vecteurs négatifs** : encodages non minimaux, clés dans le désordre, longueur indéfinie, flottant à la place d'un
+  entier, champ inconnu, champ dupliqué, tag ajouté, octet de version ou de suite inconnu, paramètres Argon2id sous le
+  plancher, AAD modifiée d'un octet, chaîne au jeton précédent faux : chacun doit être **refusé** par les deux
+  implémentations.
+- **Aller-retour croisé** : en plus du fichier, un test d'intégration fait produire des structures par le plugin et les
+  fait vérifier par l'API, et inversement.
+
+Revue de sécurité indépendante avant la mise en production, vecteurs compris.
 
 ## 12. Réponses aux points de la revue
 
