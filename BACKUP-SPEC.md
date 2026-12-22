@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.11 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.12 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -413,6 +413,13 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /devices/{grantId}:revoke` | Révoquer un autre appareil depuis le plugin d'un appareil autorisé (même effet que sur le site) |
 | `POST /events` | Le plugin signale un événement sensible fait sur le poste (suppression massive confirmée, retour en arrière du miroir détecté) |
 | `PUT /vault/label` | Libellé d'affichage en clair, facultatif (section 6.1) |
+
+**Compression des réponses HTTP** : les réponses JSON de l'API (`GET /changes` surtout, qui porte les métadonnées
+chiffrées et les corps de commits en base64) sont compressées (gzip, `Accept-Encoding` du client), au-delà de 1 Kio.
+Le base64 ajoute un tiers à la taille des chiffrés ; la compression en récupère une bonne partie, utile à un poste neuf
+qui relit tout le journal. Sans effet sur les objets, qui vont directement de S3 au poste, en binaire et déjà
+compressés avant chiffrement (`BACKUP-CRYPTO.md` §5.3). Aucune réponse de l'API ne mêle secret et donnée choisie par un
+tiers : pas de risque de type BREACH.
 
 Un `commit` ne référence que des objets `AVAILABLE` du compte ; il est la seule écriture de l'état des fichiers. Un
 objet que plus aucun fichier ne référence passe `ORPHAN` (ou `QUARANTINED` si le commit est en quarantaine). La

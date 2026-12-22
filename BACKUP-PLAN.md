@@ -55,7 +55,7 @@ peuvent avancer en parallèle ; ensuite, l'ordre est imposé par les dépendance
   négatifs de `BACKUP-CRYPTO.md` §11.1.
 - **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, fait
   (e-actes.app, PR 35).
-- **Complément avant la phase 3** : octet de codec et compression Brotli (`BACKUP-CRYPTO.md` §5.3,
+- **Complément avant la phase 3 (fait)** : octet de codec et compression Brotli (`BACKUP-CRYPTO.md` §5.3,
   `BACKUP-SPEC.md` §8.1) dans le format 1, avec ses vecteurs (objet brut, objet compressé, codec inconnu, flux qui
   dépasse ou n'atteint pas `size`, `contentMac` différent), côté plugin et côté API (la décompression Java ne sert
   qu'aux vecteurs).
@@ -139,7 +139,8 @@ reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la
     renommages par `vault.rename`, dossiers vidés retirés, suppressions vers la corbeille ;
   - **suspension des réactions** pendant l'application : OCR automatique, synchronisation de l'agenda, classement,
     et vérification du comportement de Templater (modèles de dossier) sur un fichier reçu.
-- **API** : `GET /changes` complet (commits de la chaîne, pages qui ne coupent pas un commit), `POST
+- **API** : compression gzip des réponses JSON (`server.compression` de Spring Boot, au-delà de 1 Kio ; `BACKUP-SPEC.md`
+  §5) ; `GET /changes` complet (commits de la chaîne, pages qui ne coupent pas un commit), `POST
   /objects:download` par lot, routes d'appairage (`/pairing`, expiration à 10 minutes).
 - **Bout en bout en CI** : deux coffres simulés sur un Garage, modifications croisées, poste neuf reconstitué à
   l'identique (comparaison des contenus).

@@ -14,6 +14,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -248,16 +249,36 @@ V.keyring = [
 ];
 V.prev = { epoch: "1", kRing: hex(k1.keyring), previousMk: hex(mk0), nonce: hex(prevNonce), out: hex(Buffer.concat([Buffer.from([1, 1]), prevNonce, gcm(k1.keyring, prevNonce, mk0, enc("prev", vaultId, u64(1)))])) };
 
-// objet
-const objNonce = fixed("object nonce", 12);
-const kObj = hkdf(k0.content, enc("obj", vaultId, u64(0), objectId));
-const blob = Buffer.concat([Buffer.from([1, 1]), u64(0), objectId, objNonce, gcm(kObj, objNonce, content, enc("object", vaultId, u64(0), objectId))]);
+// objet : clair = codec (0x00 brut, 0x01 Brotli) ‖ données (BACKUP-CRYPTO.md §5.3)
+const brotli = (b) => zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
+function seal(id, nonce, clear) {
+  const k = hkdf(k0.content, enc("obj", vaultId, u64(0), id));
+  return Buffer.concat([Buffer.from([1, 1]), u64(0), id, nonce, gcm(k, nonce, clear, enc("object", vaultId, u64(0), id))]);
+}
+function objectVector(id, nonce, data, codec, note) {
+  const clear = Buffer.concat([Buffer.from([codec]), codec === 1 ? brotli(data) : data]);
+  const blob = seal(id, nonce, clear);
+  return { kContent: hex(k0.content), epoch: "0", objectId: hex(id), nonce: hex(nonce), content: hex(data), size: String(data.length), contentMac: hex(hmac(kCmp, data)), codec, clear: hex(clear), blob: hex(blob), blobSha256: hex(sha256(blob)), note };
+}
+const markdown = Buffer.from(Array.from({ length: 40 }, (_, i) => `- Pièce n° ${i + 1} — conclusions récapitulatives, signifiées le ${String((i % 28) + 1).padStart(2, "0")}/03/2026.\n`).join(""), "utf8");
 const emptyId = fixed("empty objectId", 16);
-const emptyNonce = fixed("empty nonce", 12);
-const blobEmpty = Buffer.concat([Buffer.from([1, 1]), u64(0), emptyId, emptyNonce, gcm(hkdf(k0.content, enc("obj", vaultId, u64(0), emptyId)), emptyNonce, Buffer.alloc(0), enc("object", vaultId, u64(0), emptyId))]);
 V.objects = [
-  { kContent: hex(k0.content), epoch: "0", objectId: hex(objectId), nonce: hex(objNonce), content: hex(content), blob: hex(blob), blobSha256: hex(sha256(blob)) },
-  { kContent: hex(k0.content), epoch: "0", objectId: hex(emptyId), nonce: hex(emptyNonce), content: "", blob: hex(blobEmpty), blobSha256: hex(sha256(blobEmpty)), note: "fichier vide" },
+  objectVector(objectId, fixed("object nonce", 12), content, 0, "brut (codec 0x00)"),
+  objectVector(emptyId, fixed("empty nonce", 12), Buffer.alloc(0), 0, "fichier vide"),
+  objectVector(fixed("markdown objectId", 16), fixed("markdown nonce", 12), markdown, 1, "compressé (codec 0x01, Brotli qualité 5) ; seule la décompression est normative"),
+];
+const blob = H(V.objects[0].blob);
+// contenus refusés après déchiffrement (le clair est donné directement)
+const mdStream = brotli(markdown);
+const clearOf = (codec, data) => hex(Buffer.concat([Buffer.from([codec]), data]));
+V.contentNegative = [
+  { name: "codec inconnu", clear: clearOf(2, content), size: String(content.length), contentMac: hex(hmac(kCmp, content)), code: "UNKNOWN_CODEC" },
+  { name: "flux qui dépasse size", clear: clearOf(1, mdStream), size: String(markdown.length - 1), contentMac: hex(hmac(kCmp, markdown)), code: "CONTENT_TOO_LARGE" },
+  { name: "flux qui n'atteint pas size", clear: clearOf(1, mdStream), size: String(markdown.length + 1), contentMac: hex(hmac(kCmp, markdown)), code: "CONTENT_SIZE" },
+  { name: "flux Brotli tronqué", clear: clearOf(1, mdStream.subarray(0, mdStream.length - 4)), size: String(markdown.length), contentMac: hex(hmac(kCmp, markdown)), code: null },
+  { name: "contentMac différent", clear: clearOf(0, content), size: String(content.length), contentMac: hex(hmac(kCmp, markdown)), code: "CONTENT_MAC" },
+  { name: "taille brute différente", clear: clearOf(0, content), size: String(content.length + 1), contentMac: hex(hmac(kCmp, content)), code: "CONTENT_SIZE" },
+  { name: "clair vide (sans codec)", clear: "", size: "0", contentMac: hex(hmac(kCmp, Buffer.alloc(0))), code: "BAD_CONTENT" },
 ];
 
 // métadonnées
