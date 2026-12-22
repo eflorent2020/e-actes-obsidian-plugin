@@ -70,6 +70,29 @@ export function claudeCliCandidates(claudianSettings: unknown, platform: "win32"
   return [...new Set(out)];
 }
 
+/**
+ * Lancement de `claude mcp login e-actes`, qui exige un terminal (« stdin isn't a terminal ») :
+ * - Linux / macOS : sous un pseudo-terminal (`script`), sans navigateur ; le plugin lit l'adresse d'autorisation
+ *   dans la sortie et l'ouvre lui-même ; Claude Code attend le retour sur http://localhost:<port>/callback ;
+ * - Windows (pas de `script`) : dans une fenêtre de console (`start /wait`), où Claude Code ouvre le navigateur.
+ * Le chemin du programme est cité ; refusé s'il contient une apostrophe (Linux : ligne de commande de `script`).
+ * (fonction pure, testée)
+ */
+export function loginCommand(platform: "win32" | "darwin" | "linux", cli: string): { cmd: string; args: string[]; readsUrl: boolean } {
+  const login = ["mcp", "login", MCP_SERVER];
+  if (platform === "win32") return { cmd: "cmd.exe", args: ["/d", "/c", "start", "Claudian - connexion e-actes", "/wait", cli, ...login], readsUrl: false };
+  if (platform === "darwin") return { cmd: "/usr/bin/script", args: ["-q", "/dev/null", cli, "mcp", "login", "--no-browser", MCP_SERVER], readsUrl: true };
+  if (cli.includes("'")) throw new Error("chemin du programme claude non pris en charge (apostrophe)");
+  return { cmd: "script", args: ["-qfec", `'${cli}' mcp login --no-browser ${MCP_SERVER}`, "/dev/null"], readsUrl: true };
+}
+
+/** Adresse d'autorisation dans la sortie de `claude mcp login --no-browser` (couleurs et liens OSC 8 ignorés). (fonction pure, testée) */
+export function authorizeUrlFrom(output: string): string | null {
+  const at = output.indexOf("Visit this URL");
+  if (at < 0) return null;
+  return output.slice(at).match(/https:\/\/[^\s\x1b\x07]+/)?.[0] ?? null;
+}
+
 const CLAUDIAN_SETTINGS = ".claudian/claudian-settings.json";
 
 export class ClaudianMcp {
@@ -169,16 +192,41 @@ export class ClaudianMcp {
     }
   }
 
-  /** Connexion de Claudian : page de consentement dans le navigateur (`claude mcp login`), 5 minutes au plus. */
+  /**
+   * Connexion de Claudian : page de consentement dans le navigateur (`claude mcp login` sous un pseudo-terminal,
+   * voir loginCommand), 5 minutes au plus.
+   */
   async login(): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     const notice = new Notice("Claudian : connexion aux outils juridiques dans le navigateur…", 0);
     try {
       await this.apply();
-      const r = await this.claude(["mcp", "login", MCP_SERVER], 5 * 60_000);
-      if (!r) throw new Error("programme « claude » introuvable");
-      if (r.code !== 0) throw new Error(r.timedOut ? "délai dépassé" : (r.stderr || r.stdout || `code ${r.code}`).split("\n").slice(-3).join(" "));
+      const cli = await this.claudeCli();
+      const cwd = vaultBasePath(this.plugin.app);
+      if (!cli || !cwd) throw new Error("programme « claude » introuvable");
+      const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+      const { cmd, args, readsUrl } = loginCommand(platform, cli);
+      let output = "";
+      let opened = false;
+      const r = await runProcess(cmd, args, {
+        cwd,
+        timeoutMs: 5 * 60_000,
+        stdout: true,
+        onStdout: (chunk) => {
+          if (!readsUrl || opened) return;
+          output += chunk;
+          const url = authorizeUrlFrom(output);
+          if (url && url.startsWith(`${this.plugin.account.endpoints.consentPage}?`)) {
+            opened = true;
+            window.open(url);
+          }
+        },
+      });
+      if (r.code !== 0 || (readsUrl && !opened)) {
+        const why = r.timedOut ? "délai dépassé" : (r.stderr || r.stdout || `code ${r.code}`).replace(/\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "");
+        throw new Error(why.split("\n").filter((l) => l.trim()).slice(-2).join(" "));
+      }
       await this.plugin.log("info", "mcp", "Claudian connecté aux outils juridiques (mcp.e-actes.app)");
       new Notice("Claudian est connecté aux outils juridiques. Ouvrez une nouvelle conversation.", 8000);
       return true;

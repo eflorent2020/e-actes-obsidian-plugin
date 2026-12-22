@@ -36,9 +36,13 @@ export const isWindowsScript = (cmd: string): boolean => /\.(cmd|bat)$/i.test(cm
 
 /**
  * Lance le programme et attend sa fin. Ne lève jamais d'exception : tout est dans le résultat.
- * `cwd` : dossier de travail ; `stdout` : garder la fin de la sortie standard.
+ * `cwd` : dossier de travail ; `stdout` : garder la fin de la sortie standard ; `onStdout` : la lire au fil de l'eau.
  */
-export function runProcess(cmd: string, args: string[], opts: { timeoutMs?: number; cwd?: string; stdout?: boolean } = {}): Promise<ProcessResult> {
+export function runProcess(
+  cmd: string,
+  args: string[],
+  opts: { timeoutMs?: number; cwd?: string; stdout?: boolean; onStdout?: (chunk: string) => void } = {}
+): Promise<ProcessResult> {
   const cp = require("child_process") as typeof import("child_process");
   return new Promise((resolve) => {
     let child: import("child_process").ChildProcess;
@@ -59,7 +63,12 @@ export function runProcess(cmd: string, args: string[], opts: { timeoutMs?: numb
       resolve({ ...r, stderr: stderr.trim(), timedOut, ...(opts.stdout ? { stdout: stdout.trim() } : {}) });
     };
     child.stderr?.on("data", (d: Buffer) => (stderr = (stderr + d.toString()).slice(-STDERR_MAX)));
-    if (opts.stdout) child.stdout?.on("data", (d: Buffer) => (stdout = (stdout + d.toString()).slice(-STDERR_MAX)));
+    if (opts.stdout || opts.onStdout)
+      child.stdout?.on("data", (d: Buffer) => {
+        const text = d.toString();
+        if (opts.stdout) stdout = (stdout + text).slice(-STDERR_MAX);
+        opts.onStdout?.(text);
+      });
     child.on("error", (e: Error) => done({ code: null, error: e }));
     child.on("close", (code: number | null) => done({ code }));
   });

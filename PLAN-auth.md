@@ -121,7 +121,7 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
 - Hidden setting production / local: issuer `http://localhost:8085/api` (token, revoke, JWKS, consent page follow)
   and MCP `http://localhost:8090/mcp`.
 
-### T8 — Claudian access to mcp.e-actes.app (no proxy) ✅ (servers released; test of /mcp in Claudian pending)
+### T8 — Claudian access to mcp.e-actes.app (no proxy) ✅ (tested on Linux; macOS / Windows sign-in untested)
 Findings (Claude Code docs): no DPoP, and `headersHelper` runs once per connection (a proof is per request), so
 bearer tokens; a preset client id is supported (`oauth.clientId`); callback `http://localhost:<port>/callback`;
 `oauth.authServerMetadataUrl` skips discovery; `resource=` not documented (the API defaults it).
@@ -136,7 +136,10 @@ Plugin, first try: entry in the vault's `.mcp.json` → in Claudian (non-interac
 Code's LOCAL scope for the vault folder (`claude mcp add-json --scope local`, no approval), sign in with a
 « Connecter Claudian » button (`claude mcp login e-actes`, browser), status from `claude mcp get`; the `claude`
 program comes from Claudian's settings (`.claudian/claudian-settings.json`) or PATH; `.cmd` on Windows via cmd.exe
-with checked quoting. The `.mcp.json` entry is removed. Original description, kept for the entry itself:
+with checked quoting. The `.mcp.json` entry is removed. `claude mcp login` needs a terminal (« stdin isn't a terminal »):
+Linux / macOS run it under a pseudo-terminal (`script`) with `--no-browser`, the plugin reads the authorization URL
+and opens it; Windows opens a console window (`start /wait`) where Claude Code opens the browser. Tested on Linux;
+macOS and Windows untested. Original description, kept for the entry itself:
 - Declare the server in the vault's `.mcp.json`, no header, no secret:
   `{"mcpServers": {"e-actes": {"type": "http", "url": "https://mcp.e-actes.app/mcp", "oauth": {"clientId":
   "eactes-assistant", "scopes": "mcp:tools", "authServerMetadataUrl":

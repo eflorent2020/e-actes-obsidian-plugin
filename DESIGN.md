@@ -247,7 +247,9 @@ src/
   claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
                        (.claudian/claudian-settings.json, sinon PATH), serveur « e-actes » déclaré dans la portée
                        LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par
-                       `claude mcp login` (navigateur), état par `claude mcp get` ; fonctions pures testées
+                       `claude mcp login` (exige un terminal : pseudo-terminal `script` sur Linux / macOS, adresse
+                       ouverte par le plugin ; console `start /wait` sur Windows), état par `claude mcp get` ;
+                       fonctions pures testées
                        (test/claudian-mcp.test.ts)
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « e-actes » (mcp.e-actes.app,
                        sans secret, client OAuth eactes-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local

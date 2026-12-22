@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { claudeCliCandidates, declaredScope, declaredUrl, parseMcpStatus } from "../src/claudian-mcp";
+import { authorizeUrlFrom, claudeCliCandidates, declaredScope, declaredUrl, loginCommand, parseMcpStatus } from "../src/claudian-mcp";
 import { isWindowsScript, windowsScriptCommand } from "../src/core/process";
 
 // Outils juridiques de Claudian : sorties réelles de `claude mcp get e-actes` (Claude Code 2.1), chemins du programme.
@@ -45,4 +45,22 @@ test("windowsScriptCommand : script .cmd lancé par cmd.exe, arguments cités, c
   );
   assert.throws(() => windowsScriptCommand("claude.cmd", ["a & del x"]), /cmd\.exe/);
   assert.throws(() => windowsScriptCommand("claude.cmd", ["%PATH%"]), /cmd\.exe/);
+});
+
+test("loginCommand : pseudo-terminal sur Linux / macOS, fenêtre de console sur Windows", () => {
+  assert.deepEqual(loginCommand("linux", "/usr/bin/claude"), { cmd: "script", args: ["-qfec", "'/usr/bin/claude' mcp login --no-browser e-actes", "/dev/null"], readsUrl: true });
+  assert.deepEqual(loginCommand("darwin", "/opt/homebrew/bin/claude"), { cmd: "/usr/bin/script", args: ["-q", "/dev/null", "/opt/homebrew/bin/claude", "mcp", "login", "--no-browser", "e-actes"], readsUrl: true });
+  const win = loginCommand("win32", "C:\\Users\\a b\\AppData\\Roaming\\npm\\claude.cmd");
+  assert.equal(win.cmd, "cmd.exe");
+  assert.deepEqual(win.args.slice(0, 5), ["/d", "/c", "start", "Claudian - connexion e-actes", "/wait"]);
+  assert.equal(win.readsUrl, false, "Claude Code ouvre lui-même le navigateur dans la console");
+  assert.throws(() => loginCommand("linux", "/home/o'brien/claude"), /apostrophe/);
+});
+
+test("authorizeUrlFrom : adresse lue dans la sortie réelle (couleurs, lien OSC 8)", () => {
+  const url = "https://www.e-actes.app/autoriser?response_type=code&client_id=eactes-assistant&redirect_uri=http%3A%2F%2Flocalhost%3A3118%2Fcallback&scope=mcp%3Atools";
+  const out = `Starting authentication for "e-actes"…\r\nVisit this URL to authorize:\r\n  \x1b]8;;${url}\x1b\\\x1b[94m${url}\x1b[39m\x1b]8;;\x1b\\\r\n\r\nWaiting for authorization…`;
+  assert.equal(authorizeUrlFrom(out), url);
+  assert.equal(authorizeUrlFrom("Starting authentication…"), null, "pas encore d'adresse");
+  assert.equal(authorizeUrlFrom("see https://evil.test first"), null, "seulement après « Visit this URL »");
 });
