@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { accessTokenHash, b64url, b64urlText, dpopProof, generateDpopKey, htuOf, jwkThumbprint, proofParts, publicJwkOf } from "../src/auth/jose";
 import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redirectUriFor } from "../src/auth/pkce";
-import { LOCAL, PRODUCTION } from "../src/auth/config";
+import { LOCAL, PRODUCTION, RESOURCES, backupClientHeader } from "../src/auth/config";
 import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
 import { newDeviceId, refreshSecretId } from "../src/auth/storage";
 import { HttpFn, HttpRequest, TokenClient, TokenError, Tokens, formBody, parseTokenResponse } from "../src/auth/token-client";
@@ -84,6 +84,8 @@ test("authorizeUrl : page de consentement, PKCE S256, dpop_jkt, les deux ressour
   assert.equal(q.get("state"), "S");
   assert.equal(q.get("dpop_jkt"), "J");
   assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app"]);
+  // la sauvegarde n'est jamais demandée à la connexion : réservée à la bêta, elle ferait refuser tout le consentement
+  assert.ok(!q.getAll("resource").includes(RESOURCES.backup));
   assert.equal(q.get("device_hint"), null, "pas de nom proposé sans deviceHint");
   const hinted = new URL(authorizeUrl(PRODUCTION, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", deviceHint: "Cabinet — PC" }));
   assert.equal(hinted.searchParams.get("device_hint"), "Cabinet — PC");
@@ -378,4 +380,11 @@ test("ServiceClient : 401 → jeton neuf et un seul nouvel essai ; second 401 �
   await assert.rejects(new ServiceClient(tokens, scope.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" }), (e: AuthError) => e.code === "forbidden");
   const quota = fakeService([() => ({ status: 402 })]);
   assert.equal((await new ServiceClient(tokens, quota.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" })).status, 402);
+});
+
+test("sauvegarde : servie par l'API sous /backup/v1, en-tête de version du plugin", () => {
+  assert.equal(RESOURCES.backup, "https://api.e-actes.app/backup");
+  assert.equal(PRODUCTION.services.backup, "https://api.e-actes.app/backup/v1");
+  assert.equal(LOCAL.services.backup, "http://localhost:8085/api/backup/v1");
+  assert.equal(backupClientHeader("0.2.0"), "obsidian-plugin/0.2.0; formats=1-1");
 });
