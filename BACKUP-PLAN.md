@@ -190,7 +190,7 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 - **Charge et coûts** : coffre de 50 000 fichiers et 20 Gio (envoi initial, poste neuf, rotation), consommation S3
   réelle (stockage, requêtes, trafic sortant) mesurée chez l'hébergeur retenu.
 - **Exploitation** : réplication ou sauvegarde du bucket de production, supervision (métriques de la spec §10),
-  procédures écrites : restauration de la base (et ce que verront les appareils : retour en arrière détecté),
+  procédures écrites : restauration de la base (section « Sauvegarde de la base » ci-dessous),
   incident sur les identifiants S3, demande d'effacement d'un compte.
 - **Documentation** : `GUIDE_UTILISATEUR.md` (créer, appairer, phrase de récupération, conflits, révocation, que faire si
   une alerte apparaît), `DESIGN.md` du plugin et de l'API, `openapi.yaml`.
@@ -211,3 +211,32 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 | Ouverture | 8 | tous les comptes de l'offre |
 
 Chaque jalon donne lieu à une mise à jour de `BACKUP-SPEC.md` si la réalisation a fait évoluer la spécification.
+
+## Versions du plugin et du format
+
+Mis en place dès la phase 2 (côté API) et la phase 3 (côté plugin), parce qu'il est impossible de l'ajouter après coup
+à des plugins déjà installés (`BACKUP-SPEC.md` §5.1) :
+
+- en-tête `X-Eactes-Client` à chaque requête, version minimale réglable (`EACTES_BACKUP_MIN_CLIENT_VERSION`), refus
+  `426 CLIENT_TOO_OLD` sur toutes les routes, annonce d'une prochaine version minimale ;
+- `backup_vault.format_version`, format autorisé, refus `FORMAT_UNSUPPORTED` ; procédure de changement de format en deux
+  temps écrite avant le premier changement.
+
+## Sauvegarde de la base PostgreSQL
+
+La base porte le journal, les métadonnées et le trousseau de chaque miroir : la perdre, c'est perdre tous les miroirs.
+Elle se sauvegarde elle-même sur S3, **chaque jour**, avec une **rotation standard** (`BACKUP-SPEC.md` §10.2). À livrer
+**avant la bêta interne** (fin de phase 5), et non au lancement :
+
+- **API** : tâche planifiée quotidienne (3 h, heure de Paris) : `pg_dump -Fc` de toute la base, chiffré (`age`, clé
+  publique en configuration, clé privée hors de l'hébergement), envoyé dans un bucket dédié (`eactes-db-backup-prod`,
+  `-staging`) avec ses propres identifiants (`EACTES_DB_BACKUP_S3_*`) ; vérification après envoi (taille, somme de
+  contrôle).
+- **Rotation** (grand-père, père, fils) : 7 quotidiennes, 4 hebdomadaires, 12 mensuelles ; effacement des plus
+  anciennes après l'envoi réussi ; règle de cycle de vie de secours à 400 jours.
+- **Supervision** : alerte si la sauvegarde du jour manque à 6 h ; restauration d'essai mensuelle automatique dans une
+  base jetable.
+- **Procédure de restauration** écrite et répétée sur l'environnement de recette : restauration, `restored_at` sur les
+  miroirs, republication par les appareils (`SERVICE_RESTORED`), réconciliation des objets inconnus.
+- **Tests** : restauration d'une sauvegarde de recette, deux appareils simulés qui republient leurs dernières
+  modifications ; rotation simulée sur 400 jours (bons fichiers gardés).

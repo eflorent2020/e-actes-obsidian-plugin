@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.7 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.8 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -136,7 +136,7 @@ précédent), jamais le contenu chiffré.
 | Création seulement | Garantie par l'API : `objects:prepare` ne délivre une URL que pour un objet **absent**, un seul envoi en cours par objet (un objet `PENDING` pour un autre appareil n'en reçoit pas) ; en plus, `If-None-Match: *` sur `PutObject` / `CompleteMultipartUpload` si l'hébergeur le prend en charge |
 | Vérification | L'URL présignée impose la somme de contrôle annoncée (`x-amz-checksum-sha256`) : le stockage refuse un contenu différent ; après l'envoi, `HeadObject` par l'API : taille (et somme de contrôle) comparées à l'annonce. Hébergeur sans sommes de contrôle : taille seulement ; un contenu altéré serait de toute façon refusé au déchiffrement (tag AES-GCM) |
 | Lecture | URL présignée `GET`, de courte durée, émise pour un objet du compte de l'appelant |
-| Effacement | Par la seule tâche d'effacement de l'API (identifiants séparés), après le délai de grâce (section 7.6) ; suppression du compte ou du miroir, ou miroir remplacé : tout le préfixe, programmé puis effacé par cette tâche |
+| Effacement | Par la seule tâche d'effacement de l'API (identifiants séparés), après le délai de grâce (section 7.6) ; miroir supprimé ou remplacé : tout le préfixe, programmé puis effacé par cette tâche ; **compte supprimé : effacement immédiat** (section 10) |
 | Hygiène | Règle de cycle de vie : abandon des uploads multipart inachevés après 1 jour |
 | Accès | Identifiants S3 du seul backend, limités à ce bucket, dans les secrets de l'hébergement : ceux de l'API qui répond aux appareils **sans droit d'effacement** (lecture, écriture, signature d'URL) ; ceux de la tâche d'effacement (section 10) séparés |
 | Copie de secours | Réplication ou sauvegarde du bucket chez l'hébergeur (autre région ou autre compte), décidée en exploitation : seul recours si le serveur est compromis |
@@ -254,6 +254,8 @@ CREATE TABLE backup_vault (
     head_n          bigint      NOT NULL DEFAULT 0,      -- numéro du dernier commit
     head_token      bytea,                               -- jeton de la chaîne au dernier commit
     rotation_required boolean   NOT NULL DEFAULT false,  -- appareil révoqué : rotation d'époque à faire
+    format_version  smallint    NOT NULL DEFAULT 1,      -- plus haute version de format écrite dans ce miroir (section 5.1)
+    restored_at     timestamptz,                         -- restauration de la base qui a reculé ce miroir (section 10.2)
     reencrypt_before timestamptz,                         -- fin du rechiffrement progressif de l'époque précédente
     created_at      timestamptz NOT NULL DEFAULT now(),
     replaced_at     timestamptz,                         -- dernier remplacement du miroir
@@ -367,8 +369,8 @@ CREATE TABLE backup_commit (
   vidé (section 7.5). Les dossiers vides utiles au plugin (structure du coffre, sous-dossiers d'une affaire) sont
   recréés par le plugin lui-même au besoin.
 - Les marques de suppression (`deleted`) sont gardées 180 jours (section 7.5), puis purgées.
-- Supprimer le compte ou remplacer le miroir efface aussi les objets S3 du préfixe (tâche de l'API), pas seulement
-  les lignes.
+- Supprimer le compte efface **immédiatement** ses lignes et les objets S3 de son préfixe (section 10) ; remplacer le
+  miroir efface aussi les objets S3 de l'ancien préfixe (tâche de l'API), pas seulement les lignes.
 
 ## 5. API (`https://api.e-actes.app/backup/v1`)
 
@@ -378,17 +380,18 @@ ressource** : elle vérifie ses propres jetons comme le font ocr et mcp (audienc
 `eactes-desktop`, rôles, preuve DPoP avec `htu` = l'URL réellement appelée sous `/backup/v1`), avec ses propres clés
 de signature, sans passer par le JWKS ; une ressource distincte de `https://api.e-actes.app` tout court, pour qu'un
 jeton de sauvegarde ne vaille pour rien d'autre dans l'API, et inversement. Le compte est celui du jeton : aucun identifiant de compte ni de
-miroir dans les chemins. Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
+miroir dans les chemins. Chaque requête porte aussi `X-Eactes-Client: obsidian-plugin/<version>; formats=<min>-<max>`
+(section 5.1). Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
 miroir est refusé (`409 VAULT_MISMATCH`), une époque dépassée aussi (`409 EPOCH_CHANGED` : l'appareil recharge le
 trousseau). Chaque requête vérifie aussi que le **grant de l'appareil n'est pas révoqué** (lecture de
 `oauth_grant` dans la même transaction) : la révocation prend effet à la requête suivante, sans attendre l'expiration
 du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, comme le reste de l'API (`NO_VAULT`,
-`VAULT_MISMATCH`, `EPOCH_CHANGED`, `ROTATION_REQUIRED`, `DEVICE_REVOKED`, `HEAD_MOVED`, `QUOTA_EXCEEDED`,
+`VAULT_MISMATCH`, `EPOCH_CHANGED`, `ROTATION_REQUIRED`, `DEVICE_REVOKED`, `CLIENT_TOO_OLD`, `FORMAT_UNSUPPORTED`, `HEAD_MOVED`, `QUOTA_EXCEEDED`,
 `REVISION_CONFLICT`, `OBJECT_NOT_AVAILABLE`, `FILE_TOO_LARGE`, `CONFIRMATION_REQUIRED`).
 
 | Méthode et chemin | Rôle |
 |---|---|
-| `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage ; `404 NO_VAULT` s'il n'existe pas |
+| `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage, `formatVersion`, versions du plugin (`minClientVersion`, `nextMinClientVersion` et sa date, `recommendedClientVersion`), `restoredAt` ; `404 NO_VAULT` s'il n'existe pas |
 | `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
 | `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
 | `PUT /keyring/{e}` | Nouvelle époque (rotation) : en-tête, tag, enveloppes de secours et d'appareils, clé précédente ; seulement `e = époque courante + 1` |
@@ -415,6 +418,52 @@ objet que plus aucun fichier ne référence passe `ORPHAN` (ou `QUARANTINED` si 
 révocation d'un appareil met `rotation_required` : tant que la rotation n'est pas faite, les écritures
 (`objects:prepare`, `files:commit`) sont refusées (`409 ROTATION_REQUIRED`) ; le premier appareil autorisé en ligne
 fait la rotation (`PUT /keyring/{e+1}`), puis reprend ses envois (section 7.7).
+
+### 5.1 Versions qui coexistent
+
+Les appareils d'un même compte ne sont pas mis à jour en même temps : Obsidian ne met pas les plugins à jour tout seul,
+et un portable peut rester des semaines sans être ouvert. Deux versions sont distinguées :
+
+- **la version du plugin** (`0.4.2`), déclarée à chaque requête dans `X-Eactes-Client` ;
+- **la version de format** : un entier qui couvre tout ce qu'un autre appareil doit savoir lire (en-tête des objets et
+  suite cryptographique, profil CBOR des métadonnées, maillon de la chaîne, trousseau, sens des champs de l'API ;
+  `BACKUP-CRYPTO.md`). Chaque plugin déclare l'intervalle de formats qu'il sait lire et écrire (`formats=1-2`).
+
+**Version minimale imposée par le serveur.**
+
+- Réglage de l'API : `EACTES_BACKUP_MIN_CLIENT_VERSION` (et, pour l'annoncer à l'avance,
+  `EACTES_BACKUP_NEXT_MIN_CLIENT_VERSION` avec sa date d'effet).
+- Une requête d'un plugin plus ancien, ou sans `X-Eactes-Client`, est refusée **sur toutes les routes de
+  sauvegarde, lectures comprises** : `426 Upgrade Required`, code `CLIENT_TOO_OLD`, avec la version minimale. Les
+  lectures aussi, parce qu'un plugin trop ancien pourrait mal interpréter ce qu'il reçoit et l'appliquer au coffre.
+- Le plugin arrête alors la synchronisation **sans rien perdre** : les modifications locales restent en attente
+  (`dirty`) et partiront après la mise à jour. Message `CLIENT_TOO_OLD` (section 7.9) avec un bouton qui ouvre la page
+  des plugins communautaires d'Obsidian.
+- **Annonce** : dès qu'une nouvelle version minimale est programmée, `GET /vault` la renvoie avec sa date ; le plugin
+  affiche un bandeau « mettez à jour avant le … » et la page du compte signale les appareils concernés. Le délai
+  d'annonce est d'au moins 14 jours, sauf faille de sécurité (effet immédiat).
+- Les autres services (ocr, mcp) ne sont pas concernés : seul le plugin parle à la sauvegarde.
+
+**Version de format d'un miroir.**
+
+- `backup_vault.format_version` est la plus haute version de format écrite dans le miroir. Le serveur refuse
+  (`409 FORMAT_UNSUPPORTED`) toute requête d'un plugin dont le format maximal est inférieur : il ne saurait pas lire
+  ce que les autres appareils ont écrit.
+- Un plugin n'écrit jamais un format que le serveur n'a pas autorisé : il écrit le plus haut format commun à son
+  intervalle et au format autorisé (`allowedFormat` dans `GET /vault`).
+- **Changer de format se fait en deux temps** :
+  1. une version K du plugin sait **lire** le format N+1, mais écrit toujours N ;
+  2. une fois K installée partout (version minimale relevée à K, après annonce), le serveur autorise N+1 ; les
+     plugins l'écrivent alors, et `format_version` passe à N+1 au premier commit qui l'utilise.
+
+  Aucun appareil n'est ainsi jamais mis devant un format qu'il ne sait pas lire.
+- Les entrées anciennes ne sont pas réécrites : un plugin sait lire tous les formats de son intervalle, et le
+  rechiffrement d'une rotation (section 7.7) les réécrit au format courant au passage.
+- Une version du plugin ne retire la lecture d'un ancien format que lorsque plus aucun miroir ne contient d'entrée à
+  ce format (mesuré côté serveur par les versions de format de chaque objet).
+
+**Ce qui n'est pas versionné ainsi** : la disposition des clés S3 (`v1/`, section 2.1), interne au serveur, et le chemin
+de l'API (`/backup/v1`), qui ne changerait que pour une refonte complète.
 
 Routes de la session du site (cookie), pour la page « Mon compte » (section 6.1) : `GET /api/account/backup`,
 `POST /api/account/backup/confirmations/{id}` (confirmer un remplacement, une suppression ou une quarantaine),
@@ -495,6 +544,13 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
 Données ajoutées pour cette page :
 
 ```sql
+-- Préfixes S3 à effacer en entier (compte supprimé, miroir remplacé) ; sans lien avec le compte, qui n'existe plus.
+CREATE TABLE backup_purge (
+    storage_prefix  text        PRIMARY KEY,
+    requested_at    timestamptz NOT NULL DEFAULT now(),
+    attempts        integer     NOT NULL DEFAULT 0
+);
+
 -- Activité de sauvegarde de chaque appareil (grant OAuth).
 CREATE TABLE backup_device (
     user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
@@ -725,7 +781,10 @@ alors, pour chaque champ, l'état distant, son état local et l'état de base (d
 - **Retour en arrière du miroir** (restauration de la base, serveur malveillant) : un appareil qui voit la tête
   reculer, ou un jeton différent pour un commit déjà vérifié, s'arrête **sans rien appliquer**, alerte, et signale
   l'événement (`ROLLBACK_DETECTED`). Reprendre exige un choix explicite sur un appareil : republier son état (nouveau
-  commit chaîné sur sa tête vérifiée) ou accepter celui du serveur. Limite assumée : un appareil sans état (nouveau,
+  commit chaîné sur sa tête vérifiée) ou accepter celui du serveur. Après une restauration de la base annoncée par le
+  service (`restoredAt`, section 10.2), « republier » est proposé comme action recommandée (message
+  `SERVICE_RESTORED`) : c'est sans risque même si l'annonce était fausse, puisque l'appareil ne publie que son propre
+  état vérifié. Limite assumée : un appareil sans état (nouveau,
   ou index local perdu) ne peut pas détecter un miroir tronqué ; l'empreinte de la tête, affichée sur le site et dans
   chaque plugin, permet de comparer.
 - Les fichiers supprimés localement par une synchronisation vont dans la corbeille d'Obsidian.
@@ -866,6 +925,9 @@ endroit. Textes courts, sans jargon ; jamais de chemin de fichier dans un messag
 | `VAULT_MISMATCH` | Miroir remplacé ailleurs | « La sauvegarde a été remplacée depuis un autre appareil » | Rejoindre / remplacer / ne pas synchroniser | fenêtre |
 | `VAULT_COPY` | Dossier de coffre copié détecté | « Ce coffre est une copie » | Choisir (section 7.2) | fenêtre |
 | `RESTORE_PROGRESS`, `RESTORE_NO_SPACE`, `RESTORE_DONE` | Reconstitution d'un poste neuf | Avancement / « Espace disque insuffisant » / compte rendu | — / libérer de la place | fenêtre, barre d'état |
+| `CLIENT_TOO_OLD`, `UPDATE_SOON` | Plugin sous la version minimale, ou bientôt | « Mettez à jour le plugin pour reprendre la sauvegarde » / « … avant le … » ; rien n'est perdu | Ouvrir les plugins communautaires | fenêtre, bandeau ; site (appareils concernés) |
+| `FORMAT_UNSUPPORTED` | Un autre appareil écrit un format plus récent | « Une version plus récente du plugin est nécessaire sur cet appareil » | Mettre à jour | fenêtre |
+| `SERVICE_RESTORED` | Base du service restaurée (section 10.2) | « Le service a été restauré : republiez vos dernières modifications » | Republier (recommandé) | fenêtre, site, courriel |
 | `SERVER_ERROR` | Erreur répétée du service | « La sauvegarde rencontre une erreur » (code) | Copier le diagnostic (section 10.1) | barre d'état ; courriel si elle dure plus de 24 h |
 
 ## 8. Fichiers synchronisés
@@ -912,7 +974,14 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
 - **Effacement** (tâche périodique, seule à détenir des identifiants S3 avec droit d'effacement) : objets `ORPHAN`
   depuis plus de 30 jours et toujours non référencés → `DeleteObject`, `DELETED`, `stored_bytes` diminué ;
   idempotent, par lots, journalisé. Préfixe entier pour un miroir
-  remplacé ou supprimé, ou un compte supprimé.
+  remplacé ou supprimé.
+- **Compte supprimé : effacement immédiat**, sans délai de grâce ni quarantaine. Dans la même transaction que la
+  suppression du compte : lignes de la base effacées (`ON DELETE CASCADE`), grants révoqués, préfixe S3 inscrit dans
+  `backup_purge` (préfixe seul, sans lien avec le compte) ; la tâche d'effacement est déclenchée aussitôt (pas à son
+  prochain passage) et efface tout le préfixe, objets et uploads multipart en cours ; terminé en quelques minutes pour
+  un coffre de 20 Gio, réessayé jusqu'au succès, puis la ligne de `backup_purge` est effacée. Une confirmation est
+  envoyée par courriel une fois l'effacement terminé. La suppression se fait sur le site, confirmée par courriel ou
+  par une nouvelle authentification ; elle est irréversible et c'est dit avant.
 - **Purge** des marques de suppression et des commits de plus de 180 jours.
 - **Rotation** : suivi des coffres `rotation_required` et du rechiffrement (`reencrypt_before`) ; relance de
   l'appareil autorisé le plus récent si la rotation tarde.
@@ -934,7 +1003,10 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   d'`agenda.ics` et de `00 A classer/` (y compris après changement des réglages), collisions de chemin et de casse,
   rattrapage après longue absence) ; liens des notes non réécrits à la réception d'un renommage ; reprise après coupure à chaque
   étape (prepare, envoi, complete, commit) ; nouvel appareil reconstituant un coffre complet ; quota (réservations
-  concurrentes, dépassement) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
+  concurrentes, dépassement) ; versions (plugin sous la version minimale refusé sur toutes les routes, lectures
+  comprises, sans perte des modifications en attente ; annonce et bandeau ; format plus récent refusé ; passage de
+  format en deux temps avec deux appareils de versions différentes) ; restauration de la base (sauvegarde d'essai
+  restaurée, retour en arrière détecté, republication, objets inconnus effacés après réconciliation) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
   bucket de test) tourne dans l'intégration continue.
 
 ### 10.1 Diagnostic pour le support
@@ -949,6 +1021,57 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   usage, événements, tête, rotation, quarantaine), sans aucun accès au contenu ni aux métadonnées chiffrées.
 - **Journal du plugin** (`journal.log`) : le module de sauvegarde n'y écrit que des codes, des nombres et des durées,
   jamais de chemin.
+
+### 10.2 Sauvegarde de la base PostgreSQL
+
+Le journal des commits, les métadonnées chiffrées, le trousseau et la correspondance entre comptes et préfixes sont
+dans PostgreSQL, pas dans S3 : **sans la base, les objets du bucket sont des chiffrés orphelins**. La base se
+sauvegarde donc elle-même sur S3.
+
+- **Quoi** : la base entière (comptes, OAuth, sauvegarde), par `pg_dump` au format personnalisé (`-Fc`), cohérente
+  (une transaction), une fois par jour à 3 h (heure de Paris), par une tâche planifiée de l'API.
+- **Où** : un bucket dédié, **distinct** de celui des coffres et de celui d'exploitation (`eactes-db-backup-prod`,
+  `-staging`), chez le même type d'hébergeur compatible S3, dans l'Union européenne, avec ses propres identifiants
+  (`EACTES_DB_BACKUP_S3_*`) : la tâche de sauvegarde peut écrire et effacer dans ce bucket et rien d'autre ; l'API et
+  la tâche d'effacement des coffres n'y ont aucun accès. Clés : `daily/AAAA-MM-JJ.dump`, `weekly/AAAA-Wss.dump`,
+  `monthly/AAAA-MM.dump`.
+- **Chiffrement** : la sauvegarde contient des données de comptes en clair (adresses, factures) ; elle est chiffrée
+  avant l'envoi (`age`, clé publique de sauvegarde dans la configuration ; la clé privée est hors de l'hébergement,
+  conservée par l'équipe dans deux endroits distincts). Le contenu des coffres y reste chiffré de bout en bout, comme
+  dans la base.
+- **Rotation standard** (grand-père, père, fils) : **7** sauvegardes quotidiennes, **4** hebdomadaires (celle du
+  dimanche), **12** mensuelles (celle du premier du mois) ; les plus anciennes sont effacées par la même tâche, après
+  l'envoi réussi de la nouvelle. Une règle de cycle de vie du bucket efface en plus tout fichier de plus de 400 jours,
+  au cas où la tâche cesserait de le faire.
+- **Contrôles** : taille et somme de contrôle de chaque sauvegarde vérifiées après l'envoi ; alerte si aucune
+  sauvegarde du jour n'existe à 6 h ; **restauration d'essai mensuelle** automatique dans une base jetable (comptage des
+  tables, intégrité des chaînes de commits d'un échantillon de miroirs).
+- **Perte maximale** : 24 heures d'état du service. Les fichiers eux-mêmes ne sont pas perdus : ils sont sur les
+  appareils (section 7.6).
+
+**Restaurer** (procédure écrite, phase 8 du plan) :
+
+1. Restaurer la sauvegarde la plus récente ; marquer chaque miroir `restored_at = now()`.
+2. Les appareils voient la tête reculer : retour en arrière détecté, synchronisation arrêtée sans rien appliquer ;
+   `restoredAt` leur fait proposer « republier » (section 7.6). Les modifications des dernières 24 heures, présentes
+   sur les appareils, repartent ainsi vers le miroir.
+3. Les objets envoyés après la sauvegarde sont dans le bucket mais inconnus de la base : la réconciliation (inventaire
+   S3, section 6) les efface après 7 jours (le temps des republications, qui envoient de nouveaux objets).
+4. Les objets référencés par la base restaurée existent toujours dans le bucket : l'effacement n'agit que sur des
+   objets orphelins depuis plus de 30 jours, plus longtemps que l'âge de la sauvegarde quotidienne. Restaurer une
+   sauvegarde **plus ancienne que 30 jours** (hebdomadaire ou mensuelle) exige d'abord la réconciliation : les entrées
+   dont l'objet a disparu sont signalées, et ce sont les appareils qui les republient.
+
+**Effacement d'un compte et sauvegardes** : les données d'un compte supprimé sont effacées **immédiatement** de la base
+et du bucket des coffres (section 10). Dans les sauvegardes de la base déjà faites :
+
+- le **contenu du coffre** n'y est pas (il est dans le bucket, déjà effacé) ; les métadonnées et le trousseau qui y
+  restent sont chiffrés de bout en bout et ne désignent plus aucun objet : ils sont inutilisables ;
+- le compte n'est **jamais restauré** : une restauration réapplique les suppressions postérieures à la sauvegarde
+  (journal des comptes supprimés, réduit à un identifiant aléatoire, conservé hors de la base, dans le bucket des
+  sauvegardes) avant toute remise en service ;
+- les données du compte disparaissent des sauvegardes au fil de la rotation (au plus 12 mois) ; c'est dit dans la
+  politique de confidentialité.
 
 ## 11. Hors périmètre et décisions
 
@@ -994,5 +1117,6 @@ Reste à décider :
    plugin.
 5. **Conflits et garde-fous** : fusion champ par champ, règles de chemin, chaîne des commits et détection d'un
    retour en arrière, quarantaine, confirmations sur le site, rotation après révocation.
-6. **Exploitation** : effacement, réconciliation, métriques, diagnostic pour le support, catalogue des messages.
+6. **Exploitation** : effacement, réconciliation, métriques, diagnostic pour le support, catalogue des messages,
+   sauvegarde quotidienne de la base et restauration d'essai, version minimale du plugin.
 7. **Espace du compte** : page « Mon compte » du site (section 6.1), alertes par courriel.
