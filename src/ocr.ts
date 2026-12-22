@@ -1,4 +1,5 @@
-import { ButtonComponent, Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath, requestUrl } from "obsidian";
+import { ButtonComponent, Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath } from "obsidian";
+import { AuthError } from "./auth/session";
 import type EActesPlugin from "./main";
 import { pieceMainFile } from "./mail";
 import { isMailFile, mailToMarkdown, readMailFile } from "./mail-text";
@@ -9,14 +10,13 @@ import { PIECES_DIR, PIECE_NOTE, toDatetime } from "./schema";
 /**
  * Reconnaissance optique de caractères d'une pièce (clic droit → « Reconnaissance optique de caractères … ») :
  * un fichier de la pièce (par défaut son `fichier_principal`) est envoyé à l'API ocr.e-actes.app
- * (POST /v1/convert, clé d'API des réglages en `Authorization: Bearer`) ; le Markdown renvoyé REMPLACE le corps
+ * (POST /v1/convert, jeton DPoP du compte e-actes.app : src/auth/, PLAN-auth.md T6) ; le Markdown renvoyé REMPLACE le corps
  * de `_Piece.md` (les propriétés sont conservées). Envoi sur action explicite de l'utilisateur seulement (secret
  * professionnel : le document quitte le poste).
- * Courriel (.eml, .reml, .msg, RFC 822 sans extension) : converti SUR LE POSTE (src/mail-text.ts), sans clé d'API ni
+ * Courriel (.eml, .reml, .msg, RFC 822 sans extension) : converti SUR LE POSTE (src/mail-text.ts), sans compte ni
  * envoi ; en-têtes, message et liste des pièces jointes écrits dans la note.
  */
 
-export const OCR_API = "https://ocr.e-actes.app";
 /** Limites annoncées par GET /v1/capabilities (taille d'envoi ; le nombre de pages est contrôlé par le serveur). */
 export const OCR_MAX_MB = 25;
 const OCR_EXTENSIONS = ["pdf", "doc", "docx", "png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp"];
@@ -48,11 +48,8 @@ export function replaceBody(content: string, markdown: string): string {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  API_KEY_MISSING: "clé d'API absente (réglages du plugin, section OCR)",
-  API_KEY_INVALID: "clé d'API invalide (réglages du plugin, section OCR)",
-  API_KEY_EXPIRED: "clé d'API expirée",
-  API_KEY_REVOKED: "clé d'API révoquée",
-  USER_INACTIVE: "compte OCR désactivé",
+  INVALID_TOKEN: "accès refusé par le service : vérifier la date et l'heure de l'ordinateur, ou se reconnecter (réglages, section « Compte e-actes.app »)",
+  INSUFFICIENT_SCOPE: "le compte e-actes.app n'a pas accès à l'OCR (abonnement)",
   USAGE_LIMIT_EXCEEDED: "quota mensuel de crédits épuisé",
   RATE_LIMIT_EXCEEDED: "trop de demandes : réessayer dans un instant",
   UNSUPPORTED_FORMAT: "format de fichier non pris en charge (PDF, Word ou image)",
@@ -83,26 +80,22 @@ interface ConvertResult {
  * `language` : langue du document (par défaut, celle des réglages).
  */
 export async function convertToMarkdown(plugin: EActesPlugin, file: TFile, language = plugin.settings.ocrLanguage): Promise<ConvertResult> {
-  const key = plugin.settings.ocrApiKey.trim();
-  if (!key) throw new Error(ERROR_MESSAGES.API_KEY_MISSING);
   if (file.stat.size > OCR_MAX_MB * 1024 * 1024) throw new Error(ERROR_MESSAGES.FILE_TOO_LARGE);
   const data = await plugin.app.vault.readBinary(file);
   let res;
   try {
-    res = await requestUrl({
-      url: `${OCR_API}/v1/convert`,
+    res = await plugin.account.fetch("ocr", "/v1/convert", {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}` },
-      contentType: "application/json",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ file: { content: arrayBufferToBase64(data), filename: file.name }, options: { language: ocrLanguageOf(language) } }),
-      throw: false,
     });
   } catch (e) {
+    if (e instanceof AuthError) throw e;
     throw new Error(`service injoignable (${e instanceof Error ? e.message : String(e)})`);
   }
   let json: unknown = null;
   try {
-    json = res.json;
+    json = JSON.parse(res.text);
   } catch {
     /* réponse non JSON */
   }
@@ -184,11 +177,11 @@ export function autoOcrFile<T extends { path: string; name: string }>(files: T[]
 }
 
 /**
- * Fichiers de la pièce traitables : courriels (conversion locale) et, si une clé d'API est renseignée, formats du
- * service d'OCR. `local` : chemins des courriels.
+ * Fichiers de la pièce traitables : courriels (conversion locale) et, si l'appareil est connecté au compte
+ * e-actes.app, formats du service d'OCR. `local` : chemins des courriels.
  */
 export async function pieceOcrFiles(plugin: EActesPlugin, note: TFile): Promise<{ files: TFile[]; local: Set<string> }> {
-  const withApi = !!plugin.settings.ocrApiKey.trim();
+  const withApi = await plugin.account.isSignedIn();
   const files: TFile[] = [];
   const local = new Set<string>();
   for (const f of pieceFileChoices(plugin.app, note)) {
@@ -202,8 +195,8 @@ export async function pieceOcrFiles(plugin: EActesPlugin, note: TFile): Promise<
 
 /**
  * OCR automatique de chaque nouvelle pièce (`_Piece.md` créée dans « 10 Dossiers », par le plugin, à la main ou par
- * l'assistant) : courriel converti localement, toujours ; autres fichiers envoyés au service quand une clé d'API est
- * renseignée. Écouteur posé après le chargement du coffre (sinon chaque note
+ * l'assistant) : courriel converti localement, toujours ; autres fichiers envoyés au service si l'appareil est connecté
+ * au compte e-actes.app et que l'OCR automatique est activé (réglage `ocrAuto`). Écouteur posé après le chargement du coffre (sinon chaque note
  * existante serait vue comme créée) ; une pièce à la fois (classement de plusieurs pièces jointes).
  */
 export function registerAutoOcr(plugin: EActesPlugin): void {
@@ -238,8 +231,9 @@ async function autoOcr(plugin: EActesPlugin, path: string): Promise<void> {
   const fm = await frontmatterOf(plugin, note);
   if (fm?.type !== "piece" || isDigitized(fm)) return;
   const { files, local } = await pieceOcrFiles(plugin, note);
-  const file = autoOcrFile(files, pieceMainFile(plugin.app, note.path)?.path ?? null, () => true);
-  if (!file) return; // pièce sans courriel ni (clé d'API renseignée) fichier PDF / Word / image : rien à reconnaître
+  const auto = plugin.settings.ocrAuto ? files : files.filter((f) => local.has(f.path));
+  const file = autoOcrFile(auto, pieceMainFile(plugin.app, note.path)?.path ?? null, () => true);
+  if (!file) return; // pièce sans courriel ni (connecté, OCR automatique) fichier PDF / Word / image : rien à reconnaître
   const wait = new Notice(`${local.has(file.path) ? "Conversion du courriel" : "OCR"} de la nouvelle pièce « ${note.parent?.name ?? ""} » en cours…`, 0);
   try {
     await ocrPiece(plugin, note, file, true);
@@ -266,13 +260,13 @@ export class OcrModal extends Modal {
     this.titleEl.setText(`Reconnaissance optique de caractères — ${this.note.parent?.name ?? ""}`);
     const el = this.contentEl;
     const { files, local } = await pieceOcrFiles(this.plugin, this.note);
-    const withApi = !!this.plugin.settings.ocrApiKey.trim();
+    const withApi = await this.plugin.account.isSignedIn();
     if (!files.length) {
       el.createDiv({
         cls: "lcm-muted",
         text: withApi
           ? "Aucun fichier PDF, Word (.doc, .docx), image ou courriel (.eml, .reml, .msg) dans cette pièce."
-          : "Aucun courriel (.eml, .reml, .msg) dans cette pièce. Pour un PDF, un document Word ou une image, renseigner la clé d'API dans les réglages du plugin, section « OCR ».",
+          : "Aucun courriel (.eml, .reml, .msg) dans cette pièce. Pour un PDF, un document Word ou une image, se connecter au compte e-actes.app (réglages, section « Compte e-actes.app »).",
       });
       return;
     }
@@ -392,13 +386,13 @@ async function digitizeItems(plugin: EActesPlugin, caseFolder: string): Promise<
 export async function digitizeAllPieces(plugin: EActesPlugin, caseFolder: string): Promise<void> {
   const items = await digitizeItems(plugin, caseFolder);
   if (!items.length) return void new Notice(`« ${caseFolder} » : aucune pièce.`);
-  new DigitizeAllModal(plugin, caseFolder, items).open();
+  new DigitizeAllModal(plugin, caseFolder, items, await plugin.account.isSignedIn()).open();
 }
 
 class DigitizeAllModal extends Modal {
   private overwrite = false;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string, private items: DigitizeItem[]) {
+  constructor(private plugin: EActesPlugin, private caseFolder: string, private items: DigitizeItem[], private signedIn: boolean) {
     super(plugin.app);
   }
 
@@ -411,7 +405,7 @@ class DigitizeAllModal extends Modal {
     if (count("deja-numerisee")) ul.createEl("li", { text: `${count("deja-numerisee")} déjà numérisée(s) (« numerise_a » renseignée) : ignorée(s).` });
     if (count("sans-fichier"))
       ul.createEl("li", {
-        text: `${count("sans-fichier")} sans fichier à reconnaître${this.plugin.settings.ocrApiKey.trim() ? "" : " (sans clé d'API, seuls les courriels sont convertis : réglages, section « OCR »)"} : ignorée(s).`,
+        text: `${count("sans-fichier")} sans fichier à reconnaître${this.signedIn ? "" : " (non connecté au compte e-actes.app, seuls les courriels sont convertis : réglages, section « Compte e-actes.app »)"} : ignorée(s).`,
       });
     if (count("texte-present"))
       new Setting(el)
@@ -474,7 +468,7 @@ async function runDigitize(plugin: EActesPlugin, caseFolder: string, todo: Digit
       const msg = e instanceof Error ? e.message : String(e);
       failed.push(`${it.note.parent?.name ?? it.note.path} : ${msg}`);
       await plugin.log("error", "ocr", `numérisation ${it.file.path} : ${msg}`, e);
-      if (/quota|clé d'API|compte OCR/.test(msg)) break; // inutile de continuer
+      if (e instanceof AuthError || /quota|abonnement/.test(msg)) break; // compte, accès ou quota : inutile de continuer
     }
   }
   notice.hide();

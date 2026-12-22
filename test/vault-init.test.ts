@@ -4,6 +4,8 @@ import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } fr
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { LEGACY_MCP_SERVER, MCP_SERVER, assistantMcpEntry, mergeMcpConfig } from "../src/vault-init/mcp-config";
+import { LOCAL, PRODUCTION } from "../src/auth/config";
 
 test("structure attendue : dossiers système, tableaux de bord, archives", () => {
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
@@ -36,7 +38,8 @@ test("modèles : dossiers renommés dans les réglages repris dans les tableaux 
 test("modèles : valeurs de statut reprises du vocabulaire (src/vocabulaire.ts)", () => {
   assert.equal(renderTemplate('statut == "{{STATUT_ECHEANCE.A_FAIRE}}"', DEFAULT_SETTINGS), 'statut == "à faire"');
   assert.equal(renderTemplate("{{STATUT_ECHEANCE.INCONNU}}", DEFAULT_SETTINGS), "{{STATUT_ECHEANCE.INCONNU}}");
-  for (const i of vaultSpec({ ...DEFAULT_SETTINGS })) if (i.content) assert.ok(!i.content.includes("{{"), i.path);
+  // sauf le modèle de facture, dont les variables {{…}} sont remplies à l'émission (src/facturation-modele.ts)
+  for (const i of vaultSpec({ ...DEFAULT_SETTINGS })) if (i.content && i.path !== DEFAULT_SETTINGS.invoiceModel && !i.path.startsWith(DEFAULT_SETTINGS.modelesFolder + "/")) assert.ok(!i.content.includes("{{"), i.path);
 });
 
 test("catalogue des délais : notes de départ seulement dans un dossier neuf, lisibles par le plugin", () => {
@@ -44,7 +47,11 @@ test("catalogue des délais : notes de départ seulement dans un dossier neuf, l
   const seeds = spec.filter((i) => i.seedOf === "60 Documentation/Délais");
   assert.equal(seeds.length, parseDelais(delaisMd).length);
   assert.ok(seeds.every((i) => i.path.startsWith("60 Documentation/Délais/")));
-  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf)); // dossier avant son contenu
+  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Délais") < spec.findIndex((i) => i.seedOf === "60 Documentation/Délais")); // dossier avant son contenu
+  // actions de départ : dans le dossier des actions, après lui
+  const actions = spec.filter((i) => i.seedOf === "60 Documentation/Actions");
+  assert.equal(actions.length, 32);
+  assert.ok(spec.findIndex((i) => i.path === "60 Documentation/Actions") < spec.findIndex((i) => i.seedOf === "60 Documentation/Actions"));
   // relu comme le fait le plugin (frontmatter → DelaiType)
   const appel = delaiSeeds().find((d) => d.name === "appel")!;
   const fm = Object.fromEntries(
@@ -80,4 +87,62 @@ test("configToApply : au démarrage une seule fois par coffre ; la commande réi
   assert.deepEqual(configToApply(off, ["showUnsupportedFiles"], true).map((c) => c.key), ["showUnsupportedFiles"], "commande");
   assert.deepEqual(configToApply(() => true, [], true), [], "déjà activé");
   assert.deepEqual(configToApply(() => undefined, [], false).map((c) => c.key), ["showUnsupportedFiles"], "clé absente d'app.json");
+});
+
+test("mergeMcpConfig : serveur posé ou retiré, autres serveurs et clés conservés, fichier invalide jamais écrasé", () => {
+  const entry = { type: "http", url: "https://mcp.e-actes.app/mcp" };
+  const created = mergeMcpConfig(null, "e-actes", entry)!;
+  assert.deepEqual(JSON.parse(created), { mcpServers: { "e-actes": entry } });
+  assert.equal(mergeMcpConfig(created, "e-actes", entry), null, "inchangé");
+  const old = JSON.stringify({ autre: 1, mcpServers: { [LEGACY_MCP_SERVER]: { type: "http", url: "http://127.0.0.1:31780/mcp" }, x: { command: "x" } } });
+  assert.deepEqual(JSON.parse(mergeMcpConfig(old, LEGACY_MCP_SERVER, null)!), { autre: 1, mcpServers: { x: { command: "x" } } });
+  assert.equal(mergeMcpConfig(JSON.stringify({ mcpServers: { x: {} } }), LEGACY_MCP_SERVER, null), null, "rien à retirer");
+  assert.equal(mergeMcpConfig(null, LEGACY_MCP_SERVER, null), null, "pas de fichier : rien créé");
+  assert.throws(() => mergeMcpConfig("{pas du json", "e-actes", entry));
+  assert.throws(() => mergeMcpConfig("[]", "e-actes", entry), /pas un objet/);
+});
+
+test("assistantMcpEntry : serveur « e-actes » sans secret, client eactes-assistant ; métadonnées https seulement", () => {
+  assert.deepEqual(assistantMcpEntry(PRODUCTION), {
+    type: "http",
+    url: "https://mcp.e-actes.app/mcp",
+    oauth: { clientId: "eactes-assistant", scopes: "mcp:tools", authServerMetadataUrl: "https://api.e-actes.app/.well-known/oauth-authorization-server" },
+  });
+  assert.deepEqual(assistantMcpEntry(LOCAL), { type: "http", url: "http://localhost:8090/mcp", oauth: { clientId: "eactes-assistant", scopes: "mcp:tools" } });
+  const merged = JSON.parse(mergeMcpConfig(JSON.stringify({ mcpServers: { [LEGACY_MCP_SERVER]: {}, autre: { command: "x" } } }), MCP_SERVER, assistantMcpEntry(PRODUCTION))!);
+  assert.deepEqual(Object.keys(merged.mcpServers), [LEGACY_MCP_SERVER, "autre", "e-actes"], "ajouté sans toucher aux autres");
+  assert.equal(JSON.stringify(merged).includes("Authorization"), false, "aucun en-tête ni secret");
+});
+
+test("modèles de départ : signature, facture et présentation standard (Word, anonyme)", async () => {
+  const spec = vaultSpec({ ...DEFAULT_SETTINGS });
+  const sig = spec.find((i) => i.path === "60 Documentation/Modèles/Courriels/Signature.md");
+  const fac = spec.find((i) => i.path === "60 Documentation/Modèles/Factures/Facture.md");
+  const std = spec.find((i) => i.path === "60 Documentation/Modèles/Présentations/Standard.docx");
+  assert.ok(sig?.content && fac?.content);
+  assert.ok(std?.binary && std.binary.length > 1000);
+  // contenu de départ : seulement avec un dossier Présentations neuf, créé avant lui
+  assert.equal(std.seedOf, "60 Documentation/Modèles/Présentations");
+  const paths = spec.map((i) => i.path);
+  assert.ok(paths.indexOf(std.seedOf) < paths.indexOf(std.path));
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(std.binary);
+  assert.ok(zip.file("word/document.xml") && zip.file("word/styles.xml"));
+  let text = "";
+  for (const f of Object.values(zip.files)) if (!f.dir && /\.(xml|rels)$/.test(f.name)) text += await f.async("string");
+  assert.ok(text.includes("[Nom du cabinet]"));
+  assert.doesNotMatch(text, /rostaing|tayard|garibaldi|irt-avocat|529 672/i);
+});
+
+test("modèle d'acte de départ : assignation en divorce, variables intactes, sans nom d'avocat", () => {
+  const spec = vaultSpec({ ...DEFAULT_SETTINGS });
+  const it = spec.find((i) => i.path === "60 Documentation/Modèles/Actes/ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md");
+  assert.ok(it?.content);
+  assert.equal(it.seedOf, "60 Documentation/Modèles/Actes");
+  const paths = spec.map((i) => i.path);
+  assert.ok(paths.indexOf(it.seedOf) < paths.indexOf(it.path));
+  assert.match(it.content, /^---\ntype: documentation\n/);
+  assert.ok(it.content.includes("{{prenom}} {{nom}}") && it.content.includes("{{adverse_nom}}"), "variables des modèles d'actes conservées");
+  assert.ok(it.content.includes("Maître [Prénom NOM]"));
+  assert.doesNotMatch(it.content, /rostaing|tayard/i);
 });

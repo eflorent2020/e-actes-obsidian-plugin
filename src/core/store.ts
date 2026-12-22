@@ -10,17 +10,22 @@ export interface PluginState {
   diagnosticSignature: string;
   /** Dernier modèle Word utilisé à l'export (proposé en premier ; src/export/). */
   lastExportTemplate: string;
+  /** Dernier modèle Word utilisé pour une facture (src/facturation-emission.ts). */
+  lastInvoiceTemplate: string;
   /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
   mailFoldersSignature: string;
-  /** Jeton d'accès au serveur MCP du plugin (aléatoire, créé au premier démarrage ; recopié dans .mcp.json ; src/mcp/). */
-  mcpToken: string;
+  /**
+   * Identifiant d'appareil du compte e-actes.app pour ce coffre (aléatoire, créé à la première connexion) : nomme la
+   * clé DPoP (IndexedDB) et le jeton de rafraîchissement (secrets d'Obsidian) de ce coffre (src/auth/storage.ts).
+   */
+  authDeviceId: string;
   /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
   claudeRules: string[];
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [] };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -44,12 +49,39 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   return {
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
+    lastInvoiceTemplate: str(st.lastInvoiceTemplate),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
-    // rangé dans les réglages par la première version du serveur MCP : repris pour garder .mcp.json inchangé
-    mcpToken: str(pick("mcpToken")),
+    authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
     claudeRules: Array.isArray(st.claudeRules) ? st.claudeRules.filter((x): x is string => typeof x === "string") : [],
   };
+}
+
+/**
+ * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair), ancien serveur
+ * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), sauvegarde git (retirée).
+ */
+export const OBSOLETE_KEYS = [
+  "pisteClientId",
+  "pisteClientSecret",
+  "mcpEnabled",
+  "mcpPort",
+  "mcpToken",
+  "ocrApiKey",
+  // sauvegarde git du coffre (retirée) : backupToken était un secret enregistré en clair
+  "backupEnabled",
+  "backupRemote",
+  "backupUser",
+  "backupToken",
+  "backupBranch",
+  "backupAuthorName",
+  "backupAuthorEmail",
+];
+
+/** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
+export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolean {
+  const keys = [rawSettings, rawState].flatMap((o) => (o && typeof o === "object" ? Object.keys(o) : []));
+  return keys.some((k) => OBSOLETE_KEYS.includes(k));
 }
 
 /** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « e-actes.app »). */
@@ -78,6 +110,11 @@ export class Store {
     this.notified = raw.notified ?? {};
     this.state = loadState(raw.state, raw.settings);
     migrateSettings(this.settings);
+    // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
+    if (hasObsoleteKeys(raw.settings, raw.state)) {
+      await this.save();
+      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
+    }
   }
 
   /** Enregistre réglages (clés connues, sans les emplacements du coffre), rappels déjà affichés et état. */

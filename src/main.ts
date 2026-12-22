@@ -1,4 +1,5 @@
 import { migrateMessageIdKey } from "./import";
+import { migrateRegistre } from "./facturation-emission";
 import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
 import { Plugin, TFile, normalizePath } from "obsidian";
 import { LcmSettings, LcmSettingTab } from "./settings";
@@ -18,10 +19,11 @@ import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { DroitMcp } from "./mcp";
-import { registerJurisprudence } from "./jurisprudence";
-import { Backup } from "./backup";
+import { removeLegacyMcp } from "./vault-init/mcp-config";
+import { ClaudianMcp } from "./claudian-mcp";
+import { Account } from "./auth";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
+import { record, timed, watchLongTasks } from "./core/perf";
 
 /**
  * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -45,20 +47,24 @@ export default class EActesPlugin extends Plugin {
   claudian = new Claudian(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
-  /** Sauvegarde git du coffre : commit à l'ouverture et à la fermeture, push si dépôt distant (src/backup/). */
-  backup = new Backup(this);
-  /** Serveur MCP Légifrance / Judilibre pour Claudian, dans Obsidian (src/mcp/). */
-  droitMcp = new DroitMcp(this);
+  /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
+  account = new Account(this);
+  /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
+  claudianMcp = new ClaudianMcp(this);
 
   async onload(): Promise<void> {
+    // étapes du démarrage chronométrées (« démarrage · … » dans la commande « Mesures de performance »)
+    const t0 = performance.now();
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
     setAppLocale(detectObsidianLocale());
     this.journal = new Journal(this.app.vault.adapter, this.manifest.dir ?? "");
     this.store = new Store(this, this.journal);
-    await this.store.load();
+    await timed("démarrage · lecture des réglages", () => this.store.load());
     this.settings = this.store.settings;
     this.state = this.store.state;
 
+    // tâches longues du fil principal (gel de l'interface), pour la commande « Mesures de performance »
+    this.register(watchLongTasks());
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());
     this.sync.register();
@@ -66,19 +72,23 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
-    this.droitMcp.register();
-    registerJurisprudence(this); // lien « créer la fiche » des rapports de vérification des références
-    this.backup.register(); // sauvegarde git : ouverture (après la structure du coffre) et fermeture
-    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
+    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
+    record("démarrage · onload", performance.now() - t0);
 
     this.app.workspace.onLayoutReady(async () => {
+      record("démarrage · onload → interface prête", performance.now() - t0);
+      const t1 = performance.now();
       // dossiers système manquants (src/arborescence.ts)
-      if (!this.ui.paused) await this.vaultInit.run(false);
+      if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
+      // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
+      void this.account.keepAlive();
+      // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
+      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
-      await this.dependencies.ensure();
+      await timed("démarrage · dépendances", () => this.dependencies.ensure());
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);
@@ -88,8 +98,11 @@ export default class EActesPlugin extends Plugin {
       window.setTimeout(() => void checkSent(this, false), 15000);
       // ancienne propriété des courriels importés : outlook_message_id → message_id (hors archives)
       void migrateMessageIdKey(this);
+      // registre des factures : Facturation/ (racine) → 20 Tableaux de bord/Facturation/
+      void migrateRegistre(this).catch((e) => this.log("error", "facturation", "déplacement du registre des factures impossible", e));
       // dossiers de la messagerie (A classer, Importés, A envoyer) : créés s'ils manquent, une fois par configuration
       window.setTimeout(() => void ensureMailFolders(this, "startup"), 20000);
+      record("démarrage · interface prête (total)", performance.now() - t1);
     });
   }
 

@@ -30,12 +30,21 @@ export function cleanName(s: string, max: number): string {
   return t;
 }
 
+/** Flèche du sens d'une correspondance dans le nom de son dossier : → sortant, ← entrant. */
+export const SENS_ARROW = { sortant: "→", entrant: "←" } as const;
+
+/** Adresse (ou nom) abrégée dans le nom du dossier : 12 caractères au plus, puis « … ». */
+const ADDRESS_MAX = 12;
+
 /**
- * Nom du sous-dossier (et de la note) d'un courriel : `AAAA-MM-JJ <adresse> - <objet>`, adresse de l'expéditeur
- * (du premier destinataire pour un courriel envoyé). (fonction pure, testée)
+ * Nom du dossier d'une correspondance : `AAAA-MM-JJ <→|←> <adresse abrégée> - <objet>`. Adresse : celle de
+ * l'expéditeur (entrant) ou du premier destinataire (sortant), coupée à 12 caractères suivis de « … ».
+ * Noms des correspondances créées avant ce format : inchangés. (fonction pure, testée)
  */
-export function mailFolderName(date: string, address: string, subject: string): string {
-  const base = cleanName(`${date} ${address || "expéditeur inconnu"}`, 70);
+export function mailFolderName(date: string, address: string, subject: string, outgoing: boolean): string {
+  const addr = cleanName(address, 200) || "inconnu";
+  const short = addr.length > ADDRESS_MAX ? `${addr.slice(0, ADDRESS_MAX).trimEnd()}…` : addr;
+  const base = `${date} ${outgoing ? SENS_ARROW.sortant : SENS_ARROW.entrant} ${short}`;
   const subj = cleanName(subject, 60);
   return subj ? `${base} - ${subj}` : base;
 }
@@ -245,7 +254,7 @@ async function writeMail(
   const when = (outgoing ? p.date : received) ?? p.date ?? received ?? new Date();
   const date = localStamp(when).slice(0, 10);
   const party = outgoing ? to[0] : from;
-  const wanted = mailFolderName(date, party?.email || party?.name || "", p.subject ?? "");
+  const wanted = mailFolderName(date, party?.email || party?.name || "", p.subject ?? "", outgoing);
   let folder = wanted;
   for (let k = 2; plugin.app.vault.getAbstractFileByPath(normalizePath(`${ctx.inbox}/${folder}`)); k++) folder = `${wanted} (${k})`;
   const dir = normalizePath(`${ctx.inbox}/${folder}`);

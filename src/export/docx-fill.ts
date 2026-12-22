@@ -1,4 +1,4 @@
-import JSZip from "jszip";
+import type JSZip from "jszip";
 import type { ActeDocument, Align, Block, Run } from "./model";
 import { finalSectPr, pageGeometry, styleBlocks } from "./template-reader";
 
@@ -338,7 +338,7 @@ async function readText(zip: JSZip, path: string): Promise<string | null> {
  * (fonction pure, testée)
  */
 export async function fillTemplate(template: Uint8Array | ArrayBuffer, doc: ActeDocument, now: Date = new Date()): Promise<FillResult> {
-  const zip = await JSZip.loadAsync(template);
+  const zip = await (await import("jszip")).default.loadAsync(template); // jszip chargé au premier export seulement
   const documentXml = await readText(zip, "word/document.xml");
   if (!documentXml) throw new Error("Modèle Word invalide : word/document.xml absent (fichier .docx attendu).");
   const stylesXml = (await readText(zip, "word/styles.xml")) ?? "";

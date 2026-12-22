@@ -8,8 +8,8 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
 1. **Ne jamais modifier un acte (dossier `Actes/<acte>/` : `_Acte.md`, `Bordereau des pièces.md`, fichiers) sans demander d'abord.** Ce sont des actes déposés, signifiés ou rendus. Tu peux les lire et les citer. Si une modification est nécessaire, propose-la et attends l'accord.
 2. **Ne jamais toucher à `70 Archives/`.** Ne rien y créer, modifier, déplacer, renommer ni supprimer. La lecture est permise si l'utilisateur la demande. L'archivage d'un dossier est fait par l'utilisateur, ou par toi uniquement sur demande explicite pour ce dossier.
 3. **Ne jamais renuméroter ni réutiliser un numéro de pièce** une fois qu'il figure dans le bordereau d'un acte communiqué. Le numéro appartient au bordereau (la pièce elle-même n'en a pas) ; dans une procédure (ou, pour les actes hors procédure, dans le dossier), une pièce garde ce numéro dans tous les bordereaux suivants. Une pièce retirée garde son numéro et est marquée `retirée` dans le bordereau suivant.
-4. **Ne jamais supprimer de fichier.** Si quelque chose semble erroné ou en double, signale-le. Pour écarter un fichier, déplace-le dans `00 A classer/` avec une note expliquant pourquoi. Ne touche jamais à `.git/` ni à `.gitignore` à la racine du coffre : c'est la sauvegarde git, faite par le plugin.
-5. **Ne jamais inventer de droit.** Pas de jurisprudence, de numéro d'article ou de citation inventés. Toute décision ou tout texte cité doit être vérifié ou clairement marqué `À VÉRIFIER`. Pour vérifier, utilise les outils du serveur MCP `e-actes-droit` (Légifrance : `legifrance_rechercher`, `legifrance_consulter` ; Judilibre : `judilibre_rechercher`, `judilibre_decision`) et cite l'identifiant de la source (LEGIARTI…, numéro de pourvoi, ECLI). Pour contrôler toutes les références d'un acte ou d'une pièce, utilise `verifier_references` avec son chemin, **seulement dans une copie anonymisée de `15 Bac à sable/`** (refusé ailleurs ; le texte n'est pas envoyé, seules les références le sont). Pour apprécier un moyen : `jurisprudence_question` (question de droit), `judilibre_citant_article` (décisions au visa d'un texte) et `jurisprudence_locale` (cour d'appel et tribunal de la ville d'une procédure), après les fiches de `60 Documentation/Jurisprudence/` ; `creer_fiche_jurisprudence` enregistre une décision utile. Pour critiquer des conclusions, suis la skill `critique-conclusions`. N'y envoie jamais de nom de client, de partie ni de fait d'un dossier (règle 6) : seulement des notions juridiques et des références. En cas d'erreur de quota (429), ne réessaie pas : signale-le.
+4. **Ne jamais supprimer de fichier.** Si quelque chose semble erroné ou en double, signale-le. Pour écarter un fichier, déplace-le dans `00 A classer/` avec une note expliquant pourquoi.
+5. **Ne jamais inventer de droit.** Pas de jurisprudence, de numéro d'article ou de citation inventés. Toute décision ou tout texte cité doit être vérifié ou clairement marqué `À VÉRIFIER`. Pour vérifier, utilise les outils du serveur MCP `e-actes` (mcp.e-actes.app, s'il est connecté ; Légifrance : `legifrance_rechercher`, `legifrance_consulter` ; Judilibre : `judilibre_rechercher`, `judilibre_decision`) et cite l'identifiant de la source (LEGIARTI…, numéro de pourvoi, ECLI). Pour apprécier un moyen : `jurisprudence_question` (question de droit) et `judilibre_citant_article` (décisions au visa d'un texte), après les fiches de `60 Documentation/Jurisprudence/`. Pour critiquer des conclusions, suis la skill `critique-conclusions`. N'y envoie jamais de nom de client, de partie ni de fait d'un dossier (règle 6) : seulement des notions juridiques et des références. Sans ce serveur, ou en cas d'erreur de quota, ne réessaie pas : marque `À VÉRIFIER` et signale-le.
 6. **Confidentialité / secret professionnel.** Les données des clients restent dans le coffre. N'envoie jamais de noms, de faits ou de documents à un service extérieur sans demande de l'utilisateur.
 7. **En cas de doute sur le classement, demande.** Ne devine pas le dossier d'un élément de `00 A classer/`. Laisse-le dans `00 A classer/` et signale-le dans ta réponse.
 8. Respecte exactement le schéma des propriétés ci-dessous (dossier, procédure, acte, agenda, correspondance) : mêmes clés, mêmes formats, toutes les clés présentes même vides. Les tableaux de bord et le plugin en dépendent. Référence complète : `.obsidian/plugins/e-actes/src/schema.ts`.
@@ -23,6 +23,7 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
 10 Dossiers/             un dossier par affaire en cours (voir « Dossier d'une affaire »)
 15 Bac à sable/          copies ANONYMISÉES de dossiers d'affaire, faites par le plugin (voir « Bac à sable »)
 20 Tableaux de bord/     Agenda, Rôle, Échéances, Audiences, Correspondance (fichiers .base d'Obsidian Bases)
+   Facturation/          Factures, Règlements, Temps non facturé ; Registre des factures.md (tenu par le plugin)
 30 Agenda Cabinet/       échéances hors dossier : cotisations, formation, assurance, TVA...
 40 Personnes/             une note par personne ; chaque sous-dossier a sa vue (Clients.base, Avocats.base…)
    Clients/
@@ -35,11 +36,12 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
    Actions/              catalogue des actions : une note par action (code, libelle, agenda) ; vue Actions.base
    Matières/             catalogue des matières : une note par matière (code, libelle, famille), avec ses actes ; vue Matières.base
    Actes/                catalogue des actes types : une note par acte (code = nom, description, matieres = liens) ; vue Actes.base ; affiche ses modèles d'actes (section « Modèles », lien facultatif `acte_type` des modèles)
-   Jurisprudence/        fiches de jurisprudence du cabinet : une note par décision (type jurisprudence), créée depuis Judilibre ; vue Jurisprudence.base ; à consulter AVANT de chercher dans Judilibre
+   Jurisprudence/        fiches de jurisprudence du cabinet : une note par décision (type jurisprudence) ; vue Jurisprudence.base ; à consulter AVANT de chercher dans Judilibre
    Modèles/              modèles de documents du cabinet
       Présentations/      modèles de présentations
       Actes/              modèles d'actes
       Courriels/          Signature.md : signature ajoutée aux courriels envoyés par SMTP (pas avec Outlook) ; fournie à l'initialisation
+      Factures/           Facture.md : modèle Markdown de la facture imprimée (variables entre doubles accolades) ; fourni à l'initialisation
 70 Archives/             LECTURE SEULE (règle 2)
    Agenda Cabinet/       échéances du cabinet passées
    Dossiers/             dossiers clos, par année de clôture : 70 Archives/Dossiers/2026/2026-014 Dupont c. Dupont/
@@ -84,14 +86,17 @@ Exemple : `10 Dossiers/2026-014 Dupont c. Dupont/`
       original.eml         message d'origine (original.msg avec Outlook ; copie envoyée pour un courriel sortant)
       Conclusions n°3.pdf  pièces jointes, à plat (images comprises)
   Notes/                   rendez-vous, appels, recherches
-  Facturation/             convention d'honoraires, temps passé, factures (« Nouvelle facture … » : AAAA-MM-JJ Facture [n°] - Objet.md)
+  Facturation/             voir « Facturation »
+    Temps passés.md        note temps : tableau du temps passé (« Saisir du temps passé … »)
+    Factures/              un DOSSIER par facture : Brouillon <objet>/_Facture.md (« Nouvelle facture (brouillon) … »)
+    Règlements/            une note par encaissement
 ```
 
 Pour ouvrir un dossier, utilise la commande du plugin **« Nouveau dossier »** (numéro suivant calculé, toutes les propriétés écrites ; les procédures s'ajoutent ensuite avec « Nouvelle procédure »). À la main (seulement si la commande n'est pas disponible) : crée l'arborescence ci-dessus, `_Dossier.md` avec toutes les propriétés de « Propriétés du dossier » ; prends le plus grand `NNN` de l'année + 1 (ex. `045` → `046` ; `001` si aucun) en vérifiant `10 Dossiers/`, `70 Archives/Dossiers/` (toutes années) et les `numero_dossier` / `numdos_legacy` des `_Dossier.md`. Le plugin signale ensuite ce qui manque.
 
 ## Procédures
 
-Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisine> <Nature> - <Juridiction>` (ex. `2026-02-20 Divorce - JAF Lyon`). Le RG n'est pas dans le nom : il est attribué après la saisine et se renseigne dans `_Procédure.md`. Pour en créer une : commande **« Nouvelle procédure »** (à la main : le sous-dossier, `_Procédure.md` avec les propriétés de « Propriétés d'une procédure », et le sous-dossier `Actes/` qui recevra les actes de la procédure).
+Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisine> <Nature> - <Juridiction>` (ex. `2026-02-20 Divorce - JAF Lyon`), ou `<Nature> - <Juridiction>` si la date de saisine n'est pas connue à la création (elle est facultative). Le RG n'est pas dans le nom : il est attribué après la saisine et se renseigne dans `_Procédure.md`. Pour en créer une : commande **« Nouvelle procédure »** (à la main : le sous-dossier, `_Procédure.md` avec les propriétés de « Propriétés d'une procédure », et le sous-dossier `Actes/` qui recevra les actes de la procédure).
 
 - Ce qui reste dans le **même RG** n'ouvre pas de nouvelle procédure : AOMP et mesures provisoires d'un divorce, incident devant le juge de la mise en état, conciliation puis jugement au CPH.
 - Ce qui reçoit un **nouveau numéro** ouvre une nouvelle procédure, avec `procedure_parente` vers celle d'origine : appel, appel à bref délai, pourvoi, opposition, exécution (JEX), fond après référé expertise, requête après divorce…
@@ -110,7 +115,7 @@ Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisin
 - **Correspondance :** un **dossier** par courriel ou courrier dans `Correspondance/`, contenant la note `_Correspondance.md`, le message d'origine (`original.eml`, ou `original.msg` avec Outlook) et les pièces jointes, à plat (images comprises ; pas de sous-dossier). Nom du dossier : courriel importé (Outlook ou IMAP) : `AAAA-MM-JJ <adresse de l'expéditeur> - <objet>` (adresse du premier destinataire pour un courriel envoyé), ex. `2026-11-27 martin@avocat.fr - RG 26-01234 Conclusions` ; correspondance sortante créée dans Obsidian : `AAAA-MM-JJ <Courriel|Courrier> à <qui>`, ex. `2026-11-11 Courrier à Jean Dupont`. La date est la date de réception (entrant) ou d'envoi (sortant). Propriétés : voir « Correspondance ».
 - **Notes :** `AAAA-MM-JJ <Objet>.md`, ex. `2026-01-20 Premier rendez-vous client.md`, `2026-02-11 Appel avec le notaire.md`. Création : clic droit sur `Notes/` du dossier → « Nouvelle note … » ; compte rendu de rendez-vous (sections Points abordés, Décisions, Actions à mener) : commande « Nouveau compte rendu de rendez-vous ».
 - **Personnes :** nom complet tel qu'utilisé dans les liens. Clients et parties : `Jean Dupont`. Avocats : `Me Martin` (ajouter le prénom en cas d'homonymie : `Me Paul Martin`). Création : clic droit sur `40 Personnes/` → « Nouvelle personne … » ou commande « Nouvelle personne » (rangement selon le rôle, préfixe « Me » ajouté pour un avocat).
-- **Juridictions :** nom usuel court : `JAF Lyon`, `TJ Lyon`, `CA Lyon - 2e ch. B`. Création : clic droit sur `50 Juridictions/` → « Nouvelle juridiction … » ou commande « Nouvelle juridiction ».
+- **Juridictions :** nom usuel court : `JAF Lyon`, `TJ Lyon`, `CA Lyon - 2e ch. B`. Création : clic droit sur `50 Juridictions/` → « Nouvelle juridiction … » ou commande « Nouvelle juridiction ». Propriétés (`type: juridiction`) : `type_juridiction`, `formation`, `juridiction_parente` (lien : JAF Lyon → TJ Lyon), `cour_appel` (lien : cour d'appel du ressort), `adresse`, `code_postal`, `ville`, `code_insee`, `greffe`, `telephone`, `email`, `site_internet`, `horaires`, `communication` (RPVA | Télérecours | courriel | papier), `id_annuaire`, `code_judilibre` (`ca_lyon`, `tj69123`), `mis_a_jour_le`, `alias`, `tags` ; n'invente jamais un identifiant officiel (`id_annuaire`, `code_judilibre`, `code_insee`) : laisse-le vide.
 - Pas de `/ \ : * ? " < > |` dans les noms de fichiers. Les accents sont autorisés.
 
 ## Pièces et bordereaux
@@ -165,7 +170,7 @@ chambre:                            # formation, cabinet du JAF, chambre de la c
 numero_rg: 26/01234                 # un RG par procédure ; pourvoi « AA-NN.NNN » ; vide tant qu'il n'est pas attribué
 role_client: demandeur              # liste ROLES_CLIENT (src/schema.ts du plugin), autre valeur possible : demandeur | défendeur | appelant | intimé | partie civile | prévenu | créancier poursuivant | ...
 avocat_adverse: "[[Me Martin]]"
-date_saisine: 2026-02-20            # date de l'acte introductif (préfixe du nom du dossier)
+date_saisine: 2026-02-20            # facultative : date de l'acte introductif (préfixe du nom du dossier s'il est connu à la création)
 acte_introductif: "[[2026-02-20 Assignation en divorce (nous)]]"
 procedure_parente:                  # appel → fond, pourvoi → appel, exécution → jugement
 statut: en cours                    # en cours | sursis | radiée | jugée | désistement | caduque | close
@@ -174,7 +179,7 @@ decision:                           # lien vers l'acte qui met fin à l'instance
 tags: []
 ---
 ```
-`numero_portalis:` s'ajoute pour une procédure d'appel. Corps : objet, calendrier, `## Actes` (vue liée des actes du dossier dont `procedure` pointe vers cette procédure, et de leurs bordereaux), `## Pièces` (vue liée des pièces de ces actes).
+`numero_portalis:` s'ajoute pour une procédure d'appel. Corps : titre, `## Actes` (vue liée des actes du dossier dont `procedure` pointe vers cette procédure, et de leurs bordereaux), `## Pièces` (vue liée des pièces de ces actes) ; l'objet et le calendrier peuvent être ajoutés sous le titre.
 
 ## Propriétés d'un acte (`Actes/<acte>/_Acte.md` du dossier ou d'une procédure — un dossier par acte)
 
@@ -242,7 +247,7 @@ Quand une pièce est créée à partir d'un fichier (notamment une pièce jointe
 - Les dates sont toujours au format `AAAA-MM-JJ`, jamais `04/12/2026`.
 - Les valeurs de type lien doivent être entre guillemets : `"[[Jean Dupont]]"`.
 - `prochaine_audience`, `prochaine_echeance` et `echeance_en_retard` sont recopiées automatiquement depuis les notes du dossier `Agenda/` (vides si le dossier n'a pas d'agenda actif). Pour changer une date, modifie (ou crée) la note d'agenda, jamais `_Dossier.md`. Pour lire l'agenda d'un dossier, lis les notes de son dossier `Agenda/` (ou le tableau de bord `20 Tableaux de bord/Agenda.base`).
-- Les autres notes ont aussi une propriété `type:` : `procedure`, `acte`, `bordereau`, `piece`, `personne`, `juridiction`, `correspondance`, `note`, `echeance`, `audience`, `facturation`, `documentation`, `action`, `delai`, `matiere`, `type_acte`, `jurisprudence`. Les notes d'un dossier portent `dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]"` (une correspondance : `dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014 Dupont c. Dupont]]"`, numéro et nom) ; celles qui relèvent d'une procédure (actes, échéances et audiences de procédure, correspondance avec le greffe ou le confrère) portent aussi `procedure: "[[…/Procédures/<procédure>/_Procédure|<Nature - Juridiction>]]"`.
+- Les autres notes ont aussi une propriété `type:` : `procedure`, `acte`, `bordereau`, `piece`, `personne`, `juridiction`, `correspondance`, `note`, `echeance`, `audience`, `facturation`, `facture`, `reglement`, `temps`, `documentation`, `action`, `delai`, `matiere`, `type_acte`, `jurisprudence`. Les notes d'un dossier portent `dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]"` (une correspondance : `dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014 Dupont c. Dupont]]"`, numéro et nom) ; celles qui relèvent d'une procédure (actes, échéances et audiences de procédure, correspondance avec le greffe ou le confrère) portent aussi `procedure: "[[…/Procédures/<procédure>/_Procédure|<Nature - Juridiction>]]"`.
 
 ## Agenda : échéances et audiences
 
@@ -374,6 +379,45 @@ L'utilisateur classe normalement ces courriels avec l'assistant du plugin : clic
 4. Mets à jour les liens `pieces_jointes` et `copie_msg`, renseigne `dossier:`, puis supprime `dossier_suggere` et `raison_suggestion`.
 5. N'ajoute pas de `## Résumé` ni de `## Actions à mener` à une note importée (corps : `## Message d'origine` en tête, `## Pièces jointes` en bas) ; si le courriel fixe une date, propose la note d'agenda (règle 9).
 6. Si un sous-dossier vide reste dans `00 A classer/`, il peut être supprimé (c'est la seule suppression autorisée).
+
+## Facturation
+
+Facturation d'une affaire dans `Facturation/` du dossier (clic droit sur `Facturation/`). Les anciennes notes `type: facturation` (convention d'honoraires, factures reprises de REDACTES) restent en l'état. Les honoraires du dossier (`mode_honoraires`, `taux_horaire`, `montant_forfait`) sont dans `_Dossier.md`.
+
+- **Temps passé** : une seule note `Facturation/Temps passés.md` (`type: temps`, créée avec le dossier), tableau « ## Temps passé » `| Date | Avocat | Durée (h) | Diligence | Facturable | Facture |` (durée au dixième d'heure, « 0,5 » ; facturable `oui` / `non` ; colonne Facture vide tant que la ligne n'est pas facturée). Ajout : « Saisir du temps passé … ». `non_facture_h` et `non_facture_ht` (× `taux_horaire` du dossier) sont CALCULÉS.
+- **Facture** : un **dossier** par facture dans `Facturation/Factures/`, avec la note `_Facture.md` (`type: facture`). Créée en **brouillon** (« Nouvelle facture (brouillon) … », dossier `Brouillon <objet>`, sans numéro). Corps : tableau « ## Lignes » `| Désignation | Quantité | Unité | PU HT | Total HT |` (une ligne vaut quantité × PU HT, à défaut son total) et tableau « ## Débours » `| Désignation | Montant |` (non soumis à TVA). Tant que la facture est un brouillon, `montant_ht`, `montant_tva`, `montant_debours` et `montant_ttc` sont recalculés par le plugin : modifie les tableaux, jamais ces montants.
+- **Émission** : par l'utilisateur seulement (« Émettre la facture … » : bouton de la note, clic droit, commande ; jamais toi). Le plugin contrôle le brouillon, attribue le numéro (suite unique du cabinet `AAAA-NNNN`, sans trou, remise à 1 chaque année), produit le Word et le PDF depuis un modèle du cabinet (texte : `60 Documentation/Modèles/Factures/Facture.md`, variables entre doubles accolades ; mise en page et papier à en-tête : modèle Word de `Présentations/`), inscrit la facture au **registre** `20 Tableaux de bord/Facturation/Registre des factures.md` (ne le modifie jamais), renomme le dossier `<numéro> <objet>` et pose `statut: émise`, `numero_facture`, `date`, `date_echeance`, `emise_a`, `empreinte` et `pdf`.
+- **Une facture émise est figée** : ne la modifie jamais (ni propriétés, ni corps, ni PDF), ne renseigne jamais `numero_facture`, `emise_a`, `empreinte` ni `pdf` à la main ; toute modification est signalée « Facture émise modifiée ». Une erreur se corrige par un avoir. Les factures reprises de REDACTES (`origine_redactes: FACTURE/…`) sont émises sans empreinte : même règle.
+- **Facturer le temps passé** : « Facturer le temps non facturé … » (clic droit sur `Facturation/`) crée un brouillon avec les lignes facturables non facturées ; leur colonne Facture reçoit un lien vers le brouillon, remplacé par le numéro à l'émission.
+
+```yaml
+type: facture
+dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]"
+statut: brouillon                 # brouillon | émise | annulée
+nature: facture                   # facture | provision | avoir
+date:                             # date d'émission (posée à l'émission)
+clients:                          # destinataires : un ou plusieurs (époux, indivision)
+  - "[[Jean Dupont]]"
+objet: Honoraires procédure de divorce
+taux_tva: 20                      # 0 : franchise ou exonération
+montant_ht: 0                     # CALCULÉ (lignes)
+montant_tva: 0                    # CALCULÉ
+montant_debours: 0                # CALCULÉ (débours)
+montant_ttc: 0                    # CALCULÉ
+date_echeance:                    # date limite de paiement
+tags: []
+```
+
+**Règlement** (`Facturation/Règlements/<AAAA-MM-JJ> <mode> <montant>.md`, `type: reglement`) : `dossier`, `date`, `montant`, `mode` (virement | chèque | carte | CARPA | espèces | prélèvement), `payeur`, `reference` (n° de chèque, libellé du virement, n° CARPA), `imputations` (une ligne par facture réglée : `"[[…/Factures/<facture>/_Facture|<n°>]]: <montant>"` ; le montant peut manquer s'il n'y a qu'une facture), `tags`. Création : « Nouveau règlement … » (clic droit sur `Facturation/`) ou « Enregistrer un règlement … » (facture émise), qui proposent la répartition.
+
+- **Calculés par le plugin, à ne pas modifier** : sur une facture émise `regle`, `reste_du`, `etat_paiement` (impayée | partielle | payée) ; sur `_Dossier.md` `facture_total_ht`, `regle_total`, `reste_du`. Pour corriger un état de paiement, corrige le règlement (ses imputations), jamais la facture.
+- **Avoir** : une facture émise ne se corrige que par un avoir (« Annuler par un avoir … » : total ou partiel ; brouillon `nature: avoir` avec `avoir_de` et des lignes en moins, émis comme une facture, même suite de numéros). Un avoir qui couvre tout le reste de la facture la fait passer `statut: annulée` ; un avoir partiel réduit son `reste_du`.
+- **Provisions** : une facture de provision (`nature: provision`) s'émet comme une autre ; la facture définitive les déduit (« Déduire des provisions … » sur le brouillon : lignes en moins et `provisions_deduites`).
+- **Exports** : commande « Exporter le livre des recettes et le journal des factures (CSV) » → `Facturation/Exports/` (racine du coffre ; un nouveau fichier à chaque export, jamais écrasé). Facture électronique : le PDF émis est une Factur-X (XML CII EN 16931 intégré) ; pour une facture émise avant (ou reprise), « Générer la Factur-X (copie) … » écrit `<nom> Factur-X.pdf` à côté, sans toucher au PDF émis. Ne modifie pas ces fichiers : refais l'export. Client professionnel : renseigne `siren` (9 chiffres) et `tva_intracommunautaire` sur sa fiche (vides pour un particulier).
+- **Soldée sans règlement** (créance abandonnée) : « Solder sans règlement … » pose `soldee_le` et `motif_solde` ; reste dû 0, état « soldée ». N'invente jamais de règlement pour solder une facture.
+- **Relance** : « Relancer le client … » (facture émise avec un reste dû) prépare un courriel sortant au(x) client(s) avec la facture jointe et met à jour `derniere_relance` et `relances` ; l'utilisateur le relit et l'envoie (règle 10).
+
+Vues : `20 Tableaux de bord/Facturation/` (Factures : impayées par ancienneté, à relancer, CA du mois et de l'année ; Règlements : de l'année par mode ; Temps non facturé).
 
 ## Clôture d'un dossier
 

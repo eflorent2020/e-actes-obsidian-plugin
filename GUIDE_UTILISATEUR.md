@@ -15,7 +15,7 @@ L'arborescence est installée au premier lancement:
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `Juridictions` | — |
-| `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
@@ -26,6 +26,8 @@ cabinet : voir « Claudian » → « Adapter les instructions de l'assistant ».
 ## Dossier:  Procédure, Actes et Pièces
 
 - Un dossier peut contenir une ou plusieurs procédures.
+  Dans la fenêtre « Nouvelle procédure », le bouton **+** devant la liste des juridictions crée une fiche de
+  juridiction (avec la recherche dans l'annuaire officiel), aussitôt choisie pour la procédure.
 
 - Un acte est **un répertoire** `Actes/<acte>/` contenant :
   - `_Acte.md` a alors des propriétés et contenu. Le contenu peut etre généré à partir d'un modèle en utilisant les propriétées de la procédure ou du dossier.
@@ -50,9 +52,15 @@ Dans la barre au-dessus de l'explorateur :
   `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
 - **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul
   (barré dès qu'une note d'un dossier est ouverte) ; un clic change l'affichage.
+- **Dossier déplié** : dès qu'une note d'un dossier est ouverte (par un lien, la recherche, un tableau de bord…), ce
+  dossier est déplié dans l'explorateur.
 
 `10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
 replie quand plus aucune note d'un dossier n'est ouverte.
+Dans chaque dossier, `Pièces`, `Notes` et `Agenda` sont toujours triés du plus récent au plus ancien (ordre
+alphabétique inversé : les noms commencent par la date). `Correspondance` est trié du plus récent au plus ancien
+d'après la date d'envoi (`date_envoi`, courrier sortant) ou de réception (`date_reception`, entrant), à défaut la
+date en tête du nom ; le tri suit aussitôt une date modifiée.
 Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
 déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
 
@@ -65,8 +73,8 @@ des fichiers — scans, PDF, photos, documents reçus par clé USB… — même 
   fichiers du dossier du Bureau » (aussi au clic droit sur `00 A classer`). **Chaque fichier** devient une **pièce à
   classer** dans `00 A classer` : un dossier `AAAA-MM-JJ <nom du fichier>` avec la note `_Piece.md` (date du document,
   métadonnées, empreinte) et le fichier. La pièce est **numérisée** automatiquement (texte reconnu dans la note), comme
-  une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si une clé d'API est
-  renseignée.
+  une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si le compte
+  e-actes.app est connecté et l'OCR automatique activé (réglages, section « OCR »).
 - **Les originaux** sont déplacés dans le sous-dossier **`Importés`** du dossier du Bureau : rien n'est supprimé,
   rien n'est importé deux fois.
 - **Classer** : clic droit sur la pièce (ou sur plusieurs, sélectionnées) → **« Classer la pièce dans un dossier… »** :
@@ -88,8 +96,9 @@ comprendre pour une intelligence artificielle.
     **« Écraser le texte existant »** est cochée : ce texte est alors remplacé par le texte reconnu (les propriétés
     sont conservées) ;
   - le fichier traité est le fichier principal de la pièce (à défaut, le premier fichier reconnaissable) ; les PDF,
-    documents Word et images sont envoyés au service ocr.e-actes.app (clé d'API des réglages, section « OCR » ;
-    crédits décomptés), les courriels sont convertis sur le poste.
+    documents Word et images sont envoyés au service ocr.e-actes.app (compte e-actes.app connecté, voir
+    « Compte e-actes.app » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
+    automatique si le réglage « OCR automatique des nouvelles pièces » est activé (par défaut).
 - **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
   dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
   renuméroter une pièce par « Numériser toutes les pièces », videz cette propriété.
@@ -110,10 +119,33 @@ La documentation fait office de catalogue, de Thesaurus.
 
 - clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
 - Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+  Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
+  supprimables ; un dossier `Actions` existant n'est jamais complété.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
   des modèles de `60 Documentation/Modèles/Actes/`).
+- **Fiche de juridiction** (`50 Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
+  prud'hommes…), formation (JAF, JEX, 2e ch. B) et **juridiction parente** (JAF Lyon → TJ Lyon), **cour d'appel du
+  ressort**, adresse (voie, code postal, ville, code INSEE), greffe, téléphone, courriel, site, horaires,
+  communication électronique (RPVA, Télérecours…), identifiants officiels (`id_annuaire` de Service-Public.fr,
+  `code_judilibre` : `ca_lyon`, `tj69123`). Corps : informations pratiques, magistrats et usages, puis les
+  **procédures** et les **audiences à venir** devant elle (en direct). Les codes Judilibre (de la fiche, de sa
+  juridiction parente ou de sa cour d'appel) rendent la jurisprudence locale exacte ; sans eux, elle est déduite de
+  la ville. Les fiches existantes sont signalées par le contrôle des propriétés (« Propriétés absentes ») : un clic
+  ajoute les nouvelles clés, vides.
+- **Annuaire officiel** (Service-Public.fr, sans compte ni clé ; seul le texte cherché ou le numéro de département est
+  envoyé) :
+  - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
+    Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
+    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
+  - bouton **« Importer un département »** en haut de la vue des juridictions (à côté de « Nouvelle juridiction » ;
+    aussi Ctrl+P → « Importer les juridictions d'un département ») : saisissez
+    `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux
+    pour enfants, TA) et les cours d'appel de leur ressort sont proposées, cochées. Une fiche qui existe déjà (même
+    nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.
+  - L'annuaire ne donne **pas l'adresse** des juridictions : complétez-la dans la fiche. Le code Judilibre est rempli
+    pour une cour d'appel ; celui d'un tribunal judiciaire est à saisir à la main si besoin.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
@@ -143,6 +175,10 @@ Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand 
   le reste (`10 Dossiers`, `00 A classer`, agenda, personnes, juridictions, archives, réglages d'Obsidian dont les
   mots de passe) lui est refusé. C'est Claude Code qui applique ce refus (règles du fichier `.claude/settings.json` du
   coffre ; vos propres règles y sont conservées, et celles du plugin retirées si vous désactivez le réglage).
+- **Notes des dossiers** (réglage **« Autoriser les Notes des dossiers »**, activé par défaut) : Claudian peut aussi
+  **lire et écrire** dans `10 Dossiers/<dossier>/Notes/` (comptes rendus, notes de recherche…). Ces notes ne sont pas
+  anonymisées. Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé. Claudian peut
+  aussi voir les noms des dossiers (en listant `10 Dossiers`). Désactivez le réglage pour revenir au bac à sable seul.
 - Une section « Mode bac à sable » est ajoutée à `AGENTS.md` : l'assistant y apprend la restriction et **l'interdiction
   d'utiliser Bash pour lire ailleurs**.
 - **Limites** : Bash, la recherche web et WebFetch restent permis. L'interdiction de lire par Bash est une consigne,
@@ -231,7 +267,7 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 
 | Variable | Valeur (fiche client ; idem `adverse_…` pour la partie adverse) |
 |---|---|
-| `{{civilite}}` | `Monsieur` ou `Madame` (obligatoire sur les fiches client et partie adverse) |
+| `{{civilite}}` | `Monsieur`, `Madame` ou `Maître` (obligatoire sur les fiches client et partie adverse) |
 | `{{prenom}}`, `{{nom}}` | prénom, nom |
 | `{{ne_le}}` | « né le » / « née le » selon la civilité (accord) |
 | `{{date_naissance}}` | date ISO `date_naissance` imprimée **en toutes lettres** selon la langue d'Obsidian (français : « 15 novembre 1959 », « 1er » pour le premier du mois) |
@@ -239,6 +275,19 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 | `{{naissance_region}}` | département de naissance, sinon pays de naissance (ex. « PAS-DE-CALAIS », « SINGAPOUR ») |
 | `{{nationalite}}`, `{{profession}}` | nationalité, profession |
 | `{{domicile_adresse_ligne1}}`, `{{domicile_code_postal}}`, `{{domicile_ville}}` | domicile (adresse, code postal, ville) |
+| `{{date_mariage}}` | date ISO `date_mariage` en toutes lettres (facultative) |
+| `{{lieu_mariage}}`, `{{regime_matrimonial}}` | lieu du mariage, régime matrimonial (facultatifs) |
+| `{{numero_securite_sociale}}`, `{{numero_caf}}` | n° de sécurité sociale, n° d'allocataire CAF (facultatifs) |
+| `{{enfant_1_prenoms}}` … `{{enfant_5_prenoms}}` | prénoms des enfants 1 à 5 (facultatifs) |
+
+Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimonial`, `numero_securite_sociale`,
+`numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
+ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
+
+**Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
+(propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
+l'acte, à défaut de celle du dossier. Le contrôle signale un dossier ou une procédure dont l'avocat adverse lié n'a
+pas de barreau, et la fenêtre de confirmation du modèle l'indique.
 
 Une variable sans valeur (fiche absente ou incomplète) reste en place dans la note, avec une notice. Les autres
 variables ne sont pas encore résolues.
@@ -276,7 +325,8 @@ ses actes. « Mettre à jour les vues liées » pose la section dans les actes t
 Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présentation** donne la **mise en page** du
 document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
 « Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
-**`60 Documentation/Modèles/Présentations/`**.
+**`60 Documentation/Modèles/Présentations/`**. Un coffre neuf y reçoit **`Standard.docx`** : en-tête et pied de page
+génériques (`[Nom du cabinet]`, `[Adresse du cabinet]`…) à remplacer dans Word par ceux du cabinet.
 
 - **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
   **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.
@@ -506,7 +556,8 @@ dossier par défaut de l'autre messagerie est remplacé ; un nom choisi par toi 
 2. Dans Obsidian : **clic sur `00 A classer`** dans l'explorateur (l'import part tout seul, au plus une fois
    toutes les 30 secondes), ou clic droit → « Importer le dossier … », ou Ctrl+P → « Importer les courriels de la
    messagerie dans la boîte de réception ». Outlook doit être ouvert en mode Outlook.
-3. Chaque courriel devient un dossier de `00 A classer`, nommé `date adresse - objet` : la note
+3. Chaque courriel devient un dossier de `00 A classer`, nommé `date ← adresse - objet` (flèche du sens : `←` reçu,
+   `→` envoyé ; adresse coupée à 12 caractères suivis de « … », par ex. `2026-12-16 ← martin@avoca… - Conclusions`) : la note
    `_Correspondance.md` (message, expéditeur, destinataires, objet), le message d'origine (`original.eml`, ou
    `original.msg` avec Outlook) et toutes les pièces jointes, à plat : images du corps et pièces d'un courriel
    transféré joint comprises.
@@ -537,7 +588,8 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
    `40 Personnes`), objet et, si besoin, **pièces jointes choisies parmi les pièces du dossier** (« + pièce du
    dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte) **ou sur
    l'ordinateur** (bouton « Depuis l'ordinateur… » : le fichier est copié dans le dossier du courriel). Le plugin
-   crée le dossier `date Courriel à …` avec sa note `_Correspondance.md`.
+   crée le dossier `date → destinataire - objet` (même format qu'à l'import) avec sa note `_Correspondance.md`.
+   Les correspondances créées avant ce format gardent leur nom.
 2. L'objet s'écrit sous **`## Objet`** (une ligne) et le texte sous **`## Message`** (seule partie envoyée ; une autre
    section ajoutée à la note reste interne). La propriété `objet` recopie l'objet toute seule (tableaux de bord). Pour joindre d'autres fichiers, **dépose-les dans le dossier** de la correspondance (glisser-déposer).
    Tant qu'il n'est pas envoyé, clic droit sur le courriel → **« Ajouter une pièce jointe… »** pour joindre d'autres
@@ -548,6 +600,11 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
 Sous chaque note de correspondance, le plugin affiche un **aperçu des pièces jointes** du dossier (vignettes ;
 PDF : première page). Clic sur une vignette : le fichier s'ouvre dans un onglet. Clic sur « Pièces jointes » :
 replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit dans la note.
+
+**Une pièce jointe devient une pièce après coup** : clic droit sur un fichier de `Correspondance/` (hors notes,
+message d'origine `original.eml` / `.msg` et fichiers techniques), y compris dans le sous-dossier d'une correspondance → **« Ajouter comme pièce au dossier… »** :
+description (reprise du nom du fichier) et « Notre pièce » / « Pièce adverse ». Le fichier est **copié** dans
+`Pièces/` sans numéro, comme au classement d'un courriel ; l'original reste dans la correspondance.
 3. Clic droit sur la note → **« Préparer l'envoi dans Outlook »** : le message s'ouvre, avec ta signature et les
    fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
 4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
@@ -641,102 +698,61 @@ dans `15 Bac à sable`.
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,
   Linux). Le premier usage après le démarrage d'Obsidian prend environ une seconde (chargement du moteur).
 
-## Accès à Légifrance et Judilibre (API PISTE)
+## Compte e-actes.app
 
-Légifrance (textes, codes) et Judilibre (décisions de la Cour de cassation et des cours d'appel) sont accessibles par
-des API publiques, distribuées par la plateforme **PISTE** (piste.gouv.fr). L'accès est gratuit mais demande un compte
-et une « application » PISTE, dont les identifiants se reportent dans les réglages du plugin.
+Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compte e-actes.app. Réglages → e-actes.app
+→ section **Compte e-actes.app** → **Se connecter** (ou Ctrl+P → « Se connecter au compte e-actes.app ») :
 
-1. **Créer un compte** sur [piste.gouv.fr](https://piste.gouv.fr) (« Créer un compte Piste »), puis se connecter.
-2. **Accepter les conditions d'utilisation (CGU) de chaque API** : menu **API** → **Consentement CGU API**. Dans la
-   liste (plusieurs pages : utiliser la recherche), cocher **JUDILIBRE** et **Légifrance** (environnement PROD), puis
-   **Valider mes choix CGU**. Une API dont les CGU sont acceptées apparaît cochée et grisée.
-3. **Créer l'application** : menu **APPLICATIONS** → **Créer une application** → environnement **Production**. Une
-   application « SANDBOX » existe aussi par défaut : ses identifiants ne fonctionnent qu'en bac à sable, pas avec le
-   plugin.
-4. **Abonner l'application aux API** : **APPLICATIONS** → cliquer sur le nom de l'application → **Modifier
-   l'application**. Dans le tableau « Sélectionner les API », cocher la colonne **Souscrite** sur les lignes
-   **JUDILIBRE** et **Légifrance** (une case grisée signifie que les CGU de l'étape 2 ne sont pas acceptées), puis
-   **Appliquer les modifications**.
-5. **Vérifier** : sur la page de l'application, la rubrique **API Souscrites** doit lister JUDILIBRE et Légifrance.
-   Si elle indique « Aucune API souscrite », les appels seront refusés (erreur 403) même avec des identifiants
-   corrects : reprendre l'étape 4. Le changement peut mettre quelques minutes à s'appliquer.
-6. **Recopier les identifiants** : sur la même page, rubrique **Identifiants Oauth**, copier le **Client ID** et,
-   via **Consulter le secret**, la **Secret key**.
-7. **Les reporter dans le plugin** : Paramètres → e-actes.app → section **API PISTE (piste.gouv.fr)** → champs
-   **Client ID** et **Client secret**.
+1. la page d'autorisation s'ouvre dans votre navigateur habituel : connectez-vous au site si besoin, puis acceptez ;
+2. le navigateur affiche « Connexion réussie » : revenez dans Obsidian, l'état indique **Connecté**.
 
-⚠ Ces identifiants sont enregistrés **en clair** dans `data.json` (dossier du plugin) : ne pas partager ce fichier.
-En cas de fuite, régénérer le secret depuis la page de l'application sur PISTE et le reporter dans les réglages.
+- Ce coffre devient un **appareil** de votre compte (liste des appareils sur le site, où vous pouvez le retirer).
+  Aucun mot de passe n'est enregistré dans Obsidian : seulement une clé propre à ce poste et un jeton, hors du coffre.
+- La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
+  ensuite, se reconnecter.
+- **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
+- Application de bureau seulement.
 
-### Vérifier les références d'un acte ou d'une pièce (bac à sable)
+## Légifrance et Judilibre
 
-La vérification se fait **uniquement dans une copie anonymisée** du bac à sable (voir « Bac à sable : anonymiser un
-dossier ») : clic droit sur le dossier d'affaire → « Anonymiser », puis, dans la copie de `15 Bac à sable/`, clic droit
-sur un **acte** ou une **pièce** (son dossier ou un fichier qu'il contient) → **« Vérifier les références juridiques
-… »** (aussi Ctrl+P → « Vérifier les références juridiques de la note… »). Pour une pièce, c'est le texte reconnu par
-l'OCR (note `_Piece.md`) qui est lu : numériser la pièce d'abord.
+Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les identifiants PISTE, le serveur MCP local
+(`e-actes-droit`), la vérification des références d'un acte, la création de fiches depuis Judilibre et le contrôle
+des fondements des délais ont été retirés. Au premier démarrage de cette version, le plugin efface les identifiants
+PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'ancien cache (`piste-cache.sqlite`).
 
-1. La fenêtre liste les références repérées dans la note et le nombre d'appels à PISTE. **Seules ces références
-   partent** (numéro d'article et code, numéro de décision), jamais le texte de la note.
-2. **Date de référence** : par défaut la date de l'acte (propriété `date`) ou du document (pièce, `date_document`) ;
-   les articles sont contrôlés dans leur version applicable à cette date. Modifiable (par exemple : date des faits).
-3. **« Vérifier et créer le rapport »** : une note `AAAA-MM-JJ Vérification des références - <acte ou pièce>` est
-   créée dans `Notes/` **de la copie**, puis ouverte ; « Dé-anonymiser » la ramène dans le dossier, comme toute note
-   ajoutée dans la copie. L'acte ou la pièce n'est jamais modifié.
+### Légifrance et Judilibre dans Claudian
 
-Le rapport classe chaque référence : ✅ vérifiée · ⚠️ écart à regarder (chambre ou date différente de celle citée,
-article abrogé…) · ❌ introuvable · ⏸️ non vérifiée (texte non reconnu, quota atteint). Chaque ligne a un lien vers
-Légifrance ou le site de la Cour de cassation.
+L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.e-actes.app**
+(compte e-actes.app avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
 
-Pour une décision trouvée dans Judilibre, la colonne Source propose aussi **« créer la fiche »** : un clic crée la fiche
-de jurisprudence de la décision dans `60 Documentation/Jurisprudence/` et l'ouvre (voir « Fiches de jurisprudence »).
-Si la décision a déjà sa fiche, le lien **« fiche »** l'ouvre directement.
+1. le plugin déclare le serveur `e-actes` à Claude Code pour ce coffre (réglages → section **Claudian** →
+   **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton dans le coffre ;
+2. même section, **Connecter Claudian** (ou Ctrl+P → « Connecter Claudian aux outils juridiques ») : la page
+   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ; l'état
+   passe à « Claudian est connecté » ;
+3. ouvrez une **nouvelle conversation** Claudian et demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
+   sociale sur l'inaptitude publiés au Bulletin ».
 
-Ce qui est reconnu :
-
-| Type | Exemples |
-|---|---|
-| Articles de codes | `art. 1240 C. civ.` · `article L. 1132-1 du code du travail` · `articles 1103 et 1104 du code civil` · `art. 700 CPC` · `C. civ., art. 1240` |
-| Cour de cassation | `Cass. 2e civ., 23 janv. 2020, n° 18-19.080` · `Soc., 8 oct. 2014, n° 13-11.789` · `Civ. 1re, 12/05/2021, pourvoi n° 19-20.123` · ECLI |
-| Cours d'appel | `CA Lyon, 12 janv. 2023, n° 21/01234` (la cour doit être nommée) |
-| Conseil d'État | `CE, 10 févr. 2020, n° 423456` |
-
-Limites : une décision citée sans numéro (« Cass. soc., 8 oct. 2014 ») ou un article de loi cité sans code (« art. 3
-de la loi du 6 juillet 1989 ») n'est pas vérifié ; les arrêts d'appel anciens peuvent manquer dans Judilibre. Le
-contrôle porte sur l'existence et la concordance des références, pas sur leur pertinence. Les réponses de PISTE sont
-gardées une semaine sur l'ordinateur (base `piste-cache.sqlite`, dossier du plugin) : vérifier deux fois le même acte ne
-consomme pas le quota.
+- Le plugin utilise le programme `claude` de Claudian (chemin des réglages de Claudian, sinon emplacements
+  habituels) ; s'il est introuvable, l'état l'indique. **Déconnecter Claudian** efface ses jetons.
+- C'est une connexion **distincte** de celle du plugin (section « Compte e-actes.app ») : Claudian garde ses propres
+  jetons, limités aux outils juridiques (jamais l'OCR). Elle apparaît comme un second appareil du compte, qu'on peut
+  retirer sur le site.
+- **Confidentialité** : l'assistant a pour consigne (AGENTS.md, règle 6) de n'y envoyer que des références et des
+  questions de droit, jamais un nom ni un fait d'un dossier.
+- Sans cette connexion, l'assistant n'a pas d'outil juridique : il marque `À VÉRIFIER` ce qu'il cite sans l'avoir
+  vérifié.
 
 ### Fiches de jurisprudence
 
 `60 Documentation/Jurisprudence/` réunit les décisions utiles au cabinet : une note par décision, avec ses
-propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, matières), le sommaire, les textes
-appliqués, un lien vers le site de la Cour de cassation, une section **Notes du cabinet** à compléter et le texte
-intégral (replié). La vue `Jurisprudence.base` les liste, les plus récentes d'abord.
+propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, matières) et vos notes. La vue
+`Jurisprudence.base` les liste, les plus récentes d'abord.
 
-- **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P),
-  puis le numéro de pourvoi (`18-19.080`), l'ECLI, le RG d'une cour d'appel (`21/01234`), l'identifiant Judilibre,
-  ou pour le **Conseil d'État** son numéro (`CE 423456`, la décision est lue dans Légifrance),
-  et éventuellement les matières. Claudian peut aussi en créer une (« enregistre cet arrêt dans nos fiches »), ou
-  un clic sur « créer la fiche » dans un rapport de vérification des références.
-- Une décision qui a déjà sa fiche n'est pas recréée : la fiche existante s'ouvre.
-- L'assistant consulte ces fiches **avant** d'interroger Judilibre : sans quota, et avec vos notes.
-
-### Contrôler les fondements du catalogue des délais
-
-Clic droit sur `60 Documentation/Délais` → **« Contrôler les fondements (Légifrance) … »** (ou Ctrl+P → « Contrôler
-les fondements du catalogue des délais »). Les articles cités dans la propriété `fondement` de chaque délai
-(« Art. 538 CPC ») sont vérifiés dans leur version **en vigueur aujourd'hui** ; chaque article n'est interrogé qu'une
-fois. Le rapport `AAAA-MM-JJ Contrôle des fondements des délais` est créé dans `60 Documentation` :
-
-- ❌ fondement absent, ou article introuvable ;
-- ⚠️ article abrogé ou modifié, fondement non reconnu (texte libre), ou délai encore marqué « À VÉRIFIER » (si ses
-  articles sont en vigueur, le rapport invite à retirer la mention après avoir contrôlé la durée et le point de départ) ;
-- ✅ articles en vigueur.
-
-Les notes de délais ne sont jamais modifiées par ce contrôle : c'est à vous de corriger le catalogue. Le contrôle ne
-vérifie pas la durée du délai : relire le texte (lien) après une réforme.
+- **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P) :
+  référence courte (unique), juridiction, date, numéro (pourvoi ou RG), lien ; le reste se complète dans la note.
+- Les fiches créées par une version précédente depuis Judilibre sont conservées telles quelles.
+- L'assistant consulte ces fiches **avant** toute recherche extérieure.
 
 ### Critiquer des conclusions avec Claudian
 
@@ -747,66 +763,15 @@ exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou «
 L'assistant :
 1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
 2. contrôle la structure (prétentions, moyens, pièces, dispositif) ;
-3. vérifie toutes les références citées (comme « Vérifier les références juridiques … ») ;
+3. vérifie les références principales citées (avec le serveur mcp.e-actes.app ; sinon `À VÉRIFIER`) ;
 4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
    contraire**, et les décisions rendues au visa des textes invoqués ;
 5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
 6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
 
-L'acte n'est jamais modifié ; vers PISTE ne partent que des questions de droit et des références. Pour adapter la
-marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre nom : votre copie
-n'est jamais réécrite.
-
-### Légifrance et Judilibre dans Claudian
-
-Avec ces identifiants, l'assistant **Claudian** peut chercher et lire lui-même les textes et la jurisprudence, pour
-vérifier ce qu'il cite. **Rien à installer** : le plugin fait tourner un petit serveur (dit « MCP ») dans Obsidian,
-et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian lit à l'ouverture d'une conversation.
-
-- **Activer** : réglages → section **API PISTE** → **Serveur MCP pour Claudian** (activé par défaut). Puis ouvrir
-  une **nouvelle conversation** dans Claudian. À la première utilisation, Claudian peut demander d'autoriser le
-  serveur `e-actes-droit` : accepter.
-- **Utiliser** : demander simplement, par exemple « vérifie l'article 1240 du Code civil sur Légifrance » ou
-  « trouve des arrêts de la chambre sociale sur l'inaptitude publiés au Bulletin ». L'assistant dispose de :
-  rechercher dans Légifrance, lire un article / un texte / une décision Légifrance, rechercher dans Judilibre,
-  lire une décision Judilibre, lister les valeurs des filtres Judilibre (chambres, solutions…), trouver les
-  décisions rendues au visa d'un article, la jurisprudence (récente ou publiée) sur une question de droit, la
-  **jurisprudence locale** (cour d'appel et tribunal judiciaire de la ville d'une procédure : « que juge la cour d'appel
-  sur la prestation compensatoire dans cette procédure ? »), créer une
-  fiche de jurisprudence, et **vérifier les références d'un acte ou d'une pièce** d'une copie anonymisée (« vérifie les références des
-  conclusions n°2 dans la copie du dossier 2026-014 »).
-- **Confidentialité** : les recherches partent vers PISTE (service de l'État). L'assistant a pour consigne de n'y
-  mettre aucun nom ni fait d'un dossier ; le journal du plugin (`journal.log`) ne garde que le nom de l'outil
-  appelé et sa durée, jamais la recherche.
-- **Quotas** : PISTE limite le nombre d'appels par application. En cas de dépassement, l'assistant affiche
-  « quota dépassé » et le délai avant un nouvel essai (parfois plusieurs heures) : il faut alors attendre.
-- **Port** : le serveur écoute uniquement sur l'ordinateur (`127.0.0.1`, port 31780 par défaut) et exige un jeton
-  propre au coffre. Si un autre logiciel utilise déjà ce port, `journal.log` l'indique : choisir un autre port dans
-  les réglages, puis ouvrir une nouvelle conversation Claudian.
-- Le serveur ne fonctionne que tant qu'Obsidian est ouvert (application de bureau).
-
-## Sauvegarde (git)
-
-Le coffre entier est versionné avec **git**, sans rien installer (le plugin embarque git) : réglages → e-actes.app →
-section **Sauvegarde (git)**, **activée par défaut**.
-
-- **Au premier démarrage** : le coffre devient un dépôt git (dossier caché `.git`) et un fichier `.gitignore` est
-  créé (modifiable ; jamais réécrit).
-- **À chaque ouverture et à chaque fermeture d'Obsidian** : tous les changements (notes, PDF, pièces, courriels…)
-  sont enregistrés dans un *commit* (« Ouverture 2026-12-15 09:12 »), puis envoyés au **dépôt distant** s'il est
-  renseigné. À la fermeture, Obsidian peut se fermer avant la fin : rien n'est perdu, l'ouverture suivante reprend.
-- **Sauvegarder maintenant** : bouton dans les réglages.
-- **Exclu** : tout le dossier `.obsidian` (configuration d'Obsidian, plugins, leurs réglages et mots de passe), la
-  corbeille. Après une restauration, réinstaller les plugins (e-actes, Claudian, Templater) et ressaisir leurs réglages.
-- **Dépôt distant** : adresse HTTPS, utilisateur et jeton d'accès (avec droit d'écriture). SSH n'est pas pris en
-  charge. ⚠ Il reçoit **tous les dossiers clients** : serveur privé et de confiance uniquement (secret professionnel).
-  Il doit accepter les **gros fichiers** : GitHub refuse les fichiers de plus de 100 Mo (un serveur Gitea, Forgejo
-  ou GitLab du cabinet convient).
-- **Premier envoi d'un gros coffre** : par lots d'environ 200 Mo (un commit et un envoi par lot), avec une notice de
-  progression ; cela peut prendre longtemps (plusieurs Go). Obsidian reste utilisable ; s'il est fermé entre-temps,
-  la suite repart à l'ouverture suivante. Le dossier `.git` occupe à peu près la taille du coffre en plus sur le disque.
-- **Un seul poste** : si le dépôt distant a été modifié ailleurs (un autre poste qui sauvegarde aussi), l'envoi est
-  refusé (message dans le journal) ; la sauvegarde locale est faite, la réconciliation se fait avec un outil git.
+L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
+Pour adapter la marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre
+nom : votre copie n'est jamais réécrite.
 
 ## Après une mise à jour d'Obsidian
 

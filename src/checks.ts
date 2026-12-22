@@ -1,4 +1,5 @@
-import { App, MarkdownView, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { App, MarkdownView, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { compareText } from "./locale";
 import type EActesPlugin from "./main";
 import { caseLink, caseLinkFull, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
@@ -6,7 +7,7 @@ import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
 import { LcmSettings } from "./settings";
 import { proposedValues } from "./catalogues";
 import { NewProcedureModal, listProcedures, procFolderFromLink, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
-import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FieldDef, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
+import { ACTES_DIR, ACTE_NOTE, BORDEREAU_NOTE, CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, CORRESPONDANCE_NOTE, FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, FieldDef, REGLEMENTS_DIR, TEMPS_NOTE, NoteType, PIECES_DIR, PIECE_NOTE, PROCEDURES_DIR, SCHEMA, appliesTo, emptyValue, fileFormat, fieldIssues, fieldsOf, meetsRequiredWhen, requiredKeys } from "./schema";
 import { mainFileCandidate, pieceFilesOf } from "./pieces";
 
 /**
@@ -23,7 +24,7 @@ export interface Anomaly {
   key: string;
   /** Affaire où se trouve la note. */
   caseFolder?: string;
-  /** Correction sûre : clé → valeur à écrire. */
+  /** Correction sûre : clé → valeur à écrire (`undefined` : clé retirée). */
   fix?: Record<string, unknown>;
   /** Sinon, valeurs proposées pour `key` (liste fermée, procédures du dossier…). */
   choices?: { value: string; label: string }[];
@@ -32,7 +33,7 @@ export interface Anomaly {
 }
 
 /** Types de note qui portent une propriété `dossier`. */
-const WITH_DOSSIER = new Set(["procedure", "acte", "bordereau", "piece", "echeance", "audience", "correspondance", "note", "chronologie", "facturation"]);
+const WITH_DOSSIER = new Set(["procedure", "acte", "bordereau", "piece", "echeance", "audience", "correspondance", "note", "chronologie", "facturation", "facture", "reglement", "temps"]);
 
 /** Type(s) attendu(s) d'après l'emplacement de la note, ou null si l'emplacement n'impose rien. */
 /** Notes d'un dossier d'acte : _Acte.md (acte), Bordereau des pièces.md (bordereau) ; Correspondances.md et le reste : libres. */
@@ -40,6 +41,18 @@ function acteNoteTypes(name: string): NoteType[] | null {
   if (name === ACTE_NOTE) return ["acte"];
   if (name === BORDEREAU_NOTE) return ["bordereau"];
   return null;
+}
+
+/**
+ * Notes de Facturation/ : Factures/<facture>/_Facture.md (facture ; autres fichiers du dossier de la facture libres),
+ * Règlements/<règlement>.md (reglement), Temps passés.md (temps) ; le reste (convention d'honoraires, anciennes
+ * factures REDACTES) : facturation.
+ */
+function facturationNoteTypes(parts: string[], name: string): NoteType[] | null {
+  if (parts[1] === FACTURES_DIR) return parts.length === 4 && name === FACTURE_NOTE ? ["facture"] : parts.length === 3 ? ["facturation"] : null;
+  if (parts[1] === REGLEMENTS_DIR) return parts.length === 3 ? ["reglement"] : null;
+  if (parts.length === 2 && name === TEMPS_NOTE) return ["temps"];
+  return ["facturation"];
 }
 
 export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
@@ -64,7 +77,7 @@ export function expectedTypes(path: string, s: LcmSettings): NoteType[] | null {
     // Correspondance/<correspondance>/_Correspondance.md = correspondance ; autres notes du dossier libres
     if (parts[0] === CORRESPONDANCE_DIR) return parts.length === 3 && name === CORRESPONDANCE_FOLDER_NOTE ? ["correspondance"] : null;
     if (parts[0] === "Notes") return ["note"];
-    if (parts[0] === "Facturation") return ["facturation"];
+    if (parts[0] === FACTURATION_DIR) return facturationNoteTypes(parts, name);
     return null;
   }
   if (inFolder(path, s.officeFolder)) return ["echeance"];
@@ -98,7 +111,7 @@ function typeCheck(s: LcmSettings, f: TFile, type: string): Anomaly | null {
 /** Types pour lesquels `procedure` est obligatoire. */
 const PROC_REQUIRED = new Set(["audience"]); // un acte (et son bordereau) peut être hors procédure
 /** Types sans `procedure` (une pièce appartient au dossier, pas à une procédure). */
-const NO_PROCEDURE = new Set(["piece", "procedure"]);
+const NO_PROCEDURE = new Set(["piece", "procedure", "facture", "reglement", "temps"]);
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const empty = (v: unknown): boolean => str(v) === "" || (Array.isArray(v) && v.length === 0);
@@ -115,23 +128,78 @@ export function toIsoDate(v: unknown): string | null {
   return m ? normalizeDate(`${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`) : null;
 }
 
+/** Contrôles de tout le coffre (hors archives, boîte de réception et bac à sable). */
 export function checkLinks(app: App, s: LcmSettings): Anomaly[] {
   const out: Anomaly[] = [];
-  const skipped = [s.archivesFolder, s.inboxFolder, s.sandboxFolder];
-  for (const f of app.vault.getMarkdownFiles()) {
-    if (skipped.some((root) => inFolder(f.path, root))) continue;
-    const fm = app.metadataCache.getFileCache(f)?.frontmatter;
-    const type = str(fm?.type);
-    const t = typeCheck(s, f, type);
-    if (t) {
-      out.push(t); // les autres contrôles dépendent du type : on attend qu'il soit corrigé
-      continue;
+  for (const f of app.vault.getMarkdownFiles()) out.push(...checkNote(app, s, f));
+  return out.sort((a, b) => compareText(a.file.path, b.file.path));
+}
+
+/** Contrôles des notes d'une seule affaire (`10 Dossiers/<affaire>/`, sous-dossiers compris) ; [] si elle n'existe plus. */
+export function checkCase(app: App, s: LcmSettings, caseFolder: string): Anomaly[] {
+  const root = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}`));
+  const out: Anomaly[] = [];
+  const walk = (dir: TFolder): void => {
+    for (const c of dir.children) {
+      if (c instanceof TFolder) walk(c);
+      else if (c instanceof TFile && c.extension === "md") out.push(...checkNote(app, s, c));
     }
-    if (!fm || !(type in SCHEMA)) continue;
-    const loc = locationChecks(app, s, f, fm, type);
-    out.push(...loc, ...fieldChecks(app, s, f, fm, type as NoteType, new Set(loc.map((a) => a.key))));
+  };
+  if (root instanceof TFolder) walk(root);
+  return out;
+}
+
+/** Contrôles d'une note : type, puis emplacement et propriétés. */
+function checkNote(app: App, s: LcmSettings, f: TFile): Anomaly[] {
+  if ([s.archivesFolder, s.inboxFolder, s.sandboxFolder].some((root) => inFolder(f.path, root))) return [];
+  const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+  const type = str(fm?.type);
+  const t = typeCheck(s, f, type);
+  if (t) return [t]; // les autres contrôles dépendent du type : on attend qu'il soit corrigé
+  if (!fm || !(type in SCHEMA)) return [];
+  const loc = locationChecks(app, s, f, fm, type);
+  return [...loc, ...fieldChecks(app, s, f, fm, type as NoteType, new Set(loc.map((a) => a.key)))];
+}
+
+/**
+ * Contrôles gardés en mémoire par affaire : une passe ne recontrôle que les affaires modifiées (~150 notes en moyenne
+ * au lieu des ~20 000 du coffre). Passe complète : au premier appel, ou quand `cases` est null (note modifiée hors
+ * d'une affaire, intervalle, commande manuelle, reprise après pause, erreur). Limite assumée : une anomalie qui dépend
+ * d'une note d'une AUTRE affaire n'est mise à jour qu'à la passe complète suivante (les liens contrôlés restent dans
+ * l'affaire, sauf personnes et juridictions, hors affaire : passe complète).
+ */
+export class CheckCache {
+  private byCase = new Map<string, Anomaly[]>();
+  private outside: Anomaly[] = [];
+  private ready = false;
+
+  /** Anomalies de tout le coffre (non triées), en recontrôlant `cases` seulement, ou tout si null. */
+  run(app: App, s: LcmSettings, cases: ReadonlySet<string> | null): Anomaly[] {
+    if (cases === null || !this.ready) this.full(app, s);
+    else for (const c of cases) this.setCase(c, checkCase(app, s, c));
+    return [...this.outside, ...[...this.byCase.values()].flat()];
   }
-  return out.sort((a, b) => a.file.path.localeCompare(b.file.path));
+
+  /** La prochaine passe sera complète. */
+  invalidate(): void {
+    this.ready = false;
+  }
+
+  private full(app: App, s: LcmSettings): void {
+    this.byCase.clear();
+    this.outside = [];
+    for (const a of checkLinks(app, s)) {
+      const c = caseOfPath(a.file.path, s);
+      if (c === null) this.outside.push(a);
+      else this.byCase.set(c, [...(this.byCase.get(c) ?? []), a]);
+    }
+    this.ready = true;
+  }
+
+  private setCase(caseFolder: string, anomalies: Anomaly[]): void {
+    if (anomalies.length) this.byCase.set(caseFolder, anomalies);
+    else this.byCase.delete(caseFolder);
+  }
 }
 
 // ---------------------------------------------------------------- 1. emplacement (dossier / procédure)
@@ -195,6 +263,20 @@ function dossierLinkChecks(c: LocCtx): Anomaly[] {
   const message = c.typeOf(t) === "dossier" ? `« dossier » pointe vers un autre dossier (${t.parent?.name}).` : `« dossier » pointe vers une note qui n'est pas un dossier (${t.basename}).`;
   return [{ ...D, message }];
 }
+
+/**
+ * `avocat_adverse` (dossier, procédure) : la fiche liée doit avoir un barreau (variable {{avocat_adverse_barreau}}
+ * des modèles d'actes). Lien vide ou cassé : rien ici (signalé par le contrôle des liens).
+ */
+function avocatBarreauChecks(c: LocCtx): Anomaly[] {
+  if (empty(c.fm.avocat_adverse)) return [];
+  const t = c.resolve(c.fm.avocat_adverse);
+  if (!t || !missingBarreau(c.app.metadataCache.getFileCache(t)?.frontmatter)) return [];
+  return [{ file: c.f, key: "avocat_adverse_barreau", caseFolder: c.caseFolder, message: `Avocat adverse « ${t.basename} » : barreau non renseigné sur sa fiche (propriété « barreau », ex. Lyon).` }];
+}
+
+/** Fiche d'avocat sans barreau (propriété `barreau` absente ou vide). (fonction pure, testée) */
+export const missingBarreau = (fm: Record<string, unknown> | null | undefined): boolean => empty(fm?.barreau);
 
 /** _Procédure.md : seulement en Procédures/<procédure>/_Procédure.md. */
 function procedureNoteChecks(c: LocCtx): Anomaly[] {
@@ -314,10 +396,10 @@ function locationChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, u
     },
     typeOf: (t) => (t ? str(app.metadataCache.getFileCache(t)?.frontmatter?.type) : ""),
   };
-  if (type === "dossier") return dossierNoteChecks(c);
+  if (type === "dossier") return [...dossierNoteChecks(c), ...avocatBarreauChecks(c)];
   if (!WITH_DOSSIER.has(type)) return [];
   const out = dossierLinkChecks(c);
-  if (type === "procedure") return [...out, ...procedureNoteChecks(c)];
+  if (type === "procedure") return [...out, ...procedureNoteChecks(c), ...avocatBarreauChecks(c)];
   if (type === "piece") out.push(...pieceChecks(c));
   out.push(...echeanceLinkChecks(c));
   if (NO_PROCEDURE.has(type)) return out;
@@ -335,9 +417,14 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
   const schema = SCHEMA[type];
 
   // clés absentes : une seule correction par note (une clé à requiredWhen n'est exigée que si sa condition est remplie)
-  const missing = requiredKeys(type).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm));
+  const missing = requiredKeys(type).filter(([k, f]) => !(k in fm) && !taken.has(k) && meetsRequiredWhen(f, fm) && appliesTo(f, fm));
   if (missing.length)
     out.push({ file: f, key: "cles", message: `Propriétés absentes : ${missing.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(missing.map(([k, d]) => [k, emptyValue(d)])) });
+
+  // clés sans objet (onlyWhen non remplie, ex. état civil d'un avocat) : retirées si vides, jamais une valeur saisie
+  const moot = fieldsOf(type).filter(([k, d]) => k in fm && !taken.has(k) && !appliesTo(d, fm) && empty(fm[k]));
+  if (moot.length)
+    out.push({ file: f, key: "sans-objet", message: `Propriétés sans objet ici (vides) : ${moot.map(([k]) => k).join(", ")}.`, fix: Object.fromEntries(moot.map(([k]) => [k, undefined])) });
 
   // valeurs : obligatoire, liste fermée, date, nombre, format
   for (const i of fieldIssues(type, fm)) {
@@ -385,7 +472,7 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
 
 // ---------------------------------------------------------------- corrections
 
-const show = (v: unknown): string => (v === null || v === undefined ? "(vide)" : JSON.stringify(v));
+const show = (v: unknown): string => (v === undefined ? "(retirée)" : v === null ? "(vide)" : JSON.stringify(v));
 
 /** Applique les corrections sûres ; renvoie le nombre de notes modifiées. */
 export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise<number> {
@@ -394,7 +481,12 @@ export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise
   let n = 0;
   for (const [file, fix] of byFile) {
     try {
-      await plugin.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => Object.assign(f, fix));
+      await plugin.app.fileManager.processFrontMatter(file, (f: Record<string, unknown>) => {
+        for (const [k, v] of Object.entries(fix)) {
+          if (v === undefined) delete f[k];
+          else f[k] = v;
+        }
+      });
       n++;
       await plugin.log("info", "correction propriétés", `${file.path} : ${Object.keys(fix).join(", ")}`);
     } catch (e) {

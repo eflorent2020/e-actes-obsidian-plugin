@@ -25,7 +25,7 @@ await esbuild.build({
   target: "node18",
   outdir: out,
   alias: { obsidian: path.join(testDir, "obsidian-stub.ts") },
-  loader: { ".base": "text", ".md": "text", ".wasm": "binary" },
+  loader: { ".base": "text", ".md": "text", ".wasm": "binary", ".docx": "binary" },
   plugins: [stellaWasm], // moteur d'anonymisation intégré, comme main.js
   logLevel: "error",
 });

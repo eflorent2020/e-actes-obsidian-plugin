@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "../src/vues-liees";
+import { DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView, AUDIENCES_A_VENIR } from "../src/vues-liees";
 import { CATALOGUES, withCatalogueViews } from "../src/catalogues";
 import { courtBody, personBody } from "../src/annuaire";
 
@@ -46,7 +46,7 @@ test("vue liée : section absente ajoutée à la fin ; ancien titre remplacé (j
   const courts = CATALOGUES.find((c) => c.id === "juridictions")!;
   const out = withCatalogueViews(jaf, courts);
   assert.ok(out.startsWith(jaf)); // section écrite à la main non touchée (titre différent)
-  assert.ok(out.endsWith(linkedViewSection(PROCEDURES_LIEES)));
+  assert.ok(out.includes(linkedViewSection(PROCEDURES_LIEES)) && out.endsWith(linkedViewSection(AUDIENCES_A_VENIR)));
   const imported = "# TJ Lyon\n\n## Magistrats et usages\n\n## Dossiers\n- [[2019-001 Givord c. Fechette/_Dossier|2019-001 Givord c. Fechette]]\n";
   const o2 = withCatalogueViews(imported, courts);
   assert.ok(!o2.includes("## Dossiers") && o2.includes("## Procédures\n```base"));
@@ -55,7 +55,10 @@ test("vue liée : section absente ajoutée à la fin ; ancien titre remplacé (j
 
 test("fiches créées par le plugin : vues liées déjà en place", () => {
   assert.ok(personBody("Jean Dupont").endsWith(linkedViewSection(DOSSIERS_LIES)));
-  assert.ok(courtBody("TJ Lyon").endsWith(linkedViewSection(PROCEDURES_LIEES)));
+  assert.ok(courtBody("TJ Lyon").includes(linkedViewSection(PROCEDURES_LIEES)));
+  assert.ok(courtBody("TJ Lyon").endsWith(linkedViewSection(AUDIENCES_A_VENIR)));
+  const courts = CATALOGUES.find((c) => c.id === "juridictions")!;
+  assert.equal(withCatalogueViews(courtBody("TJ Lyon"), courts), courtBody("TJ Lyon"), "fiche neuve : rien à ajouter");
   const persons = CATALOGUES.find((c) => c.id === "personnes-client")!;
   assert.equal(withCatalogueViews(personBody("Jean Dupont"), persons), personBody("Jean Dupont"));
 });

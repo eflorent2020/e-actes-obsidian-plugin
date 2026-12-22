@@ -2,8 +2,10 @@ import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
-import { SCHEMA, renderFrontmatter } from "./schema";
-import { DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
+import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
+import { OfficialCourt, ressortOf } from "./juridictions/annuaire-officiel";
+import { allCours, existingCourt, officialValues, searchOfficial } from "./juridictions/import";
+import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
  * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
@@ -43,8 +45,10 @@ export function personFileName(name: string, role: string): string {
 /** Corps d'une fiche personne. */
 export const personBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(DOSSIERS_LIES)}`;
 
-/** Corps d'une fiche juridiction : titre et procédures liées en direct (vues-liees.ts), comme l'import REDACTES. */
-export const courtBody = (name: string): string => `\n# ${name}\n\n${linkedViewSection(PROCEDURES_LIEES)}`;
+/** Corps d'une fiche juridiction : titre, informations pratiques, usages, puis procédures et audiences à venir liées
+ * en direct (vues-liees.ts). */
+export const courtBody = (name: string): string =>
+  `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- Parking :\n- Consignes :\n\n## Magistrats et usages\n\n${linkedViewSection(PROCEDURES_LIEES)}\n${linkedViewSection(AUDIENCES_A_VENIR)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
 export async function createPerson(plugin: EActesPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
@@ -58,8 +62,18 @@ export async function createPerson(plugin: EActesPlugin, v: { name: string; role
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
 }
 
+/** Noms des fiches de juridiction (50 Juridictions/), triés. */
+export function courtNames(app: App, s: LcmSettings): string[] {
+  const root = normalizePath(s.courtsFolder);
+  return app.vault
+    .getMarkdownFiles()
+    .filter((f) => inFolder(f.path, root))
+    .map((f) => f.basename)
+    .sort((a, b) => a.localeCompare(b, "fr"));
+}
+
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
-export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, unknown> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(v.name.trim().replace(/\s+/g, " "));
   if (!name) throw new Error("Nom manquant.");
@@ -140,7 +154,11 @@ abstract class FormModal extends Modal {
   protected values: Record<string, string> = {};
   protected errorsEl!: HTMLElement;
 
-  constructor(protected plugin: EActesPlugin) {
+  /** `onCreated` : appelé avec la fiche créée, au lieu de l'ouvrir (création depuis un autre formulaire). */
+  constructor(
+    protected plugin: EActesPlugin,
+    protected onCreated?: (file: TFile) => void
+  ) {
     super(plugin.app);
   }
 
@@ -151,12 +169,29 @@ abstract class FormModal extends Modal {
     });
   }
 
+  /** Liste déroulante (vide par défaut) ; `link` : la valeur choisie est écrite en lien `[[…]]`. */
+  protected choice(el: HTMLElement, key: string, name: string, options: string[], desc = "", link = false): void {
+    new Setting(el)
+      .setName(name)
+      .setDesc(desc)
+      .addDropdown((d) => {
+        d.addOption("", "—");
+        const cur = (this.values[key] ?? "").replace(/^\[\[|\]\]$/g, "");
+        for (const o of cur && !options.includes(cur) ? [...options, cur] : options) d.addOption(o, o);
+        d.setValue(cur).onChange((x) => {
+          if (x) this.values[key] = link ? asLink(x) : x;
+          else delete this.values[key];
+        });
+      });
+  }
+
   protected async finish(create: () => Promise<TFile>): Promise<void> {
     this.errorsEl.empty();
     try {
       const note = await create();
       this.close();
-      await this.app.workspace.getLeaf(false).openFile(note);
+      if (this.onCreated) this.onCreated(note);
+      else await this.app.workspace.getLeaf(false).openFile(note);
       this.plugin.scheduleSync();
     } catch (e) {
       this.errorsEl.createDiv({ text: `⚠ ${(e as Error).message}` });
@@ -172,8 +207,8 @@ export class NewPersonModal extends FormModal {
   private role: string;
   private folder: string;
 
-  constructor(plugin: EActesPlugin, folder: string | null) {
-    super(plugin);
+  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void) {
+    super(plugin, onCreated);
     this.folder = folder ?? "Clients";
     this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";
   }
@@ -224,16 +259,33 @@ export class NewPersonModal extends FormModal {
   }
 }
 
+/** Champs de la fenêtre « Nouvelle juridiction » (les autres valeurs de l'annuaire sont écrites telles quelles). */
+const FORM_KEYS = new Set(["type_juridiction", "formation", "juridiction_parente", "cour_appel", "adresse", "code_postal", "ville", "greffe", "telephone", "email", "site_internet", "horaires", "communication"]);
+
 export class NewCourtModal extends FormModal {
+  /** Valeurs venues de l'annuaire officiel sans champ dans la fenêtre (alias, identifiants, code INSEE…). */
+  private official: Record<string, unknown> = {};
+  private query = "";
+
   onOpen(): void {
     const el = this.contentEl;
     this.titleEl.setText("Nouvelle juridiction");
-    this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", true);
+    this.officialSearch(el);
+    this.text(el, "name", "Nom usuel court", "ex. JAF Lyon, TJ Lyon, CA Lyon - 2e ch. B", !this.values.name);
+    this.choice(el, "type_juridiction", "Type", TYPES_JURIDICTION);
+    this.text(el, "formation", "Formation", "ex. JAF, JEX, 2e ch. B");
+    const courts = courtNames(this.app, this.plugin.settings);
+    this.choice(el, "juridiction_parente", "Juridiction parente", courts, "Pour une formation : ex. TJ Lyon pour JAF Lyon.", true);
+    this.choice(el, "cour_appel", "Cour d'appel (ressort)", courts, "", true);
+    this.text(el, "adresse", "Adresse", "numéro et voie");
+    this.text(el, "code_postal", "Code postal");
     this.text(el, "ville", "Ville");
-    this.text(el, "adresse", "Adresse");
-    this.text(el, "greffe", "Greffe", "Service, horaires…");
+    this.text(el, "greffe", "Greffe", "service");
     this.text(el, "telephone", "Téléphone");
     this.text(el, "email", "Email");
+    this.text(el, "site_internet", "Site internet");
+    this.text(el, "horaires", "Horaires");
+    this.choice(el, "communication", "Communication électronique", SCHEMA.juridiction.communication.values ?? []);
     this.errorsEl = el.createDiv({ cls: "lcm-calc" });
     new Setting(el).addButton((b) =>
       b
@@ -241,8 +293,55 @@ export class NewCourtModal extends FormModal {
         .setCta()
         .onClick(() => {
           const { name, ...values } = this.values;
-          void this.finish(() => createCourt(this.plugin, { name: name ?? "", values }));
+          void this.finish(() => createCourt(this.plugin, { name: name ?? "", values: { ...this.official, ...values } }));
         })
     );
+  }
+
+  /** Recherche dans l'annuaire officiel (nom de la juridiction ou ville) : un clic préremplit la fiche. */
+  private officialSearch(el: HTMLElement): void {
+    const results = el.createDiv();
+    const run = async () => {
+      if (this.query.trim().length < 2) return;
+      results.empty();
+      results.createDiv({ cls: "setting-item-description", text: "Recherche dans l'annuaire officiel…" });
+      try {
+        const found = await searchOfficial(this.query);
+        results.empty();
+        if (!found.length) return void results.createDiv({ cls: "setting-item-description", text: "Aucune juridiction trouvée." });
+        for (const c of found.slice(0, 10))
+          new Setting(results)
+            .setName(c.court)
+            .setDesc(c.nom)
+            .addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
+      } catch (e) {
+        results.empty();
+        results.createDiv({ text: `⚠ ${(e as Error).message}` });
+      }
+    };
+    new Setting(el)
+      .setName("Annuaire officiel")
+      .setDesc("Chercher par nom ou ville (ex. « tribunal judiciaire Lyon ») pour préremplir la fiche. Seul le texte saisi est envoyé à Service-Public.fr.")
+      .addText((t) => {
+        t.setPlaceholder("ex. prud'hommes Lyon").setValue(this.query).onChange((v) => (this.query = v));
+        t.inputEl.addEventListener("keydown", (e) => e.key === "Enter" && void run());
+      })
+      .addButton((b) => b.setButtonText("Chercher").onClick(() => void run()));
+    el.appendChild(results);
+  }
+
+  private async pick(c: OfficialCourt): Promise<void> {
+    const ressort = ressortOf(c, await allCours().catch(() => []));
+    const courName = ressort ? existingCourt(this.app, this.plugin.settings.courtsFolder, ressort)?.basename ?? ressort.court : null;
+    const v = await officialValues(this.plugin, c, courName);
+    this.official = {};
+    this.values = { name: c.court };
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x === "string" && FORM_KEYS.has(k)) {
+        if (x) this.values[k] = x;
+      } else this.official[k] = x;
+    }
+    this.contentEl.empty();
+    this.onOpen();
   }
 }

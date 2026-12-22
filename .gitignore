@@ -8,10 +8,6 @@
 data.json
 # journal (noms de dossiers, chemins)
 journal.log
-# cache des réponses PISTE (Légifrance, Judilibre ; base SQLite, src/mcp/cache.ts)
-piste-cache.sqlite
-piste-cache.sqlite-*
-piste-cache.json
 journal.old.log
 *.log
 *.msg

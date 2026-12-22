@@ -5,7 +5,7 @@
  * peut avoir un vocabulaire différent selon le type de note (statut d'un dossier ≠ statut d'une échéance).
  */
 
-import { STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_PROCEDURE } from "./vocabulaire";
+import { ETAT_PAIEMENT, STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_FACTURE, STATUT_PROCEDURE } from "./vocabulaire";
 
 export type FieldKind = "text" | "enum" | "date" | "datetime" | "link" | "list" | "number" | "checkbox";
 
@@ -31,6 +31,10 @@ export interface FieldDef {
   required?: boolean;
   /** Obligatoire seulement si une autre clé a l'une de ces valeurs (ex. identité d'une personne : client/adverse). */
   requiredWhen?: { key: string; values: string[] };
+  /** La propriété n'existe que si une autre clé a l'une de ces valeurs (ex. état civil et domicile d'une personne :
+   * client / adverse). Sinon elle n'est ni écrite, ni exigée, ni contrôlée ; présente et vide, elle est signalée
+   * (correction : la retirer). */
+  onlyWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
   pattern?: RegExp;
@@ -70,6 +74,9 @@ export type NoteType =
   | "note"
   | "chronologie"
   | "facturation"
+  | "facture"
+  | "reglement"
+  | "temps"
   | "documentation"
   | "action"
   | "delai"
@@ -87,8 +94,12 @@ const DOSSIER_LINK = h("link");
 const PROCEDURE_LINK = h("link");
 const TAGS = h("list", { default: [] });
 
-/** Identité d'une personne : exigée seulement pour les parties au dossier (client / adverse / partie adverse). */
-const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = { key: "role", values: ["client", "adverse", "partie adverse"] };
+/** Identité d'une personne (civilité, prénom, nom) : exigée seulement pour les parties au dossier (client / adverse /
+ * partie adverse). Leur état civil et leur domicile n'existent que pour elles (`onlyWhen`). */
+const PARTIE: { key: string; values: string[] } = { key: "role", values: ["client", "adverse", "partie adverse"] };
+const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = PARTIE;
+/** Enfants d'une partie (prénoms facultatifs `enfant_1_prenoms` … `enfant_5_prenoms` de sa fiche). */
+export const ENFANTS = [1, 2, 3, 4, 5] as const;
 
 /**
  * Matières (domaine du dossier), liste FERMÉE. Les 13 premières valeurs sont celles d'origine (ne pas les renommer :
@@ -257,6 +268,25 @@ export const NATURES_ACTE = [
   "mémoire", // cassation
 ];
 
+/** Types de juridiction (fiche de 50 Juridictions/, propriété `type_juridiction` ; liste ouverte). */
+export const TYPES_JURIDICTION = [
+  "cour d'appel",
+  "tribunal judiciaire",
+  "tribunal de proximité",
+  "conseil de prud'hommes",
+  "tribunal de commerce",
+  "tribunal administratif",
+  "cour administrative d'appel",
+  "Cour de cassation",
+  "Conseil d'État",
+  "autre",
+];
+
+/** Natures d'une facture (liste fermée). */
+export const NATURES_FACTURE = ["facture", "provision", "avoir"];
+/** Modes de règlement (liste ouverte). */
+export const MODES_REGLEMENT = ["virement", "chèque", "carte", "CARPA", "espèces", "prélèvement"];
+
 export const SCHEMA: Record<NoteType, TypeSchema> = {
   dossier: {
     numero_dossier: h("text", { required: true, pattern: /^\d{4}-\d{3,4}$/, patternHint: "AAAA-NNN" }),
@@ -280,6 +310,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     montant_forfait: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["forfait"] } }), // € HT, obligatoire au forfait
     taux_horaire: h("number", { required: true, requiredWhen: { key: "mode_honoraires", values: ["horaire"] } }), // € HT, obligatoire à l'heure
     aj_numero: h("text", { required: true, requiredWhen: { key: "mode_honoraires", values: ["aide juridictionnelle"] } }), // n° de décision d'AJ, obligatoire à l'aide juridictionnelle
+    facture_total_ht: p("number"), // CALCULÉ : total HT des factures émises du dossier (avoirs déduits)
+    regle_total: p("number"), // CALCULÉ : total des règlements du dossier
+    reste_du: p("number"), // CALCULÉ : reste dû des factures émises du dossier
     tags: TAGS,
     cote_archive: h("text"), // cote d'archive (dossiers clos repris) ; en dernier
   },
@@ -292,7 +325,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     numero_portalis: h("text", { optional: true }), // cour d'appel
     role_client: h("enum", { values: ROLES_CLIENT, open: true }), // liste proposée + « Autre… » (saisie libre)
     avocat_adverse: h("link", { from: "avocats" }), // peut changer d'une procédure à l'autre (postulant en appel…)
-    date_saisine: h("date", { required: true }),
+    date_saisine: h("date"), // facultative : souvent inconnue à l'ouverture de la procédure
     acte_introductif: h("link"),
     procedure_parente: h("link"), // appel → fond, pourvoi → appel, exécution → jugement
     statut: h("enum", { values: Object.values(STATUT_PROCEDURE), default: STATUT_PROCEDURE.EN_COURS, required: true }),
@@ -352,37 +385,61 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   personne: {
     role: h("enum", {
       open: true,
-      values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme"],
+      values: ["client", "adverse", "avocat", "expert", "notaire", "commissaire de justice", "médiateur", "assureur", "organisme", "autre"],
     }),
-    civilite: h("enum", { values: ["Monsieur", "Madame"], required: true, requiredWhen: IDENTITE_PERSONNE }),
+    civilite: h("enum", { values: ["Monsieur", "Madame", "Maître"], required: true, requiredWhen: IDENTITE_PERSONNE }),
     prenom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
     nom: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    nom_naissance: h("text"),
-    domicile_adresse_ligne1: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_code_postal: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    domicile_pays: h("text"),
-    nationalite: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    date_naissance: h("date", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    naissance_ville: h("text", { required: true, requiredWhen: IDENTITE_PERSONNE }),
-    naissance_departement: h("text"),
-    naissance_pays: h("text"),
-    profession: h("text"),
+    nom_naissance: h("text", { onlyWhen: PARTIE }),
+    domicile_adresse_ligne1: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_code_postal: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_ville: h("text", { required: true, onlyWhen: PARTIE }),
+    domicile_pays: h("text", { onlyWhen: PARTIE }),
+    nationalite: h("text", { required: true, onlyWhen: PARTIE }),
+    date_naissance: h("date", { required: true, onlyWhen: PARTIE }),
+    naissance_ville: h("text", { required: true, onlyWhen: PARTIE }),
+    naissance_departement: h("text", { onlyWhen: PARTIE }),
+    naissance_pays: h("text", { onlyWhen: PARTIE }),
+    profession: h("text", { onlyWhen: PARTIE }),
+    // famille et organismes (facultatifs, écrits seulement s'ils ont une valeur) : variables des modèles d'actes
+    // (convention de divorce…, src/modeles.ts identityValues)
+    date_mariage: h("date", { optional: true, onlyWhen: PARTIE }),
+    lieu_mariage: h("text", { optional: true, onlyWhen: PARTIE }),
+    regime_matrimonial: h("text", { optional: true, onlyWhen: PARTIE }),
+    numero_securite_sociale: h("text", { optional: true, onlyWhen: PARTIE }),
+    numero_caf: h("text", { optional: true, onlyWhen: PARTIE }),
+    ...Object.fromEntries(ENFANTS.map((n) => [`enfant_${n}_prenoms`, h("text", { optional: true, onlyWhen: PARTIE })])),
     email: h("text"),
     telephone: h("text"),
     adresse: h("text"),
     cabinet: h("text"),
     nature: h("enum", { values: ["physique", "morale"] }),
+    // client professionnel (société, entrepreneur individuel) : identifiants de la facture électronique (facturx.ts) ;
+    // facultatifs, vides pour un particulier
+    siren: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // 9 chiffres
+    tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // FR + 11 caractères
     barreau: h("text"), // avocats
     formule_politesse: h("text"), // avocats
     tags: TAGS,
   },
   juridiction: {
+    type_juridiction: h("enum", { values: TYPES_JURIDICTION, open: true }),
+    formation: h("text"), // JAF, JEX, 2e ch. B… (une formation d'une juridiction : voir juridiction_parente)
+    juridiction_parente: h("link", { from: "courts" }), // JAF Lyon → TJ Lyon
+    cour_appel: h("link", { from: "courts" }), // ressort : TJ Lyon → CA Lyon
+    adresse: h("text"), // numéro et voie
+    code_postal: h("text", { pattern: /^\d{5}$/, patternHint: "5 chiffres" }),
     ville: h("text"),
-    adresse: h("text"),
+    code_insee: h("text", { pattern: /^(\d{5}|2[AB]\d{3})$/, patternHint: "code commune INSEE, 5 caractères" }),
     greffe: h("text"),
     telephone: h("text"),
     email: h("text"),
+    site_internet: h("text"),
+    horaires: h("text"),
+    communication: h("enum", { values: ["RPVA", "Télérecours", "courriel", "papier"], open: true }), // communication électronique des actes
+    id_annuaire: h("text"), // identifiant de l'Annuaire de l'administration (Service-Public.fr), pour remettre la fiche à jour
+    code_judilibre: h("text", { pattern: /^(ca_[a-z_]+|tj\d{5}|[a-z][a-z0-9_]*)$/, patternHint: "code Judilibre, ex. ca_lyon, tj69123" }),
+    mis_a_jour_le: h("date"), // dernière mise à jour depuis l'annuaire officiel
     alias: h("list", { default: [] }), // autres libellés de la juridiction (ex. « TGI LYON JAF », « JAF »)
     tags: TAGS,
   },
@@ -460,6 +517,61 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     objet: h("text", { optional: true }),
     montant_ht: h("number", { optional: true }),
   },
+  /**
+   * Facture : UN DOSSIER par facture, Facturation/Factures/<facture>/ avec sa note _Facture.md (src/facturation.ts).
+   * Brouillon (nom « Brouillon <objet> », sans numéro, modifiable ; montants recalculés depuis les tableaux « ## Lignes »
+   * et « ## Débours » du corps) → émise (numéro AAAA-NNNN du registre du cabinet, figée : étape 2) → annulée (avoir).
+   * Plusieurs destinataires possibles (époux, indivision) : `clients`.
+   */
+  facture: {
+    dossier: DOSSIER_LINK,
+    statut: h("enum", { values: Object.values(STATUT_FACTURE), default: STATUT_FACTURE.BROUILLON, required: true }),
+    nature: h("enum", { values: NATURES_FACTURE, default: "facture", required: true }),
+    // noms propres à la facture : le type d'une propriété est commun à tout le coffre dans Obsidian (`numero` d'un acte
+    // est un nombre, `echeance` d'une pièce un lien)
+    numero_facture: p("text"), // GÉRÉ PAR LE PLUGIN : attribué à l'émission (AAAA-NNNN, registre du cabinet), jamais saisi
+    date: h("date"), // date d'émission (fixée à l'émission)
+    clients: h("list", { from: "clients", required: true, default: [] }), // destinataires (liens) : un ou plusieurs
+    objet: h("text", { required: true }),
+    taux_tva: h("number", { default: 20 }), // 0 : franchise / exonération
+    montant_ht: p("number"), // CALCULÉ : total des lignes (honoraires), tant que brouillon
+    montant_tva: p("number"), // CALCULÉ
+    montant_debours: p("number"), // CALCULÉ : débours (non soumis à TVA)
+    montant_ttc: p("number"), // CALCULÉ : HT + TVA + débours
+    provisions_deduites: h("list", { optional: true }), // facture définitive : provisions imputées (étape 4)
+    avoir_de: h("link", { optional: true }), // avoir : facture d'origine (étape 4)
+    date_echeance: h("date"), // date limite de paiement
+    emise_a: p("datetime"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    empreinte: p("text"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    pdf: p("link"), // GÉRÉ PAR LE PLUGIN (étape 2)
+    // CALCULÉS d'après les règlements imputés (src/facturation-reglements.ts), hors empreinte
+    regle: p("number"),
+    reste_du: p("number"),
+    etat_paiement: p("enum", { values: Object.values(ETAT_PAIEMENT) }),
+    derniere_relance: h("date", { optional: true }), // posée par « Relancer le client »
+    relances: h("number", { optional: true }), // nombre de relances
+    soldee_le: h("date", { optional: true }), // soldée sans encaissement (créance abandonnée) : reste dû 0, état « soldée » ; « Solder sans règlement »
+    motif_solde: h("text", { optional: true }),
+    tags: TAGS,
+  },
+  /** Règlement : une note par encaissement, Facturation/Règlements/<AAAA-MM-JJ> <mode> <montant>.md (imputations : étape 3). */
+  reglement: {
+    dossier: DOSSIER_LINK,
+    date: h("date", { required: true }),
+    montant: h("number", { required: true }),
+    mode: h("enum", { values: MODES_REGLEMENT, open: true }),
+    payeur: h("link", { from: "people", allowText: true }),
+    reference: h("text"), // n° de chèque, libellé du virement, n° CARPA
+    imputations: h("list", { default: [] }), // « [[2026-0042]]: 1200 » : facture → montant imputé (étape 3)
+    tags: TAGS,
+  },
+  /** Temps passé du dossier : UNE note, Facturation/Temps passés.md ; lignes dans le tableau « ## Temps passé » du corps. */
+  temps: {
+    dossier: DOSSIER_LINK,
+    non_facture_h: p("number"), // CALCULÉ : heures facturables non encore facturées
+    non_facture_ht: p("number"), // CALCULÉ : × taux_horaire du dossier
+    tags: TAGS,
+  },
   /** 60 Documentation/ : barèmes, notes libres… (les catalogues ont leur type : action, delai).
    *  Les modèles d'actes (Modèles/Actes/, src/modeles.ts) sont des notes `documentation` : `acte_type` facultatif
    *  vers le catalogue des actes types ; l'acte type affiche ses modèles (vue liée « Modèles »). */
@@ -487,7 +599,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,
   },
-  /** Fiches de jurisprudence : une note par décision dans `jurisprudenceFolder` (src/arborescence.ts), créée depuis Judilibre (src/jurisprudence/). */
+  /** Fiches de jurisprudence : une note par décision dans `jurisprudenceFolder` (src/arborescence.ts), saisie à la main. */
   jurisprudence: {
     code: h("text", { required: true }), // référence courte « Cass. 2e civ., 2020-01-23, n° 18-19.080 » ; unique
     juridiction: h("text"),
@@ -497,7 +609,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     ecli: h("text"),
     solution: h("text"),
     publication: h("text"),
-    source_id: h("text"), // identifiant Judilibre (anti-doublon) ; ne pas modifier
+    source_id: h("text"), // identifiant Judilibre des fiches créées par une ancienne version ; ne pas modifier
     lien: h("text"),
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,
@@ -542,8 +654,25 @@ export const CORRESPONDANCE_FOLDER_NOTE = "_Correspondance.md";
 /** Nom (sans extension) du message d'origine dans le dossier d'une correspondance. */
 export const ORIGINAL_MESSAGE = "original";
 
+/** Facturation d'une affaire : Factures/<facture>/_Facture.md, Règlements/<règlement>.md, Temps passés.md. */
+export const FACTURATION_DIR = "Facturation";
+export const FACTURES_DIR = "Factures";
+export const REGLEMENTS_DIR = "Règlements";
+export const FACTURE_NOTE = "_Facture.md";
+export const TEMPS_NOTE = "Temps passés.md";
+
 /** Sous-dossiers créés pour chaque affaire (avec _Dossier.md, produit par le code). `{agenda}` = réglage. */
-export const DOSSIER_SUBFOLDERS = ["{agenda}", ACTES_DIR, PROCEDURES_DIR, PIECES_DIR, CORRESPONDANCE_DIR, "Notes", "Facturation"];
+export const DOSSIER_SUBFOLDERS = [
+  "{agenda}",
+  ACTES_DIR,
+  PROCEDURES_DIR,
+  PIECES_DIR,
+  CORRESPONDANCE_DIR,
+  "Notes",
+  FACTURATION_DIR,
+  `${FACTURATION_DIR}/${FACTURES_DIR}`,
+  `${FACTURATION_DIR}/${REGLEMENTS_DIR}`,
+];
 
 /** Sous-dossiers créés pour chaque procédure : ses actes (Procédures/<procédure>/Actes/<acte>/). */
 export const PROCEDURE_SUBFOLDERS: string[] = [ACTES_DIR];
@@ -554,6 +683,7 @@ export const pieceName = (partie: string, description: string, dateDocument?: st
 
 /** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
 export const PIECE_NOTE = "_Piece.md";
+
 
 /** Lien vers une pièce (sans guillemets) : « [[<dossier>/Pièces/<pièce>/_Piece|<texte>]] » ; texte = `label` (nom de la pièce), sinon le nom de son dossier. */
 export const pieceLink = (caseFolder: string, pieceFolder: string, label?: string): string =>
@@ -609,8 +739,13 @@ export interface FieldIssue {
  */
 /** La condition requiredWhen d'un champ est-elle satisfaite (champ exigé dans ce contexte) ? */
 /** Condition `requiredWhen` remplie (comparaison sans tenir compte de la casse : « Forfait » = « forfait »). (testée) */
-export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean =>
-  !f.requiredWhen || f.requiredWhen.values.map((v) => v.toLowerCase()).includes(String(values[f.requiredWhen.key] ?? "").trim().toLowerCase());
+export const meetsRequiredWhen = (f: FieldDef, values: Record<string, unknown>): boolean => meets(f.requiredWhen, values);
+
+/** La propriété existe-t-elle pour cette note (condition `onlyWhen`, sans tenir compte de la casse) ? (testée) */
+export const appliesTo = (f: FieldDef, values: Record<string, unknown>): boolean => meets(f.onlyWhen, values);
+
+const meets = (c: { key: string; values: string[] } | undefined, values: Record<string, unknown>): boolean =>
+  !c || c.values.map((v) => v.toLowerCase()).includes(String(values[c.key] ?? "").trim().toLowerCase());
 
 /** Date et heure d'une propriété `datetime` (format d'Obsidian : AAAA-MM-JJTHH:mm, secondes admises). */
 export const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
@@ -625,7 +760,7 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>): Fi
   const out: FieldIssue[] = [];
   const add = (key: string, problem: FieldIssue["problem"], msg: string) => out.push({ key, problem, message: `${fieldId(type, key)} : ${msg}` });
   for (const [key, f] of fieldsOf(type)) {
-    if (f.owner === "P") continue;
+    if (f.owner === "P" || !appliesTo(f, values)) continue;
     const v = values[key];
     if (isEmpty(v)) {
       if (f.required && f.owner === "H" && meetsRequiredWhen(f, values)) add(key, "required", "valeur obligatoire.");
@@ -717,7 +852,7 @@ export function renderFrontmatter(type: NoteType, values: Record<string, unknown
   for (const [key, f] of fieldsOf(type)) {
     known.add(key);
     const v = values[key] !== undefined ? values[key] : f.default;
-    if (f.optional && isEmpty(v)) continue;
+    if ((f.optional || !appliesTo(f, values)) && isEmpty(v)) continue;
     emit(key, v, f.kind);
   }
   for (const [key, v] of Object.entries(values)) if (!known.has(key) && !isEmpty(v)) emit(key, v, "text");

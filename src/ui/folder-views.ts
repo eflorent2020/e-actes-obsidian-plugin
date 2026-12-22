@@ -102,6 +102,16 @@ export class FolderViews implements UiFeature {
     setIcon(btn.createSpan("text-button-icon"), "plus");
     btn.createSpan({ cls: "text-button-label", text: def.newLabel });
     btn.onclick = () => openCreate(this.plugin, def);
+    // boutons propres au catalogue (ex. « Importer un département » des juridictions), juste après « Nouveau … »
+    for (const extra of [...(def.toolbarButtons ?? [])].reverse()) {
+      const x = createDiv({ cls: `bases-toolbar-item ${NEW_BUTTON_CLS}`, attr: { "aria-label": extra.label } });
+      x.dataset.catalogue = def.id;
+      const b = x.createDiv({ cls: "text-icon-button tappable", attr: { tabIndex: 0, role: "button" } });
+      setIcon(b.createSpan("text-button-icon"), extra.icon);
+      b.createSpan({ cls: "text-button-label", text: extra.label });
+      b.onclick = () => extra.run(this.plugin);
+      bar.prepend(x);
+    }
     bar.prepend(item);
   }
 

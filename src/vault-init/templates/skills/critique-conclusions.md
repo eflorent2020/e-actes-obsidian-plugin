@@ -9,7 +9,7 @@ description: Critiquer des conclusions ou un autre acte de procédure du coffre 
 Les règles du coffre (AGENTS.md) s'appliquent, en particulier :
 - **règle 1** : ne modifie JAMAIS l'acte critiqué ; toute correction est proposée dans la note de critique ;
 - **règle 5** : aucune décision, aucun article ni aucune citation inventés ; ce qui n'est pas vérifié est marqué `À VÉRIFIER` ;
-- **règle 6** : vers les outils PISTE (Légifrance, Judilibre), n'envoie que des questions de droit et des références, jamais un nom, un fait ou un extrait du dossier.
+- **règle 6** : vers les outils du serveur MCP `e-actes` (Légifrance, Judilibre), n'envoie que des questions de droit et des références, jamais un nom, un fait ou un extrait du dossier.
 
 ## 1. Situer l'acte
 
@@ -25,22 +25,21 @@ Les exigences de forme dépendent de la procédure (par ex. art. 768 du code de 
 
 ## 3. Références citées
 
-- Acte d'une **copie anonymisée** (`15 Bac à sable/…`) : appelle `verifier_references` avec le chemin de `_Acte.md` (`creer_note` : false). L'outil est refusé ailleurs.
-- Acte d'un dossier de `10 Dossiers/` : vérifie les références principales une à une (`legifrance_rechercher`, `judilibre_rechercher` avec le numéro de pourvoi) et indique à l'utilisateur qu'une vérification complète se fait sur une copie anonymisée (clic droit sur le dossier → « Anonymiser »).
+Vérifie les références principales une à une (`legifrance_rechercher` / `legifrance_consulter` pour les textes, `judilibre_rechercher` avec le numéro de pourvoi puis `judilibre_decision` pour les décisions). N'envoie que la référence, jamais le passage de l'acte qui la cite (règle 6).
 
 Reprends dans la critique chaque référence ❌ (introuvable) ou ⚠️ (chambre, date, version à vérifier) avec la correction proposée.
 
 ## 4. Jurisprudence, moyen par moyen
 
 Pour chaque moyen important (pas tous : les plus décisifs) :
-1. cherche d'abord dans les fiches du cabinet, `60 Documentation/Jurisprudence/` (sans appel à PISTE) ;
+1. cherche d'abord dans les fiches du cabinet, `60 Documentation/Jurisprudence/` (sans appel extérieur) ;
 2. `jurisprudence_question` : la question de droit en mots-clés (notions, jamais de noms), avec la chambre si elle est évidente ;
 3. `judilibre_citant_article` pour le texte qui fonde le moyen (publication `b` pour commencer) : interprétation actuelle du texte ;
-4. devant une juridiction du fond, `jurisprudence_locale` avec le chemin de la procédure : pratique de la cour d'appel et du tribunal de la ville (couverture de Judilibre encore récente pour ces juridictions) ;
+4. devant une juridiction du fond, `judilibre_rechercher` filtré sur la cour d'appel ou le tribunal de la ville (`judilibre_taxonomie` donne les codes ; couverture de Judilibre encore récente pour ces juridictions) ;
 5. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
 
 Pour chaque décision retenue, indique : la référence et l'identifiant (n° de pourvoi), la solution (cassation / rejet), la publication (Bulletin ou inédit), sa date, et ce qu'elle apporte au moyen. Signale une décision plus récente qui contredit une décision citée.
-Budget : une dizaine d'appels PISTE au plus pour une critique ; après une erreur 429 (quota), n'insiste pas et signale ce qui n'a pas pu être vérifié. Propose `creer_fiche_jurisprudence` pour une décision utile au cabinet.
+Budget : une dizaine d'appels au plus pour une critique ; après une erreur de quota, ou si le serveur `e-actes` n'est pas connecté, n'insiste pas et signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
 
 ## 5. Cohérence avec le dossier
 

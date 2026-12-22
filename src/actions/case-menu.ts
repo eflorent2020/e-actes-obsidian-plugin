@@ -6,7 +6,11 @@ import { ACTES_DIR, PIECES_DIR, PROCEDURES_DIR } from "../schema";
 import { AudienceModal, EcheanceModal } from "../modals";
 import { NewMailModal } from "../mail";
 import { NewCaseNoteModal } from "../notes";
-import { NewInvoiceModal } from "../facturation";
+import { NewInvoiceModal, TimeEntryModal } from "../facturation";
+import { draftInvoiceOf, emitInvoice, invoiceUnbilledTime } from "../facturation-emission";
+import { NewPaymentModal, SettleModal, emittedInvoiceOf, remindInvoice, unpaidInvoiceOf } from "../facturation-reglements";
+import { einvoiceTargetOf, generateCii } from "../facturx";
+import { CreditNoteModal, ProvisionModal, creditableInvoiceOf, provisionTargetOf } from "../facturation-avoirs";
 import { NewActeModal } from "../pieces";
 import { NewProcedureModal, listProcedures, procOfPath } from "../procedure";
 import { acteOfPath } from "../bordereau";
@@ -103,6 +107,42 @@ const digitizeEntry = ({ plugin, caseFolder }: ZoneContext): MenuEntry => ({
   run: () => void digitizeAllPieces(plugin, caseFolder),
 });
 
+/** « Émettre la facture » : sur un brouillon de facture (sa note, son dossier ou un de ses fichiers). */
+function emitEntry({ plugin, path }: ZoneContext): MenuEntry[] {
+  const draft = draftInvoiceOf(plugin, path);
+  return draft ? [{ title: "Émettre la facture …", icon: "stamp", run: () => void emitInvoice(plugin, draft) }] : [];
+}
+
+/** Brouillon de facture : « Déduire des provisions ». */
+function provisionEntry({ plugin, path }: ZoneContext): MenuEntry[] {
+  const draft = provisionTargetOf(plugin, path);
+  return draft ? [{ title: "Déduire des provisions …", icon: "hand-coins", run: () => new ProvisionModal(plugin, draft).open() }] : [];
+}
+
+/** Facture ou avoir émis : « Générer la Factur-X » (copie du PDF émis avec le XML ; à l'émission elle est intégrée). */
+function einvoiceEntry({ plugin, path }: ZoneContext): MenuEntry[] {
+  const inv = einvoiceTargetOf(plugin, path);
+  return inv ? [{ title: "Générer la Factur-X (copie) …", icon: "file-code", run: () => void generateCii(plugin, inv) }] : [];
+}
+
+/** Facture émise (hors avoir) : « Annuler par un avoir ». */
+function creditEntry({ plugin, path }: ZoneContext): MenuEntry[] {
+  const inv = creditableInvoiceOf(plugin, path);
+  return inv ? [{ title: "Annuler par un avoir …", icon: "file-minus", run: () => new CreditNoteModal(plugin, inv).open() }] : [];
+}
+
+/** Facture émise : « Enregistrer un règlement » ; avec un reste dû : « Relancer le client ». */
+function paymentEntries({ plugin, caseFolder, path }: ZoneContext): MenuEntry[] {
+  const inv = emittedInvoiceOf(plugin, path);
+  if (!inv) return [];
+  const out: MenuEntry[] = [{ title: "Enregistrer un règlement de cette facture …", icon: "banknote", run: () => new NewPaymentModal(plugin, caseFolder, inv).open() }];
+  if (unpaidInvoiceOf(plugin, path)) {
+    out.push({ title: "Relancer le client …", icon: "bell-ring", run: () => void remindInvoice(plugin, inv) });
+    out.push({ title: "Solder sans règlement …", icon: "circle-slash", run: () => new SettleModal(plugin, inv).open() });
+  }
+  return out;
+}
+
 /** Entrées de chaque zone, dans l'ordre d'affichage. */
 export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
   racine: (c) => [procedureEntry(c), acteEntry(c), actionEntry(c), ...audienceEntry(c), mailEntry(c), digitizeEntry(c)],
@@ -114,7 +154,17 @@ export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
     mailEntry(c),
     { title: "Nouveau courrier sortant …", icon: "mail", run: () => new NewMailModal(c.plugin, c.caseFolder, "courrier postal").open() },
   ],
-  facturation: (c) => [{ title: "Nouvelle facture …", icon: "receipt", run: () => new NewInvoiceModal(c.plugin, c.caseFolder).open() }],
+  facturation: (c) => [
+    { title: "Nouvelle facture (brouillon) …", icon: "receipt", run: () => new NewInvoiceModal(c.plugin, c.caseFolder).open() },
+    { title: "Saisir du temps passé …", icon: "timer", run: () => new TimeEntryModal(c.plugin, c.caseFolder).open() },
+    { title: "Facturer le temps non facturé …", icon: "receipt-text", run: () => void invoiceUnbilledTime(c.plugin, c.caseFolder) },
+    { title: "Nouveau règlement …", icon: "banknote", run: () => new NewPaymentModal(c.plugin, c.caseFolder).open() },
+    ...emitEntry(c),
+    ...provisionEntry(c),
+    ...paymentEntries(c),
+    ...creditEntry(c),
+    ...einvoiceEntry(c),
+  ],
   notes: (c) => [{ title: "Nouvelle note …", icon: "notebook-pen", run: () => new NewCaseNoteModal(c.plugin, c.caseFolder, "note").open() }],
   // le dossier Pièces/ lui-même : « Numériser toutes les pièces » (une pièce précise a ses entrées propres, file-menu.ts)
   pieces: (c) => (normalizePath(c.path) === normalizePath(`${c.plugin.settings.casesFolder}/${c.caseFolder}/${PIECES_DIR}`) ? [digitizeEntry(c)] : []),
