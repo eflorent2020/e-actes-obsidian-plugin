@@ -12,6 +12,7 @@
 | `npm test` | unit tests of the pure functions (`test/`) |
 | `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
 | `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
+| `npm run smoke-auth` | live check of the e-actes.app account and services, without an account (`-- --local`: local stack; `SITE_AUTH=user:password` while the site is private): OAuth metadata, JWKS, the plugin's DPoP proof accepted by the token endpoint, the `eactes-assistant` client, `/autoriser`, the 401 challenges of mcp (DPoP and Bearer) and ocr |
 | `"authEnvironment": "local"` in `data.json` → `settings` | points the e-actes.app account at the local stack (`http://localhost:8085/api`, mcp `:8090`, ocr `:8000`; `src/auth/config.ts`); not in the settings tab; reload the plugin after the change |
 | `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
 | `npm run version-bump -- patch\|minor\|major\|beta\|current` | bumps the version in those files (used by the `release-start` workflow) |

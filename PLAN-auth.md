@@ -141,12 +141,18 @@ Plugin (`src/vault-init/mcp-config.ts`, `applyAssistantMcp` at startup and on th
 
 ### T9 — dropped (see Decisions)
 
-### T10 — Docs and templates
-- `DESIGN.md` (new `auth/` module), `GUIDE_UTILISATEUR.md` (sign-in), `CHANGELOG.md`, AGENTS templates (T8 server).
+### T10 — Docs and templates ✅
+- Done along the way: `DESIGN.md` (`auth/`, `vault-init/mcp-config.ts`), `GUIDE_UTILISATEUR.md` (« Compte
+  e-actes.app », OCR, « Légifrance et Judilibre dans Claudian »), README, `DEVELOPER.md`, `CHANGELOG.md`; AGENTS.md
+  and the `critique-conclusions` skill name the `e-actes` server and its tools.
 
-### T11 — Tests
-- T1/T4/T5 with a fake transport: nonce, 401 → refresh → retry, `invalid_grant`, concurrent refreshes.
-- `scripts/smoke-auth` against the local `docker compose` stack.
+### T11 — Tests ✅
+- Unit tests (`test/auth.test.ts`, `test/vault-init.test.ts`, `test/core.test.ts`, `test/ocr.test.ts`): JOSE / PKCE
+  vectors, credentials, token client, loopback, token manager (rotation, no parallel refresh, `invalid_grant`),
+  service client (nonce, 401, 403), `.mcp.json` entry, migrations of `data.json`.
+- `npm run smoke-auth` (`scripts/smoke-auth.mjs`, the plugin's real `src/auth/` code, no account needed): API
+  metadata and JWKS, DPoP proof accepted, `eactes-assistant` client, `/autoriser`, mcp / ocr challenges.
+- Manual: sign-in, OCR (done); `/mcp` in Claudian (after the 1.5.0 / 0.2.0 deployments).
 
 ## Changes outside the plugin
 
