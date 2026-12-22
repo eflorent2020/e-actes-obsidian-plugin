@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.5 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.7 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -68,7 +68,8 @@ le plugin le dit à la création.
 | Historique | **Aucun** : le serveur garde l'état courant du coffre ; un contenu remplacé ou supprimé est effacé |
 | Tenant | Le compte e-actes.app, frontière d'isolation (`user_id`) |
 | Identité du coffre | **`vaultId`** aléatoire, tiré à la création du miroir, renouvelé s'il est remplacé (section 7.1) |
-| Entrées | **Fichiers et dossiers** (`kind`), chacun avec un **`fileId`** aléatoire, stable à travers les renommages et déplacements ; le chemin n'est qu'une métadonnée chiffrée |
+| Entrées | **Fichiers seulement**, chacun avec un **`fileId`** aléatoire, stable à travers les renommages et déplacements ; le chemin n'est qu'une métadonnée chiffrée ; les dossiers n'existent qu'à travers les chemins des fichiers (un dossier vide n'est pas synchronisé) |
+| Envoi | À l'enregistrement d'un fichier, après un court délai de calme par fichier, regroupé en lots (section 7.5) |
 | Synchronisation | Journal de modifications du miroir (numéro de séquence), curseur par appareil ; commits chaînés et authentifiés par la clé du coffre (anti-rejeu, anti-retour en arrière) |
 | Concurrence | Verrou optimiste par entrée (`revision`) ; fusion champ par champ (chemin, contenu) ; deux contenus concurrents → copie de conflit, jamais d'écrasement |
 | Chiffrement | Zero-knowledge, protocole de `BACKUP-CRYPTO.md` : clé maîtresse par époque, clé propre à chaque objet et à chaque entrée, AES-256-GCM, HKDF, ECDH P-256 ; aucun secret choisi par l'humain |
@@ -92,7 +93,7 @@ d'appliquer un état ancien du miroir.
 | Ne connaît jamais | Connaît |
 |---|---|
 | Phrase de récupération, clé du coffre | Identifiants opaques : `vaultId`, `fileId`, `objectId` ; époques ; clés **publiques** (secours, appareils) |
-| Noms de fichiers, chemins, noms de dossiers | Taille chiffrée de chaque fichier, nombre de fichiers et de dossiers |
+| Noms de fichiers, chemins, noms de dossiers | Taille chiffrée de chaque fichier, nombre de fichiers |
 | Contenus | Dates et auteurs (appareils) des modifications |
 | Arborescence ; égalité de contenus | Un renommage (métadonnée changée sans contenu) |
 
@@ -272,15 +273,14 @@ CREATE TABLE backup_object (
     PRIMARY KEY (user_id, object_id)
 );
 
--- État courant de chaque entrée du coffre, fichier ou dossier (pas d'historique).
+-- État courant de chaque fichier du coffre (pas d'historique ; pas d'entrée pour les dossiers).
 CREATE TABLE backup_file (
     user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
     file_id         uuid        NOT NULL,                -- tiré par le client, stable à travers les renommages
-    kind            text        NOT NULL,                -- file, folder
     revision        bigint      NOT NULL,                -- +1 à chaque changement
     seq             bigint      NOT NULL,                -- position dans le journal du miroir
-    meta_ciphertext bytea       NOT NULL,                -- chemin (et pour un fichier : taille, date), chiffrés
-    object_id       bytea,                               -- contenu d'un fichier ; NULL pour un dossier ou une entrée supprimée
+    meta_ciphertext bytea       NOT NULL,                -- chemin, taille, date, chiffrés
+    object_id       bytea,                               -- contenu ; NULL si supprimé
     deleted         boolean     NOT NULL DEFAULT false,  -- marque de suppression, gardée pour la synchronisation
     commit_n        bigint      NOT NULL,                -- commit qui a écrit cette révision (lié dans la métadonnée)
     prev_meta_ciphertext bytea,                          -- état précédent, gardé pendant le délai de grâce,
@@ -291,8 +291,7 @@ CREATE TABLE backup_file (
     PRIMARY KEY (user_id, file_id),
     UNIQUE (user_id, seq),
     FOREIGN KEY (user_id, object_id) REFERENCES backup_object (user_id, object_id),
-    CHECK (kind IN ('file', 'folder')),
-    CHECK (CASE WHEN kind = 'folder' OR deleted THEN object_id IS NULL ELSE object_id IS NOT NULL END)
+    CHECK (deleted = (object_id IS NULL))
 );
 
 -- Volume de sauvegarde accordé au compte : une colonne du compte (0 = pas de sauvegarde).
@@ -363,8 +362,10 @@ CREATE TABLE backup_commit (
 - Le journal **est** la colonne `seq` de `backup_file` : une entrée n'apparaît qu'à sa dernière modification, ce qui
   suffit à un appareil qui rattrape son retard (il veut l'état courant, pas les étapes). `backup_commit` garde en plus
   la chaîne authentifiée des commits, que chaque appareil vérifie.
-- Les **dossiers** sont des entrées : un dossier vide existe sur tous les appareils (e-actes en crée beaucoup :
-  `Pièces/`, `Actes/`, `Correspondance/`), et un dossier supprimé l'est partout.
+- Les **dossiers** ne sont pas des entrées : ils existent à travers les chemins des fichiers. Un dossier vide n'est pas
+  synchronisé ; à la réception, un dossier est créé quand un fichier y arrive, et retiré quand une synchronisation l'a
+  vidé (section 7.5). Les dossiers vides utiles au plugin (structure du coffre, sous-dossiers d'une affaire) sont
+  recréés par le plugin lui-même au besoin.
 - Les marques de suppression (`deleted`) sont gardées 180 jours (section 7.5), puis purgées.
 - Supprimer le compte ou remplacer le miroir efface aussi les objets S3 du préfixe (tâche de l'API), pas seulement
   les lignes.
@@ -398,11 +399,11 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /pairing/{id}:approve` | Appareil autorisé, après vérification du `tag` : en-tête, `tag_e` et enveloppe du nouvel appareil ; `GET /pairing/{id}` : le nouvel appareil suit l'état |
 | `POST /vault:replace` | Remplacer le miroir : nouveau `vaultId`, nouveau préfixe S3, nouveau trousseau ; les fichiers et objets de l'ancien sont retirés et leur effacement est programmé. Exige une **confirmation sur le site** (`202` en attente, puis effectif après confirmation ; sinon `CONFIRMATION_REQUIRED`) |
 | `DELETE /vault` | Supprimer le miroir ; même **confirmation sur le site** ; effacement du préfixe S3 programmé |
-| `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `kind`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
+| `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
 | `POST /objects:prepare` | Annonce `[{objectId, encryptedSize, sha256}]` (identifiants aléatoires neufs) ; réserve le quota ; renvoie les URL présignées `PUT` (ou multipart) ; un objet déjà annoncé par ce même envoi (reprise) n'est pas redemandé ; un identifiant déjà utilisé par ailleurs est refusé |
 | `POST /objects/{objectId}:complete` | L'API vérifie l'objet (`HeadObject`) ; `PENDING → AVAILABLE` ; réservation → stockage |
 | `POST /objects:download` | Liste d'`objectId` → URL présignées `GET` |
-| `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, kind, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
+| `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
 | `GET /usage` | Usage et quota du compte |
 | `PUT /devices/self/status` | L'appareil déclare l'état du chiffrement de son disque (`ON`, `OFF`, `UNKNOWN`) et son système (section 7.7) |
 | `POST /devices/{grantId}:revoke` | Révoquer un autre appareil depuis le plugin d'un appareil autorisé (même effet que sur le site) |
@@ -452,7 +453,7 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
   d'e-actes.app ; à défaut, « Coffre sauvegardé ».
 - **Taille** : espace utilisé (`stored_bytes`) sur le quota de l'abonnement, en valeur et en pourcentage ; espace
   **en attente de libération** (contenus remplacés ou supprimés, gardés 30 jours) avec la date de libération.
-- Nombre de fichiers et de dossiers, date de création du miroir, **dernière synchronisation** (dernier `commit`) et
+- Nombre de fichiers, date de création du miroir, **dernière synchronisation** (dernier `commit`) et
   l'appareil qui l'a faite.
 
 **Les appareils** (liste existante des appareils du compte, complétée)
@@ -585,48 +586,98 @@ serveur n'apprend rien : la comparaison se fait entièrement sur le poste.
 
 ### 7.4 Index local
 
-Pour chaque entrée connue (fichier ou dossier) : `fileId`, `kind`, chemin, `revision`, `objectId`, `contentMac`, taille
-et date sur le disque (l'état de base des fusions, section 7.5) ; plus le curseur `seq` et la **tête vérifiée** de la
-chaîne (`n`, jeton). Stocké hors du coffre (IndexedDB, nommé par `authDeviceId`), **chiffré** (`K_local`),
+Pour chaque fichier connu : `fileId`, chemin, `revision`, `objectId`, `contentMac`, taille et date sur le disque
+(l'état de base des fusions, section 7.5), et l'état d'envoi (`dirty` : modifié localement, pas encore confirmé par un
+commit) ; plus le curseur `seq` et la **tête vérifiée** de la chaîne (`n`, jeton). Stocké hors du coffre (IndexedDB, nommé par `authDeviceId`), **chiffré** (`K_local`),
 reconstructible : perdu, le plugin relit tout le journal (`since=0`) et rapproche par `contentMac` — il perd alors
 la tête mémorisée, comme un nouvel appareil (section 7.6).
 
 ### 7.5 Envoi, réception, conflits
 
-**Envoi (push)**
+**Envoi (push) : déclenchement**
 
-1. Événements du coffre (création, modification, renommage, suppression de fichiers et de dossiers), regroupés après
-   quelques secondes de calme ; au démarrage, comparaison du coffre avec l'index (modifications faites quand Obsidian
-   était fermé : dossier du Bureau, Outlook, autre logiciel).
-2. **Renommage ou déplacement** : l'événement `rename` d'Obsidian donne l'ancien chemin ; l'index retrouve le
-   `fileId` ; même `fileId`, nouvelles métadonnées, pas d'envoi de contenu. **Dossier** renommé ou déplacé : son
-   entrée et celles de tout son contenu (nouveaux chemins) partent dans **un seul** `commit`, appliqué d'un bloc.
-   Hors d'Obsidian (fichier disparu à un endroit, apparu ailleurs avec le même contenu), le rapprochement se fait par
-   `contentMac` ; s'il est ambigu (plusieurs fichiers identiques) ou si le contenu a aussi changé, c'est une
-   suppression et une création (sans historique, rien n'est perdu).
-3. Contenus nouveaux : un `objectId` aléatoire neuf par contenu, chiffrement (`BACKUP-CRYPTO.md` §5),
+L'envoi suit l'enregistrement des fichiers, sans envoyer chaque frappe : Obsidian enregistre une note pendant la
+saisie toutes les deux secondes environ, et un fichier entier est envoyé à chaque fois qu'il part.
+
+1. **Sources de changements** :
+   - événements du coffre d'Obsidian : `create`, `modify`, `rename`, `delete` (y compris les fichiers écrits par
+     d'autres programmes pendant qu'Obsidian est ouvert, qu'Obsidian détecte) ;
+   - **au démarrage**, comparaison du coffre avec l'index (taille et date d'abord ; `contentMac` seulement si elles
+     diffèrent) : modifications faites quand Obsidian était fermé (dossier du Bureau, Outlook, Word, autre
+     logiciel) ;
+   - **rescan de sûreté** toutes les heures, de la même façon, pour rattraper un événement manqué ;
+   - commande « **Sauvegarder maintenant** » (et bouton dans la barre d'état), qui vide la file sans attendre.
+2. **Ce qui est ignoré** : les chemins exclus (section 8) ; les événements causés par la synchronisation elle-même
+   (application d'un lot reçu) ; un `modify` sans changement de contenu (même `contentMac` que l'index : Obsidian
+   réécrit parfois un fichier à l'identique) ; les dossiers (création, suppression, vides).
+3. **Délai de calme par fichier** : un fichier modifié est marqué `dirty` et part quand il n'a plus bougé depuis
+   **30 secondes** ; s'il est modifié sans interruption, il part quand même au plus tard **5 minutes** après sa première
+   modification non envoyée (saisie longue). Les fichiers écrits par d'autres programmes (PDF téléchargé, document
+   Word enregistré dans le coffre) ne sont lus que lorsque leur taille et leur date sont stables sur deux relevés à
+   5 secondes d'intervalle ; les fichiers de verrou (`~$*`) et temporaires sont ignorés.
+4. **Lots** : les fichiers prêts sont regroupés dans un même `commit` (fenêtre de 10 secondes ; au plus les limites de
+   la section 9) ; un renommage de dossier (tous ses fichiers, nouveaux chemins) part toujours dans **un seul** commit.
+5. **File et reprise** : l'état `dirty` est dans l'index local : une coupure de réseau, la fermeture d'Obsidian ou un
+   plantage ne perdent rien ; au retour du réseau ou au démarrage suivant, la file reprend. Nouvel essai avec un délai
+   croissant (de 10 secondes à 10 minutes) ; les envois d'objets se font deux à quatre à la fois, les gros fichiers
+   en multipart repris là où ils s'étaient arrêtés.
+6. **À la fermeture d'Obsidian** : un dernier envoi est tenté, sans le garantir (Obsidian n'attend pas la fin) ; ce qui
+   n'est pas parti reste `dirty` et part au démarrage suivant.
+7. **Premier envoi d'un coffre** (création du miroir ou rejoindre un miroir vide) : par lots, les notes avant les
+   pièces volumineuses, avec la progression affichée ; Obsidian reste utilisable pendant ce temps.
+8. **Barre d'état** : « Sauvegarde à jour », « n fichiers en attente », « hors ligne », « quota atteint », « en
+   erreur » (un clic ouvre le détail) ; la date du dernier envoi réussi est dans les réglages.
+
+**Envoi (push) : étapes**
+
+1. **Renommage ou déplacement** : l'événement `rename` d'Obsidian donne l'ancien chemin ; l'index retrouve le
+   `fileId` ; même `fileId`, nouvelles métadonnées, pas d'envoi de contenu. **Dossier** renommé ou déplacé : chacun de
+   ses fichiers (nouveau chemin) part dans **un seul** `commit`, appliqué d'un bloc. Hors d'Obsidian (fichier disparu
+   à un endroit, apparu ailleurs avec le même contenu), le rapprochement se fait par `contentMac` ; s'il est ambigu
+   (plusieurs fichiers identiques) ou si le contenu a aussi changé, c'est une suppression et une création (sans
+   historique, rien n'est perdu).
+2. Contenus nouveaux : un `objectId` aléatoire neuf par contenu, chiffrement (`BACKUP-CRYPTO.md` §5),
    `objects:prepare`, envoi direct vers S3, `complete`.
-4. `files:commit` du lot, chaîné sur la tête connue ; `409 HEAD_MOVED` : réception, puis nouveau calcul ;
+3. `files:commit` du lot, chaîné sur la tête connue ; `409 HEAD_MOVED` : réception, puis nouveau calcul ;
    `409 REVISION_CONFLICT` : fusion (ci-dessous) ; dans les deux cas, les métadonnées sont **rechiffrées** (révision et
-   commit changent) avant le nouvel essai.
+   commit changent) avant le nouvel essai. Les fichiers du lot ne quittent l'état `dirty` qu'une fois le commit
+   accepté.
+
+**Fichiers du coffre envoyés** : tous ceux de la section 8, y compris les **vues Bases** (`.base` : tableaux de bord,
+catalogues), petites et que l'avocat peut personnaliser, et les fichiers que le plugin crée lui-même (`AGENTS.md`,
+skills, modèles) : comme deux appareils créent ces derniers à l'identique, les règles de fusion les rapprochent sans
+conflit (ci-dessous).
 
 **Réception (pull)**
 
-1. Au démarrage, périodiquement et après chaque envoi : `changes?since=<curseur>`.
+1. **Déclenchement** : au démarrage d'Obsidian, après chaque envoi réussi, à la commande « Sauvegarder maintenant », au
+   retour du réseau, et **toutes les 10 minutes** un relevé de la tête (`GET /vault` : `head_n` comparé à la tête
+   mémorisée) ; si elle a avancé, `changes?since=<curseur>`. Une modification faite sur un appareil apparaît donc sur
+   les autres dans les 10 minutes (ou dès qu'ils envoient eux-mêmes).
 2. **Vérifications avant toute application** (`BACKUP-CRYPTO.md` §6 et §7) : chaîne des commits recalculée depuis la
    tête mémorisée ; chaque entrée présente dans un commit vérifié ; champs visibles égaux à ceux des métadonnées
    déchiffrées ; révisions jamais en recul ; `sha256` de chaque objet téléchargé vérifié. Un échec arrête la
    synchronisation (rien n'est appliqué) et alerte ; un recul de la tête est un **retour en arrière** (section 7.6).
-3. Ordre d'application d'un lot : **dossiers créés**, puis **renommages et déplacements** (parents d'abord), puis
-   **contenus** nouveaux ou modifiés, puis **suppressions** (fichiers, puis dossiers, du plus profond au moins
-   profond). Un chemin libéré dans le lot est ainsi disponible avant d'être réutilisé.
+3. Ordre d'application d'un lot : **renommages et déplacements**, puis **contenus** nouveaux ou modifiés, puis
+   **suppressions**. Un chemin libéré dans le lot est ainsi disponible avant d'être réutilisé ; les dossiers
+   nécessaires sont créés au passage.
 4. Renommage appliqué par **`vault.rename`**, et **pas** par `fileManager.renameFile` : ce dernier réécrit aussi les
    liens des autres notes, ce que l'appareil d'origine a déjà fait (les notes modifiées arrivent dans le même
    journal) ; les liens seraient réécrits deux fois, d'où de fausses modifications et des conflits.
-5. Fichier supprimé → corbeille d'Obsidian ; dossier supprimé → retiré s'il est vide localement, sinon gardé avec ce
-   qu'il contient encore (fichiers créés ici depuis), et c'est signalé.
+5. Fichier supprimé → corbeille d'Obsidian. Un dossier **vidé par la synchronisation** (dont elle a retiré ou déplacé
+   le dernier fichier) est retiré ; un dossier qui contient encore des fichiers locaux, ou qui était déjà vide, est
+   laissé tel quel.
 6. Pendant l'application, les réactions du plugin aux créations et modifications sont **suspendues** (OCR automatique,
    synchronisation de l'agenda, classement) : un fichier reçu n'est pas un nouveau fichier du cabinet.
+6 bis. **Fichier ouvert dans l'éditeur** quand sa nouvelle version arrive :
+   - ouvert **avec** une modification locale pas encore envoyée (`dirty`, ou une saisie dans les dernières secondes que
+     l'éditeur n'a pas encore enregistrée) : on n'écrit pas par-dessus ; la version locale est enregistrée et traitée
+     comme une modification concurrente (règles de fusion ci-dessous : copie de conflit si le contenu diffère) ;
+   - ouvert **sans** modification locale : la nouvelle version est écrite par l'API d'Obsidian (`vault.modify`), qui
+     recharge l'éditeur ; la position de lecture est conservée autant que possible ;
+   - fichier **renommé ou supprimé** à distance alors qu'il est ouvert : renommé sous l'éditeur (l'onglet suit) ;
+     supprimé : l'onglet est fermé et le fichier mis à la corbeille, sauf modification locale en attente (alors il est
+     recréé, règle « supprimé contre modifié »).
 7. Le curseur et la tête mémorisée n'avancent qu'une fois le lot appliqué.
 
 **Conflits : fusion champ par champ**
@@ -638,14 +689,16 @@ alors, pour chaque champ, l'état distant, son état local et l'état de base (d
 |---|---|
 | Chemin changé d'un côté, contenu changé de l'autre | Fusion : nouveau chemin de l'un, nouveau contenu de l'autre ; pas de conflit |
 | Chemin changé des deux côtés (deux déplacements) | Le premier arrivé (distant) l'emporte ; le fichier local est déplacé au chemin distant, et c'est signalé ; pas de copie |
+| Contenu changé des deux côtés, **à l'identique** (même `contentMac` : fichier réécrit de la même façon par le plugin sur deux appareils) | Aucun conflit : la version distante est adoptée |
 | Contenu changé des deux côtés | Version distante au chemin ; version locale enregistrée comme **nouvelle entrée** `<nom> (conflit <appareil> <date>).<ext>`, signalée ; rien n'est fusionné ni écrasé |
 | Supprimé d'un côté, modifié (contenu ou chemin) de l'autre | La modification l'emporte (l'entrée est recréée), signalé |
-| Dossier supprimé d'un côté, fichier ajouté dedans de l'autre | Le dossier est gardé (recréé) avec le fichier ajouté, signalé |
 
 **Règles de chemin** (appliquées par le plugin, le serveur ne lisant pas les chemins) :
 
-- **Collision** : deux entrées distinctes au même chemin (créées sur deux appareils) → la seconde reçoit le suffixe de
-  conflit.
+- **Collision** : deux entrées distinctes au même chemin (créées sur deux appareils) : si leur contenu est identique
+  (même `contentMac` ; cas des vues Bases, d'`AGENTS.md` ou des modèles créés par le plugin sur chaque appareil), elles
+  sont **rapprochées** : l'entrée locale adopte le `fileId` distant, sans conflit ; sinon la seconde reçoit le suffixe
+  de conflit.
 - **Casse** : sous Windows et macOS, `Note.md` et `note.md` sont le même fichier ; deux chemins égaux à la casse près
   sont traités comme une collision sur tous les appareils (même sous Linux), pour que le coffre reste identique
   partout.
@@ -759,10 +812,77 @@ appareil (`wipe_requested`). Si l'appareil se connecte encore une fois, le plugi
 corbeille du système puis le vide, et le signale (`WIPE_DONE`). C'est une mesure d'appoint, jamais une garantie : elle
 ne fonctionne que si l'appareil volé est démarré, ouvre Obsidian et se connecte.
 
+### 7.8 Reconstitution d'un poste neuf
+
+Cas d'un appareil qui rejoint un miroir avec un coffre vide (nouveau poste, poste réinstallé, appareil volé remplacé).
+
+1. **Préalables** : appairage ou phrase de récupération (section 7.2), puis rotation si elle est requise (section 7.7).
+2. **Inventaire** : tout le journal (`changes?since=0`, par pages), chaîne vérifiée, métadonnées déchiffrées ; liste
+   des fichiers à créer et taille totale.
+3. **Place disque** : la taille totale (plus 10 %) est comparée à l'espace libre du disque du coffre ; si elle manque,
+   la reconstitution ne démarre pas et l'avocat est prévenu.
+4. **Mode reconstitution** : les fonctions d'e-actes qui réagissent aux fichiers (synchronisation de l'agenda, OCR
+   automatique, classement, contrôles) sont **en pause** jusqu'à la fin ; la création de la structure du coffre par le
+   plugin attend aussi la fin, pour ne pas créer en double ce que le miroir apporte.
+5. **Ordre** : d'abord les notes et les vues (`.md`, `.base`), qui rendent le coffre consultable très vite ; puis les
+   autres fichiers par taille croissante ; quatre téléchargements à la fois.
+6. **Écriture** : chaque objet est vérifié (`sha256`), déchiffré, écrit dans un fichier temporaire du dossier cible
+   puis renommé (un fichier n'apparaît que complet), directement sur le disque (`vault.adapter`), pas par une création
+   Obsidian que d'autres plugins (Templater) interpréteraient.
+7. **Pendant ce temps** : le coffre est utilisable en lecture ; un fichier pas encore téléchargé est simplement absent.
+   Progression affichée (fichiers, octets, temps restant estimé). Les modifications faites pendant la reconstitution
+   sont envoyées normalement ensuite.
+8. **Reprise** : chaque fichier reconstitué est inscrit dans l'index local ; une coupure ou une fermeture d'Obsidian
+   reprend là où elle s'est arrêtée.
+9. **Fin** : vérification complète (nombre de fichiers, `contentMac` de chacun), compte rendu (« 4 900 fichiers,
+   18,2 Gio reconstitués »), fin du mode reconstitution, puis structure du coffre complétée par le plugin si besoin.
+
+Ordre de grandeur : un coffre de 20 Gio sur une connexion de 50 Mbit/s demande environ une heure ; l'estimation est
+affichée avant de commencer.
+
+### 7.9 Messages à l'avocat
+
+Un catalogue unique, partagé par le plugin et le site, pour que chaque situation ait un seul message, une action et un
+endroit. Textes courts, sans jargon ; jamais de chemin de fichier dans un message envoyé par courriel.
+
+| Code | Situation | Message (résumé) | Action proposée | Où |
+|---|---|---|---|---|
+| `SYNC_OK` | Tout est envoyé | « Sauvegarde à jour » (heure du dernier envoi) | — | barre d'état |
+| `SYNC_PENDING` | Fichiers en attente | « n fichiers en attente » | Sauvegarder maintenant | barre d'état |
+| `OFFLINE` | Pas de réseau ou service injoignable | « Hors ligne : les modifications partiront au retour du réseau » | — | barre d'état ; courriel si plus de 24 h sans envoi alors que des fichiers attendent |
+| `QUOTA_80`, `QUOTA_FULL` | Quota à 80 %, atteint | « Espace de sauvegarde presque plein / plein : les envois sont suspendus » | Voir l'offre | bandeau, site, courriel |
+| `FILE_TOO_LARGE` | Fichier au-delà de la limite | « Ce fichier n'est pas sauvegardé (trop volumineux) » | Le réduire ou l'exclure | notice, liste dans les réglages |
+| `PATH_REFUSED` | Chemin invalide sous Windows ou trop long | « Nom à modifier pour être sauvegardé » (le nom, sur le poste seulement) | Renommer | notice, liste dans les réglages |
+| `CONFLICT_COPY` | Contenu modifié sur deux appareils | « Version de l'autre appareil gardée ; la vôtre est enregistrée à côté » | Ouvrir les deux | notice, liste des conflits |
+| `MOVE_ALIGNED` | Deux déplacements concurrents | « Fichier déplacé comme sur l'autre appareil » | — | notice |
+| `MASS_DELETE_CONFIRM` | Suppression massive à appliquer ou à envoyer | « n fichiers vont être supprimés » | Confirmer / annuler | fenêtre |
+| `QUARANTINE` | Destruction massive retenue par le serveur | « Suppression massive retenue : à confirmer » | Confirmer / rétablir (site) | site, courriel, bandeau |
+| `ROLLBACK_DETECTED` | Retour en arrière du miroir | « État de la sauvegarde plus ancien que prévu : synchronisation arrêtée » | Republier / accepter | fenêtre, site, courriel |
+| `DEVICE_REVOKED` | Cet appareil a été retiré | « Appareil retiré de la sauvegarde » | Appairer à nouveau | fenêtre |
+| `ROTATION` | Rotation en cours, rechiffrement | « Mise à jour des clés après le retrait d'un appareil » (avancement) | — | réglages, site |
+| `DISK_NOT_ENCRYPTED` | Disque non chiffré | « En cas de vol, vos dossiers sont lisibles » | Marche à suivre du système | bandeau, site, courriel récapitulatif |
+| `RECOVERY_REMINDER` | Rappel de la phrase de récupération | « Gardez vos 12 mots en lieu sûr » | — | site (périodique) |
+| `PAIRING_PENDING`, `PAIRING_FAILED` | Demande d'appairage, code faux ou expiré | « Nouvel appareil en attente » / « Code refusé » | Accepter / refuser / recommencer | réglages, notice |
+| `VAULT_MISMATCH` | Miroir remplacé ailleurs | « La sauvegarde a été remplacée depuis un autre appareil » | Rejoindre / remplacer / ne pas synchroniser | fenêtre |
+| `VAULT_COPY` | Dossier de coffre copié détecté | « Ce coffre est une copie » | Choisir (section 7.2) | fenêtre |
+| `RESTORE_PROGRESS`, `RESTORE_NO_SPACE`, `RESTORE_DONE` | Reconstitution d'un poste neuf | Avancement / « Espace disque insuffisant » / compte rendu | — / libérer de la place | fenêtre, barre d'état |
+| `SERVER_ERROR` | Erreur répétée du service | « La sauvegarde rencontre une erreur » (code) | Copier le diagnostic (section 10.1) | barre d'état ; courriel si elle dure plus de 24 h |
+
 ## 8. Fichiers synchronisés
 
-Tout le coffre, sauf : `.obsidian/` (configuration et données des plugins, dont `data.json`, propres à chaque
-appareil), `.trash/`, `.git/`, fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`), et une liste d'exclusions réglable.
+Tout le coffre, sauf :
+
+- `.obsidian/` (configuration et données des plugins, dont `data.json`, propres à chaque appareil), `.trash/`,
+  `.git/`, fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`) ;
+- **`agenda.ics`** (le fichier désigné par le réglage `icsPath`) : régénéré en permanence par chaque appareil à partir
+  de l'agenda ; le synchroniser produirait des envois en boucle ;
+- **`00 A classer/`** (le dossier désigné par `inboxFolder`) : la boîte d'arrivée de chaque poste (courriels importés,
+  fichiers du dossier du Bureau, téléchargements). La synchroniser ferait importer et classer les mêmes éléments sur
+  deux postes (doublons). Un élément y reste propre au poste qui l'a reçu ; une fois **classé** dans un dossier
+  d'affaire, il est synchronisé comme un fichier nouveau ;
+- une liste d'exclusions réglable.
+
+Les exclusions suivent les réglages : un `icsPath` ou un `inboxFolder` modifié déplace l'exclusion.
 `.claude/` (instructions et skills de l'assistant, réécrites par le plugin) : à décider (section 11).
 
 ## 9. Limites
@@ -773,7 +893,9 @@ appareil), `.trash/`, `.git/`, fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`
 | Taille maximale d'un fichier | 200 Mio (chiffrement en mémoire) |
 | Envoi multipart | au-delà de 16 Mio, parts de 8 Mio |
 | Entrées avec un nouveau contenu par `commit` | 500 |
-| Entrées sans contenu (renommages, dossiers, suppressions) par `commit` | 20 000 |
+| Entrées sans contenu (renommages, suppressions) par `commit` | 20 000 |
+| Délai de calme avant envoi d'un fichier modifié | 30 secondes (au plus 5 minutes en saisie continue) |
+| Rescan de sûreté | toutes les heures |
 | Longueur d'un chemin | 240 caractères |
 | Validité d'une URL présignée | 10 minutes |
 | Réservation de quota non confirmée | 1 heure |
@@ -804,12 +926,29 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   par la phrase de récupération puis rotation) ; détection du chiffrement du disque sur les trois systèmes ; quarantaine et rétablissement ; isolation entre comptes (chaque route avec le jeton
   d'un autre compte) ; décision à la connexion (chaque ligne du tableau 7.2, `VAULT_MISMATCH` après remplacement,
   dossier copié sur le même poste) ; deux appareils simulés (modifications concurrentes, renommage contre
-  modification, deux renommages concurrents, suppression contre modification, dossier supprimé contre fichier ajouté
-  dedans, renommage d'un dossier de plusieurs milliers de fichiers en un commit, collisions de chemin et de casse,
+  modification, deux renommages concurrents, suppression contre modification, renommage d'un dossier de plusieurs
+  milliers de fichiers en un commit, fichiers créés à l'identique sur deux appareils (vues Bases, `AGENTS.md`) sans
+  conflit, déclenchement de l'envoi (délai de calme, saisie continue, fichier écrit par un autre programme, coupure
+  réseau puis reprise, fermeture d'Obsidian avec envoi en attente), fichier ouvert dans l'éditeur modifié à distance (avec et sans saisie
+  locale), reconstitution d'un poste neuf (ordre, reprise, place disque insuffisante, vérification finale), exclusion
+  d'`agenda.ics` et de `00 A classer/` (y compris après changement des réglages), collisions de chemin et de casse,
   rattrapage après longue absence) ; liens des notes non réécrits à la réception d'un renommage ; reprise après coupure à chaque
   étape (prepare, envoi, complete, commit) ; nouvel appareil reconstituant un coffre complet ; quota (réservations
   concurrentes, dépassement) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
   bucket de test) tourne dans l'intégration continue.
+
+### 10.1 Diagnostic pour le support
+
+- **Dans le plugin**, commande « Copier le diagnostic de la sauvegarde » : un texte que l'avocat colle lui-même dans sa
+  demande (rien n'est envoyé automatiquement). Il contient : versions du plugin et d'Obsidian, système, chiffrement du
+  disque, empreinte courte du coffre, époque, tête mémorisée et tête du serveur, curseur, nombre de fichiers indexés,
+  en attente, en conflit, refusés (par motif), dernières dates d'envoi et de réception, usage et quota, et les 20
+  dernières erreurs (code, statut HTTP, date). **Jamais** de chemin, de nom de fichier, d'identifiant de fichier ou
+  d'objet, ni de contenu.
+- **Côté support**, une vue de l'administration sur les mêmes indicateurs, lus dans les tables du compte (appareils,
+  usage, événements, tête, rotation, quarantaine), sans aucun accès au contenu ni aux métadonnées chiffrées.
+- **Journal du plugin** (`journal.log`) : le module de sauvegarde n'y écrit que des codes, des nombres et des durées,
+  jamais de chemin.
 
 ## 11. Hors périmètre et décisions
 
@@ -847,10 +986,13 @@ Reste à décider :
 2. **Identité et clés** : protocole de `BACKUP-CRYPTO.md` et ses vecteurs de test ; création du miroir, trousseau,
    phrase de récupération, clés d'appareil, appairage, `vaultId`, décision à la connexion, contrôle de copie
    (`app.appId`).
-3. **Envoi** : index local, scanner, objets, `commit`.
-4. **Réception** : journal, ordre d'application, renommages (`vault.rename`), dossiers, suspension des réactions du
+3. **Envoi** : index local, déclenchement (événements, délai de calme, lots, file et reprise, rescan), objets,
+   `commit`, barre d'état.
+4. **Réception** : relevé de la tête toutes les 10 minutes, journal, ordre d'application, renommages
+   (`vault.rename`), fichier ouvert dans l'éditeur, dossiers vidés, reconstitution d'un poste neuf, suspension des
+   réactions du
    plugin.
 5. **Conflits et garde-fous** : fusion champ par champ, règles de chemin, chaîne des commits et détection d'un
    retour en arrière, quarantaine, confirmations sur le site, rotation après révocation.
-6. **Exploitation** : effacement, réconciliation, métriques.
+6. **Exploitation** : effacement, réconciliation, métriques, diagnostic pour le support, catalogue des messages.
 7. **Espace du compte** : page « Mon compte » du site (section 6.1), alertes par courriel.

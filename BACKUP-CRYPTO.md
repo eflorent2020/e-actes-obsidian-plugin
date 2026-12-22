@@ -194,14 +194,14 @@ construction STREAM (nonce = préfixe ‖ compteur ‖ drapeau du dernier segmen
 
 ## 6. Entrées (métadonnées) : liaison complète
 
-Le serveur manipule pour chaque entrée des champs visibles (`fileId`, `kind`, `revision`, `objectId`, `deleted`,
+Le serveur manipule pour chaque entrée des champs visibles (`fileId`, `revision`, `objectId`, `deleted`,
 `seq`). Tous sont **recopiés dans la partie chiffrée** et liés à l'AAD : le serveur ne peut ni associer une entrée à
 l'objet d'une autre, ni basculer une marque de suppression, ni servir une révision ancienne comme courante sans être
 détecté.
 
 ```
 meta_plain = CBOR {
-  v: 1, vaultId, epoch: e, fileId, kind, revision, commit: n,       ← liés au journal (section 7)
+  v: 1, vaultId, epoch: e, fileId, revision, commit: n,             ← liés au journal (section 7)
   deleted, objectId (ou null), objectEpoch, blobSha256,             ← liés au contenu
   path (NFC), size, mtime, contentMac                               ← données du poste
 }
@@ -223,7 +223,7 @@ réordonner, ni tronquer sans que les appareils qui ont vu la suite le détecten
 
 ```
 body_n  = enc("commit", vaultId, uint64(e), uint64(n), token_{n-1}, deviceId,
-              pour chaque entrée triée par fileId : fileId ‖ uint64(revision) ‖ kind ‖ deleted
+              pour chaque entrée triée par fileId : fileId ‖ uint64(revision) ‖ deleted
                                                     ‖ objectId ‖ SHA-256(meta))
 token_n = HMAC(K_chain_e, body_n)
 ```
@@ -378,7 +378,7 @@ Indispensables, et à garder **exhaustifs** : tout changement de format ou de ch
 - **Couverture** : chaque dérivation HKDF (une par étiquette), la phrase de récupération (entropie ↔ 12 mots ↔ index,
   avec les vecteurs officiels de BIP-39, puis dérivation de `RecPriv`, y compris un cas où le premier candidat est
   rejeté), l'appairage (`K_pair`, `tag`), chaque enveloppe (secours, appareil),
-  l'en-tête et le tag du trousseau, un objet, une métadonnée de fichier et de dossier, une métadonnée supprimée, un
+  l'en-tête et le tag du trousseau, un objet, une métadonnée de fichier, une métadonnée supprimée, un
   maillon de chaîne et une chaîne de plusieurs commits, un changement d'époque, chaque encodage à longueurs préfixées.
 - **Cas limites** : chaînes vides, chemins non ASCII (accents, écritures non latines), chemin fourni en NFD (le
   vecteur attend sa forme NFC), entiers aux bornes (0, 23, 24, 255, 256, 65 535, 2^32 − 1, 2^32, 2^53 − 1, 2^53 + 1,

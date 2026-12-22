@@ -96,7 +96,10 @@ objet dans MinIO ; un autre compte ne voit rien de tout cela.
     que le disque n'est pas chiffré, état déclaré au serveur (`PUT /devices/self/status`) ;
   - clé d'appareil (P-256 non exportable, IndexedDB), enveloppe d'appareil, MK en mémoire seulement ;
   - index local chiffré (IndexedDB, nommé par `authDeviceId`) ; identité du coffre (`vaultId` dans l'état du plugin) ;
-  - scanner (écarts coffre ↔ index au démarrage), événements du coffre regroupés, exclusions (`BACKUP-SPEC.md` §8) ;
+  - **déclenchement de l'envoi** (`BACKUP-SPEC.md` §7.5) : événements du coffre, délai de calme de 30 secondes par
+    fichier (5 minutes au plus en saisie continue), fichiers d'autres programmes lus une fois stables, lots, file
+    `dirty` persistante et reprise, comparaison au démarrage et rescan horaire, « Sauvegarder maintenant », barre
+    d'état ; exclusions (`BACKUP-SPEC.md` §8) ; pas d'entrée pour les dossiers ;
   - envoi : `objects:prepare`, envoi direct vers S3, `complete`, `files:commit` chaîné ; reprise après coupure.
 - **API** : `objects:prepare` / `complete` (réservation, vérification `HeadObject`), `files:commit` (tête,
   révisions, cohérence corps ↔ entrées, journal), `GET /changes` (lecture seule, pour la phase 4).
@@ -117,7 +120,7 @@ reflète en quelques secondes ; aucune donnée lisible dans MinIO ni dans la bas
   - décision à la connexion (`BACKUP-SPEC.md` §7.2) : créer, rejoindre, comparer (`contentMac`), remplacer, ne pas
     synchroniser ; contrôle de copie par `app.appId` (via `core/obsidian-internals.ts`) ;
   - réception : vérifications avant application (chaîne, liaisons, révisions, `sha256`), ordre d'application,
-    renommages par `vault.rename`, dossiers, suppressions vers la corbeille ;
+    renommages par `vault.rename`, dossiers vidés retirés, suppressions vers la corbeille ;
   - **suspension des réactions** pendant l'application : OCR automatique, synchronisation de l'agenda, classement,
     et vérification du comportement de Templater (modèles de dossier) sur un fichier reçu.
 - **API** : `GET /changes` complet (commits de la chaîne, pages qui ne coupent pas un commit), `POST
