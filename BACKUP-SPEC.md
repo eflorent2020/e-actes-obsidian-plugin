@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.4 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.5 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -43,7 +43,8 @@ juridiques de l'assistant. La sauvegarde s'appuie dessus :
   ni de membres : un cabinet de trois avocats, c'est trois comptes et trois coffres.
 - **Appareil** : un appareil du compte (`eactes.oauth_grant`, `sid` des jetons), visible et révocable sur le site ; le
   révoquer coupe aussi l'accès à la sauvegarde.
-- **Autorisation** : ressource OAuth `https://backup.e-actes.app`, scope `backup:rw`, accordée au client
+- **Autorisation** : ressource OAuth `https://api.e-actes.app/backup` (identifiant d'audience des jetons, qui
+  désigne aussi l'endroit où le service est servi ; pas d'hôte à part), scope `backup:rw`, accordée au client
   `eactes-desktop` (le plugin, jetons DPoP) et **jamais** au client `eactes-assistant` (Claudian) : un assistant ne
   doit pas pouvoir lire ni effacer la sauvegarde. Rôles admis : ceux de l'abonnement. Le plugin appelle le service
   avec `Account.fetch("backup", …)`, comme l'OCR.
@@ -370,8 +371,12 @@ CREATE TABLE backup_commit (
 
 ## 5. API (`https://api.e-actes.app/backup/v1`)
 
-En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https://backup.e-actes.app`, scope
-`backup:rw`), `Idempotency-Key` sur les mutations. Le compte est celui du jeton : aucun identifiant de compte ni de
+En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https://api.e-actes.app/backup`, scope
+`backup:rw`), `Idempotency-Key` sur les mutations. L'API, déjà fournisseur d'identité, est ici **serveur de
+ressource** : elle vérifie ses propres jetons comme le font ocr et mcp (audience, scope, `client_id` =
+`eactes-desktop`, rôles, preuve DPoP avec `htu` = l'URL réellement appelée sous `/backup/v1`), avec ses propres clés
+de signature, sans passer par le JWKS ; une ressource distincte de `https://api.e-actes.app` tout court, pour qu'un
+jeton de sauvegarde ne vaille pour rien d'autre dans l'API, et inversement. Le compte est celui du jeton : aucun identifiant de compte ni de
 miroir dans les chemins. Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
 miroir est refusé (`409 VAULT_MISMATCH`), une époque dépassée aussi (`409 EPOCH_CHANGED` : l'appareil recharge le
 trousseau). Chaque requête vérifie aussi que le **grant de l'appareil n'est pas révoqué** (lecture de

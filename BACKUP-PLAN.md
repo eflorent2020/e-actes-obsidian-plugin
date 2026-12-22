@@ -9,7 +9,7 @@ de récupération BIP-39, emplacement des vecteurs de test, environnements) sont
 
 - **Phases livrables** : chaque phase se termine par du code fusionné dans `develop` (gitflow : une branche et une PR
   par lot, CI verte), testé, et sans effet pour les utilisateurs tant que la fonction est fermée.
-- **Fonction fermée jusqu'à la bêta** : la ressource OAuth `https://backup.e-actes.app` n'est accordée qu'aux comptes
+- **Fonction fermée jusqu'à la bêta** : la ressource OAuth `https://api.e-actes.app/backup` n'est accordée qu'aux comptes
   d'une liste de bêta (rôle `BACKUP_BETA`) ; dans le plugin, la section « Sauvegarde » n'apparaît que si le compte y
   a droit. Une release du plugin ou de l'API peut donc partir à tout moment sans exposer une fonction inachevée.
 - **Sécurité avant fonction** : l'implémentation du protocole et ses vecteurs de test croisés précèdent tout code de
@@ -62,8 +62,11 @@ côtés.
 
 **Objectif** : l'API sait créer un miroir, stocker son trousseau, isoler les comptes et parler à S3.
 
-- **OAuth** : ressource `https://backup.e-actes.app`, scope `backup:rw`, client `eactes-desktop` seulement (jamais
-  `eactes-assistant`), rôles de l'offre plus `BACKUP_BETA` ; `client-id` vérifié comme pour mcp.
+- **OAuth** : ressource `https://api.e-actes.app/backup` (servie par l'API elle-même, pas d'hôte à part), scope
+  `backup:rw`, client `eactes-desktop` seulement (jamais `eactes-assistant`), rôles de l'offre plus `BACKUP_BETA` ;
+  l'API devient serveur de ressource pour `/backup/v1` (vérification de ses propres jetons DPoP et du grant à chaque
+  requête) ; dans le plugin, `RESOURCES.backup = "https://api.e-actes.app/backup"`, service appelé sous
+  `https://api.e-actes.app/backup/v1`.
 - **Environnement** : MinIO ajouté au `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) ; buckets
   `eactes-backup-staging` et `eactes-backup-prod` chez l'hébergeur compatible S3 retenu, accès public bloqué, règle de
   cycle de vie, deux jeux d'identifiants chacun.
