@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.10 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.11 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -1006,6 +1006,26 @@ Tout le coffre, sauf :
 
 Les exclusions suivent les réglages : un `icsPath` ou un `inboxFolder` modifié déplace l'exclusion.
 `.claude/` (instructions et skills de l'assistant, réécrites par le plugin) : à décider (section 11).
+
+### 8.1 Compression
+
+Avant le chiffrement, chaque fichier est compressé ou non, selon la règle ci-dessous ; le choix est inscrit dans l'objet
+(octet de codec, `BACKUP-CRYPTO.md` §5.3) et lu à la réception. La compression est **sans perte** : un fichier
+restitué est identique à l'octet près (pièces à valeur probante, PDF signés) ; aucun fichier n'est réécrit ni
+« optimisé ».
+
+1. **Jamais compressés** (déjà compressés, essai inutile) : vidéo et audio (`mp4`, `mov`, `m4a`, `mp3`…), archives et
+   formats Office modernes (`zip`, `7z`, `docx`, `xlsx`, `pptx`, `odt`…), images compressées (`jpg`, `jpeg`, `png`,
+   `webp`, `heic`, `gif`) : codec `0x00`.
+2. **Tous les autres** (Markdown, vues Bases, courriels `.eml` et `.msg`, PDF, `.doc`, XML, JSON, texte, images non
+   compressées…) : compression Brotli (qualité 5), **gardée si elle fait gagner plus de 10 %**, sinon codec `0x00`.
+3. **Gros fichiers** (plus de 4 Mio) : l'essai se fait d'abord sur le premier Mio ; si cet échantillon gagne moins de
+   10 %, le fichier part brut sans être compressé en entier.
+
+Mesure sur un coffre réel de cabinet (`scripts/measure-compression.mjs`, 41 654 fichiers, 7,5 Gio) : 6,4 Gio avec
+cette règle, soit **14 %** de moins ; les postes principaux sont les PDF (9 % sur 5,2 Gio, 42 % des PDF gardés
+compressés), les courriels `.eml` (36 % sur 0,9 Gio) et le XML (96 %). Le Markdown, la moitié des fichiers, pèse moins
+de 1 % du volume (58 % de gain). Vidéos, archives et images : rien.
 
 ## 9. Limites
 

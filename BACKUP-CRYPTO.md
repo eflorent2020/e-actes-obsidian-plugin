@@ -1,6 +1,6 @@
 # Protocole cryptographique — Sauvegarde et multi-appareil e-actes.app
 
-Version : 2.1 (relue ; sans phrase de passe, phrase de récupération BIP-39 ; formats précisés par l'implémentation de la phase 1, section 14) — complète `BACKUP-SPEC.md` (v2.3), dont
+Version : 2.2 (relue ; sans phrase de passe, phrase de récupération BIP-39 ; formats précisés par l'implémentation de la phase 1, section 14 ; compression, section 5.3) — complète `BACKUP-SPEC.md` (v2.3), dont
 elle détaille la section 3.
 
 Ce document fixe les clés, les formats, les liaisons et les vérifications. Il répond aux sept points de la revue
@@ -177,7 +177,8 @@ prev_e   = 0x01 ‖ 0x01 ‖ nonce ‖ AES-GCM(K_ring_e, nonce, MK_{e-1}, AAD = 
 objectId = 16 octets ALÉATOIRES (tirés à chaque nouvel envoi de contenu ; pas dérivés du contenu)
 K_obj    = HKDF(K_content_e, info = enc("obj", vaultId, uint64(e), objectId))
 nonce    = 12 octets aléatoires
-blob     = 0x01 ‖ 0x01 ‖ uint64(e) ‖ objectId ‖ nonce ‖ AES-GCM(K_obj, nonce, contenu,
+clair    = codec (1 octet, section 5.3) ‖ données (le fichier, compressé ou non)
+blob     = 0x01 ‖ 0x01 ‖ uint64(e) ‖ objectId ‖ nonce ‖ AES-GCM(K_obj, nonce, clair,
                                                          AAD = enc("object", vaultId, uint64(e), objectId))
 ```
 
@@ -192,6 +193,28 @@ blob     = 0x01 ‖ 0x01 ‖ uint64(e) ‖ objectId ‖ nonce ‖ AES-GCM(K_obj,
 Le chiffrement d'un fichier entier en mémoire impose la limite de `BACKUP-SPEC.md` (section 9). Pour des fichiers plus
 grands, la version suivante du format (octet de version `0x02`) découpera le contenu en segments chiffrés avec une
 construction STREAM (nonce = préfixe ‖ compteur ‖ drapeau du dernier segment), toujours dans **un** objet.
+
+### 5.3 Compression
+
+Compresser, **puis** chiffrer (un chiffré ne se compresse plus). La compression est **sans perte** : le fichier
+restitué est identique à l'octet près à celui qui a été envoyé ; rien n'est réécrit (ni PDF réenregistré, ni image
+recompressée).
+
+- **Octet de codec**, premier octet du clair de l'objet (section 5.1) : `0x00` = données telles quelles ; `0x01` =
+  Brotli (RFC 7932). Toute autre valeur est **refusée** (pas de repli) ; un futur codec prendra une nouvelle valeur.
+- **Décidé à l'envoi, lu à la réception** : le plugin choisit par fichier (règle de `BACKUP-SPEC.md` §8.1) et inscrit
+  son choix ; à la réception, il lit l'octet après déchiffrement. Rien n'est recalculé ni deviné.
+- **Authentifié et caché** : l'octet est dans le clair chiffré par AES-GCM, donc lié au reste de l'objet ; le serveur ne
+  peut pas le basculer (le déchiffrement échouerait) et n'apprend pas quels fichiers se compressaient. Il ne voit que
+  la taille chiffrée, qu'il voyait déjà.
+- **Garde-fous à la décompression** :
+  - la décompression s'arrête dès que la sortie dépasse `size` (taille d'origine, dans les métadonnées chiffrées,
+    section 6) : un objet piégé ne peut pas gonfler sans limite ;
+  - la sortie doit faire **exactement** `size` octets, puis `HMAC(K_cmp, sortie)` doit égaler `contentMac` ; sinon
+    l'objet est refusé, et rien n'est écrit sur le disque.
+- **Ce qui porte sur quoi** : `size`, `mtime` et `contentMac` décrivent le fichier d'origine ; `blobSha256` et la taille
+  comptée au quota (`encrypted_size`) décrivent l'objet chiffré, donc compressé.
+- **Paramètres de Brotli** (qualité, fenêtre) : libres à la compression ; seule la décompression est normative.
 
 ## 6. Entrées (métadonnées) : liaison complète
 
@@ -380,13 +403,15 @@ Indispensables, et à garder **exhaustifs** : tout changement de format ou de ch
   avec les vecteurs officiels de BIP-39, puis dérivation de `RecPriv` ; le rejet d'un candidat, de probabilité 2^-32,
   est vérifié sur la fonction de choix avec des candidats fixés : 0, n, au-delà de n, n − 1 accepté), l'appairage (`K_pair`, `tag`), chaque enveloppe (secours, appareil),
   l'en-tête et le tag du trousseau, un objet, une métadonnée de fichier, une métadonnée supprimée, un
-  maillon de chaîne et une chaîne de plusieurs commits, un changement d'époque, chaque encodage à longueurs préfixées.
+  maillon de chaîne et une chaîne de plusieurs commits, un changement d'époque, chaque encodage à longueurs préfixées,
+  un objet brut (codec `0x00`) et un objet compressé (codec `0x01`, flux Brotli fixé).
 - **Cas limites** : chaînes vides, chemins non ASCII (accents, écritures non latines), chemin fourni en NFD (le
   vecteur attend sa forme NFC), entiers aux bornes (0, 23, 24, 255, 256, 65 535, 2^32 − 1, 2^32, 2^53 − 1, 2^53 + 1,
   2^63 − 1), dates négatives refusées, tailles nulles, nombre maximal d'entrées dans un commit.
 - **Vecteurs négatifs** : encodages non minimaux, clés dans le désordre, longueur indéfinie, flottant à la place d'un
   entier, champ inconnu, champ dupliqué, tag ajouté, octet de version ou de suite inconnu, phrase à la somme de
-  contrôle fausse, mot hors de la liste, code d'appairage faux, AAD modifiée d'un octet, chaîne au jeton précédent faux : chacun doit être **refusé** par les deux
+  contrôle fausse, mot hors de la liste, code d'appairage faux, codec inconnu, flux Brotli qui dépasse `size` ou
+  n'y arrive pas, contenu décompressé dont le `contentMac` diffère, AAD modifiée d'un octet, chaîne au jeton précédent faux : chacun doit être **refusé** par les deux
   implémentations.
 - **Aller-retour croisé** : en plus du fichier, un test d'intégration fait produire des structures par le plugin et les
   fait vérifier par l'API, et inversement.
@@ -434,6 +459,7 @@ Points que le texte laissait ouverts, fixés par le code (`src/backup/crypto/`) 
   trousseau, appairage). Secret ECDH : coordonnée x (32 octets).
 - **HKDF** : sel de 32 octets nuls, sortie de 32 octets, pour toutes les dérivations (y compris `K_pair` et la clé de
   secours).
+- **Clair d'un objet** : octet de codec (`0x00` brut, `0x01` Brotli) puis les données (section 5.3).
 - **En-têtes des chiffrés** : tous commencent par `0x01 ‖ 0x01` (version, suite) : objet (`‖ uint64(e) ‖ objectId ‖
   nonce ‖ chiffré`), métadonnée (`‖ nonce ‖ chiffré`), enveloppe ECIES (`‖ eph.pub ‖ nonce ‖ chiffré`), `prev_e`
   (`‖ nonce ‖ chiffré`). Le chiffré AES-GCM est suivi de son tag de 16 octets.

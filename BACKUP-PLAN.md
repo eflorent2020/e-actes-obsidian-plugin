@@ -53,7 +53,12 @@ peuvent avancer en parallèle ; ensuite, l'ordre est imposé par les dépendance
   `test/fixtures/backup-vectors-v1.json`, vérifié à jour par le build du plugin ; copie dans `e-actes.app`
   (`backend/src/test/resources/backup-vectors/v1.json`), contrôle d'égalité en CI ; couverture, cas limites et vecteurs
   négatifs de `BACKUP-CRYPTO.md` §11.1.
-- **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, à faire.
+- **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, fait
+  (e-actes.app, PR 35).
+- **Complément avant la phase 3** : octet de codec et compression Brotli (`BACKUP-CRYPTO.md` §5.3,
+  `BACKUP-SPEC.md` §8.1) dans le format 1, avec ses vecteurs (objet brut, objet compressé, codec inconnu, flux qui
+  dépasse ou n'atteint pas `size`, `contentMac` différent), côté plugin et côté API (la décompression Java ne sert
+  qu'aux vecteurs).
 
 **Fin de phase** : tous les vecteurs vérifiés par les deux implémentations en CI ; vecteurs négatifs refusés des deux
 côtés.
