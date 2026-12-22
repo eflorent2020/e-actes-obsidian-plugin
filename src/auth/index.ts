@@ -86,6 +86,32 @@ export class Account {
     }
   }
 
+  /**
+   * Transport JSON du service de sauvegarde (src/backup/api.ts) : jeton DPoP et en-tête de version du plugin par
+   * `fetch("backup", …)`.
+   */
+  backupTransport(): (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; text: string }> {
+    return async (method, path, body, headers) => {
+      const r = await this.fetch("backup", path, {
+        method,
+        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(headers ?? {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, text: r.text };
+    };
+  }
+
+  /**
+   * Identifiant de cet appareil côté compte (grant OAuth, claim `sid` du jeton de sauvegarde) : c'est le `deviceId` du
+   * protocole de sauvegarde (BACKUP-CRYPTO.md §8.1).
+   */
+  async backupGrantId(): Promise<string> {
+    const { token } = await (await this.wire()).tokens.get(RESOURCES.backup);
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sid?: unknown };
+    if (typeof payload.sid !== "string") throw new Error("jeton de sauvegarde sans identifiant d'appareil");
+    return payload.sid;
+  }
+
   /** Au démarrage : un rafraîchissement (jeton OCR) garde la connexion vivante ; échec signalé dans le journal. */
   async keepAlive(): Promise<void> {
     if (!this.available || !(await this.isSignedIn())) return;

@@ -38,6 +38,13 @@ export interface PluginState {
   claudianPlacementBefore: string;
   /** Réglages de Claudian demandés par l'assistant (data.json), appliqués par le plugin puis vidés (src/onboarding.ts). */
   claudianReglages: Record<string, unknown>;
+  /** Sauvegarde activée sur ce coffre (src/backup/). */
+  backupEnabled: boolean;
+  /**
+   * Identité du coffre sauvegardé (`vaultId` du miroir, BACKUP-SPEC.md §7.1) : dans data.json, donc copiée avec le
+   * dossier du coffre ; vide tant que le coffre n'est relié à aucun miroir.
+   */
+  backupVaultId: string;
 }
 
 export const DEFAULT_STATE: PluginState = {
@@ -52,6 +59,8 @@ export const DEFAULT_STATE: PluginState = {
   onboardingDone: false,
   claudianPlacementBefore: "",
   claudianReglages: {},
+  backupEnabled: false,
+  backupVaultId: "",
 };
 
 /** Contenu de data.json. */
@@ -87,6 +96,8 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     onboardingDone: st.onboardingDone === true,
     claudianPlacementBefore: str(st.claudianPlacementBefore),
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
+    backupEnabled: st.backupEnabled === true,
+    backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
   };
 }
 

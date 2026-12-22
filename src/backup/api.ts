@@ -1,0 +1,185 @@
+/**
+ * Client des routes /backup/v1 de l'API (BACKUP-SPEC.md §5). Les octets voyagent en base64url sans remplissage ;
+ * le transport (jeton DPoP, en-tête X-Eactes-Client) est celui du compte (`Account.fetch("backup", …)`), injecté ici.
+ */
+import { Bytes, fromHex, toHex } from "./crypto";
+
+export type Transport = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; text: string }>;
+
+/** Refus de l'API, avec son `code` stable (problem details). */
+export class BackupApiError extends Error {
+  constructor(readonly status: number, readonly code: string, readonly body: Record<string, unknown>) {
+    super(`${status} ${code}`);
+    this.name = "BackupApiError";
+  }
+}
+
+export function b64u(b: Bytes): string {
+  let bin = "";
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+export function fromB64u(s: string): Bytes {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+const opt = (s: string | null | undefined): Bytes | null => (s ? fromB64u(s) : null);
+
+export interface Head {
+  headN: number;
+  headToken: Bytes | null;
+  seq: number;
+  epoch: number;
+  rotationRequired: boolean;
+  formatVersion: number;
+}
+
+export interface VaultInfo extends Head {
+  vaultId: string;
+  recoveryPub: Bytes;
+  allowedFormat: number;
+  usage: Usage;
+}
+
+export interface Usage {
+  quotaBytes: number;
+  storedBytes: number;
+  reservedBytes: number;
+}
+
+export interface KeyringInfo {
+  epoch: number;
+  header: Bytes;
+  tag: Bytes;
+  envRec: Bytes;
+  prevKey: Bytes | null;
+  devices: { grantId: string; devicePub: Bytes }[];
+  envDev: Bytes | null;
+}
+
+export interface Announce {
+  objectId: Bytes;
+  encryptedSize: number;
+  sha256: Bytes;
+}
+
+export interface Upload {
+  objectId: Bytes;
+  url: string | null;
+  headers: Record<string, string[]>;
+  alreadyUploaded: boolean;
+}
+
+export interface CommitEntryOut {
+  fileId: string;
+  baseRevision: number;
+  meta: Bytes;
+  objectId: Bytes | null;
+  deleted: boolean;
+}
+
+export interface Conflict {
+  fileId: string;
+  revision: number;
+  meta: Bytes | null;
+  objectId: Bytes | null;
+  deleted: boolean;
+}
+
+export class BackupApi {
+  constructor(private transport: Transport) {}
+
+  private async call<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    const r = await this.transport(method, path, body, headers);
+    const json = r.text ? (JSON.parse(r.text) as Record<string, unknown>) : {};
+    if (r.status >= 400) throw new BackupApiError(r.status, typeof json.code === "string" ? json.code : `HTTP_${r.status}`, json);
+    return json as T;
+  }
+
+  private static head(j: Record<string, unknown>): Head {
+    return { headN: Number(j.headN), headToken: opt(j.headToken as string), seq: Number(j.seq), epoch: Number(j.epoch), rotationRequired: !!j.rotationRequired, formatVersion: Number(j.formatVersion) };
+  }
+
+  async head(): Promise<Head> {
+    return BackupApi.head(await this.call("GET", "/head"));
+  }
+
+  async vault(): Promise<VaultInfo> {
+    const j = await this.call<Record<string, unknown>>("GET", "/vault");
+    return { ...BackupApi.head(j), vaultId: String(j.vaultId), recoveryPub: fromB64u(String(j.recoveryPub)), allowedFormat: Number(j.allowedFormat), usage: j.usage as Usage };
+  }
+
+  async createVault(v: { vaultId: string; recoveryPub: Bytes; header: Bytes; tag: Bytes; envRec: Bytes; devicePub: Bytes; envDev: Bytes }): Promise<void> {
+    await this.call("PUT", "/vault", {
+      vaultId: v.vaultId,
+      recoveryPub: b64u(v.recoveryPub),
+      keyring: { header: b64u(v.header), tag: b64u(v.tag), envRec: b64u(v.envRec) },
+      device: { devicePub: b64u(v.devicePub), envDev: b64u(v.envDev) },
+    });
+  }
+
+  async keyring(epoch?: number): Promise<KeyringInfo> {
+    const j = await this.call<Record<string, unknown>>("GET", epoch === undefined ? "/keyring" : `/keyring?epoch=${epoch}`);
+    const devices = (j.devices as { grantId: string; devicePub: string }[]).map((d) => ({ grantId: d.grantId, devicePub: fromB64u(d.devicePub) }));
+    return { epoch: Number(j.epoch), header: fromB64u(String(j.header)), tag: fromB64u(String(j.tag)), envRec: fromB64u(String(j.envRec)), prevKey: opt(j.prevKey as string), devices, envDev: opt(j.envDev as string) };
+  }
+
+  async putDeviceKey(epoch: number, grantId: string, v: { header: Bytes; tag: Bytes; devicePub: Bytes; envDev: Bytes }): Promise<void> {
+    await this.call("PUT", `/keyring/${epoch}/devices/${grantId}`, { header: b64u(v.header), tag: b64u(v.tag), devicePub: b64u(v.devicePub), envDev: b64u(v.envDev) });
+  }
+
+  private static writing(vaultId: string, epoch: number): Record<string, string> {
+    return { "X-Vault-Id": vaultId, "X-Vault-Epoch": String(epoch) };
+  }
+
+  async prepare(vaultId: string, epoch: number, objects: Announce[]): Promise<{ uploads: Upload[]; usage: Usage }> {
+    const j = await this.call<{ uploads: { objectId: string; url: string | null; headers: Record<string, string[]> | null; alreadyUploaded: boolean }[]; usage: Usage }>(
+      "POST",
+      "/objects:prepare",
+      { objects: objects.map((o) => ({ objectId: b64u(o.objectId), encryptedSize: o.encryptedSize, sha256: b64u(o.sha256) })) },
+      BackupApi.writing(vaultId, epoch)
+    );
+    return { uploads: j.uploads.map((u) => ({ objectId: fromB64u(u.objectId), url: u.url, headers: u.headers ?? {}, alreadyUploaded: u.alreadyUploaded })), usage: j.usage };
+  }
+
+  async complete(objectId: Bytes): Promise<Usage> {
+    return this.call("POST", `/objects/${toHex(objectId)}:complete`);
+  }
+
+  async download(objectIds: Bytes[]): Promise<{ objectId: Bytes; url: string; encryptedSize: number; epoch: number }[]> {
+    const j = await this.call<{ downloads: { objectId: string; url: string; encryptedSize: number; epoch: number }[] }>("POST", "/objects:download", { objectIds: objectIds.map(b64u) });
+    return j.downloads.map((d) => ({ ...d, objectId: fromB64u(d.objectId) }));
+  }
+
+  /** Lot atomique ; 409 HEAD_MOVED ou REVISION_CONFLICT (avec l'état courant des entrées en conflit) en BackupApiError. */
+  async commit(vaultId: string, epoch: number, c: { n: number; prevToken: Bytes | null; token: Bytes; body: Bytes; entries: CommitEntryOut[] }): Promise<{ n: number; seq: number }> {
+    return this.call(
+      "POST",
+      "/files:commit",
+      {
+        n: c.n,
+        prevToken: c.prevToken && c.prevToken.length ? b64u(c.prevToken) : null,
+        token: b64u(c.token),
+        body: b64u(c.body),
+        entries: c.entries.map((e) => ({ fileId: e.fileId, baseRevision: e.baseRevision, meta: b64u(e.meta), objectId: e.objectId ? b64u(e.objectId) : null, deleted: e.deleted })),
+      },
+      BackupApi.writing(vaultId, epoch)
+    );
+  }
+
+  async deviceStatus(diskEncryption: "ON" | "OFF" | "UNKNOWN", os: "windows" | "macos" | "linux" | null): Promise<void> {
+    await this.call("PUT", "/devices/self/status", { diskEncryption, os });
+  }
+}
+
+/** Les conflits d'un 409 REVISION_CONFLICT. */
+export function conflictsOf(e: BackupApiError): Conflict[] {
+  const list = Array.isArray(e.body.conflicts) ? (e.body.conflicts as Record<string, unknown>[]) : [];
+  return list.map((c) => ({ fileId: String(c.fileId), revision: Number(c.revision), meta: opt(c.meta as string), objectId: opt(c.objectId as string), deleted: !!c.deleted }));
+}
+
+export const uuidBytes = (uuid: string): Bytes => fromHex(uuid.replace(/-/g, ""));
+export function uuidOf(b: Bytes): string {
+  const h = toHex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}

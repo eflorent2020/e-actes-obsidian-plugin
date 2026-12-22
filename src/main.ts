@@ -1,3 +1,4 @@
+import { BackupController } from "./backup/controller";
 import { migrateMessageIdKey } from "./import";
 import { migrateRegistre } from "./facturation-emission";
 import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
@@ -52,6 +53,8 @@ export default class EActesPlugin extends Plugin {
   dependencies = new DependencyManager(this);
   /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
+  /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
+  backup = new BackupController(this);
   /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
   claudianMcp = new ClaudianMcp(this);
 
@@ -75,6 +78,7 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);
 
@@ -85,6 +89,8 @@ export default class EActesPlugin extends Plugin {
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
       // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
       void this.account.keepAlive();
+      // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
+      window.setTimeout(() => void this.backup.rescan(), 10000);
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
       void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)

@@ -123,7 +123,12 @@ objet dans Garage ; un autre compte ne voit rien de tout cela.
 - **Plugin** : à la republication, réannoncer l'`objectId` d'un contenu inchangé (index local) au lieu de le
   rechiffrer, pour qu'il soit adopté.
 - **Avancement** : API faite (3a : routes, quota et réservations libérées au fil de l'eau, adoption ; envoi multipart
-  reporté, un seul `PUT` jusqu'à 200 Mio en attendant) ; plugin à faire (3b : cœur ; 3c : interface et garde-fous).
+  reporté, un seul `PUT` jusqu'à 200 Mio en attendant) ; plugin, 3b faite (`src/backup/` : client de l'API, création
+  et ouverture du miroir avec trousseau vérifié, index local chiffré dans IndexedDB, clé d'appareil non exportable,
+  chaîne d'envoi avec compression et adoption, noms normalisés, exclusions, délai de calme, comparaison au démarrage
+  et rescan horaire, commande « Sauvegarder maintenant » ; inactif tant que la sauvegarde n'est pas activée) ; 3c à
+  faire (réglages, création du miroir et phrase de récupération, nouveau consentement incluant la ressource de
+  sauvegarde, chiffrement du disque, autres services de synchronisation, barre d'état).
 - **Tests** : envoi complet d'un coffre d'exemple (quelques milliers de fichiers, dont de gros PDF), reprise à chaque
   étape, quota dépassé, fichier trop grand, renommage (pas de nouvel envoi de contenu).
 
