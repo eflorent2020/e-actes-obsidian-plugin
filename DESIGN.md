@@ -229,6 +229,10 @@ src/
   backup/              sauvegarde git du coffre (isolé) : git.ts (isomorphic-git, sans « obsidian » : git init,
                        .gitignore par défaut (.obsidian exclu), changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
                        dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
+  auth/                compte e-actes.app (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
+                       mcp, client eactes-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
+                       WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour) ; sans
+                       « obsidian », testé (test/auth.test.ts)
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
