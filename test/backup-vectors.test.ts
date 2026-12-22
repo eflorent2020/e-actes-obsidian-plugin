@@ -46,6 +46,11 @@ import {
   verifyPairingTag,
   wordsToEntropy,
   wrap,
+  CODEC_BROTLI,
+  CODEC_RAW,
+  neverCompressed,
+  packContent,
+  unpackContent,
 } from "../src/backup/crypto";
 import { FRENCH_WORDS } from "../src/backup/crypto/wordlist-fr";
 
@@ -204,10 +209,13 @@ test("trousseau : en-tête trié, tag, clé précédente ; substitution refusée
 });
 
 test("objets : chiffrement à l'octet, déchiffrement, refus des altérations", async () => {
+  const kCmp = h(V.compareKey.out);
   for (const c of V.objects) {
-    const blob = await encryptObject(h(c.kContent), vaultId, big(c.epoch), h(c.objectId), h(c.content), h(c.nonce));
+    const blob = await encryptObject(h(c.kContent), vaultId, big(c.epoch), h(c.objectId), h(c.clear), h(c.nonce));
     assert.equal(hx(blob), c.blob);
-    assert.equal(hx(await decryptObject(h(c.kContent), vaultId, { objectId: h(c.objectId), epoch: big(c.epoch) }, blob)), c.content);
+    const clear = await decryptObject(h(c.kContent), vaultId, { objectId: h(c.objectId), epoch: big(c.epoch) }, blob);
+    assert.equal(clear[0], c.codec, c.note);
+    assert.equal(hx(await unpackContent(clear, big(c.size), kCmp, h(c.contentMac))), c.content);
   }
   const o = V.objects[0];
   const k = h(o.kContent);
@@ -300,4 +308,39 @@ test("appairage : code, saisie tolérante, K_pair, tag ; code faux refusé", asy
   await rejects(verifyPairingTag(V.pairingNegative[0].code, vid, rid, did, pub, h(p.tag)), "PAIRING_TAG");
   for (const n of V.pairingNegative.slice(1)) assert.throws(() => normalizePairingCode(n.code), ProtocolError);
   await rejects(verifyPairingTag(p.code, vid, rid, did, h(V.common.devAPub), h(p.tag)), "PAIRING_TAG");
+});
+
+test("compression : contenus refusés après déchiffrement (codec inconnu, taille, flux, contentMac)", async () => {
+  const kCmp = h(V.compareKey.out);
+  for (const c of V.contentNegative) await rejects(unpackContent(h(c.clear), big(c.size), kCmp, h(c.contentMac)), c.code ?? undefined);
+});
+
+test("compression : règle par type, gain de 10 %, aller-retour à l'octet près", async () => {
+  const kCmp = h(V.compareKey.out);
+  const mac = (b: Uint8Array) => contentMac(kCmp, b);
+  const md = new TextEncoder().encode("- Conclusions récapitulatives, signifiées le 12/03/2026.\n".repeat(200));
+  const packed = await packContent("10 Dossiers/Dupont/Notes.md", md);
+  assert.equal(packed[0], CODEC_BROTLI);
+  assert.ok(packed.length < md.length / 5);
+  assert.deepEqual(await unpackContent(packed, md.length, kCmp, await mac(md)), md);
+
+  // format déjà compressé : jamais essayé, même compressible
+  assert.ok(neverCompressed("Pièces/photo.JPG") && neverCompressed("a/b.docx") && !neverCompressed("a/b.pdf") && !neverCompressed("a/sans-extension"));
+  assert.equal((await packContent("Pièces/scan.jpg", md))[0], CODEC_RAW);
+  // incompressible : brut ; vide : brut
+  const noise = new Uint8Array(64 * 1024);
+  for (let i = 0; i < noise.length; i += 65536) crypto.getRandomValues(noise.subarray(i, i + 65536));
+  const raw = await packContent("Pièces/chiffré.pdf", noise);
+  assert.equal(raw[0], CODEC_RAW);
+  assert.deepEqual(await unpackContent(raw, noise.length, kCmp, await mac(noise)), noise);
+  assert.deepEqual(await packContent("vide.md", new Uint8Array(0)), Uint8Array.of(CODEC_RAW));
+});
+
+test("compression : au-delà de 4 Mio, un premier Mio incompressible fait partir le fichier brut", async () => {
+  const big5 = new Uint8Array(5 * 1024 * 1024);
+  for (let i = 0; i < 1024 * 1024; i += 65536) crypto.getRandomValues(big5.subarray(i, i + 65536));
+  // le reste (4 Mio de zéros) se compresserait très bien, mais l'échantillon décide
+  assert.equal((await packContent("gros.pdf", big5))[0], CODEC_RAW);
+  const big5b = new Uint8Array(5 * 1024 * 1024).fill(65);
+  assert.equal((await packContent("gros.txt", big5b))[0], CODEC_BROTLI);
 });

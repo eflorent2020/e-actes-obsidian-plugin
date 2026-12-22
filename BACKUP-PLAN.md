@@ -16,7 +16,7 @@ de récupération BIP-39, emplacement des vecteurs de test, environnements) sont
   synchronisation (phase 1) ; la détection d'un retour en arrière, la quarantaine et les confirmations sur le site
   (phase 5) précèdent toute bêta avec de vrais dossiers.
 - **Tests** : fonctions pures du plugin testées (règle du projet : complexité cognitive > 5, ou expression régulière) ;
-  tests d'intégration de l'API sur PostgreSQL réel (Testcontainers) et sur un S3 réel (MinIO) ; un essai de bout en
+  tests d'intégration de l'API sur PostgreSQL réel (Testcontainers) et sur un S3 réel (Garage) ; un essai de bout en
   bout (deux coffres, un bucket) dans l'intégration continue dès la phase 4.
 - **Jamais de vrai dossier client** dans les tests, les vecteurs ou la bêta interne : coffres d'exemple fictifs.
 
@@ -25,7 +25,7 @@ de récupération BIP-39, emplacement des vecteurs de test, environnements) sont
 | Phase | Objet | Dépôts | Taille | Sortie |
 |---|---|---|---|---|
 | 1 | Protocole cryptographique et vecteurs croisés | plugin, API | L | `crypto.ts` + équivalent Java, vecteurs |
-| 2 | Fondations serveur | API, exploitation | M | ressource `backup`, tables, quota du compte, S3 (MinIO), miroir et trousseau |
+| 2 | Fondations serveur | API, exploitation | M | ressource `backup`, tables, quota du compte, S3 (Garage), miroir et trousseau |
 | 3 | Envoi | plugin, API | L | un appareil sauvegarde tout son coffre |
 | 4 | Réception et multi-appareil | plugin, API | L | deux appareils synchronisés ; reconstitution sur un poste neuf |
 | 5 | Conflits et garde-fous | plugin, API, site | L | **bêta interne** (coffres fictifs) |
@@ -53,7 +53,12 @@ peuvent avancer en parallèle ; ensuite, l'ordre est imposé par les dépendance
   `test/fixtures/backup-vectors-v1.json`, vérifié à jour par le build du plugin ; copie dans `e-actes.app`
   (`backend/src/test/resources/backup-vectors/v1.json`), contrôle d'égalité en CI ; couverture, cas limites et vecteurs
   négatifs de `BACKUP-CRYPTO.md` §11.1.
-- **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, à faire.
+- **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, fait
+  (e-actes.app, PR 35).
+- **Complément avant la phase 3 (fait)** : octet de codec et compression Brotli (`BACKUP-CRYPTO.md` §5.3,
+  `BACKUP-SPEC.md` §8.1) dans le format 1, avec ses vecteurs (objet brut, objet compressé, codec inconnu, flux qui
+  dépasse ou n'atteint pas `size`, `contentMac` différent), côté plugin et côté API (la décompression Java ne sert
+  qu'aux vecteurs).
 
 **Fin de phase** : tous les vecteurs vérifiés par les deux implémentations en CI ; vecteurs négatifs refusés des deux
 côtés.
@@ -69,7 +74,7 @@ côtés.
   l'API devient serveur de ressource pour `/backup/v1` (vérification de ses propres jetons DPoP et du grant à chaque
   requête) ; dans le plugin, `RESOURCES.backup = "https://api.e-actes.app/backup"`, service appelé sous
   `https://api.e-actes.app/backup/v1`.
-- **Environnement** : MinIO ajouté au `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) ; buckets
+- **Environnement** : Garage (S3 compatible ; MinIO ne publie plus d'images) ajouté au `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) ; buckets
   `eactes-backup-staging` et `eactes-backup-prod` chez l'hébergeur compatible S3 retenu, accès public bloqué, règle de
   cycle de vie, deux jeux d'identifiants chacun.
 - **Base** : migration Flyway (tables de `BACKUP-SPEC.md` §4 et §6.1, colonne `app_user.backup_quota_bytes`, réglable
@@ -77,14 +82,17 @@ côtés.
   (`SET LOCAL eactes.user_id` par transaction), rôle de base séparé pour les tâches.
 - **Stockage** : `S3ObjectStorage` (AWS SDK pour Java v2, point de terminaison configurable), URL présignées `PUT` et
   `GET` avec somme de contrôle imposée, deux jeux d'identifiants (`EACTES_BACKUP_S3_*`, section 2.1 de la spec).
-- **Routes** : `GET/PUT /vault`, `GET /keyring`, `PUT /keyring/{e}` (époque 0 seulement à ce stade),
+- **Routes** : `GET /head` (relevé léger de la tête, appelé toutes les 10 minutes par chaque appareil), `GET/PUT /vault`, `GET /keyring`, `PUT /keyring/{e}` (époque 0 seulement à ce stade),
   `PUT /keyring/{e}/devices/{grantId}`, `GET /usage` ; quota par compte (`backup_usage`, réservations).
 - **Tests** : isolation entre comptes sur chaque route (jeton d'un autre compte), Row Level Security en direct (requête
-  sans contexte = aucune ligne), MinIO réel pour les URL présignées.
+  sans contexte = aucune ligne), Garage réel pour les URL présignées.
 - **Plugin** : `ServiceId` `backup` dans `src/auth/config.ts`, appels par `Account.fetch("backup", …)`.
+- **Avancement** : API faite (e-actes.app, PR 36 : ressource, vérification des jetons, tables et Row Level Security,
+  routes ; PR de la 2b : stockage S3, Garage, effacement immédiat d'un compte supprimé) ; plugin : service `backup`
+  (jamais demandé à la connexion, réservé aux comptes de la bêta) et en-tête `X-Eactes-Client`.
 
 **Fin de phase** : un test d'intégration crée un miroir, dépose un trousseau, obtient une URL présignée et envoie un
-objet dans MinIO ; un autre compte ne voit rien de tout cela.
+objet dans Garage ; un autre compte ne voit rien de tout cela.
 
 ## Phase 3 — Envoi
 
@@ -115,7 +123,7 @@ objet dans MinIO ; un autre compte ne voit rien de tout cela.
   étape, quota dépassé, fichier trop grand, renommage (pas de nouvel envoi de contenu).
 
 **Fin de phase** : un coffre d'exemple est intégralement dans le miroir ; une modification ou un renommage s'y
-reflète en quelques secondes ; aucune donnée lisible dans MinIO ni dans la base.
+reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la base.
 
 ## Phase 4 — Réception et multi-appareil
 
@@ -131,9 +139,10 @@ reflète en quelques secondes ; aucune donnée lisible dans MinIO ni dans la bas
     renommages par `vault.rename`, dossiers vidés retirés, suppressions vers la corbeille ;
   - **suspension des réactions** pendant l'application : OCR automatique, synchronisation de l'agenda, classement,
     et vérification du comportement de Templater (modèles de dossier) sur un fichier reçu.
-- **API** : `GET /changes` complet (commits de la chaîne, pages qui ne coupent pas un commit), `POST
+- **API** : compression gzip des réponses JSON (`server.compression` de Spring Boot, au-delà de 1 Kio ; `BACKUP-SPEC.md`
+  §5) ; `GET /changes` complet (commits de la chaîne, pages qui ne coupent pas un commit), `POST
   /objects:download` par lot, routes d'appairage (`/pairing`, expiration à 10 minutes).
-- **Bout en bout en CI** : deux coffres simulés sur un MinIO, modifications croisées, poste neuf reconstitué à
+- **Bout en bout en CI** : deux coffres simulés sur un Garage, modifications croisées, poste neuf reconstitué à
   l'identique (comparaison des contenus).
 
 **Fin de phase** : deux appareils de test restent identiques pendant une semaine d'usage ; un poste neuf reconstitue

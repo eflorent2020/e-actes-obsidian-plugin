@@ -15,3 +15,4 @@ export * from "./object";
 export * from "./meta";
 export * from "./chain";
 export * from "./pairing";
+export * from "./content";

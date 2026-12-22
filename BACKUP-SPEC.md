@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.9 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.12 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -149,7 +149,7 @@ S3 n'a pas de répertoires : un bucket, puis des clés d'objet dont les `/` tien
 |---|---|
 | Production | `eactes-backup-prod` |
 | Recette | `eactes-backup-staging` |
-| Local (docker compose, MinIO) | `eactes-backup-dev` |
+| Local (docker compose, Garage) | `eactes-backup-dev` |
 
 - **Un bucket par environnement**, avec ses propres identifiants : une erreur de configuration en recette ne peut pas
   toucher les données réelles ; la copie de secours ne concerne que le bucket de production. Aucun nom de client ni
@@ -391,6 +391,7 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 
 | Méthode et chemin | Rôle |
 |---|---|
+| `GET /head` | **Relevé léger** de l'état du miroir, sans corps lourd : `headN`, `headToken`, `seq`, époque, `rotationRequired`, `formatVersion` ; une seule ligne lue. Appelé toutes les 10 minutes par chaque appareil ouvert (section 7.5) ; `404 NO_VAULT` s'il n'y a pas de miroir |
 | `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage, `formatVersion`, versions du plugin (`minClientVersion`, `nextMinClientVersion` et sa date, `recommendedClientVersion`), `restoredAt` ; `404 NO_VAULT` s'il n'existe pas |
 | `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
 | `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
@@ -412,6 +413,13 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /devices/{grantId}:revoke` | Révoquer un autre appareil depuis le plugin d'un appareil autorisé (même effet que sur le site) |
 | `POST /events` | Le plugin signale un événement sensible fait sur le poste (suppression massive confirmée, retour en arrière du miroir détecté) |
 | `PUT /vault/label` | Libellé d'affichage en clair, facultatif (section 6.1) |
+
+**Compression des réponses HTTP** : les réponses JSON de l'API (`GET /changes` surtout, qui porte les métadonnées
+chiffrées et les corps de commits en base64) sont compressées (gzip, `Accept-Encoding` du client), au-delà de 1 Kio.
+Le base64 ajoute un tiers à la taille des chiffrés ; la compression en récupère une bonne partie, utile à un poste neuf
+qui relit tout le journal. Sans effet sur les objets, qui vont directement de S3 au poste, en binaire et déjà
+compressés avant chiffrement (`BACKUP-CRYPTO.md` §5.3). Aucune réponse de l'API ne mêle secret et donnée choisie par un
+tiers : pas de risque de type BREACH.
 
 Un `commit` ne référence que des objets `AVAILABLE` du compte ; il est la seule écriture de l'état des fichiers. Un
 objet que plus aucun fichier ne référence passe `ORPHAN` (ou `QUARANTINED` si le commit est en quarantaine). La
@@ -707,8 +715,11 @@ conflit (ci-dessous).
 **Réception (pull)**
 
 1. **Déclenchement** : au démarrage d'Obsidian, après chaque envoi réussi, à la commande « Sauvegarder maintenant », au
-   retour du réseau, et **toutes les 10 minutes** un relevé de la tête (`GET /vault` : `head_n` comparé à la tête
-   mémorisée) ; si elle a avancé, `changes?since=<curseur>`. Une modification faite sur un appareil apparaît donc sur
+   retour du réseau, et **toutes les 10 minutes** un relevé de la tête (`GET /head`, point d'accès léger : `headN` et
+   `headToken` comparés à la tête mémorisée) ; si elle a avancé, `changes?since=<curseur>` ; si elle a reculé, ou si le
+   jeton diffère pour un numéro déjà vérifié, retour en arrière (section 7.6). Le même relevé signale une rotation
+   requise et un format plus récent ; `GET /vault`, plus complet (usage, versions du plugin en vigueur), n'est lu qu'au
+   démarrage et à l'ouverture des réglages. Une modification faite sur un appareil apparaît donc sur
    les autres dans les 10 minutes (ou dès qu'ils envoient eux-mêmes).
 2. **Vérifications avant toute application** (`BACKUP-CRYPTO.md` §6 et §7) : chaîne des commits recalculée depuis la
    tête mémorisée ; chaque entrée présente dans un commit vérifié ; champs visibles égaux à ceux des métadonnées
@@ -862,8 +873,8 @@ fortement** :
 
 *Rotation* (`BACKUP-CRYPTO.md` §8.3) :
 
-- Le premier appareil autorisé en ligne la fait **automatiquement**, sans saisie : il consulte `GET /vault` au
-  démarrage et toutes les quelques minutes ; si `rotation_required`, il tire la clé de l'époque suivante, l'enveloppe
+- Le premier appareil autorisé en ligne la fait **automatiquement**, sans saisie : il voit `rotationRequired`
+  dans le relevé de la tête (`GET /head`, au démarrage et toutes les 10 minutes) ; si la rotation est requise, il tire la clé de l'époque suivante, l'enveloppe
   pour la clé de secours et pour les appareils restants, retire l'appareil révoqué du trousseau, puis reprend ses
   envois.
 - **Avocat qui n'avait qu'un appareil** (le cas le plus courant de vol) : personne ne peut faire la rotation, mais
@@ -1002,6 +1013,26 @@ Tout le coffre, sauf :
 
 Les exclusions suivent les réglages : un `icsPath` ou un `inboxFolder` modifié déplace l'exclusion.
 `.claude/` (instructions et skills de l'assistant, réécrites par le plugin) : à décider (section 11).
+
+### 8.1 Compression
+
+Avant le chiffrement, chaque fichier est compressé ou non, selon la règle ci-dessous ; le choix est inscrit dans l'objet
+(octet de codec, `BACKUP-CRYPTO.md` §5.3) et lu à la réception. La compression est **sans perte** : un fichier
+restitué est identique à l'octet près (pièces à valeur probante, PDF signés) ; aucun fichier n'est réécrit ni
+« optimisé ».
+
+1. **Jamais compressés** (déjà compressés, essai inutile) : vidéo et audio (`mp4`, `mov`, `m4a`, `mp3`…), archives et
+   formats Office modernes (`zip`, `7z`, `docx`, `xlsx`, `pptx`, `odt`…), images compressées (`jpg`, `jpeg`, `png`,
+   `webp`, `heic`, `gif`) : codec `0x00`.
+2. **Tous les autres** (Markdown, vues Bases, courriels `.eml` et `.msg`, PDF, `.doc`, XML, JSON, texte, images non
+   compressées…) : compression Brotli (qualité 5), **gardée si elle fait gagner plus de 10 %**, sinon codec `0x00`.
+3. **Gros fichiers** (plus de 4 Mio) : l'essai se fait d'abord sur le premier Mio ; si cet échantillon gagne moins de
+   10 %, le fichier part brut sans être compressé en entier.
+
+Mesure sur un coffre réel de cabinet (`scripts/measure-compression.mjs`, 41 654 fichiers, 7,5 Gio) : 6,4 Gio avec
+cette règle, soit **14 %** de moins ; les postes principaux sont les PDF (9 % sur 5,2 Gio, 42 % des PDF gardés
+compressés), les courriels `.eml` (36 % sur 0,9 Gio) et le XML (96 %). Le Markdown, la moitié des fichiers, pèse moins
+de 1 % du volume (58 % de gain). Vidéos, archives et images : rien.
 
 ## 9. Limites
 
@@ -1159,7 +1190,7 @@ Décisions prises :
   (`backend/src/test/resources/backup-vectors/v1.json`), copie dans le plugin (`test/fixtures/` (fichier `backup-vectors-v1.json`, créé en phase 1)),
   avec un contrôle en intégration continue que les deux sont identiques (empreinte SHA-256 inscrite dans les deux
   dépôts).
-- **Environnements** : MinIO dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
+- **Environnements** : Garage (S3 compatible, image `dxflrs/garage` ; MinIO ne publie plus d'images depuis fin 2025) dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
   développement et les tests d'intégration ; buckets `eactes-backup-staging` et `eactes-backup-prod`, accès public
   bloqué, règle de cycle de vie des uploads multipart inachevés, chacun avec ses identifiants (section 2.1).
 
