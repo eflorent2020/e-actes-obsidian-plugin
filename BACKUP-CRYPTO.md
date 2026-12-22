@@ -290,10 +290,12 @@ Les autres appareils ne ré-enveloppent jamais vers une clé absente d'un trouss
 
 ### 8.3 Révocation et rotation
 
-La révocation coupe immédiatement l'accès à l'API (grant révoqué : plus de jetons, plus d'URL présignées). Mais
-l'appareil révoqué connaît MK_e. La révocation déclenche donc une **rotation d'époque** :
+La révocation coupe immédiatement l'accès à l'API (grant révoqué, vérifié à chaque requête : plus de jetons, plus
+d'URL présignées). Mais l'appareil révoqué connaît MK_e. La révocation déclenche donc une **rotation d'époque** :
 
-1. Le serveur marque le coffre « rotation requise » ; le prochain appareil autorisé en ligne s'en charge.
+1. Le serveur marque le coffre « rotation requise » et **refuse toute écriture** jusqu'à ce qu'elle soit faite (rien
+   de nouveau n'est chiffré sous MK_e) ; le premier appareil autorisé en ligne s'en charge. S'il n'en reste aucun
+   (appareil unique volé), la rotation est la première action du poste neuf rejoint par la phrase de récupération.
 2. Il tire MK_{e+1} et écrit l'époque e+1 : `env_rec` (vers `RecPub`, sans la feuille de récupération), `env_dev`
    pour chaque appareil restant (vers sa clé certifiée), `prev_{e+1}` (MK_e chiffrée sous MK_{e+1}), en-tête et
    `tag_{e+1}`. Aucune saisie n'est nécessaire : la rotation est entièrement automatique.

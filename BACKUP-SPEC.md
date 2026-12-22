@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.3 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.4 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -374,9 +374,11 @@ En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https:
 `backup:rw`), `Idempotency-Key` sur les mutations. Le compte est celui du jeton : aucun identifiant de compte ni de
 miroir dans les chemins. Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
 miroir est refusé (`409 VAULT_MISMATCH`), une époque dépassée aussi (`409 EPOCH_CHANGED` : l'appareil recharge le
-trousseau). Erreurs : problem details avec `code` stable, comme le reste de l'API (`NO_VAULT`, `VAULT_MISMATCH`,
-`EPOCH_CHANGED`, `HEAD_MOVED`, `QUOTA_EXCEEDED`, `REVISION_CONFLICT`, `OBJECT_NOT_AVAILABLE`, `FILE_TOO_LARGE`,
-`CONFIRMATION_REQUIRED`).
+trousseau). Chaque requête vérifie aussi que le **grant de l'appareil n'est pas révoqué** (lecture de
+`oauth_grant` dans la même transaction) : la révocation prend effet à la requête suivante, sans attendre l'expiration
+du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, comme le reste de l'API (`NO_VAULT`,
+`VAULT_MISMATCH`, `EPOCH_CHANGED`, `ROTATION_REQUIRED`, `DEVICE_REVOKED`, `HEAD_MOVED`, `QUOTA_EXCEEDED`,
+`REVISION_CONFLICT`, `OBJECT_NOT_AVAILABLE`, `FILE_TOO_LARGE`, `CONFIRMATION_REQUIRED`).
 
 | Méthode et chemin | Rôle |
 |---|---|
@@ -397,13 +399,16 @@ trousseau). Erreurs : problem details avec `code` stable, comme le reste de l'AP
 | `POST /objects:download` | Liste d'`objectId` → URL présignées `GET` |
 | `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, kind, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
 | `GET /usage` | Usage et quota du compte |
+| `PUT /devices/self/status` | L'appareil déclare l'état du chiffrement de son disque (`ON`, `OFF`, `UNKNOWN`) et son système (section 7.7) |
+| `POST /devices/{grantId}:revoke` | Révoquer un autre appareil depuis le plugin d'un appareil autorisé (même effet que sur le site) |
 | `POST /events` | Le plugin signale un événement sensible fait sur le poste (suppression massive confirmée, retour en arrière du miroir détecté) |
 | `PUT /vault/label` | Libellé d'affichage en clair, facultatif (section 6.1) |
 
 Un `commit` ne référence que des objets `AVAILABLE` du compte ; il est la seule écriture de l'état des fichiers. Un
 objet que plus aucun fichier ne référence passe `ORPHAN` (ou `QUARANTINED` si le commit est en quarantaine). La
-révocation d'un appareil sur le site met `rotation_required` : le prochain appareil autorisé fait la rotation
-(`PUT /keyring/{e+1}`).
+révocation d'un appareil met `rotation_required` : tant que la rotation n'est pas faite, les écritures
+(`objects:prepare`, `files:commit`) sont refusées (`409 ROTATION_REQUIRED`) ; le premier appareil autorisé en ligne
+fait la rotation (`PUT /keyring/{e+1}`), puis reprend ses envois (section 7.7).
 
 Routes de la session du site (cookie), pour la page « Mon compte » (section 6.1) : `GET /api/account/backup`,
 `POST /api/account/backup/confirmations/{id}` (confirmer un remplacement, une suppression ou une quarantaine),
@@ -451,8 +456,11 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
   affichée dans le plugin), dernière synchronisation (envoi, réception), et alerte « **en retard** »
   au-delà de 30 jours sans réception, « **à resynchroniser** » au-delà de 180 jours (section 7.5) ; Claudian
   apparaît sans activité de sauvegarde (il n'y a pas accès).
-- Action existante : **révoquer** l'appareil (coupe aussi la sauvegarde), qui déclenche une rotation d'époque ;
-  l'état de la rotation et du rechiffrement (date de fin) est affiché.
+- **Chiffrement du disque** de chaque appareil (déclaré par le plugin : chiffré, non chiffré, inconnu), avec une
+  alerte rouge pour un appareil non chiffré.
+- **Révoquer** l'appareil (coupe aussi la sauvegarde), qui déclenche une rotation d'époque ; l'état de la rotation et
+  du rechiffrement (date de fin) est affiché. En tête de page, un bouton **« Appareil perdu ou volé ? »** (section
+  7.7).
 
 **L'évolution et l'activité**
 
@@ -488,6 +496,10 @@ CREATE TABLE backup_device (
     last_push_at    timestamptz,
     last_pull_at    timestamptz,
     last_pull_seq   bigint,                              -- curseur, pour mesurer le retard
+    disk_encryption text        NOT NULL DEFAULT 'UNKNOWN', -- ON, OFF, UNKNOWN (déclaré par le plugin, section 7.7)
+    os              text,                                -- windows, macos, linux
+    status_at       timestamptz,                         -- dernière déclaration
+    wipe_requested  boolean     NOT NULL DEFAULT false,  -- effacement à distance demandé (au mieux, section 7.7)
     PRIMARY KEY (user_id, grant_id)
 );
 
@@ -506,7 +518,7 @@ CREATE TABLE backup_event (
     id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id         uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
     kind            text        NOT NULL,                -- VAULT_CREATED, VAULT_REPLACED, VAULT_DELETED,
-                                                         -- MASS_DELETE, QUARANTINE, DEVICE_REVOKED, ROTATION,
+                                                         -- MASS_DELETE, QUARANTINE, DEVICE_REVOKED, ROTATION, WIPE_DONE,
                                                          -- ROLLBACK_DETECTED, QUOTA_REACHED
     grant_id        uuid,                                -- appareil à l'origine, s'il y en a un
     detail          jsonb,                               -- nombres seulement (fichiers, octets)
@@ -660,6 +672,88 @@ alors, pour chaque champ, l'état distant, son état local et l'état de base (d
   chaque plugin, permet de comparer.
 - Les fichiers supprimés localement par une synchronisation vont dans la corbeille d'Obsidian.
 
+### 7.7 Vol ou perte d'un appareil : chiffrement du disque et révocation
+
+Sans phrase de passe, un appareil autorisé ouvre le coffre seul : sa clé d'appareil est dans le profil d'Obsidian, sur
+son disque. Le coffre lui-même y est d'ailleurs en clair. Deux protections en découlent, et l'UX doit les **pousser
+fortement** :
+
+1. **Le chiffrement du disque** protège ce qui est sur la machine volée (le coffre en clair, la clé d'appareil). Rien
+   d'autre ne le fait : ni la révocation, ni la rotation.
+2. **La révocation immédiate** protège tout le reste : plus d'accès au miroir, plus rien de nouveau lisible.
+
+**Chiffrement du disque : ce que fait le plugin**
+
+- **Détection**, sans droits d'administrateur, au démarrage et une fois par jour :
+  - Windows : état BitLocker du volume du coffre (propriété `System.Volume.BitLockerProtection` par le Shell, via
+    `core/process.ts`) ;
+  - macOS : `fdesetup status` (FileVault) ;
+  - Linux : le volume du coffre est-il sur un périphérique `crypt` (dm-crypt / LUKS, `lsblk`) ;
+  - résultat : chiffré, non chiffré, inconnu ; déclaré au serveur (`PUT /devices/self/status`) pour la page du
+    compte.
+- **À la création du miroir et à chaque appairage**, une étape dédiée et non contournable sans réponse :
+  - disque chiffré : confirmation, on continue ;
+  - non chiffré ou inconnu : explication courte (« en cas de vol, toute personne qui démarre ce disque lit vos dossiers
+    et peut ouvrir la sauvegarde »), lien vers la marche à suivre du système (BitLocker, FileVault, LUKS), et pour
+    continuer quand même, case **« Je comprends le risque »** cochée explicitement ; le choix est enregistré.
+- **Ensuite** : bandeau permanent dans la section « Sauvegarde » des réglages tant que le disque n'est pas chiffré ;
+  rappel à chaque démarrage pendant les 7 premiers jours, puis chaque semaine ; alerte rouge sur la page du compte et
+  dans le courriel récapitulatif.
+- **Verrouillage de la session** : le plugin rappelle aussi de verrouiller l'écran automatiquement (une session
+  ouverte donne tout, disque chiffré ou non).
+- **Pourquoi c'est aussi une obligation** : la perte d'un ordinateur contenant des données personnelles de clients est
+  une violation de données au sens du RGPD (notification à la CNIL sous 72 heures, article 33) ; la communication aux
+  personnes concernées n'est pas exigée si les données étaient chiffrées (article 34, §3, a). Le plugin le mentionne,
+  sans se substituer à l'analyse du cabinet.
+
+**Révocation : comment elle fonctionne**
+
+*Déclencher* — elle doit être possible en quelques secondes, de n'importe où :
+
+- **Sur le site**, depuis n'importe quel navigateur (téléphone compris) : bouton **« Appareil perdu ou volé ? »** en
+  tête de la page du compte, qui liste les appareils et révoque d'un clic, avec une seule confirmation (pas de lien par
+  courriel ni de délai : la vitesse prime). L'adresse est imprimée sur la feuille de la phrase de récupération et
+  rappelée dans chaque courriel d'alerte.
+- **Depuis le plugin** d'un autre appareil autorisé (réglages, liste des appareils, `POST /devices/{grantId}:revoke`).
+- Par le **support** d'e-actes.app, sur demande vérifiée, si l'avocat n'a plus accès à son compte.
+
+*Effets immédiats* (une transaction, côté API) :
+
+1. Le grant OAuth de l'appareil est révoqué : jetons de rafraîchissement morts ; et comme chaque requête de sauvegarde
+   vérifie le grant (section 5), plus aucune requête n'est acceptée, sans attendre l'expiration du jeton d'accès.
+2. Ses demandes d'appairage en cours sont annulées ; aucune nouvelle URL présignée ne lui est émise (celles déjà
+   émises expirent dans leurs 10 minutes de validité : elles ne donnent que des chiffrés que l'appareil sait déjà lire).
+3. Le coffre passe `rotation_required` : **toute écriture est refusée** (`ROTATION_REQUIRED`) jusqu'à la rotation,
+   pour que rien de nouveau ne soit chiffré avec une clé que l'appareil révoqué connaît.
+4. Événement `DEVICE_REVOKED`, courriel de confirmation à l'avocat (et alerte si la révocation n'a pas été faite par
+   lui : une révocation abusive se remarque aussitôt).
+
+*Rotation* (`BACKUP-CRYPTO.md` §8.3) :
+
+- Le premier appareil autorisé en ligne la fait **automatiquement**, sans saisie : il consulte `GET /vault` au
+  démarrage et toutes les quelques minutes ; si `rotation_required`, il tire la clé de l'époque suivante, l'enveloppe
+  pour la clé de secours et pour les appareils restants, retire l'appareil révoqué du trousseau, puis reprend ses
+  envois.
+- **Avocat qui n'avait qu'un appareil** (le cas le plus courant de vol) : personne ne peut faire la rotation, mais
+  personne n'écrit non plus. Au premier poste neuf, rejoint par la **phrase de récupération**, la rotation est faite
+  avant toute autre chose.
+- **Rechiffrement progressif** des objets de l'ancienne époque, en tâche de fond, en 30 jours au plus ; la page du
+  compte montre l'avancement.
+
+*Ce que la révocation ne fait pas*, dit clairement à l'avocat au moment où il révoque : elle ne protège pas les
+fichiers déjà présents sur le disque volé (seul le chiffrement du disque le fait), ni ce que l'appareil a pu copier
+avant.
+
+*L'appareil révoqué lui-même* : à sa prochaine requête, il reçoit `403 DEVICE_REVOKED`. Le plugin efface alors sa clé
+d'appareil, son index local et sa session de sauvegarde, et l'affiche (« cet appareil a été retiré de la sauvegarde ;
+appairez-le à nouveau pour reprendre »). Ce nettoyage ne sert qu'à un appareil légitime révoqué par erreur : un voleur
+n'a aucune raison de laisser Obsidian se connecter.
+
+*Effacement à distance (au mieux)* : à la révocation, l'avocat peut aussi demander l'**effacement du coffre** sur cet
+appareil (`wipe_requested`). Si l'appareil se connecte encore une fois, le plugin met le dossier du coffre à la
+corbeille du système puis le vide, et le signale (`WIPE_DONE`). C'est une mesure d'appoint, jamais une garantie : elle
+ne fonctionne que si l'appareil volé est démarré, ouvre Obsidian et se connecte.
+
 ## 8. Fichiers synchronisés
 
 Tout le coffre, sauf : `.obsidian/` (configuration et données des plugins, dont `data.json`, propres à chaque
@@ -700,7 +794,9 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
 - **Tests** : vecteurs cryptographiques publiés par `BACKUP-CRYPTO.md`, vérifiés par le plugin et par l'API ; attaques
   du serveur simulées (objet ou métadonnée recombinés, suppression basculée, révision rejouée, chaîne tronquée ou
   réordonnée, clé de secours ou d'appareil substituée, appairage avec un code faux ou expiré) : toutes refusées ; rotation
-  après révocation (l'appareil révoqué ne lit rien de nouveau) ; quarantaine et rétablissement ; isolation entre comptes (chaque route avec le jeton
+  après révocation (l'appareil révoqué ne lit rien de nouveau ; écritures refusées tant que la rotation n'est pas
+  faite ; requête d'un appareil révoqué refusée avant l'expiration de son jeton ; coffre à un seul appareil rejoint
+  par la phrase de récupération puis rotation) ; détection du chiffrement du disque sur les trois systèmes ; quarantaine et rétablissement ; isolation entre comptes (chaque route avec le jeton
   d'un autre compte) ; décision à la connexion (chaque ligne du tableau 7.2, `VAULT_MISMATCH` après remplacement,
   dossier copié sur le même poste) ; deux appareils simulés (modifications concurrentes, renommage contre
   modification, deux renommages concurrents, suppression contre modification, dossier supprimé contre fichier ajouté

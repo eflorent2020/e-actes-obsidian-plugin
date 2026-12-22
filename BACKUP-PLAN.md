@@ -87,8 +87,10 @@ objet dans MinIO ; un autre compte ne voit rien de tout cela.
 
 - **Plugin** :
   - réglages « Sauvegarde » (visibles pour les comptes autorisés) : création du miroir (phrase de récupération de 12
-    mots affichée une fois, impression, ressaisie de trois mots tirés au hasard), rappel du chiffrement du disque,
-    état ;
+    mots affichée une fois, impression, ressaisie de trois mots tirés au hasard), état ;
+  - **chiffrement du disque** (`BACKUP-SPEC.md` §7.7) : détection sur Windows (BitLocker), macOS (FileVault) et Linux
+    (LUKS), étape non contournable sans réponse à la création du miroir et à chaque appairage, bandeau et rappels tant
+    que le disque n'est pas chiffré, état déclaré au serveur (`PUT /devices/self/status`) ;
   - clé d'appareil (P-256 non exportable, IndexedDB), enveloppe d'appareil, MK en mémoire seulement ;
   - index local chiffré (IndexedDB, nommé par `authDeviceId`) ; identité du coffre (`vaultId` dans l'état du plugin) ;
   - scanner (écarts coffre ↔ index au démarrage), événements du coffre regroupés, exclusions (`BACKUP-SPEC.md` §8) ;
@@ -144,13 +146,19 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 **Objectif** : un appareil révoqué ne lit plus rien de nouveau.
 
-- **API** : révocation d'un appareil sur le site → `rotation_required` ; routes de rotation (`PUT /keyring/{e+1}`),
-  vérification `X-Vault-Epoch` (`EPOCH_CHANGED`), suivi du rechiffrement (`reencrypt_before`).
-- **Plugin** : rotation automatique par un appareil restant (enveloppes vers la clé de secours et vers les appareils
-  restants, sans aucune saisie), rechiffrement progressif des objets de l'époque
+- **API** : révocation (site, plugin d'un autre appareil, support) → grant révoqué **vérifié à chaque requête**
+  (effet immédiat, sans attendre l'expiration du jeton), appairages annulés, `rotation_required` avec **écritures
+  refusées** jusqu'à la rotation, courriel de confirmation ; routes de rotation (`PUT /keyring/{e+1}`), vérification
+  `X-Vault-Epoch` (`EPOCH_CHANGED`), suivi du rechiffrement (`reencrypt_before`) ; effacement à distance demandé
+  (`wipe_requested`).
+- **Plugin** : révocation d'un autre appareil depuis les réglages ; sur l'appareil révoqué, `DEVICE_REVOKED` → clé
+  d'appareil, index et session effacés (et, si demandé, effacement du coffre) ; rotation automatique par un appareil
+  restant, ou par le poste neuf rejoint par la phrase de récupération si l'appareil volé était le seul (enveloppes vers
+  la clé de secours et vers les appareils restants, sans aucune saisie), rechiffrement progressif des objets de l'époque
   précédente, en tâche de fond limitée.
-- **Tests** : appareil révoqué incapable de lire un objet écrit après la rotation ; rotation interrompue puis reprise ;
-  rechiffrement complet dans le délai.
+- **Tests** : appareil révoqué incapable de lire un objet écrit après la rotation ; requête refusée avant l'expiration
+  de son jeton ; écritures refusées avant la rotation ; coffre à un seul appareil volé, rejoint par la phrase de
+  récupération puis rotation ; rotation interrompue puis reprise ; rechiffrement complet dans le délai.
 
 **Fin de phase** : révocation de bout en bout en CI ; temps de rechiffrement mesuré sur le coffre d'exemple.
 
@@ -158,8 +166,9 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 **Objectif** : l'avocat voit et pilote sa sauvegarde depuis le site.
 
-- **Site** : section sauvegarde de « Mon compte » (`BACKUP-SPEC.md` §6.1) : coffre (libellé, taille, quota, espace en
-  attente de libération), appareils (dernière synchronisation, retard, empreinte de la tête, rotation), courbe
+- **Site** : section sauvegarde de « Mon compte » (`BACKUP-SPEC.md` §6.1) : bouton **« Appareil perdu ou volé ? »** en
+  tête (révocation en un clic, effacement à distance au choix), coffre (libellé, taille, quota, espace en attente de
+  libération), appareils (chiffrement du disque, dernière synchronisation, retard, empreinte de la tête, rotation), courbe
   d'usage, journal des événements, actions et confirmations.
 - **API** : `GET /api/account/backup` (session du site), `backup_usage_daily`, `backup_event`, alertes par courriel
   (file d'envoi existante) : quota 80 % et 100 %, appareil en retard, quarantaine, retour en arrière détecté, miroir
