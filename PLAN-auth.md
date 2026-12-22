@@ -98,21 +98,18 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
   clear), status. Settings section « Compte e-actes.app »; commands `compte-se-connecter` / `compte-se-deconnecter`.
 - T7 done early: `authEnvironment` (`production` / `local`) in `data.json` only (DEVELOPER.md).
 
-### T4 — Token manager: one DPoP access token per app
-- `Map<resource, {accessToken, expiresAt, scope}>` for `https://ocr.e-actes.app` and `https://mcp.e-actes.app`.
-- Renew lazily: `expiresAt - 30 s < now`, or on a `401`. No timers (tokens live 5 min).
-- **One serialized queue for all refreshes** (each one rotates the refresh token; two in parallel = replay =
-  device revoked). Concurrent callers for the same resource share the in-flight refresh.
-- Store the new refresh token before using the access token.
-- `DPoP-Nonce` kept per origin, one retry on `use_dpop_nonce`.
-- `invalid_grant` → session cleared, notice « Reconnectez-vous ».
-- Refresh once at startup (refresh token: 14 days idle; device: 90 days → sign in again).
-- Second `401` after a good refresh → « horloge du poste ? », no loop.
+### T4 — Token manager: one DPoP access token per app ✅
+- `src/auth/session.ts` `ServiceTokens`: one access token per resource in memory; renewed lazily (30 s before
+  expiry, or forced after a 401); every refresh goes through ONE queue (rotation: never two in parallel), callers
+  for the same resource share the refresh in flight; the new refresh token is stored before use; `invalid_grant`
+  → credentials cleared, `AuthError("sign_in_required")`; network failure → `unavailable`, nothing cleared.
+- The ocr token from the code exchange is seeded; `Account.keepAlive()` refreshes once at startup (14 days idle).
 
-### T5 — `authFetch(resource, {url, method, body})`
-- Over `requestUrl` (no CORS). Adds `Authorization: DPoP` + proof (`htm`, `htu` without query, `ath`, `jti`, `iat`,
-  `nonce` if asked); `401` → refresh + retry once; `403 insufficient_scope` → typed error (« abonnement requis, ou
-  ré-autoriser avec OCR + MCP »).
+### T5 — `Account.fetch(service, path, req)` ✅
+- `ServiceClient`: `Authorization: DPoP` + fresh proof (`htm`, `htu` without query, `ath`, `jti`, `iat`, nonce per
+  service origin); 401 `use_dpop_nonce` with a new nonce → one retry; other 401 → one retry with a fresh token,
+  a second 401 → `AuthError("rejected")` (clock); 403 `insufficient_scope` → `AuthError("forbidden")`; any other
+  status is returned to the caller (402 quota, 413…).
 
 ### T6 — OCR on the new auth
 - `convertToMarkdown` uses `authFetch`; error map: `401`, `403`, `402 USAGE_LIMIT_EXCEEDED`.

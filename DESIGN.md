@@ -237,8 +237,13 @@ src/
                        secrets d'Obsidian (app.secretStorage, 1.11.4+ ; avant : IndexedDB, repris ensuite), nommés par state.authDeviceId (un appareil
                        par coffre) ; jetons d'accès en mémoire seulement. token-client.ts (point de jeton : échange,
                        rafraîchissement, révocation, nonce DPoP ; transport injecté, testé), loopback.ts (retour sur
-                       127.0.0.1:<port libre>/callback, module http de Node, testé), index.ts = Account (connexion par
-                       le navigateur du système, état, déconnexion ; réglages et commandes)
+                       127.0.0.1:<port libre>/callback, module http de Node, testé), session.ts (ServiceTokens : un
+                       jeton d'accès par service, renouvelé 30 s avant l'expiration ou sur 401, une seule file de
+                       rafraîchissement (rotation : jamais deux en parallèle), invalid_grant → identifiants effacés ;
+                       ServiceClient : Authorization DPoP + preuve avec ath, nonce par service, 401 → un nouvel essai,
+                       403 insufficient_scope → AuthError ; testés), index.ts = Account (connexion par le navigateur
+                       du système, état, déconnexion, fetch(service, chemin) pour les services, rafraîchissement au
+                       démarrage ; réglages et commandes)
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du

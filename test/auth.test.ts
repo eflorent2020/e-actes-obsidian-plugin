@@ -5,7 +5,8 @@ import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redire
 import { LOCAL, PRODUCTION } from "../src/auth/config";
 import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
 import { newDeviceId, refreshSecretId } from "../src/auth/storage";
-import { HttpFn, HttpRequest, TokenClient, TokenError, formBody, parseTokenResponse } from "../src/auth/token-client";
+import { HttpFn, HttpRequest, TokenClient, TokenError, Tokens, formBody, parseTokenResponse } from "../src/auth/token-client";
+import { AuthError, ServiceClient, ServiceTokens, challengeError } from "../src/auth/session";
 import { callbackPage, startLoopback } from "../src/auth/loopback";
 
 // Compte e-actes.app (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
@@ -248,4 +249,133 @@ test("deviceHint : « coffre — poste », suffixe réseau retiré, repli, 64 ca
   const long = deviceHint("C".repeat(80), "PC");
   assert.equal(long.length, 64);
   assert.ok(long.endsWith("…"));
+});
+
+// ------------------------------------------------------------------ T4 / T5 : jetons des services, appels
+
+/** Faux point de jeton pour ServiceTokens : rotation du jeton de rafraîchissement, rejeu détecté, appels comptés. */
+function fakeRefresher(opts: { delay?: number } = {}) {
+  let current = "rt0";
+  let n = 0;
+  let running = 0;
+  let maxParallel = 0;
+  const refresh = async (_key: unknown, rt: string, resource: string): Promise<Tokens> => {
+    running++;
+    maxParallel = Math.max(maxParallel, running);
+    await new Promise((r) => setTimeout(r, opts.delay ?? 1));
+    running--;
+    if (rt !== current) throw new TokenError("invalid_grant", 400, "invalid_grant : rejeu");
+    n++;
+    current = `rt${n}`;
+    return { accessToken: `at${n}-${resource}`, refreshToken: current, expiresAt: 1_000_000 + 300_000, scope: "s" };
+  };
+  return { refresh, stats: () => ({ n, maxParallel, current }) };
+}
+
+async function signedIn() {
+  const creds = new DeviceCredentials(new MemoryKeyStore(), new MemorySecretStore());
+  await creds.ensureKey();
+  await creds.setRefreshToken("rt0");
+  return creds;
+}
+
+test("ServiceTokens : jeton gardé jusqu'à 30 s de l'expiration, un jeton par ressource, rotation enregistrée", async () => {
+  const creds = await signedIn();
+  const f = fakeRefresher();
+  let now = 1_000_000;
+  const t = new ServiceTokens(creds, { refresh: f.refresh as never }, () => now);
+  assert.equal((await t.get("ocr")).token, "at1-ocr");
+  assert.equal(await creds.refreshToken(), "rt1", "nouveau jeton de rafraîchissement enregistré");
+  assert.equal((await t.get("ocr")).token, "at1-ocr", "en cache");
+  assert.equal((await t.get("mcp")).token, "at2-mcp", "autre ressource : son propre jeton");
+  now = 1_000_000 + 300_000 - 29_000;
+  assert.equal((await t.get("ocr")).token, "at3-ocr", "renouvelé 30 s avant l'expiration");
+  assert.equal((await t.get("ocr", true)).token, "at4-ocr", "forcé (401 du service)");
+  t.seed("x", { accessToken: "seeded", refreshToken: "-", expiresAt: now + 300_000, scope: "" });
+  assert.equal((await t.get("x")).token, "seeded");
+});
+
+test("ServiceTokens : appels simultanés → un rafraîchissement par ressource, jamais deux en parallèle (rejeu)", async () => {
+  const creds = await signedIn();
+  const f = fakeRefresher({ delay: 10 });
+  const t = new ServiceTokens(creds, { refresh: f.refresh as never }, () => 1_000_000);
+  const got = await Promise.all([t.get("ocr"), t.get("ocr"), t.get("mcp"), t.get("ocr"), t.get("mcp")]);
+  assert.deepEqual(got.map((g) => g.token), ["at1-ocr", "at1-ocr", "at2-mcp", "at1-ocr", "at2-mcp"]);
+  assert.equal(f.stats().n, 2);
+  assert.equal(f.stats().maxParallel, 1, "file unique");
+  assert.equal(await creds.refreshToken(), "rt2");
+});
+
+test("ServiceTokens : non connecté, invalid_grant (identifiants effacés), point de jeton injoignable", async () => {
+  const empty = new ServiceTokens(new DeviceCredentials(new MemoryKeyStore(), new MemorySecretStore()), { refresh: (async () => { throw new Error("x"); }) as never });
+  await assert.rejects(empty.get("ocr"), (e: AuthError) => e.code === "signed_out");
+  const creds = await signedIn();
+  const revoked = new ServiceTokens(creds, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x"); }) as never });
+  await assert.rejects(revoked.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && /reconnecter/.test(e.message));
+  assert.equal(await creds.isSignedIn(), false, "clé et jeton effacés");
+  const creds2 = await signedIn();
+  const down = new ServiceTokens(creds2, { refresh: (async () => { throw new TokenError("network", 0, "ECONNREFUSED"); }) as never });
+  await assert.rejects(down.get("ocr"), (e: AuthError) => e.code === "unavailable" && /ECONNREFUSED/.test(e.message));
+  assert.equal(await creds2.refreshToken(), "rt0", "panne réseau : rien d'effacé");
+});
+
+test("challengeError : erreur du WWW-Authenticate", () => {
+  assert.equal(challengeError('DPoP error="invalid_token", algs="ES256"'), "invalid_token");
+  assert.equal(challengeError('DPoP error="use_dpop_nonce"'), "use_dpop_nonce");
+  assert.equal(challengeError("DPoP"), null);
+  assert.equal(challengeError(null), null);
+});
+
+/** Faux service : vérifie Authorization / preuve, répond selon un scénario. */
+function fakeService(script: ((req: HttpRequest, proof: Record<string, unknown>) => { status: number; headers?: Record<string, string> })[]) {
+  const seen: { req: HttpRequest; proof: Record<string, unknown> }[] = [];
+  const http: HttpFn = async (req) => {
+    const proof = decodePart(req.headers.DPoP.split(".")[1]);
+    seen.push({ req, proof });
+    const step = script[Math.min(seen.length - 1, script.length - 1)](req, proof);
+    const h = Object.fromEntries(Object.entries(step.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    return { status: step.status, text: "{}", header: (n) => h[n.toLowerCase()] ?? null };
+  };
+  return { http, seen };
+}
+
+test("ServiceClient : en-têtes DPoP (ath, htu sans requête), nonce du service repris", async () => {
+  const creds = await signedIn();
+  const tokens = new ServiceTokens(creds, { refresh: fakeRefresher().refresh as never }, () => 1_000_000);
+  const svc = fakeService([
+    () => ({ status: 401, headers: { "WWW-Authenticate": 'DPoP error="use_dpop_nonce"', "DPoP-Nonce": "sn1" } }),
+    () => ({ status: 200, headers: { "DPoP-Nonce": "sn2" } }),
+    () => ({ status: 200 }),
+  ]);
+  const client = new ServiceClient(tokens, svc.http, () => 1_000_000);
+  const r = await client.fetch("https://ocr.e-actes.app", { url: "https://ocr.e-actes.app/v1/convert?x=1", method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  assert.equal(r.status, 200);
+  const [first, second] = svc.seen;
+  assert.equal(first.req.headers.Authorization, "DPoP at1-https://ocr.e-actes.app");
+  assert.equal(first.req.headers["Content-Type"], "application/json");
+  assert.equal(first.proof.htu, "https://ocr.e-actes.app/v1/convert");
+  assert.equal(first.proof.ath, await accessTokenHash("at1-https://ocr.e-actes.app"));
+  assert.equal(first.proof.nonce, undefined);
+  assert.equal(second.proof.nonce, "sn1", "nonce demandé : nouvel essai sans changer de jeton");
+  assert.equal(second.req.headers.Authorization, first.req.headers.Authorization);
+  assert.notEqual(second.proof.jti, first.proof.jti, "preuve neuve");
+  await client.fetch("https://ocr.e-actes.app", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" });
+  assert.equal(svc.seen[2].proof.nonce, "sn2", "dernier nonce gardé par service");
+});
+
+test("ServiceClient : 401 → jeton neuf et un seul nouvel essai ; second 401 → horloge ; 403 → abonnement ; autres statuts rendus", async () => {
+  const creds = await signedIn();
+  const f = fakeRefresher();
+  const tokens = new ServiceTokens(creds, { refresh: f.refresh as never }, () => 1_000_000);
+  const invalid = { status: 401, headers: { "WWW-Authenticate": 'DPoP error="invalid_token", algs="ES256"' } };
+  const retry = fakeService([() => invalid, () => ({ status: 200 })]);
+  assert.equal((await new ServiceClient(tokens, retry.http).fetch("mcp", { url: "https://mcp.e-actes.app/mcp", method: "POST" })).status, 200);
+  assert.notEqual(retry.seen[1].req.headers.Authorization, retry.seen[0].req.headers.Authorization, "jeton renouvelé");
+  const always = fakeService([() => invalid]);
+  await assert.rejects(new ServiceClient(tokens, always.http).fetch("mcp", { url: "https://mcp.e-actes.app/mcp", method: "POST" }), (e: AuthError) => e.code === "rejected" && /heure/.test(e.message));
+  assert.equal(always.seen.length, 2, "pas de boucle");
+  const scope = fakeService([() => ({ status: 403, headers: { "WWW-Authenticate": 'DPoP error="insufficient_scope"' } })]);
+  await assert.rejects(new ServiceClient(tokens, scope.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" }), (e: AuthError) => e.code === "forbidden");
+  const quota = fakeService([() => ({ status: 402 })]);
+  assert.equal((await new ServiceClient(tokens, quota.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" })).status, 402);
 });

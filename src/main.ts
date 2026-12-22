@@ -72,6 +72,8 @@ export default class EActesPlugin extends Plugin {
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await this.vaultInit.run(false);
+      // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
+      void this.account.keepAlive();
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
       void removeLegacyMcp(this);
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
