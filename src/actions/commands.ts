@@ -21,8 +21,6 @@ import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
-import { VerifyReferencesModal, verifiableNote } from "../references";
-import { CheckDelaisModal } from "../references/delais";
 import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
 /**
@@ -118,10 +116,6 @@ export function registerCommands(plugin: EActesPlugin): void {
     // id historique conservé (raccourcis clavier) : Outlook ou IMAP selon les réglages
     when("importer-outlook", "Importer les courriels de la messagerie dans la boîte de réception", () => mailImportAvailable(p), () => void importMails(p)),
     when("classer-courriel", "Classer ce courriel dans un dossier…", () => { const f = active(); return f && resolveBundle(p, f); }, (b) => void startClassement(p, [b])),
-
-    // références juridiques (Légifrance, Judilibre) : rapport dans Notes/ du dossier
-    { id: "controler-fondements-delais", name: "Contrôler les fondements du catalogue des délais (Légifrance)…", callback: () => new CheckDelaisModal(p).open() },
-    when("verifier-references", "Vérifier les références juridiques de la note…", () => { const f = active(); return f && verifiableNote(p, f.path); }, (f) => new VerifyReferencesModal(p, f).open()),
 
     // images
     ...[true, false].map((clockwise) =>

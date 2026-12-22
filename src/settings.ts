@@ -134,9 +134,6 @@ export interface LcmSettings extends Arborescence {
   ocrApiKey: string;
   /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
   ocrLanguage: string;
-  /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
-  pisteClientId: string;
-  pisteClientSecret: string;
   /** Dossier « A classer e-actes » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
   desktopInboxEnabled: boolean;
   /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
@@ -153,10 +150,6 @@ export interface LcmSettings extends Arborescence {
   backupAuthorEmail: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
-  /** Serveur MCP « droit français » (Légifrance, Judilibre) pour Claudian, dans Obsidian (src/mcp/). */
-  mcpEnabled: boolean;
-  /** Port local (127.0.0.1) du serveur MCP. */
-  mcpPort: number;
   /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
   anonymisationPassword: string;
 }
@@ -204,8 +197,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   outlookCalendarName: "e-actes.app",
   ocrApiKey: "",
   ocrLanguage: "fr",
-  pisteClientId: "",
-  pisteClientSecret: "",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
   backupEnabled: true,
@@ -216,8 +207,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   backupAuthorName: "e-actes.app",
   backupAuthorEmail: "sauvegarde@e-actes.app",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
-  mcpEnabled: true,
-  mcpPort: 31780,
   anonymisationPassword: "1234",
 };
 
@@ -451,37 +440,6 @@ export class LcmSettingTab extends PluginSettingTab {
           s.claudianSandboxOnly = v;
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction();
-        })
-      );
-    new Setting(containerEl).setName("API PISTE (piste.gouv.fr)").setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: "Identifiants de l'application créée sur piste.gouv.fr (accès aux API publiques, dont Légifrance). ⚠ ne pas partager.",
-    });
-    this.text("Client ID", "Identifiant OAuth de l'application PISTE (« client_id »).", s.pisteClientId, (v) => (s.pisteClientId = v), save);
-    this.secret("Client secret", "Secret OAuth de l'application PISTE (« client_secret »).", s.pisteClientSecret, (v) => (s.pisteClientSecret = v), save);
-    new Setting(containerEl)
-      .setName("Serveur MCP pour Claudian")
-      .setDesc(
-        "Donne à l'assistant (Claudian) l'accès à Légifrance et Judilibre avec ces identifiants, sans rien installer : serveur local dans Obsidian, déclaré dans .mcp.json à la racine du coffre. Ouvrir une nouvelle conversation Claudian après un changement."
-      )
-      .addToggle((t) =>
-        t.setValue(s.mcpEnabled).onChange(async (v) => {
-          s.mcpEnabled = v;
-          await save();
-          await this.plugin.droitMcp.apply();
-        })
-      );
-    new Setting(containerEl)
-      .setName("Port du serveur MCP")
-      .setDesc("Port local (127.0.0.1). À changer seulement si un autre logiciel l'utilise déjà.")
-      .addText((t) =>
-        t.setValue(String(s.mcpPort)).onChange(async (v) => {
-          const port = parsePort(v);
-          if (port === null) return;
-          s.mcpPort = port;
-          await save();
-          this.plugin.droitMcp.scheduleApply();
         })
       );
 

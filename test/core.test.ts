@@ -47,18 +47,26 @@ test("styleBlocks : identifiant, nom interne en minuscules, contenu", () => {
 
 // ---------------------------------------------------------------- data.json : réglages / état mémorisé (src/core/store.ts)
 
-import { DEFAULT_STATE, loadState } from "../src/core/store";
+import { DEFAULT_STATE, hasObsoleteKeys, loadState } from "../src/core/store";
 import { DEFAULT_SETTINGS, knownSettings } from "../src/settings";
 
 test("loadState : section state lue ; sinon reprise des clés rangées dans les réglages par une version antérieure", () => {
   const old = { casesFolder: "10 Dossiers", diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"] };
-  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", mcpToken: "", claudeRules: [] });
-  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", vaultConfigApplied: [], mailFoldersSignature: "", mcpToken: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
+  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", claudeRules: [] });
+  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", vaultConfigApplied: [], mailFoldersSignature: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
   assert.deepEqual(loadState(null, null), DEFAULT_STATE);
-  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", mcpToken: "", claudeRules: [] }, "valeurs invalides écartées");
+  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", claudeRules: [] }, "valeurs invalides écartées");
 });
 
 test("réglages : l'état mémorisé n'en fait plus partie (retiré de data.json au prochain enregistrement)", () => {
   const s = knownSettings({ ...DEFAULT_SETTINGS, diagnosticSignature: "x", lastExportTemplate: "y", vaultConfigApplied: ["z"] } as Record<string, unknown>) as unknown as Record<string, unknown>;
   for (const k of ["diagnosticSignature", "lastExportTemplate", "vaultConfigApplied"]) assert.ok(!(k in s), k);
+});
+
+test("hasObsoleteKeys : identifiants PISTE et ancien serveur MCP local repérés dans data.json", () => {
+  assert.equal(hasObsoleteKeys({ pisteClientSecret: "s" }, {}), true);
+  assert.equal(hasObsoleteKeys({ mcpPort: 31780 }, undefined), true);
+  assert.equal(hasObsoleteKeys({}, { mcpToken: "abc" }), true);
+  assert.equal(hasObsoleteKeys({ ocrLanguage: "fr" }, { claudeRules: [] }), false);
+  assert.equal(hasObsoleteKeys(undefined, null), false);
 });

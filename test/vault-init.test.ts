@@ -4,6 +4,7 @@ import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } fr
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { LEGACY_MCP_SERVER, mergeMcpConfig } from "../src/vault-init/mcp-config";
 
 test("structure attendue : dossiers système, tableaux de bord, archives", () => {
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
@@ -80,4 +81,17 @@ test("configToApply : au démarrage une seule fois par coffre ; la commande réi
   assert.deepEqual(configToApply(off, ["showUnsupportedFiles"], true).map((c) => c.key), ["showUnsupportedFiles"], "commande");
   assert.deepEqual(configToApply(() => true, [], true), [], "déjà activé");
   assert.deepEqual(configToApply(() => undefined, [], false).map((c) => c.key), ["showUnsupportedFiles"], "clé absente d'app.json");
+});
+
+test("mergeMcpConfig : serveur posé ou retiré, autres serveurs et clés conservés, fichier invalide jamais écrasé", () => {
+  const entry = { type: "http", url: "https://mcp.e-actes.app/mcp" };
+  const created = mergeMcpConfig(null, "e-actes", entry)!;
+  assert.deepEqual(JSON.parse(created), { mcpServers: { "e-actes": entry } });
+  assert.equal(mergeMcpConfig(created, "e-actes", entry), null, "inchangé");
+  const old = JSON.stringify({ autre: 1, mcpServers: { [LEGACY_MCP_SERVER]: { type: "http", url: "http://127.0.0.1:31780/mcp" }, x: { command: "x" } } });
+  assert.deepEqual(JSON.parse(mergeMcpConfig(old, LEGACY_MCP_SERVER, null)!), { autre: 1, mcpServers: { x: { command: "x" } } });
+  assert.equal(mergeMcpConfig(JSON.stringify({ mcpServers: { x: {} } }), LEGACY_MCP_SERVER, null), null, "rien à retirer");
+  assert.equal(mergeMcpConfig(null, LEGACY_MCP_SERVER, null), null, "pas de fichier : rien créé");
+  assert.throws(() => mergeMcpConfig("{pas du json", "e-actes", entry));
+  assert.throws(() => mergeMcpConfig("[]", "e-actes", entry), /pas un objet/);
 });

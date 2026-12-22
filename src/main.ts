@@ -18,8 +18,7 @@ import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { DroitMcp } from "./mcp";
-import { registerJurisprudence } from "./jurisprudence";
+import { removeLegacyMcp } from "./vault-init/mcp-config";
 import { Backup } from "./backup";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 
@@ -47,8 +46,6 @@ export default class EActesPlugin extends Plugin {
   dependencies = new DependencyManager(this);
   /** Sauvegarde git du coffre : commit à l'ouverture et à la fermeture, push si dépôt distant (src/backup/). */
   backup = new Backup(this);
-  /** Serveur MCP Légifrance / Judilibre pour Claudian, dans Obsidian (src/mcp/). */
-  droitMcp = new DroitMcp(this);
 
   async onload(): Promise<void> {
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
@@ -66,14 +63,14 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
-    this.droitMcp.register();
-    registerJurisprudence(this); // lien « créer la fiche » des rapports de vérification des références
     this.backup.register(); // sauvegarde git : ouverture (après la structure du coffre) et fermeture
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si une clé d'API est renseignée (src/ocr.ts)
 
     this.app.workspace.onLayoutReady(async () => {
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await this.vaultInit.run(false);
+      // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
+      void removeLegacyMcp(this);
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;

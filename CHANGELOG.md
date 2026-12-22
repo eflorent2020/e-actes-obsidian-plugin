@@ -2,6 +2,16 @@
 
 Les notes détaillées de chaque version sont celles des [releases GitHub](https://github.com/eflorent2020/e-actes-obsidian-plugin/releases).
 
+## Non publié
+
+- Retiré : accès direct à Légifrance et Judilibre (API PISTE) — identifiants PISTE, serveur MCP local
+  `e-actes-droit` pour Claudian, vérification des références d'un acte, création de fiches depuis Judilibre,
+  jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.e-actes.app (compte e-actes.app).
+- Au démarrage : identifiants PISTE et réglages du serveur MCP effacés de `data.json`, entrée `e-actes-droit` retirée
+  de `.mcp.json`, ancien cache `piste-cache.sqlite` supprimé.
+- Fiches de jurisprudence : saisies à la main (référence, juridiction, date, numéro, lien) ; les fiches existantes
+  sont conservées.
+
 ## 0.0.1 — première version publiée
 
 - Gestion de dossiers d'un cabinet d'avocat dans Obsidian : dossiers, procédures, actes, pièces et bordereaux,

@@ -487,7 +487,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,
   },
-  /** Fiches de jurisprudence : une note par décision dans `jurisprudenceFolder` (src/arborescence.ts), créée depuis Judilibre (src/jurisprudence/). */
+  /** Fiches de jurisprudence : une note par décision dans `jurisprudenceFolder` (src/arborescence.ts), saisie à la main. */
   jurisprudence: {
     code: h("text", { required: true }), // référence courte « Cass. 2e civ., 2020-01-23, n° 18-19.080 » ; unique
     juridiction: h("text"),
@@ -497,7 +497,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     ecli: h("text"),
     solution: h("text"),
     publication: h("text"),
-    source_id: h("text"), // identifiant Judilibre (anti-doublon) ; ne pas modifier
+    source_id: h("text"), // identifiant Judilibre des fiches créées par une ancienne version ; ne pas modifier
     lien: h("text"),
     matieres: h("list", { default: [] }), // liens vers les notes du catalogue des matières
     tags: TAGS,

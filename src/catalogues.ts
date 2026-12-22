@@ -11,7 +11,6 @@ import juridictionsBase from "./vault-init/templates/Juridictions.base";
 import matieresBase from "./vault-init/templates/Matières.base";
 import actesBase from "./vault-init/templates/Actes types.base";
 import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
-import { NewJurisprudenceModal } from "./jurisprudence";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
@@ -265,7 +264,7 @@ export const CATALOGUES: CatalogueDef[] = [
         content: seedNote("type_acte", { code: a.code, description: a.description, matieres: a.matieres.map((m) => catalogueLink(s.matieresFolder, m)) }, `# ${a.code}\n\n${linkedViewSection(MODELES_LIES)}`),
       })),
   },
-  // fiches de jurisprudence : créées depuis Judilibre (src/jurisprudence/), jamais à la main
+  // fiches de jurisprudence : saisies à la main (fenêtres génériques ; la création depuis Judilibre a été retirée avec PISTE)
   {
     id: "jurisprudence",
     type: "jurisprudence",
@@ -275,9 +274,16 @@ export const CATALOGUES: CatalogueDef[] = [
     deleteLabel: "Supprimer la fiche",
     commandIds: { create: "nouvelle-fiche-jurisprudence", remove: "supprimer-fiche-jurisprudence" },
     baseTemplate: jurisprudenceBase,
-    create: (plugin) => new NewJurisprudenceModal(plugin).open(),
+    fields: [
+      ["code", "Référence", "Référence courte, unique (ex. Cass. 2e civ., 2020-01-23, n° 18-19.080)."],
+      ["juridiction", "Juridiction"],
+      ["date", "Date", "AAAA-MM-JJ"],
+      ["numero", "Numéro", "Pourvoi ou RG."],
+      ["lien", "Lien", "Adresse de la décision (Judilibre, Légifrance…)."],
+    ],
     usedBy: () => [],
     usedByText: (n) => `Citée par ${n} note(s).`,
+    body: (v) => `# ${String(v.code ?? "")}\n`,
   },
   // fiches de personnes : un catalogue par sous-dossier de 40 Personnes/, fenêtres de l'annuaire (rôle = sous-dossier,
   // « Me » pour un avocat ; suppression avec les notes qui citent la fiche)

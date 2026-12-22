@@ -641,102 +641,27 @@ dans `15 Bac à sable`.
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,
   Linux). Le premier usage après le démarrage d'Obsidian prend environ une seconde (chargement du moteur).
 
-## Accès à Légifrance et Judilibre (API PISTE)
+## Légifrance et Judilibre
 
-Légifrance (textes, codes) et Judilibre (décisions de la Cour de cassation et des cours d'appel) sont accessibles par
-des API publiques, distribuées par la plateforme **PISTE** (piste.gouv.fr). L'accès est gratuit mais demande un compte
-et une « application » PISTE, dont les identifiants se reportent dans les réglages du plugin.
+Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les identifiants PISTE, le serveur MCP local
+(`e-actes-droit`), la vérification des références d'un acte, la création de fiches depuis Judilibre et le contrôle
+des fondements des délais ont été retirés. Au premier démarrage de cette version, le plugin efface les identifiants
+PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'ancien cache (`piste-cache.sqlite`).
 
-1. **Créer un compte** sur [piste.gouv.fr](https://piste.gouv.fr) (« Créer un compte Piste »), puis se connecter.
-2. **Accepter les conditions d'utilisation (CGU) de chaque API** : menu **API** → **Consentement CGU API**. Dans la
-   liste (plusieurs pages : utiliser la recherche), cocher **JUDILIBRE** et **Légifrance** (environnement PROD), puis
-   **Valider mes choix CGU**. Une API dont les CGU sont acceptées apparaît cochée et grisée.
-3. **Créer l'application** : menu **APPLICATIONS** → **Créer une application** → environnement **Production**. Une
-   application « SANDBOX » existe aussi par défaut : ses identifiants ne fonctionnent qu'en bac à sable, pas avec le
-   plugin.
-4. **Abonner l'application aux API** : **APPLICATIONS** → cliquer sur le nom de l'application → **Modifier
-   l'application**. Dans le tableau « Sélectionner les API », cocher la colonne **Souscrite** sur les lignes
-   **JUDILIBRE** et **Légifrance** (une case grisée signifie que les CGU de l'étape 2 ne sont pas acceptées), puis
-   **Appliquer les modifications**.
-5. **Vérifier** : sur la page de l'application, la rubrique **API Souscrites** doit lister JUDILIBRE et Légifrance.
-   Si elle indique « Aucune API souscrite », les appels seront refusés (erreur 403) même avec des identifiants
-   corrects : reprendre l'étape 4. Le changement peut mettre quelques minutes à s'appliquer.
-6. **Recopier les identifiants** : sur la même page, rubrique **Identifiants Oauth**, copier le **Client ID** et,
-   via **Consulter le secret**, la **Secret key**.
-7. **Les reporter dans le plugin** : Paramètres → e-actes.app → section **API PISTE (piste.gouv.fr)** → champs
-   **Client ID** et **Client secret**.
-
-⚠ Ces identifiants sont enregistrés **en clair** dans `data.json` (dossier du plugin) : ne pas partager ce fichier.
-En cas de fuite, régénérer le secret depuis la page de l'application sur PISTE et le reporter dans les réglages.
-
-### Vérifier les références d'un acte ou d'une pièce (bac à sable)
-
-La vérification se fait **uniquement dans une copie anonymisée** du bac à sable (voir « Bac à sable : anonymiser un
-dossier ») : clic droit sur le dossier d'affaire → « Anonymiser », puis, dans la copie de `15 Bac à sable/`, clic droit
-sur un **acte** ou une **pièce** (son dossier ou un fichier qu'il contient) → **« Vérifier les références juridiques
-… »** (aussi Ctrl+P → « Vérifier les références juridiques de la note… »). Pour une pièce, c'est le texte reconnu par
-l'OCR (note `_Piece.md`) qui est lu : numériser la pièce d'abord.
-
-1. La fenêtre liste les références repérées dans la note et le nombre d'appels à PISTE. **Seules ces références
-   partent** (numéro d'article et code, numéro de décision), jamais le texte de la note.
-2. **Date de référence** : par défaut la date de l'acte (propriété `date`) ou du document (pièce, `date_document`) ;
-   les articles sont contrôlés dans leur version applicable à cette date. Modifiable (par exemple : date des faits).
-3. **« Vérifier et créer le rapport »** : une note `AAAA-MM-JJ Vérification des références - <acte ou pièce>` est
-   créée dans `Notes/` **de la copie**, puis ouverte ; « Dé-anonymiser » la ramène dans le dossier, comme toute note
-   ajoutée dans la copie. L'acte ou la pièce n'est jamais modifié.
-
-Le rapport classe chaque référence : ✅ vérifiée · ⚠️ écart à regarder (chambre ou date différente de celle citée,
-article abrogé…) · ❌ introuvable · ⏸️ non vérifiée (texte non reconnu, quota atteint). Chaque ligne a un lien vers
-Légifrance ou le site de la Cour de cassation.
-
-Pour une décision trouvée dans Judilibre, la colonne Source propose aussi **« créer la fiche »** : un clic crée la fiche
-de jurisprudence de la décision dans `60 Documentation/Jurisprudence/` et l'ouvre (voir « Fiches de jurisprudence »).
-Si la décision a déjà sa fiche, le lien **« fiche »** l'ouvre directement.
-
-Ce qui est reconnu :
-
-| Type | Exemples |
-|---|---|
-| Articles de codes | `art. 1240 C. civ.` · `article L. 1132-1 du code du travail` · `articles 1103 et 1104 du code civil` · `art. 700 CPC` · `C. civ., art. 1240` |
-| Cour de cassation | `Cass. 2e civ., 23 janv. 2020, n° 18-19.080` · `Soc., 8 oct. 2014, n° 13-11.789` · `Civ. 1re, 12/05/2021, pourvoi n° 19-20.123` · ECLI |
-| Cours d'appel | `CA Lyon, 12 janv. 2023, n° 21/01234` (la cour doit être nommée) |
-| Conseil d'État | `CE, 10 févr. 2020, n° 423456` |
-
-Limites : une décision citée sans numéro (« Cass. soc., 8 oct. 2014 ») ou un article de loi cité sans code (« art. 3
-de la loi du 6 juillet 1989 ») n'est pas vérifié ; les arrêts d'appel anciens peuvent manquer dans Judilibre. Le
-contrôle porte sur l'existence et la concordance des références, pas sur leur pertinence. Les réponses de PISTE sont
-gardées une semaine sur l'ordinateur (base `piste-cache.sqlite`, dossier du plugin) : vérifier deux fois le même acte ne
-consomme pas le quota.
+L'accès à Légifrance et Judilibre passera par le service **mcp.e-actes.app** (compte e-actes.app), directement depuis
+Claudian. En attendant, l'assistant n'a pas d'outil juridique : il marque `À VÉRIFIER` ce qu'il cite sans l'avoir
+vérifié.
 
 ### Fiches de jurisprudence
 
 `60 Documentation/Jurisprudence/` réunit les décisions utiles au cabinet : une note par décision, avec ses
-propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, matières), le sommaire, les textes
-appliqués, un lien vers le site de la Cour de cassation, une section **Notes du cabinet** à compléter et le texte
-intégral (replié). La vue `Jurisprudence.base` les liste, les plus récentes d'abord.
+propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, matières) et vos notes. La vue
+`Jurisprudence.base` les liste, les plus récentes d'abord.
 
-- **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P),
-  puis le numéro de pourvoi (`18-19.080`), l'ECLI, le RG d'une cour d'appel (`21/01234`), l'identifiant Judilibre,
-  ou pour le **Conseil d'État** son numéro (`CE 423456`, la décision est lue dans Légifrance),
-  et éventuellement les matières. Claudian peut aussi en créer une (« enregistre cet arrêt dans nos fiches »), ou
-  un clic sur « créer la fiche » dans un rapport de vérification des références.
-- Une décision qui a déjà sa fiche n'est pas recréée : la fiche existante s'ouvre.
-- L'assistant consulte ces fiches **avant** d'interroger Judilibre : sans quota, et avec vos notes.
-
-### Contrôler les fondements du catalogue des délais
-
-Clic droit sur `60 Documentation/Délais` → **« Contrôler les fondements (Légifrance) … »** (ou Ctrl+P → « Contrôler
-les fondements du catalogue des délais »). Les articles cités dans la propriété `fondement` de chaque délai
-(« Art. 538 CPC ») sont vérifiés dans leur version **en vigueur aujourd'hui** ; chaque article n'est interrogé qu'une
-fois. Le rapport `AAAA-MM-JJ Contrôle des fondements des délais` est créé dans `60 Documentation` :
-
-- ❌ fondement absent, ou article introuvable ;
-- ⚠️ article abrogé ou modifié, fondement non reconnu (texte libre), ou délai encore marqué « À VÉRIFIER » (si ses
-  articles sont en vigueur, le rapport invite à retirer la mention après avoir contrôlé la durée et le point de départ) ;
-- ✅ articles en vigueur.
-
-Les notes de délais ne sont jamais modifiées par ce contrôle : c'est à vous de corriger le catalogue. Le contrôle ne
-vérifie pas la durée du délai : relire le texte (lien) après une réforme.
+- **Créer** : clic droit sur `60 Documentation/Jurisprudence` → « Nouvelle fiche de jurisprudence » (ou Ctrl+P) :
+  référence courte (unique), juridiction, date, numéro (pourvoi ou RG), lien ; le reste se complète dans la note.
+- Les fiches créées par une version précédente depuis Judilibre sont conservées telles quelles.
+- L'assistant consulte ces fiches **avant** toute recherche extérieure.
 
 ### Critiquer des conclusions avec Claudian
 
@@ -747,43 +672,15 @@ exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou «
 L'assistant :
 1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
 2. contrôle la structure (prétentions, moyens, pièces, dispositif) ;
-3. vérifie toutes les références citées (comme « Vérifier les références juridiques … ») ;
+3. vérifie les références principales citées (avec le serveur mcp.e-actes.app ; sinon `À VÉRIFIER`) ;
 4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
    contraire**, et les décisions rendues au visa des textes invoqués ;
 5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
 6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
 
-L'acte n'est jamais modifié ; vers PISTE ne partent que des questions de droit et des références. Pour adapter la
-marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre nom : votre copie
-n'est jamais réécrite.
-
-### Légifrance et Judilibre dans Claudian
-
-Avec ces identifiants, l'assistant **Claudian** peut chercher et lire lui-même les textes et la jurisprudence, pour
-vérifier ce qu'il cite. **Rien à installer** : le plugin fait tourner un petit serveur (dit « MCP ») dans Obsidian,
-et le déclare dans le fichier `.mcp.json` à la racine du coffre, que Claudian lit à l'ouverture d'une conversation.
-
-- **Activer** : réglages → section **API PISTE** → **Serveur MCP pour Claudian** (activé par défaut). Puis ouvrir
-  une **nouvelle conversation** dans Claudian. À la première utilisation, Claudian peut demander d'autoriser le
-  serveur `e-actes-droit` : accepter.
-- **Utiliser** : demander simplement, par exemple « vérifie l'article 1240 du Code civil sur Légifrance » ou
-  « trouve des arrêts de la chambre sociale sur l'inaptitude publiés au Bulletin ». L'assistant dispose de :
-  rechercher dans Légifrance, lire un article / un texte / une décision Légifrance, rechercher dans Judilibre,
-  lire une décision Judilibre, lister les valeurs des filtres Judilibre (chambres, solutions…), trouver les
-  décisions rendues au visa d'un article, la jurisprudence (récente ou publiée) sur une question de droit, la
-  **jurisprudence locale** (cour d'appel et tribunal judiciaire de la ville d'une procédure : « que juge la cour d'appel
-  sur la prestation compensatoire dans cette procédure ? »), créer une
-  fiche de jurisprudence, et **vérifier les références d'un acte ou d'une pièce** d'une copie anonymisée (« vérifie les références des
-  conclusions n°2 dans la copie du dossier 2026-014 »).
-- **Confidentialité** : les recherches partent vers PISTE (service de l'État). L'assistant a pour consigne de n'y
-  mettre aucun nom ni fait d'un dossier ; le journal du plugin (`journal.log`) ne garde que le nom de l'outil
-  appelé et sa durée, jamais la recherche.
-- **Quotas** : PISTE limite le nombre d'appels par application. En cas de dépassement, l'assistant affiche
-  « quota dépassé » et le délai avant un nouvel essai (parfois plusieurs heures) : il faut alors attendre.
-- **Port** : le serveur écoute uniquement sur l'ordinateur (`127.0.0.1`, port 31780 par défaut) et exige un jeton
-  propre au coffre. Si un autre logiciel utilise déjà ce port, `journal.log` l'indique : choisir un autre port dans
-  les réglages, puis ouvrir une nouvelle conversation Claudian.
-- Le serveur ne fonctionne que tant qu'Obsidian est ouvert (application de bureau).
+L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
+Pour adapter la marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre
+nom : votre copie n'est jamais réécrite.
 
 ## Sauvegarde (git)
 

@@ -27,7 +27,6 @@ Requires the **Claudian** and **Templater** plugins.
 - **No server of ours** – the plugin runs entirely inside Obsidian on your computer. Nothing leaves it unless you
   use a feature that needs it, and only to the service that feature names:
   - your own mail server (IMAP / SMTP) or Outlook, your own git server for backups;
-  - Légifrance / Judilibre (PISTE): only legal references and legal questions, never case content;
   - the OCR service `ocr.e-actes.app`: only the document you choose to digitise, when you ask for it.
 - **Professional secrecy by design** – anonymisation runs locally; by default the AI assistant only sees anonymised
   copies; passwords and API keys stay in the plugin's settings file, which is never backed up or committed.
@@ -47,7 +46,7 @@ firm's files exactly as a lawyer does, and every change stays visible, reviewabl
 - **Skills** – a *critique-conclusions* skill (review our submissions before filing, or prepare the answer to the
   opponent's): structure, references, contrary or more recent case law, consistency with the exhibit list and
   deadlines; the result is a note in the case's `Notes/` folder.
-- **Legal tools for the assistant** – a local MCP server (see 4) gives it Légifrance and Judilibre.
+- **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.e-actes.app` (see 4; coming).
 - **Guard-rails** – by default the assistant can only read and write the anonymised sandbox and the
   documentation folder (permission rules written by the plugin), never the real case files.
 - **Vault backup with git** – the whole vault is committed on every Obsidian start and close and pushed to the
@@ -77,20 +76,11 @@ assistant can work without seeing any client name.
 
 ### 4. Légifrance and Judilibre integration
 
-Through the French government's [PISTE](https://piste.gouv.fr) APIs (free account and application required):
-
-- **Reference checking** – in the sandbox, right-click a filing or an exhibit → **Check legal references**: every
-  cited code article (`art. 1240 C. civ.`, `article L. 1132-1 du code du travail`) is checked in Légifrance in the
-  version in force on the filing's date, and every cited decision (`Cass. 2e civ., 23 janv. 2020, n° 18-19.080`,
-  court of appeal docket numbers, Conseil d'État) in Judilibre, with chamber and date mismatches flagged. Only the
-  references are sent, never the text. The report is a note.
-- **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (summary, applied texts, full
-  text, firm's comments), created from a decision number or from a verification report.
-- **For the assistant** (MCP server running inside Obsidian on `127.0.0.1`, declared in `.mcp.json`): search and read
-  Légifrance and Judilibre, decisions applying a given article, case law on a legal question (published and most
-  recent), case law of the procedure's local court of appeal and judicial court.
-- **Deadline catalogue audit** – checks that the legal basis of every procedural deadline is still in force.
-- Responses are cached locally (SQLite) to spare the API quota.
+- **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (references, firm's comments),
+  entered by hand; the assistant reads them before any outside search.
+- **For the assistant** – search and read Légifrance and Judilibre through the e-actes.app MCP service
+  (`mcp.e-actes.app`, e-actes.app account), which Claudian will reach directly (coming). The plugin no longer calls
+  the PISTE APIs itself and no longer runs a local MCP server.
 
 ### Case management
 
@@ -189,16 +179,14 @@ and releases: [`DEVELOPER.md`](DEVELOPER.md).
 
 As required by the Obsidian developer policies:
 
-- **Network use** — only when the corresponding feature is configured or used: Légifrance and Judilibre public APIs
-  through PISTE (`piste.gouv.fr`, legal references only, never case content); the OCR service `ocr.e-actes.app`
+- **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.e-actes.app`
   (an API key is required; documents are sent only when the user runs OCR); the user's own IMAP/SMTP mail server;
   the user's own git server for the vault backup (the whole vault is pushed there: use a private, trusted server).
-- **Local server** — an MCP server for the Claudian assistant listens on `127.0.0.1` only, protected by a token.
 - **Files outside the vault** — files dropped in the `A classer e-actes` folder on the user's desktop (or the folder
   chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; Outlook
   integration (Windows) runs PowerShell scripts shipped with the plugin;
   Word/PDF export may call LibreOffice or Word if installed; temporary files are written to the system temp folder.
-- **Other plugins** — requires Claudian and Templater; writes `.mcp.json`, `.claude/` settings and `AGENTS.md`
+- **Other plugins** — requires Claudian and Templater; cleans its former entry from `.mcp.json`, writes `.claude/` settings and `AGENTS.md`
   in the vault for the assistant.
 - **No telemetry, no ads.** Settings, including passwords and API keys, are stored in the plugin's `data.json`.
 

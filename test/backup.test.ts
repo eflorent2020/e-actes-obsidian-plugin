@@ -17,7 +17,7 @@ function vault(): string {
   };
   w("10 Dossiers/2026-014 Dupont c. Dupont/_Dossier.md", "---\ntype: dossier\n---\n");
   w("10 Dossiers/2026-014 Dupont c. Dupont/Pièces/2018-01-25 Livret/scan.pdf", Buffer.alloc(3000, 7));
-  w(".obsidian/plugins/e-actes/data.json", '{"settings":{"pisteClientSecret":"SECRET"}}');
+  w(".obsidian/plugins/e-actes/data.json", '{"settings":{"backupToken":"SECRET"}}');
   w(".obsidian/plugins/e-actes/main.js", "// code");
   w(".obsidian/plugins/e-actes/node_modules/x/index.js", "// dépendance");
   w(".obsidian/workspace.json", "{}");
