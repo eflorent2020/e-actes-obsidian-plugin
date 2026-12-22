@@ -1,0 +1,326 @@
+# Protocole cryptographique — Sauvegarde et multi-appareil e-actes.app
+
+Version : proposition 1 — complète `BACKUP-SPEC.md` (v2.1), dont elle remplace la section 3. À faire relire par un
+spécialiste avant toute mise en production.
+
+Ce document fixe les clés, les formats, les liaisons et les vérifications. Il répond aux sept points de la revue
+(section 12). Les choix sont limités aux primitives de WebCrypto (disponibles dans Obsidian et dans la JVM), plus
+Argon2id en WebAssembly.
+
+## 1. Modèle d'attaquant
+
+| Attaquant | Peut | Objectif du protocole |
+|---|---|---|
+| Serveur curieux (API, base, bucket, hébergeur) | Tout lire de ce qui est stocké | Ne rien apprendre des noms, chemins, contenus |
+| Serveur malveillant | Modifier, rejouer, cacher, effacer, substituer des clés publiques ou des paramètres | Toute modification ou tout rejeu **détectés** par les appareils ; aucune substitution de clé acceptée ; effacement limité (garde-fous) |
+| Fuite du bucket ou de la base | Lire hors ligne | Ne rien apprendre ; pas d'attaque hors ligne facile sur la phrase de passe |
+| Appareil révoqué | Garde ce qu'il a déjà déchiffré et les clés qu'il avait | Ne plus pouvoir lire ce qui est écrit **après** sa révocation, ni écrire |
+| Appareil compromis (logiciel malveillant) | Tout ce que peut l'utilisateur sur ce poste | Hors de portée pour la confidentialité ; limiter la destruction (section 10) |
+
+Hors périmètre : un attaquant qui contrôle un appareil autorisé pendant qu'il est déverrouillé lit le coffre, comme il
+lirait les fichiers sur le disque.
+
+## 2. Primitives et encodages
+
+| Usage | Primitive |
+|---|---|
+| Dérivation de la phrase de passe | Argon2id (WebAssembly), sortie 32 octets |
+| Dérivation de clés | HKDF-SHA-256 (RFC 5869) |
+| Chiffrement authentifié | AES-256-GCM, nonce 96 bits **aléatoire**, tag 128 bits |
+| MAC | HMAC-SHA-256 |
+| Échange de clés (enveloppes vers une clé publique) | ECDH P-256 + HKDF + AES-256-GCM (schéma « ECIES » défini en 4.3) |
+| Empreinte | SHA-256 |
+| Aléa | `crypto.getRandomValues` (CSPRNG) |
+
+**Encodage canonique** de toute donnée liée (AAD, `info` de HKDF, corps MAC) : concaténation de champs, chacun préfixé
+par sa longueur sur 4 octets (big-endian), précédée d'une étiquette ASCII :
+
+```
+enc(label, f1, f2, …) = LP("eab1") ‖ LP(label) ‖ LP(f1) ‖ LP(f2) ‖ …      LP(x) = uint32be(len(x)) ‖ x
+```
+
+Entiers : 8 octets big-endian. UUID : 16 octets. Chaînes : UTF-8, NFC. Aucune donnée liée n'est sérialisée en JSON
+(ambiguïtés d'ordre et d'espaces). Les structures chiffrées (métadonnées, trousseau) sont en CBOR déterministe (RFC
+8949, §4.2.1).
+
+**Versions** : chaque objet chiffré commence par un octet de version de format et un octet de suite (`0x01` =
+AES-256-GCM / HKDF-SHA-256 / P-256 / Argon2id). Toute valeur inconnue est refusée (pas de repli silencieux).
+
+## 3. Hiérarchie des clés
+
+```
+                   phrase de passe ── Argon2id ──► KEK_pass ─┐
+ clé de secours (paire P-256, privée imprimée) ── ECDH ──────┼──► enveloppes de MK_e (section 4)
+ clé de chaque appareil (paire P-256 non exportable) ─ ECDH ─┘
+                                        │
+     MK_e : clé maîtresse de l'époque e (256 bits aléatoires, renouvelée à chaque révocation)
+       ├─ K_content_e = HKDF(MK_e, enc("content"))      → K_obj  = HKDF(K_content_e, enc("obj", objectId))
+       ├─ K_meta_e    = HKDF(MK_e, enc("meta"))         → K_ent  = HKDF(K_meta_e, enc("entry", fileId))
+       ├─ K_chain_e   = HKDF(MK_e, enc("chain"))           MAC de la chaîne des commits (section 7)
+       ├─ K_cert_e    = HKDF(MK_e, enc("device-cert"))     certificats des clés d'appareil (section 8)
+       ├─ K_ring_e    = HKDF(MK_e, enc("keyring"))         chiffrement des clés des époques précédentes
+       ├─ K_cmp       = HKDF(MK_0, enc("compare"))         MAC de contenu pour les comparaisons locales (section 9)
+       └─ K_local     = HKDF(MK_e, enc("local-index"))     chiffrement de l'index local
+```
+
+Règles :
+- **Une clé, un usage, un algorithme.** Chaque clé dérivée a une étiquette distincte ; l'`info` HKDF lie toujours
+  `vaultId` et l'époque : `info = enc(label, vaultId, uint64(e), contexte…)`, sel HKDF = 32 octets nuls (MK_e est
+  uniformément aléatoire).
+- **Clés par objet et par entrée** : chaque objet a sa propre clé (`K_obj`), chaque entrée la sienne (`K_ent`). Une
+  clé ne chiffre qu'un très petit nombre de messages, ce qui écarte tout risque de collision de nonces aléatoires
+  (section 5.1).
+- `K_cmp` est dérivée de la clé de la première époque et ne tourne pas : elle sert seulement à comparer des contenus
+  sur le poste, jamais à protéger une donnée envoyée en clair.
+
+## 4. Enveloppes de clés authentifiées
+
+Le serveur stocke, pour l'époque courante e, des enveloppes de MK_e. Il ne peut ni en créer de valides, ni en
+substituer, ni en affaiblir les paramètres sans que l'appareil le détecte.
+
+### 4.1 Enveloppe « phrase de passe »
+
+```
+params  = { m: 65536 KiB, t: 3, p: 1 }  (plancher : m ≥ 65536, t ≥ 3 ; le client refuse en dessous)
+salt    = 16 octets aléatoires
+KEK_pass = Argon2id(phrase NFC, salt, params)
+env_pass = AES-GCM(KEK_pass, nonce aléatoire, MK_e,
+                   AAD = enc("wrap-pass", vaultId, uint64(e), salt, canon(params)))
+```
+
+Les paramètres et le sel sont **dans l'AAD** : les modifier rend l'enveloppe indéchiffrable. Le client applique ses
+propres paramètres minimaux à toute nouvelle enveloppe, jamais ceux proposés par le serveur.
+
+### 4.2 Clé de secours
+
+Une **paire ECDH P-256** tirée à la création du miroir. La clé privée (32 octets, plus version et somme de contrôle,
+en Base32 groupé) est imprimée et **jamais** transmise ; la clé publique `RecPub` est stockée au serveur.
+
+- Enveloppe : `env_rec = ECIES(RecPub, MK_e, AAD = enc("wrap-rec", vaultId, uint64(e)))`.
+- Une clé publique permet de chiffrer **sans** la clé de secours : une rotation (section 8) peut ré-envelopper MK pour
+  la clé de secours sans que l'avocat ait la feuille sous la main.
+- Pour qu'un serveur ne puisse pas remplacer `RecPub` par la sienne, son empreinte est liée : `RecPub` figure dans
+  l'**en-tête du trousseau** (section 4.4), authentifié par MK. Un client ne ré-enveloppe jamais vers une clé de
+  secours dont l'empreinte n'est pas celle du trousseau.
+
+### 4.3 ECIES (enveloppe vers une clé publique)
+
+```
+eph   = paire P-256 éphémère
+Z     = ECDH(eph.priv, Pub)
+K     = HKDF(Z, sel = 0, info = enc("ecies", ctx, eph.pub, Pub))
+env   = eph.pub ‖ AES-GCM(K, nonce aléatoire, message, AAD = enc("ecies", ctx))
+```
+
+### 4.4 Trousseau (keyring)
+
+Le serveur stocke, par époque, un **trousseau** dont l'en-tête est authentifié :
+
+```
+header_e = enc("keyring", vaultId, uint64(e), SHA-256(RecPub), liste triée des (deviceId, SHA-256(DevPub)))
+tag_e    = HMAC(K_cert_e, header_e)
+prev_e   = AES-GCM(K_ring_e, nonce, MK_{e-1}, AAD = enc("prev", vaultId, uint64(e)))     (si e > 0)
+```
+
+- Un appareil qui ouvre une enveloppe vérifie `tag_e` avant toute chose : un en-tête modifié, une clé de secours ou
+  une clé d'appareil substituée sont refusés.
+- `prev_e` chaîne les clés des époques : un appareil autorisé à l'époque e lit aussi les objets plus anciens, encore
+  chiffrés avec une époque précédente (section 8.3).
+
+## 5. Contenus (objets)
+
+### 5.1 Identifiant, clé et nonce
+
+```
+objectId = 16 octets ALÉATOIRES (tirés à chaque nouvel envoi de contenu ; pas dérivés du contenu)
+K_obj    = HKDF(K_content_e, info = enc("obj", vaultId, uint64(e), objectId))
+nonce    = 12 octets aléatoires
+blob     = 0x01 ‖ 0x01 ‖ uint64(e) ‖ objectId ‖ nonce ‖ AES-GCM(K_obj, nonce, contenu,
+                                                         AAD = enc("object", vaultId, uint64(e), objectId))
+```
+
+- **Pas de réutilisation de nonce** : l'identifiant étant aléatoire et neuf, chaque `K_obj` ne chiffre qu'**un**
+  contenu, une fois. Même un nonce répété (probabilité négligeable) ne compromettrait rien : il faudrait la même clé.
+- **Pas de déduplication par le serveur** : deux contenus identiques donnent deux objets sans lien visible (section 9).
+- `sha256(blob)` est placé dans les métadonnées chiffrées de l'entrée (5.2), et vérifié à chaque téléchargement avant
+  déchiffrement.
+
+### 5.2 Taille
+
+Le chiffrement d'un fichier entier en mémoire impose la limite de `BACKUP-SPEC.md` (section 9). Pour des fichiers plus
+grands, la version suivante du format (octet de version `0x02`) découpera le contenu en segments chiffrés avec une
+construction STREAM (nonce = préfixe ‖ compteur ‖ drapeau du dernier segment), toujours dans **un** objet.
+
+## 6. Entrées (métadonnées) : liaison complète
+
+Le serveur manipule pour chaque entrée des champs visibles (`fileId`, `kind`, `revision`, `objectId`, `deleted`,
+`seq`). Tous sont **recopiés dans la partie chiffrée** et liés à l'AAD : le serveur ne peut ni associer une entrée à
+l'objet d'une autre, ni basculer une marque de suppression, ni servir une révision ancienne comme courante sans être
+détecté.
+
+```
+meta_plain = CBOR {
+  v: 1, vaultId, epoch: e, fileId, kind, revision, commit: n,       ← liés au journal (section 7)
+  deleted, objectId (ou null), objectEpoch, blobSha256,             ← liés au contenu
+  path (NFC), size, mtime, contentMac                               ← données du poste
+}
+K_ent  = HKDF(K_meta_e, info = enc("entry", vaultId, uint64(e), fileId))
+meta   = 0x01 ‖ 0x01 ‖ nonce ‖ AES-GCM(K_ent, nonce, meta_plain,
+                                       AAD = enc("meta", vaultId, uint64(e), fileId, uint64(revision), uint64(n)))
+```
+
+- À la réception, le client vérifie que les champs visibles sont **égaux** à ceux de `meta_plain` ; sinon, l'entrée
+  est rejetée et signalée.
+- Un nouvel essai après un `409` change `revision` et `n`, donc l'AAD : le client **rechiffre toujours** avec un nonce
+  neuf, jamais en réutilisant un message préparé.
+- `contentMac = HMAC(K_cmp, contenu)` : sert aux comparaisons sur le poste (section 9), sans être visible du serveur.
+
+## 7. Journal authentifié : anti-rejeu et anti-retour en arrière
+
+Chaque `commit` est un maillon d'une **chaîne authentifiée par la clé du coffre**, que le serveur ne peut ni forger, ni
+réordonner, ni tronquer sans que les appareils qui ont vu la suite le détectent.
+
+```
+body_n  = enc("commit", vaultId, uint64(e), uint64(n), token_{n-1}, deviceId,
+              pour chaque entrée triée par fileId : fileId ‖ uint64(revision) ‖ kind ‖ deleted
+                                                    ‖ objectId ‖ SHA-256(meta))
+token_n = HMAC(K_chain_e, body_n)
+```
+
+- Le client propose `n = n_tête + 1` et `token_{n-1}` = le jeton de tête qu'il connaît. Le serveur n'accepte que si la
+  tête n'a pas bougé (verrou optimiste **sur la tête**, en plus du verrou par entrée) ; sinon `409 HEAD_MOVED` : le
+  client reçoit les commits manquants, les vérifie, recalcule, renvoie. Les commits d'un même coffre sont ainsi
+  totalement ordonnés.
+- Le serveur conserve les corps (empreintes seulement, pas de contenu) et jetons des commits pendant 180 jours, comme
+  les marques de suppression ; `changes` les renvoie avec les entrées.
+- **Vérifications par l'appareil** :
+  - chaque jeton recalculé à partir du précédent ; chaque entrée reçue présente dans un commit vérifié, avec la même
+    empreinte de métadonnées ;
+  - `n` et `token` de tête mémorisés dans l'index local : un `n` qui recule, un jeton différent pour un `n` déjà vu,
+    ou une révision d'entrée plus petite que celle connue = **retour en arrière** du miroir : la synchronisation
+    s'arrête, rien n'est appliqué, l'avocat est alerté (section 10.3).
+- Changement d'époque : le premier commit de l'époque e+1 chaîne sur le dernier jeton de l'époque e (inclus dans
+  `body`).
+- Limite assumée : un **nouvel** appareil, sans état, ne peut pas détecter qu'on lui présente un miroir tronqué
+  (cohérence par bifurcation, « fork consistency ») ; il le détecte dès qu'un appareil qui a vu la suite se
+  synchronise. Le site affiche l'empreinte courte du jeton de tête, comparable à celle affichée par chaque appareil.
+
+## 8. Appareils et révocation
+
+### 8.1 Clé d'appareil
+
+Chaque appareil tire une paire **ECDH P-256 non exportable** (WebCrypto, gardée dans IndexedDB comme la clé DPoP),
+liée à son grant OAuth (`deviceId` = identifiant du grant). Il ne garde **pas** MK sur disque : à chaque démarrage, il
+ouvre son enveloppe `env_dev = ECIES(DevPub, MK_e, AAD = enc("wrap-dev", vaultId, uint64(e), deviceId))` avec sa clé
+privée, qui ne quitte jamais WebCrypto. Pas de phrase de passe à chaque démarrage ; MK seulement en mémoire.
+
+### 8.2 Ajout d'un appareil
+
+1. Le nouvel appareil se connecte au compte, tire sa paire et l'enregistre.
+2. Il ouvre MK_e avec la phrase de passe ou la clé de secours, vérifie le trousseau (`tag_e`).
+3. Il s'ajoute à l'en-tête du trousseau et recalcule `tag_e` avec `K_cert_e`, puis dépose sa propre `env_dev`.
+
+Seul un détenteur de MK_e peut certifier une clé d'appareil : le serveur ne peut pas en introduire une. Les autres
+appareils ne ré-enveloppent jamais vers une clé absente d'un trousseau vérifié.
+
+### 8.3 Révocation et rotation
+
+La révocation coupe immédiatement l'accès à l'API (grant révoqué : plus de jetons, plus d'URL présignées). Mais
+l'appareil révoqué connaît MK_e. La révocation déclenche donc une **rotation d'époque** :
+
+1. Le serveur marque le coffre « rotation requise » ; le prochain appareil autorisé en ligne s'en charge.
+2. Il tire MK_{e+1} et écrit l'époque e+1 : `env_rec` (vers `RecPub`, sans la feuille de secours), `env_dev` pour
+   chaque appareil restant (vers sa clé certifiée), `prev_{e+1}` (MK_e chiffrée sous MK_{e+1}), en-tête et `tag_{e+1}`.
+   L'enveloppe `env_pass` demande la phrase de passe : l'appareil la demande à l'avocat ; en attendant, l'époque e+1
+   s'ouvre par appareil ou par clé de secours.
+3. Toute écriture nouvelle utilise l'époque e+1 : l'appareil révoqué ne peut plus rien lire de ce qui est écrit après.
+4. **Rechiffrement progressif** des objets de l'époque e (téléchargés, déchiffrés, rechiffrés en e+1, renvoyés, les
+   anciens effacés), en tâche de fond, sur un délai annoncé (par défaut 30 jours) : passé ce délai, même un bucket
+   volé ne contient plus rien que l'appareil révoqué sache déchiffrer.
+
+Ce que la rotation ne peut pas faire : effacer ce que l'appareil révoqué a déjà déchiffré et copié. C'est dit à
+l'avocat au moment de la révocation.
+
+## 9. Déduplication et égalité des contenus
+
+Décision : **pas de déduplication côté serveur**. L'identifiant d'objet est aléatoire (section 5.1) ; deux fichiers
+identiques donnent deux objets distincts ; le serveur n'apprend pas que des contenus sont égaux, ni qu'un fichier est
+revenu à un contenu antérieur.
+
+- Coût : les copies identiques (une pièce reprise dans plusieurs dossiers) sont stockées plusieurs fois. Les
+  **déplacements** ne coûtent rien : l'entrée garde son objet (`fileId` stable).
+- Les comparaisons de contenu restent possibles **sur le poste** : `contentMac` (dans les métadonnées chiffrées) remplace
+  l'ancien identifiant dérivé du contenu, pour la comparaison à la connexion (`BACKUP-SPEC.md` 7.3) et la détection
+  des déplacements faits hors d'Obsidian.
+- Si la déduplication devenait nécessaire, elle serait **choisie par le client** pour des contenus qu'il sait égaux
+  (même `contentMac`), en réutilisant un objet existant : l'égalité ne serait alors révélée que pour ces fichiers-là.
+
+## 10. Compromission d'un poste et retour en arrière du miroir
+
+### 10.1 Ce qui reste local
+
+- MK n'est jamais écrite sur disque (section 8.1) ; la clé d'appareil est non exportable. Un vol du disque sans
+  session ouverte ne donne pas MK.
+- L'index local (chemins, révisions, jetons) est chiffré avec `K_local`.
+- Réglage « verrouiller la sauvegarde à la fermeture » : rien ne s'ouvre sans la phrase de passe au démarrage suivant.
+
+### 10.2 Limiter la destruction
+
+Un poste compromis peut supprimer ou corrompre le coffre ; sans historique, cela se propagerait. Garde-fous **côté
+serveur**, qu'un logiciel malveillant sur le poste ne peut pas contourner :
+
+- **Opérations destructrices confirmées hors du poste** : remplacer ou supprimer le miroir exige une confirmation sur
+  le site (session du site, lien envoyé par courriel), pas seulement un jeton d'appareil.
+- **Quarantaine** : un commit qui supprime ou remplace plus de 10 % du coffre ou plus de 200 entrées en une heure est
+  accepté mais **mis en attente** : les objets remplacés restent `ORPHAN` sans délai d'effacement, et l'avocat doit
+  confirmer sur le site ; il peut aussi demander le rétablissement de l'état d'avant (les objets et les métadonnées
+  précédentes sont encore là).
+- Les métadonnées précédentes d'une entrée sont gardées avec l'objet orphelin pendant le délai de grâce (30 jours) :
+  c'est ce qui rend le rétablissement possible (les chiffrés seulement ; un appareil autorisé les déchiffre).
+
+### 10.3 Retour en arrière du miroir
+
+Une restauration de la base par l'exploitant, ou un serveur malveillant, peut présenter un état ancien. La chaîne
+(section 7) le fait détecter par tout appareil qui a vu un état plus récent : il **s'arrête** au lieu d'appliquer des
+suppressions issues d'un état ancien, et alerte. Le site signale aussi qu'une restauration a eu lieu. Reprendre exige
+un choix explicite de l'avocat sur un appareil : republier son état (nouvelle branche de la chaîne, nouveau commit
+chaîné sur le dernier jeton qu'il a vérifié) ou accepter l'état du serveur.
+
+## 11. Limites d'usage et vérifications
+
+| Élément | Limite |
+|---|---|
+| Messages chiffrés par `K_obj` | 1 |
+| Messages chiffrés par `K_ent` | une révision d'entrée chacun (nonce aléatoire ; borne pratique très en dessous de 2^32) |
+| Rotation d'époque | à chaque révocation, à la demande, et au plus tard tous les 2^30 commits |
+| Paramètres Argon2id | plancher m = 64 Mio, t = 3, p = 1 ; relevés à chaque nouvelle enveloppe si le poste le permet |
+| Taille d'un objet en format `0x01` | celle de `BACKUP-SPEC.md` section 9 |
+
+Vecteurs de test publiés pour chaque dérivation, enveloppe, objet, métadonnée et maillon de chaîne, et vérifiés à la
+fois par le plugin (TypeScript) et par l'API (Java). Revue de sécurité indépendante avant la mise en production.
+
+## 12. Réponses aux points de la revue
+
+| Point | Réponse | Section |
+|---|---|---|
+| Réutilisation des nonces lors de la déduplication | Identifiant d'objet aléatoire et clé propre à chaque objet (`K_obj`, un seul message) ; clé propre à chaque entrée pour les métadonnées ; rechiffrement obligatoire après un `409` | 5.1, 6 |
+| Séparation des usages des clés | Hiérarchie formalisée, une étiquette par usage, `vaultId` et époque dans chaque dérivation, encodage canonique à longueurs préfixées | 2, 3 |
+| Rejeu de métadonnées et d'états anciens | Champs visibles recopiés dans les métadonnées chiffrées et liés à l'AAD ; journal chaîné par MAC ; révisions et tête mémorisées par chaque appareil | 6, 7 |
+| Enveloppes et paramètres non authentifiés | Paramètres et sel dans l'AAD ; plancher appliqué par le client ; trousseau à en-tête authentifié (clé de secours et clés d'appareil) | 4 |
+| Appareil révoqué gardant la clé | Clés par époque ; MK jamais sur disque ; rotation à la révocation, ré-enveloppée sans la phrase de passe ; rechiffrement progressif | 8 |
+| Égalité des contenus révélée par la déduplication | Plus de déduplication côté serveur ; comparaisons sur le poste par `contentMac` chiffré | 9 |
+| Compromission du poste et retour en arrière du miroir | MK en mémoire seulement, index local chiffré ; confirmations hors du poste, quarantaine des destructions massives ; chaîne qui fait détecter et refuser un état ancien | 10 |
+
+## 13. Conséquences sur `BACKUP-SPEC.md`
+
+Reportées dans `BACKUP-SPEC.md` (version 2.2) :
+
+- Section 3 remplacée par un renvoi à ce document.
+- `objectId` aléatoire (16 octets) ; plus de déduplication serveur ; quota : un contenu en double compte deux fois ;
+  comparaison à la connexion (7.3) par `contentMac`.
+- Tables : `backup_keyring` (époque, en-tête, tag, `prev`, enveloppes de secours et de phrase de passe),
+  `backup_device_key` (clé publique et enveloppe par appareil et par époque), `backup_commit` (n, jeton, corps, 180
+  jours) ; `backup_file` garde aussi la métadonnée précédente pendant le délai de grâce.
+- API : `files:commit` avec `n` et `token_{n-1}` (`409 HEAD_MOVED`) ; routes du trousseau et des clés d'appareil ;
+  remplacement et suppression du miroir confirmés sur le site ; quarantaine des destructions massives.
+- Révocation d'un appareil sur le site : déclenche la rotation d'époque.

@@ -1,10 +1,14 @@
 # Spécification technique — Sauvegarde et multi-appareil e-actes.app
 
-Zero-knowledge · Compte e-actes.app · Stockage objet S3 · Snapshots immuables · Déduplication par coffre ·
-Multi-appareil
+Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
+historique · Multi-appareil
 
-Version : 1.1 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot) · PostgreSQL · stockage
-objet compatible S3.
+Version : 2.2 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
+
+La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
+compte) est abandonnée au profit de trois décisions qui simplifient le système (section 0). Le protocole
+cryptographique est dans `BACKUP-CRYPTO.md`.
 
 ## Introduction
 
@@ -13,1679 +17,657 @@ objet compatible S3.
 Le coffre Obsidian d'un cabinet est la source de vérité de toute son activité : dossiers, actes, pièces, courriels,
 agenda, factures. Il vit aujourd'hui sur un seul ordinateur. Deux besoins en découlent :
 
-1. **Sauvegarder** : perdre l'ordinateur ou le disque, ou supprimer un dossier par erreur, ne doit jamais faire perdre
-   le travail du cabinet ; il faut pouvoir revenir à l'état d'un fichier, d'un dossier ou du coffre entier à une date
-   donnée.
-2. **Travailler sur plusieurs appareils** : le même coffre sur le poste du bureau et sur l'ordinateur portable (audience,
-   domicile), sans copie à la main ni service de synchronisation tiers qui verrait les dossiers des clients.
+1. **Sauvegarder** : perdre l'ordinateur ou le disque ne doit jamais faire perdre le travail du cabinet ; le coffre
+   doit pouvoir être reconstitué sur un nouveau poste.
+2. **Travailler sur plusieurs appareils** : le même coffre sur le poste du bureau et sur l'ordinateur portable
+   (audience, domicile), sans copie à la main ni service de synchronisation tiers qui verrait les dossiers des clients.
 
 Le plugin a eu une **sauvegarde git** (isomorphic-git, poussée vers un dépôt choisi par l'utilisateur). Elle a été
 retirée : le coffre entier partait **en clair** vers un serveur tiers, le jeton du dépôt était enregistré en clair dans
-`data.json`, les gros fichiers (PDF, pièces) se prêtaient mal à git, et il n'y avait ni restauration granulaire ni
-multi-appareil. Ce document décrit ce qui la remplace.
+`data.json`, les gros fichiers (PDF, pièces) se prêtaient mal à git, et il n'y avait pas de multi-appareil.
 
-### Ce qui change : chaque utilisateur a un compte e-actes.app
+### Le compte e-actes.app porte le service
 
-Depuis la version 0.1.0 du plugin, chaque coffre se connecte au **compte e-actes.app** de l'avocat (connexion dans le
-navigateur, PKCE, clé DPoP propre à l'appareil ; voir le dépôt e-actes.app, `DESIGN.md` §1, et `PLAN-auth.md`). Ce
-compte sert déjà à l'OCR (`ocr.e-actes.app`) et aux outils juridiques de l'assistant (`mcp.e-actes.app`). La
-sauvegarde s'appuie dessus au lieu de créer une identité à part :
+Chaque coffre se connecte au **compte e-actes.app** de l'avocat (connexion dans le navigateur, PKCE, clé DPoP propre à
+l'appareil ; dépôt e-actes.app, `DESIGN.md` §1, et `PLAN-auth.md`). Ce compte sert déjà à l'OCR et aux outils
+juridiques de l'assistant. La sauvegarde s'appuie dessus :
 
-- **Identité, tenant, appareils** : l'utilisateur et ses appareils sont ceux du compte. Un « appareil » de ce document
-  est un appareil du compte (une connexion du plugin, visible et révocable sur le site, identifiée par `sid` dans les
-  jetons). Le tenant est d'abord l'utilisateur ; l'organisation (cabinet de plusieurs avocats) vient plus tard.
-- **Autorisation** : une nouvelle ressource OAuth de l'API, `https://backup.e-actes.app`, scope `backup:rw`, accordée
-  au client `eactes-desktop` (le plugin, jetons DPoP) et **jamais** au client `eactes-assistant` (Claudian) : un
-  assistant ne doit pas pouvoir lire ni effacer les sauvegardes. Rôles admis : ceux de l'abonnement (`CUSTOMER`, et
-  `FREEBIE` selon l'offre). Le plugin appelle le service avec `Account.fetch("backup", …)`, comme l'OCR. Les contrats de
-  la section 5 utilisent `Authorization: DPoP` + preuve.
-- **Backend** : **l'API e-actes.app**, multi-tenant, qui porte déjà les comptes, les rôles et les appareils, porte aussi
-  la sauvegarde : un module `backup` (Spring Boot, schéma `eactes` de PostgreSQL) et une connexion à un stockage objet
-  **S3 générique**. Pas de service séparé : la ressource `https://backup.e-actes.app` est l'audience des jetons, servie
-  par l'API sous `https://api.e-actes.app/backup/v1`. Elle reste le point de contrôle : le plugin ne reçoit jamais
-  d'identifiants du stockage, seulement des URL de transfert signées et de courte durée.
-- **Quotas et facturation** : par compte, d'après l'abonnement ; le volume stocké (chiffré) est connu du backend.
+- **Un compte = un coffre miroir** : le compte possède au plus **un** miroir, copie chiffrée de son coffre. Tous les
+  appareils du compte synchronisent ce même coffre.
+- **Backend** : **l'API e-actes.app**, multi-tenant, qui porte déjà les comptes, les rôles et les appareils, porte
+  aussi la sauvegarde : un module `backup` (Spring Boot, schéma `eactes`), servi sous
+  `https://api.e-actes.app/backup/v1`. Pas de service séparé.
+- **Tenant** : le compte (`eactes.app_user`, `user_id`). Avec un seul miroir par compte, le tenant n'est plus qu'une
+  **frontière d'isolation** : plusieurs comptes partagent l'API, la base et le bucket, chacun ne voit que ses données
+  (`user_id` sur chaque table, Row Level Security, préfixe S3 propre au compte, quota par compte). Pas d'organisation
+  ni de membres : un cabinet de trois avocats, c'est trois comptes et trois coffres.
+- **Appareil** : un appareil du compte (`eactes.oauth_grant`, `sid` des jetons), visible et révocable sur le site ; le
+  révoquer coupe aussi l'accès à la sauvegarde.
+- **Autorisation** : ressource OAuth `https://backup.e-actes.app`, scope `backup:rw`, accordée au client
+  `eactes-desktop` (le plugin, jetons DPoP) et **jamais** au client `eactes-assistant` (Claudian) : un assistant ne
+  doit pas pouvoir lire ni effacer la sauvegarde. Rôles admis : ceux de l'abonnement. Le plugin appelle le service
+  avec `Account.fetch("backup", …)`, comme l'OCR.
 
 ### Principe non négociable : zero-knowledge (secret professionnel)
 
-Les dossiers des clients sont couverts par le secret professionnel de l'avocat. Le service de sauvegarde ne doit
-**jamais** pouvoir les lire : chiffrement côté client, clé du coffre dérivée d'une **phrase de passe de sauvegarde**
-que seul le cabinet connaît (distincte du mot de passe du compte), clé de secours (« recovery key ») à imprimer et à
-ranger. Ni e-actes.app, ni l'hébergeur du stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms
-de fichiers, aux chemins ou aux contenus (section 0.1). Conséquence assumée : phrase de passe **et** clé de secours
-perdues = sauvegarde irrécupérable ; le plugin doit le dire clairement à la création, et e-actes.app ne peut pas
-« réinitialiser » une sauvegarde.
+Les dossiers des clients sont couverts par le secret professionnel. Le service ne doit **jamais** pouvoir les lire :
+chiffrement sur le poste, clé du coffre dérivée d'une **phrase de passe de sauvegarde** que seul le cabinet connaît
+(distincte du mot de passe du compte), **clé de secours** à imprimer et à ranger. Ni e-actes.app, ni l'hébergeur du
+stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms de fichiers, aux chemins ou aux contenus.
+Phrase de passe **et** clé de secours perdues = sauvegarde irrécupérable ; le plugin le dit à la création.
 
-### Stockage objet S3 générique
+## 0. Décisions d'architecture
 
-Le contenu chiffré est stocké dans un stockage objet **compatible S3**, sans dépendance à un fournisseur : l'API
-e-actes.app y accède par l'API S3 standard (point de terminaison, région et identifiants configurables), et
-l'hébergeur peut changer sans toucher au plugin. Hébergeur dans l'Union européenne, de préférence en France : les
-données sont chiffrées, mais leur localisation et le contrat de l'hébergeur restent un sujet de conformité (RGPD,
-attentes des barreaux). Mécanismes S3 utilisés :
-
-| Besoin | Mécanisme S3 |
+| Sujet | Décision |
 |---|---|
-| Espace de stockage | bucket privé, accès public bloqué, clés d'objet opaques `r/<id>/chunks/…` (section 2) |
-| Transfert direct client ↔ stockage | URL présignée `PUT` / `GET` (petit objet) ; upload **multipart** à parts présignées (gros objet) ; durée de vie courte |
-| Création seulement, jamais d'écrasement | `PutObject` / `CompleteMultipartUpload` avec `If-None-Match: *` (écriture conditionnelle) |
-| Version exacte d'un objet | `ETag` (et `VersionId` si le versioning est actif), mémorisés dans PostgreSQL |
-| Protection contre l'effacement | **Object Lock** (mode gouvernance, puis conformité) et versioning, indépendants de l'application |
-| Accès au stockage | identifiants S3 du seul backend (secret de l'API, jamais dans le plugin), droits limités au bucket |
-| Code | `ObjectStorage` → `S3ObjectStorage` (AWS SDK pour Java v2, point de terminaison configurable) |
-
-L'hébergeur retenu doit prendre en charge les **écritures conditionnelles** (`If-None-Match`) et **Object Lock** ;
-c'est un critère de choix, à vérifier avant de signer.
-
-### Multi-appareil : ce que cela veut dire ici
-
-Le multi-appareil n'est **pas** une synchronisation en temps réel. Il repose sur les snapshots de la sauvegarde :
-
-- chaque appareil **publie** un snapshot quand le coffre a changé (au fil de l'eau, et à la fermeture) ;
-- au démarrage et périodiquement, il **récupère** le dernier snapshot publié (la « tête » du coffre) et applique les
-  fichiers modifiés ailleurs, en téléchargeant seulement les morceaux manquants ;
-- deux appareils qui ont modifié le **même fichier** depuis la même tête : rien n'est fusionné ni écrasé ; la version
-  de l'autre appareil est gardée à côté (copie de conflit nommée, signalée), et c'est l'avocat qui tranche
-  (section 6.2 : contrôle du parent attendu, une seule tête par coffre) ;
-- un nouvel appareil rejoint le coffre en se connectant au compte, puis en saisissant la phrase de passe ou la clé de
-  secours (section 9.1).
-
-Un coffre = un dépôt de sauvegarde (« repository »). Le partage d'un même coffre entre plusieurs avocats d'un cabinet
-relève du tenant « organisation » : hors du premier périmètre.
-
-### Ce qui reste à adapter dans la spécification
-
-La suite du document est l'architecture de référence ; ces points sont à reprendre lors de l'écriture des documents
-de la section 16 (protocole cryptographique, OpenAPI, migrations) :
-
-- **Identité et appareils** (sections 1.3, 5.3, 9) : réutiliser le compte et ses appareils (grants OAuth) plutôt
-  qu'une table `device` indépendante ; la signature des snapshots (section 4.5) peut s'appuyer sur une clé d'appareil
-  WebCrypto (P-256, comme la clé DPoP, ou Ed25519 si disponible dans Obsidian), non exportable.
-- **Argon2id** n'existe pas dans WebCrypto : bibliothèque WebAssembly à intégrer (et à auditer), comme le moteur
-  d'anonymisation ; paramètres adaptés aux postes des cabinets.
-- **Stockage des secrets locaux** : clé du coffre déverrouillée en mémoire, clé d'appareil et index local selon les
-  mêmes règles que le compte (secrets d'Obsidian, IndexedDB) ; jamais dans `data.json` ni dans le coffre.
-- **Fichiers exclus** : `.obsidian/` (configuration, données des plugins), la corbeille, les fichiers temporaires ;
-  liste à figer (le coffre contient aussi `.claude/`, `.mcp.json`…).
-- **Restauration** (section 7) : toujours vers un emplacement ou un nom distinct par défaut, jamais en écrasant sans
-  confirmation ; cohérent avec les règles du coffre (ne jamais supprimer de fichier).
-
-### Périmètre et étapes
-
-1. **Fondations** : ressource `backup` dans l'API, module `backup`, connexion S3, repository par coffre, quotas.
-2. **Sauvegarde chiffrée** : phrase de passe, clé de secours, chiffrement des fichiers, upload présigné.
-3. **Snapshots** : manifestes chiffrés, commit atomique, historique.
-4. **Incrémental** : chunking, déduplication, index local.
-5. **Restauration** : fichier, dossier, coffre complet.
-6. **Multi-appareil** : rejoindre un coffre, récupérer la tête, conflits.
-7. **Protection** : rétention, ramasse-miettes, Object Lock, révocation, supervision.
-
-Hors périmètre de la première version : recherche ou aperçu côté serveur (impossible par construction), partage d'un
-coffre entre plusieurs comptes, application mobile, rotation de la clé du coffre (section 9.3).
-
-### Décisions à prendre avant de développer
-
-- **Hébergeur S3** (UE, France de préférence) : écritures conditionnelles, Object Lock, prix du stockage et du trafic
-  sortant (une restauration complète télécharge tout le coffre).
-- **Offre** : volume inclus par abonnement, `FREEBIE` admis ou non, conservation de l'historique (durées).
-- **Revue de sécurité** du protocole cryptographique par un spécialiste avant toute mise en production (section 4).
-
-Les sections 0 à 16 détaillent l'architecture ; « le backend » y désigne l'API e-actes.app (module `backup`), « le
-stockage » le bucket S3, « le tenant » le compte e-actes.app.
-
-0. Décisions d'architecture
-
-Je fixe les décisions suivantes pour rendre la spécification directement implémentable.
-
-Sujet | Décision
-Isolation | Un repository par vault
-Tenant | Un utilisateur ou une organisation
-Chiffrement | Zero-knowledge strict
-Clé repository | DEK aléatoire de 256 bits
-Dérivation utilisateur | Argon2id
-Chiffrement données | AES-256-GCM
-Identifiant chunk | HMAC-SHA-256
-Chunking | CDC, moyenne 1 MiB
-Déduplication | Limitée au repository
-Manifeste | Complet par snapshot, chiffré
-Snapshot | Immuable
-Stockage | S3 générique, bucket privé
-Upload | Direct vers S3 par URL présignées (multipart pour les gros objets)
-Base de données | PostgreSQL
-Cohérence | Commit atomique logique
-Restauration | Fichier, dossier ou vault complet
-Versioning S3 / Object Lock | Protection supplémentaire, recommandée
-
-0.1 Principe fondamental
-
-Le backend ne doit jamais connaître :
-
-- Le mot de passe de backup.
-- La clé de chiffrement du repository.
-- Les noms des fichiers.
-- Les chemins des dossiers.
-- Les contenus des fichiers.
-- Les métadonnées des snapshots en clair.
-- La structure de l'arborescence.
-
-Le backend connaît uniquement :
-
-- Les identifiants opaques.
-- Le tenant propriétaire.
-- Les volumes transférés.
-- Les tailles des objets chiffrés.
-- Les relations techniques nécessaires à la gestion des snapshots.
-- Les quotas et les états des jobs.
-
-Le backend ne peut donc pas proposer une recherche textuelle dans les notes ou une prévisualisation des fichiers. Ces fonctionnalités doivent être exécutées côté client.
-
-1. Architecture logicielle
-
-1.1 Vue globale
-
-Architecture logique
-
-Obsidian Plugin
-
-Trusted client
-
-Vault Scanner
-
-Change Detector
-
-Chunk Engine
-
-Content Index
-
-Crypto Engine
-
-Upload Manager
-
-Snapshot Manager
-
-Restore Manager
-
-Les opérations cryptographiques et la lecture du vault sont effectuées ici.
-
-HTTPS / JSON / jetons DPoP du compte e-actes.app
-
-API e-actes.app — module backup (Spring Boot)
-
-Identity & Tenant
-
-Repository API
-
-Backup Coordinator
-
-Snapshot Registry
-
-Blob Registry
-
-Quota & Billing
-
-Retention Engine
-
-Audit & Jobs
-
-API S3
-
-PostgreSQL
-
-Metadata et transactions
-
-Stockage S3
-
-Objets chiffrés
-
-1.2 Organisation des modules TypeScript
-
-Je recommande une architecture hexagonale, avec séparation entre logique métier et accès aux API Obsidian.
-
-text
-
-src/
-├── main.ts
-├── plugin/
-│   ├── BackupPlugin.ts
-│   ├── BackupSettings.ts
-│   └── BackupCommands.ts
-│
-├── application/
-│   ├── BackupUseCase.ts
-│   ├── RestoreUseCase.ts
-│   ├── SnapshotUseCase.ts
-│   └── RepositoryUseCase.ts
-│
-├── domain/
-│   ├── Repository.ts
-│   ├── Snapshot.ts
-│   ├── Manifest.ts
-│   ├── Chunk.ts
-│   └── BackupPlan.ts
-│
-├── scanner/
-│   ├── VaultScanner.ts
-│   ├── ChangeDetector.ts
-│   └── FileFilter.ts
-│
-├── chunking/
-│   ├── Chunker.ts
-│   ├── CdcChunker.ts
-│   └── ContentIndex.ts
-│
-├── crypto/
-│   ├── KeyManager.ts
-│   ├── CryptoEngine.ts
-│   ├── KeyDerivation.ts
-│   └── ManifestCrypto.ts
-│
-├── storage/
-│   ├── BackupApiClient.ts
-│   ├── S3TransferClient.ts
-│   └── TransferQueue.ts
-│
-├── snapshot/
-│   ├── SnapshotBuilder.ts
-│   └── SnapshotVerifier.ts
-│
-├── restore/
-│   ├── RestorePlanner.ts
-│   ├── RestoreExecutor.ts
-│   └── ConflictResolver.ts
-│
-├── persistence/
-│   ├── LocalIndex.ts
-│   ├── LocalJobStore.ts
-│   └── KeyStore.ts
-│
-└── ui/
-    ├── BackupDashboard.ts
-    ├── SnapshotHistory.ts
-    ├── RestoreExplorer.ts
-    └── BackupSettingsTab.ts
-
-Point important : ne pas considérer le stockage local du plugin comme une source de vérité. Il s'agit uniquement d'un cache reconstructible.
-
-1.3 Organisation du backend Java
-
-text
-
-app.eactes.api.backup
-├── identity/
-├── tenant/
-├── repository/
-├── device/
-├── backup/
-│   ├── BackupController.java
-│   ├── BackupService.java
-│   ├── BackupCoordinator.java
-│   └── BackupValidator.java
-├── snapshot/
-├── blob/
-├── storage/
-│   ├── ObjectStorage.java
-│   └── S3ObjectStorage.java
-├── retention/
-├── restore/
-├── quota/
-├── audit/
-├── security/
-└── infrastructure/
-    ├── persistence/
-    ├── jobs/
-    └── observability/
-
-Le backend ne contient volontairement aucun service DecryptService ou ManifestParser : il ne doit pas interpréter le contenu des données sauvegardées.
-
-2. Modèle de stockage S3
-
-2.1 Convention d'objets
-
-Je recommande un préfixe aléatoire par repository, sans informations personnelles.
-
-text
-
-s3://eactes-backup-production/
-    r/
-      7fa2c9.../
-        chunks/
-          01/
-            <opaque-object-id>
-          02/
-            <opaque-object-id>
-
-        manifests/
-          <opaque-object-id>
-
-        commits/
-          <opaque-object-id>
-
-Les noms d'objets ne doivent pas contenir les chemins Obsidian, les noms de tenants ou les noms de vault.
-
-Le backend conserve la correspondance entre identifiants techniques et objets S3 dans PostgreSQL.
-
-2.2 Nature des objets
-
-Objet | Contenu | Chiffré
-Chunk | Fragment de fichier | Oui
-Manifest | Arborescence complète | Oui
-Commit record | Identifiant du snapshot et références | Oui côté client
-Métadonnées S3 | Identifiants techniques opaques | Pas nécessairement
-
-Le commit record est un élément particulier : le backend a besoin de connaître le statut et les références techniques pour garantir la cohérence. On conserve donc un enregistrement technique minimal dans PostgreSQL, et une preuve cryptographique chiffrée côté client.
-
-2.3 Immutabilité
-
-Chaque objet est créé avec l'écriture conditionnelle S3 `If-None-Match: *` (sur `PutObject` et sur `CompleteMultipartUpload`).
-
-Cela signifie : créer l'objet uniquement s'il n'existe pas déjà à cet emplacement.
-
-Le backend mémorise l'`ETag` (et le `VersionId` si le versioning est actif) retourné à la création et l'utilise pour les lectures conditionnelles (`If-Match`) et les suppressions ciblées (`VersionId`).
-
-Il faut également :
-
-- Interdire l'écrasement d'un objet existant.
-- Ne jamais modifier un manifeste publié.
-- Ne jamais modifier un snapshot COMMITTED.
-- Ne jamais supprimer un chunk référencé par un snapshot conservé.
-- Utiliser des préconditions (`If-None-Match`, `If-Match`, `VersionId`) pour toutes les opérations sensibles.
-
-L'immutabilité logique de l'application est distincte de l'immutabilité physique du stockage : pour une protection contre un administrateur ou des identifiants compromis, il faudra aussi activer S3 Object Lock (rétention en mode gouvernance, puis conformité) et le versioning, avec des droits d'accès séparés.
-
-3. Modèle SQL PostgreSQL
-
-Je recommande PostgreSQL comme registre de métadonnées et S3 comme stockage de contenu.
-
-La base ne contient jamais de chemins de fichiers, de noms de notes ou de contenus en clair.
-
-3.1 Diagramme relationnel
-
-mermaid
-
-erDiagram
-    TENANTS ||--o{ REPOSITORIES : owns
-    TENANTS ||--o{ DEVICES : registers
-    REPOSITORIES ||--o{ DEVICES : authorizes
-    REPOSITORIES ||--o{ SNAPSHOTS : contains
-    REPOSITORIES ||--o{ BLOBS : stores
-    SNAPSHOTS ||--o{ SNAPSHOT_BLOBS : references
-    BLOBS ||--o{ SNAPSHOT_BLOBS : used_by
-    REPOSITORIES ||--o{ BACKUP_JOBS : processes
-    REPOSITORIES ||--o{ UPLOAD_SESSIONS : manages
-    TENANTS ||--o{ USAGE_LEDGER : accounts
-    REPOSITORIES ||--o{ RESTORE_JOBS : restores
-
-3.2 DDL principal
-
-Le schéma ci-dessous constitue une base de migration initiale. Il faudra ajouter les index de reporting et les politiques de partitionnement selon les volumes réels.
-
-sql
-
-
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
-CREATE TABLE tenants (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    external_subject VARCHAR(255) NOT NULL UNIQUE,
-    plan_code VARCHAR(32) NOT NULL DEFAULT 'FREE',
-    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+| Périmètre | **Un compte = un coffre miroir** (au plus un miroir par compte) |
+| Unité de stockage | **Le fichier entier**, chiffré d'un bloc : un fichier = un objet (pas de découpage en chunks) |
+| Historique | **Aucun** : le serveur garde l'état courant du coffre ; un contenu remplacé ou supprimé est effacé |
+| Tenant | Le compte e-actes.app, frontière d'isolation (`user_id`) |
+| Identité du coffre | **`vaultId`** aléatoire, tiré à la création du miroir, renouvelé s'il est remplacé (section 7.1) |
+| Entrées | **Fichiers et dossiers** (`kind`), chacun avec un **`fileId`** aléatoire, stable à travers les renommages et déplacements ; le chemin n'est qu'une métadonnée chiffrée |
+| Synchronisation | Journal de modifications du miroir (numéro de séquence), curseur par appareil ; commits chaînés et authentifiés par la clé du coffre (anti-rejeu, anti-retour en arrière) |
+| Concurrence | Verrou optimiste par entrée (`revision`) ; fusion champ par champ (chemin, contenu) ; deux contenus concurrents → copie de conflit, jamais d'écrasement |
+| Chiffrement | Zero-knowledge, protocole de `BACKUP-CRYPTO.md` : clé maîtresse par époque, clé propre à chaque objet et à chaque entrée, AES-256-GCM, HKDF, ECDH P-256, Argon2id |
+| Appareils | Clé d'appareil non exportable ; clé maîtresse jamais écrite sur disque ; révocation → rotation d'époque et rechiffrement progressif |
+| Déduplication | **Aucune côté serveur** : identifiant d'objet aléatoire, l'égalité des contenus n'est pas révélée ; comparaisons sur le poste seulement |
+| Stockage | S3 générique, bucket privé dans l'Union européenne, URL présignées ; un seul envoi en cours par objet |
+| Base | PostgreSQL, schéma `eactes`, `user_id` sur chaque table, Row Level Security |
+| Quota | Par compte : octets chiffrés des objets vivants + réservations en cours |
+
+### Conséquence de « sans historique »
+
+Le service est une **sauvegarde du dernier état** synchronisée entre appareils, pas un historique : une suppression,
+un remplacement ou une corruption faits sur un appareil se propagent aux autres appareils et à la copie du serveur.
+Garde-fous retenus malgré tout (section 7.6) : délai de grâce avant l'effacement physique d'un contenu,
+quarantaine côté serveur des destructions massives, confirmation sur le site des opérations destructrices, et refus
+d'appliquer un état ancien du miroir.
+
+### Ce que le backend connaît, et ne connaît pas
+
+| Ne connaît jamais | Connaît |
+|---|---|
+| Phrase de passe, clé de secours, clé du coffre | Identifiants opaques : `vaultId`, `fileId`, `objectId` ; époques ; clés **publiques** (secours, appareils) |
+| Noms de fichiers, chemins, noms de dossiers | Taille chiffrée de chaque fichier, nombre de fichiers et de dossiers |
+| Contenus | Dates et auteurs (appareils) des modifications |
+| Arborescence ; égalité de contenus | Un renommage (métadonnée changée sans contenu) |
+
+La colonne de droite est une fuite de métadonnées **acceptée** : on voit l'activité fichier par fichier, mais sans nom
+ni contenu.
+
+## 1. Architecture
+
+```
+Plugin Obsidian (poste de confiance)          API e-actes.app (module backup)        Stockage S3
+  scanner + index local (IndexedDB)    ──►      miroir du compte, fichiers,       ──►  objets chiffrés
+  chiffrement (WebCrypto + Argon2id)   DPoP     journal, objets, quota                 u/<prefix>/o/<objectId>
+  push / pull / conflits               ◄──      PostgreSQL (schéma eactes)
+           │                                              │
+           └────────── PUT / GET par URL présignée ───────┘
+```
+
+- Le plugin lit le coffre, chiffre, déchiffre et décide ; le backend tient le registre, applique les règles
+  (propriété, quota, concurrence) et signe les transferts ; S3 ne voit que des octets chiffrés.
+- Le plugin ne reçoit jamais d'identifiants S3. Il transfère les objets directement vers et depuis S3 par des URL
+  présignées de courte durée, émises par l'API.
+
+Organisation côté plugin (`src/backup/`) : `crypto.ts` (protocole de `BACKUP-CRYPTO.md` : dérivations, enveloppes,
+objets, métadonnées, chaîne ; pur, testé avec les vecteurs publiés), `keyring.ts` (trousseau, clés d'appareil,
+rotation), `identity.ts`
+(identité du coffre, décision à la connexion), `index.ts` (index local), `scanner.ts` (écarts coffre ↔ index),
+`push.ts`, `pull.ts`, `conflicts.ts`, `client.ts` (API, par `Account.fetch("backup", …)`), `ui/` (réglages, état,
+création, déverrouillage, choix à la connexion). Côté API : package `app.eactes.api.backup` (`VaultController`,
+`KeyringController`, `FileController`, `ObjectController`, `UsageService`, `S3ObjectStorage`, `GarbageCollector`,
+`QuarantineService`). L'API vérifie les formats et les liaisons qu'elle peut voir (époque, numéro de commit, jeton
+précédent), jamais le contenu chiffré.
+
+## 2. Stockage S3
+
+| Besoin | Mécanisme |
+|---|---|
+| Espace | Un bucket privé, accès public bloqué, région dans l'UE (France de préférence) |
+| Clé d'objet | `u/<storage_prefix>/o/<objectId hex>`, `storage_prefix` aléatoire propre au compte ; calculée **par le serveur** seulement (jamais depuis une donnée du client), sans nom ni chemin |
+| Envoi | URL présignée `PUT` (≤ 16 Mio) ; au-delà, upload multipart à parts présignées ; validité quelques minutes |
+| Création seulement | Garantie par l'API : `objects:prepare` ne délivre une URL que pour un objet **absent**, un seul envoi en cours par objet (un objet `PENDING` pour un autre appareil n'en reçoit pas) ; en plus, `If-None-Match: *` sur `PutObject` / `CompleteMultipartUpload` si l'hébergeur le prend en charge |
+| Vérification | L'URL présignée impose la somme de contrôle annoncée (`x-amz-checksum-sha256`) : le stockage refuse un contenu différent ; après l'envoi, `HeadObject` par l'API : taille (et somme de contrôle) comparées à l'annonce. Hébergeur sans sommes de contrôle : taille seulement ; un contenu altéré serait de toute façon refusé au déchiffrement (tag AES-GCM) |
+| Lecture | URL présignée `GET`, de courte durée, émise pour un objet du compte de l'appelant |
+| Effacement | Par la seule tâche d'effacement de l'API (identifiants séparés), après le délai de grâce (section 7.6) ; suppression du compte ou du miroir, ou miroir remplacé : tout le préfixe, programmé puis effacé par cette tâche |
+| Hygiène | Règle de cycle de vie : abandon des uploads multipart inachevés après 1 jour |
+| Accès | Identifiants S3 du seul backend, limités à ce bucket, dans les secrets de l'hébergement : ceux de l'API qui répond aux appareils **sans droit d'effacement** (lecture, écriture, signature d'URL) ; ceux de la tâche d'effacement (section 10) séparés |
+| Copie de secours | Réplication ou sauvegarde du bucket chez l'hébergeur (autre région ou autre compte), décidée en exploitation : seul recours si le serveur est compromis |
+
+Pas de versioning ni d'Object Lock : sans historique, ils conserveraient des contenus que le service a décidé
+d'effacer. Les écritures conditionnelles ne sont pas exigées de l'hébergeur : un écrasement d'objet ne donnerait rien
+de plus à un appareil du compte, qui peut déjà remplacer n'importe quel fichier par un `commit` ; la règle d'envoi de
+l'API suffit à éviter deux envois concurrents du même contenu.
+
+## 3. Cryptographie
+
+Le protocole complet est dans **`BACKUP-CRYPTO.md`** (clés, formats, liaisons, vérifications, réponses à la revue de
+sécurité). En résumé :
+
+- **Clés** : une clé maîtresse par **époque** (`MK_e`), d'où sont dérivées par HKDF, avec une étiquette par usage, la
+  clé des contenus, celle des métadonnées, celle de la chaîne des commits, celle des certificats d'appareil, celle du
+  trousseau et celle de l'index local. Chaque objet a sa propre clé (`K_obj`, un seul message), chaque entrée la sienne
+  (`K_ent`) : pas de réutilisation de nonce.
+- **Enveloppes de `MK_e`**, authentifiées (paramètres et sel dans l'AAD, plancher Argon2id appliqué par le client) :
+  phrase de passe (Argon2id), **clé de secours** (paire P-256 dont la clé privée est imprimée, la publique au
+  serveur), et une par **appareil** (clé P-256 non exportable). Un **trousseau** à en-tête authentifié par `MK_e`
+  liste la clé de secours et les clés d'appareil certifiées : le serveur ne peut en substituer aucune.
+- **Objets** : identifiant **aléatoire** (16 octets), pas de déduplication côté serveur ; `sha256` du chiffré dans les
+  métadonnées chiffrées, vérifié au téléchargement.
+- **Métadonnées** : chemin (normalisé), taille, date, `contentMac`, **et une copie de tous les champs visibles du
+  serveur** (type, révision, commit, objet, suppression), liés à l'AAD : le serveur ne peut ni recombiner, ni
+  rejouer, ni basculer une suppression.
+- **Journal chaîné** : chaque commit porte `token_n = HMAC(K_chain, commit n ‖ token_{n-1} ‖ empreintes des entrées)` ;
+  chaque appareil vérifie la chaîne et mémorise la tête : un retour en arrière du miroir est détecté et refusé.
+- **Révocation** : rotation d'époque faite par un appareil restant (sans la phrase de passe ni la feuille de secours),
+  rechiffrement progressif des anciens objets en 30 jours.
+- **Poste** : clé maîtresse jamais sur disque, index local chiffré ; option « verrouiller à la fermeture ».
+
+Le chemin est **normalisé avant chiffrement** : séparateur `/`, relatif à la racine du coffre, Unicode **NFC** (macOS
+écrit les accents en NFD), sans `/` final. Le serveur ne lisant pas les chemins, toutes les règles de chemin
+(collisions, casse, caractères interdits) sont appliquées par le plugin (section 7.5).
+
+### 3.1 Modèle de menace
+
+| Menace | Protection |
+|---|---|
+| Lecture du bucket ou de la base | Chiffrement sur le poste ; aucun nom ni contenu en clair ; pas d'égalité de contenus visible |
+| Accès aux données d'un autre compte | `user_id` sur chaque table, Row Level Security, clés d'objet calculées par le serveur |
+| Fuite d'une URL présignée | Durée de vie de quelques minutes ; un seul objet |
+| Altération, recombinaison ou rejeu d'objets et de métadonnées | AES-GCM, champs visibles recopiés et liés dans les métadonnées, `sha256` du chiffré vérifié |
+| Retour en arrière ou troncature du miroir | Chaîne des commits authentifiée ; tête mémorisée par chaque appareil, qui s'arrête au lieu d'appliquer |
+| Substitution d'une clé (secours, appareil) ou affaiblissement des paramètres | Trousseau authentifié par `MK_e` ; paramètres dans l'AAD ; plancher appliqué par le client |
+| Mauvais coffre fusionné dans le miroir | Identité du coffre (`vaultId`) et choix explicite à la connexion (section 7.2) |
+| Appareil perdu ou révoqué | Révocation du grant (plus d'accès) et rotation d'époque (plus rien de nouveau lisible) |
+| Poste compromis | Confirmations destructrices sur le site, quarantaine des destructions massives (section 7.6) |
+| Assistant (Claudian) | Ressource `backup` jamais accordée au client `eactes-assistant` |
+| Envoi concurrent ou URL réutilisée | Une URL seulement pour un objet absent, un envoi en cours par objet, validité de quelques minutes, somme de contrôle imposée à l'envoi, taille vérifiée à la confirmation |
+| API ou identifiants S3 compromis | Identifiants de l'API sans droit d'effacement ; effacement par une tâche aux identifiants séparés ; copie de secours du bucket |
+| Serveur malveillant | Ne peut pas lire ni modifier sans être détecté ; peut cacher ou effacer (disponibilité non garantie par le chiffrement) |
+
+## 4. Modèle de données (PostgreSQL, schéma `eactes`)
+
+Toutes les tables sont clées par `user_id` ; Row Level Security filtre sur `current_setting('eactes.user_id')`, posé
+par l'API au début de chaque transaction depuis le jeton (jamais depuis une donnée du client). Les tâches qui
+traversent les comptes (effacement, réconciliation) utilisent un rôle de base séparé.
+
+```sql
+-- Le miroir du compte : au plus un par compte.
+CREATE TABLE backup_vault (
+    user_id         uuid        PRIMARY KEY REFERENCES app_user (id) ON DELETE CASCADE,
+    vault_id        uuid        NOT NULL,                -- identité du coffre, renouvelée si le miroir est remplacé
+    storage_prefix  text        NOT NULL UNIQUE,         -- aléatoire, sans lien avec le compte
+    label_ciphertext bytea,                               -- nom du coffre, chiffré (affichage)
+    epoch           bigint      NOT NULL DEFAULT 0,      -- époque courante des clés (BACKUP-CRYPTO.md §3)
+    recovery_pub    bytea       NOT NULL,                -- clé publique de secours (P-256), liée au trousseau
+    seq             bigint      NOT NULL DEFAULT 0,      -- dernier numéro du journal des entrées
+    head_n          bigint      NOT NULL DEFAULT 0,      -- numéro du dernier commit
+    head_token      bytea,                               -- jeton de la chaîne au dernier commit
+    rotation_required boolean   NOT NULL DEFAULT false,  -- appareil révoqué : rotation d'époque à faire
+    reencrypt_before timestamptz,                         -- fin du rechiffrement progressif de l'époque précédente
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    replaced_at     timestamptz,                         -- dernier remplacement du miroir
+    display_label   text                                 -- libellé d'affichage EN CLAIR, facultatif (section 6.1)
 );
 
-CREATE TABLE repositories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    storage_prefix VARCHAR(128) NOT NULL UNIQUE,
-    name_ciphertext BYTEA,
-    crypto_version SMALLINT NOT NULL DEFAULT 1,
-    wrapped_dek BYTEA NOT NULL,
-    wrapped_dek_recovery BYTEA NOT NULL,
-    kdf_salt BYTEA NOT NULL,
-    kdf_params JSONB NOT NULL,
-    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
-    quota_bytes BIGINT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at TIMESTAMPTZ,
-    UNIQUE (id, tenant_id)
+-- Contenus chiffrés : un objet S3 par version de contenu envoyée (pas de partage entre fichiers).
+CREATE TABLE backup_object (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    object_id       bytea       NOT NULL,                -- 16 octets aléatoires, tirés par le client
+    epoch           bigint      NOT NULL,                -- époque de la clé qui l'a chiffré
+    encrypted_size  bigint      NOT NULL,
+    sha256          bytea       NOT NULL,                -- SHA-256 du chiffré (vérification à l'envoi)
+    status          text        NOT NULL,                -- PENDING, AVAILABLE, ORPHAN, QUARANTINED, DELETED
+    orphan_since    timestamptz,                          -- plus référencé : effacé après le délai de grâce
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, object_id)
 );
 
-CREATE TABLE devices (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    device_public_key BYTEA NOT NULL,
-    device_name_ciphertext BYTEA,
-    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
-    last_seen_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+-- État courant de chaque entrée du coffre, fichier ou dossier (pas d'historique).
+CREATE TABLE backup_file (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    file_id         uuid        NOT NULL,                -- tiré par le client, stable à travers les renommages
+    kind            text        NOT NULL,                -- file, folder
+    revision        bigint      NOT NULL,                -- +1 à chaque changement
+    seq             bigint      NOT NULL,                -- position dans le journal du miroir
+    meta_ciphertext bytea       NOT NULL,                -- chemin (et pour un fichier : taille, date), chiffrés
+    object_id       bytea,                               -- contenu d'un fichier ; NULL pour un dossier ou une entrée supprimée
+    deleted         boolean     NOT NULL DEFAULT false,  -- marque de suppression, gardée pour la synchronisation
+    commit_n        bigint      NOT NULL,                -- commit qui a écrit cette révision (lié dans la métadonnée)
+    prev_meta_ciphertext bytea,                          -- état précédent, gardé pendant le délai de grâce,
+    prev_object_id  bytea,                               --   pour rétablir après une quarantaine (section 7.6)
+    prev_until      timestamptz,
+    updated_by      uuid        NOT NULL,                -- grant OAuth (appareil)
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, file_id),
+    UNIQUE (user_id, seq),
+    FOREIGN KEY (user_id, object_id) REFERENCES backup_object (user_id, object_id),
+    CHECK (kind IN ('file', 'folder')),
+    CHECK (CASE WHEN kind = 'folder' OR deleted THEN object_id IS NULL ELSE object_id IS NOT NULL END)
 );
 
-CREATE TABLE snapshots (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    parent_id UUID,
-    device_id UUID NOT NULL REFERENCES devices(id),
-    sequence_number BIGINT NOT NULL,
-    manifest_object_id UUID NOT NULL,
-    manifest_etag VARCHAR(128),
-    manifest_ciphertext_hash BYTEA NOT NULL,
-    manifest_size BIGINT NOT NULL,
-    file_count BIGINT,
-    logical_size BIGINT,
-    status VARCHAR(24) NOT NULL DEFAULT 'PREPARING',
-    client_signature BYTEA,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    committed_at TIMESTAMPTZ,
-    UNIQUE(repository_id, sequence_number),
-    UNIQUE(repository_id, id),
-    FOREIGN KEY(repository_id, parent_id)
-        REFERENCES snapshots(repository_id, id)
+-- Consommation du compte, tenue à jour dans les mêmes transactions que les objets.
+CREATE TABLE backup_usage (
+    user_id         uuid        PRIMARY KEY REFERENCES app_user (id) ON DELETE CASCADE,
+    stored_bytes    bigint      NOT NULL DEFAULT 0,      -- objets AVAILABLE et ORPHAN (encore dans S3)
+    reserved_bytes  bigint      NOT NULL DEFAULT 0,      -- envois annoncés, pas encore confirmés
+    quota_bytes     bigint      NOT NULL,                -- d'après l'abonnement
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    CHECK (stored_bytes >= 0 AND reserved_bytes >= 0)
 );
 
-CREATE TABLE blobs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    content_id BYTEA NOT NULL,
-    object_key VARCHAR(512) NOT NULL,
-    object_etag VARCHAR(128),
-    encrypted_size BIGINT NOT NULL,
-    ciphertext_hash BYTEA,
-    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(repository_id, content_id),
-    UNIQUE(repository_id, object_key)
+-- Trousseau de chaque époque (BACKUP-CRYPTO.md §4).
+CREATE TABLE backup_keyring (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    epoch           bigint      NOT NULL,
+    header          bytea       NOT NULL,                -- en-tête canonique (secours, appareils certifiés)
+    tag             bytea       NOT NULL,                -- HMAC(K_cert_e, header)
+    env_pass        bytea,                               -- enveloppe phrase de passe (absente tant qu'elle n'est pas refaite)
+    kdf_params      bytea,                               -- paramètres Argon2id et sel (liés à env_pass)
+    env_rec         bytea       NOT NULL,                -- enveloppe vers la clé de secours
+    prev_key        bytea,                               -- MK_{e-1} chiffrée sous l'époque e
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, epoch)
 );
 
-CREATE TABLE snapshot_blobs (
-    snapshot_id UUID NOT NULL,
-    repository_id UUID NOT NULL,
-    blob_id UUID NOT NULL,
-    PRIMARY KEY(snapshot_id, blob_id),
-    FOREIGN KEY(repository_id, snapshot_id)
-        REFERENCES snapshots(repository_id, id),
-    FOREIGN KEY(repository_id, blob_id)
-        REFERENCES blobs(repository_id, id)
+-- Clé publique et enveloppe de chaque appareil, par époque.
+CREATE TABLE backup_device_key (
+    user_id         uuid        NOT NULL,
+    epoch           bigint      NOT NULL,
+    grant_id        uuid        NOT NULL,                -- eactes.oauth_grant (appareil)
+    device_pub      bytea       NOT NULL,                -- clé publique P-256 (certifiée dans l'en-tête du trousseau)
+    env_dev         bytea       NOT NULL,                -- MK_e chiffrée vers cette clé
+    PRIMARY KEY (user_id, epoch, grant_id),
+    FOREIGN KEY (user_id, epoch) REFERENCES backup_keyring (user_id, epoch) ON DELETE CASCADE
 );
 
-CREATE TABLE backup_jobs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    device_id UUID NOT NULL REFERENCES devices(id),
-    base_snapshot_id UUID,
-    status VARCHAR(24) NOT NULL DEFAULT 'PREPARING',
-    expected_objects INTEGER NOT NULL DEFAULT 0,
-    uploaded_objects INTEGER NOT NULL DEFAULT 0,
-    bytes_uploaded BIGINT NOT NULL DEFAULT 0,
-    idempotency_key VARCHAR(128) NOT NULL,
-    lease_expires_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(repository_id, idempotency_key),
-    FOREIGN KEY(repository_id, base_snapshot_id)
-        REFERENCES snapshots(repository_id, id)
+-- Chaîne des commits (empreintes seulement, aucun contenu), gardée 180 jours.
+CREATE TABLE backup_commit (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    n               bigint      NOT NULL,
+    epoch           bigint      NOT NULL,
+    prev_token      bytea,
+    token           bytea       NOT NULL,                -- HMAC(K_chain_e, corps), calculé par le client
+    body            bytea       NOT NULL,                -- corps canonique : entrées et empreintes de métadonnées
+    grant_id        uuid        NOT NULL,
+    quarantined     boolean     NOT NULL DEFAULT false,  -- destruction massive en attente de confirmation
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, n)
+);
+```
+
+- Les appareils ne sont pas une table du module : `updated_by` référence le grant OAuth du compte.
+- Le journal **est** la colonne `seq` de `backup_file` : une entrée n'apparaît qu'à sa dernière modification, ce qui
+  suffit à un appareil qui rattrape son retard (il veut l'état courant, pas les étapes). `backup_commit` garde en plus
+  la chaîne authentifiée des commits, que chaque appareil vérifie.
+- Les **dossiers** sont des entrées : un dossier vide existe sur tous les appareils (e-actes en crée beaucoup :
+  `Pièces/`, `Actes/`, `Correspondance/`), et un dossier supprimé l'est partout.
+- Les marques de suppression (`deleted`) sont gardées 180 jours (section 7.5), puis purgées.
+- Supprimer le compte ou remplacer le miroir efface aussi les objets S3 du préfixe (tâche de l'API), pas seulement
+  les lignes.
+
+## 5. API (`https://api.e-actes.app/backup/v1`)
+
+En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https://backup.e-actes.app`, scope
+`backup:rw`), `Idempotency-Key` sur les mutations. Le compte est celui du jeton : aucun identifiant de compte ni de
+miroir dans les chemins. Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
+miroir est refusé (`409 VAULT_MISMATCH`), une époque dépassée aussi (`409 EPOCH_CHANGED` : l'appareil recharge le
+trousseau). Erreurs : problem details avec `code` stable, comme le reste de l'API (`NO_VAULT`, `VAULT_MISMATCH`,
+`EPOCH_CHANGED`, `HEAD_MOVED`, `QUOTA_EXCEEDED`, `REVISION_CONFLICT`, `OBJECT_NOT_AVAILABLE`, `FILE_TOO_LARGE`,
+`CONFIRMATION_REQUIRED`).
+
+| Méthode et chemin | Rôle |
+|---|---|
+| `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage ; `404 NO_VAULT` s'il n'existe pas |
+| `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
+| `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
+| `PUT /keyring/{e}` | Nouvelle époque (rotation) : en-tête, tag, enveloppes de secours et d'appareils, clé précédente ; seulement `e = époque courante + 1` |
+| `PUT /keyring/{e}/devices/{grantId}` | Ajouter ou renouveler la clé d'un appareil (en-tête et tag mis à jour par un détenteur de `MK_e`) ; `PUT /keyring/{e}/passphrase` : refaire l'enveloppe de la phrase de passe |
+| `POST /vault:replace` | Remplacer le miroir : nouveau `vaultId`, nouveau préfixe S3, nouveau trousseau ; les fichiers et objets de l'ancien sont retirés et leur effacement est programmé. Exige une **confirmation sur le site** (`202` en attente, puis effectif après confirmation ; sinon `CONFIRMATION_REQUIRED`) |
+| `DELETE /vault` | Supprimer le miroir ; même **confirmation sur le site** ; effacement du préfixe S3 programmé |
+| `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `kind`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
+| `POST /objects:prepare` | Annonce `[{objectId, encryptedSize, sha256}]` (identifiants aléatoires neufs) ; réserve le quota ; renvoie les URL présignées `PUT` (ou multipart) ; un objet déjà annoncé par ce même envoi (reprise) n'est pas redemandé ; un identifiant déjà utilisé par ailleurs est refusé |
+| `POST /objects/{objectId}:complete` | L'API vérifie l'objet (`HeadObject`) ; `PENDING → AVAILABLE` ; réservation → stockage |
+| `POST /objects:download` | Liste d'`objectId` → URL présignées `GET` |
+| `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, kind, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
+| `GET /usage` | Usage et quota du compte |
+| `POST /events` | Le plugin signale un événement sensible fait sur le poste (suppression massive confirmée, retour en arrière du miroir détecté) |
+| `PUT /vault/label` | Libellé d'affichage en clair, facultatif (section 6.1) |
+
+Un `commit` ne référence que des objets `AVAILABLE` du compte ; il est la seule écriture de l'état des fichiers. Un
+objet que plus aucun fichier ne référence passe `ORPHAN` (ou `QUARANTINED` si le commit est en quarantaine). La
+révocation d'un appareil sur le site met `rotation_required` : le prochain appareil autorisé fait la rotation
+(`PUT /keyring/{e+1}`).
+
+Routes de la session du site (cookie), pour la page « Mon compte » (section 6.1) : `GET /api/account/backup`,
+`POST /api/account/backup/confirmations/{id}` (confirmer un remplacement, une suppression ou une quarantaine),
+`POST /api/account/backup/quarantine/{n}:restore` (rétablir l'état d'avant une destruction massive).
+
+## 6. Quota et consommation
+
+- **Ce qui compte** : la taille **chiffrée** des objets encore dans S3 (`AVAILABLE`, `ORPHAN`, `QUARANTINED`) ; les
+  métadonnées (quelques centaines d'octets par fichier) sont négligées. Sans déduplication, un contenu en double
+  compte autant de fois qu'il y a de copies ; un renommage ne change rien. Pendant le rechiffrement après une
+  rotation, l'ancien et le nouvel objet coexistent brièvement : ce surplus n'est pas décompté du quota.
+- **Réservation** : `objects:prepare` ajoute à `reserved_bytes`, sous verrou de la ligne `backup_usage`, et refuse
+  (`QUOTA_EXCEEDED`) si `stored + reserved + annoncé > quota` ; `complete` transfère la taille **vérifiée** de
+  `reserved` à `stored` ; une réservation non confirmée expire (1 h) et est rendue.
+- **Libération** : effacement d'un objet orphelin après le délai de grâce → `stored_bytes` diminue dans la même
+  transaction.
+- **Contrôle** : réconciliation quotidienne de `backup_usage` avec la base (somme des objets) et avec l'inventaire du
+  bucket (objets inconnus, tailles divergentes) ; écarts journalisés.
+- **Dépassement** : le plugin cesse d'envoyer, garde ses modifications en attente et le dit ; rien n'est perdu sur
+  le poste.
+- **Quota** : par compte, d'après l'abonnement ; affiché dans les réglages du plugin et sur le site.
+
+### 6.1 Espace du compte sur le site
+
+La page « Mon compte » de www.e-actes.app présente la sauvegarde, avec la session du site (cookie, comme le reste de
+la page), par `GET /api/account/backup`, et l'action sur les appareils par les routes existantes
+(`/api/account/devices`). Le site ne détient pas la clé du coffre : il n'affiche que ce que le serveur connaît
+(section 0), jamais un nom de fichier, un chemin ni un contenu.
+
+**Le coffre sauvegardé** (un par compte)
+
+- **Nom** : le nom du coffre est chiffré, le site ne peut pas le lire. Il affiche un **libellé d'affichage en clair**,
+  facultatif, choisi par l'avocat dans le plugin (ex. « Cabinet »), avec l'avertissement qu'il est visible
+  d'e-actes.app ; à défaut, « Coffre sauvegardé ».
+- **Taille** : espace utilisé (`stored_bytes`) sur le quota de l'abonnement, en valeur et en pourcentage ; espace
+  **en attente de libération** (contenus remplacés ou supprimés, gardés 30 jours) avec la date de libération.
+- Nombre de fichiers et de dossiers, date de création du miroir, **dernière synchronisation** (dernier `commit`) et
+  l'appareil qui l'a faite.
+
+**Les appareils** (liste existante des appareils du compte, complétée)
+
+- Pour chaque appareil qui synchronise : empreinte courte du jeton de tête qu'il a vérifié (comparable à celle
+  affichée dans le plugin), dernière synchronisation (envoi, réception), et alerte « **en retard** »
+  au-delà de 30 jours sans réception, « **à resynchroniser** » au-delà de 180 jours (section 7.5) ; Claudian
+  apparaît sans activité de sauvegarde (il n'y a pas accès).
+- Action existante : **révoquer** l'appareil (coupe aussi la sauvegarde), qui déclenche une rotation d'époque ;
+  l'état de la rotation et du rechiffrement (date de fin) est affiché.
+
+**L'évolution et l'activité**
+
+- Courbe de l'espace utilisé (un point par jour) et volumes envoyés et téléchargés du mois.
+- **Journal des événements sensibles** : création, remplacement ou suppression du miroir, suppression massive
+  confirmée (nombre de fichiers, appareil), appareil révoqué, quota atteint ; sans nom de fichier.
+
+**Les alertes** (aussi par courriel)
+
+- Quota à 80 % et à 100 % (les envois s'arrêtent).
+- Appareil en retard ; suppression massive confirmée sur un appareil ; miroir remplacé ; **destruction massive en
+  quarantaine** (à confirmer ou à rétablir) ; **retour en arrière du miroir** détecté par un appareil.
+
+**Les actions**
+
+- Changer d'offre (volume).
+- **Confirmer** (ou refuser) un remplacement ou une suppression du miroir demandé depuis un appareil ; confirmer ou
+  **rétablir** une destruction massive en quarantaine. Ces confirmations, hors du poste, sont ce qui protège d'un poste
+  compromis.
+- Déverrouiller ou consulter les fichiers : **dans le plugin seulement**, qui détient la clé ; le site le dit. Pas de téléchargement des fichiers depuis le site (ils ne seraient pas lisibles).
+- Rappel : la clé de secours ne peut pas être retrouvée par e-actes.app ; le site rappelle de la garder imprimée.
+
+Données ajoutées pour cette page :
+
+```sql
+-- Activité de sauvegarde de chaque appareil (grant OAuth).
+CREATE TABLE backup_device (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    grant_id        uuid        NOT NULL,                -- eactes.oauth_grant (appareil)
+    last_push_at    timestamptz,
+    last_pull_at    timestamptz,
+    last_pull_seq   bigint,                              -- curseur, pour mesurer le retard
+    PRIMARY KEY (user_id, grant_id)
 );
 
-CREATE TABLE upload_sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    job_id UUID NOT NULL REFERENCES backup_jobs(id),
-    blob_id UUID NOT NULL REFERENCES blobs(id),
-    status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
-    expected_size BIGINT NOT NULL,
-    actual_etag VARCHAR(128),
-    expires_at TIMESTAMPTZ NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+-- Un point par jour et par compte : courbe de l'espace utilisé, volumes transférés.
+CREATE TABLE backup_usage_daily (
+    user_id         uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+    day             date        NOT NULL,
+    stored_bytes    bigint      NOT NULL,
+    uploaded_bytes  bigint      NOT NULL DEFAULT 0,
+    downloaded_bytes bigint     NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
 );
 
-CREATE TABLE restore_jobs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    repository_id UUID NOT NULL REFERENCES repositories(id),
-    snapshot_id UUID NOT NULL,
-    device_id UUID NOT NULL REFERENCES devices(id),
-    status VARCHAR(24) NOT NULL DEFAULT 'PREPARING',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    completed_at TIMESTAMPTZ,
-    FOREIGN KEY(repository_id, snapshot_id)
-        REFERENCES snapshots(repository_id, id)
+-- Événements sensibles, affichés au compte (jamais de nom de fichier).
+CREATE TABLE backup_event (
+    id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id         uuid        NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+    kind            text        NOT NULL,                -- VAULT_CREATED, VAULT_REPLACED, VAULT_DELETED,
+                                                         -- MASS_DELETE, QUARANTINE, DEVICE_REVOKED, ROTATION,
+                                                         -- ROLLBACK_DETECTED, QUOTA_REACHED
+    grant_id        uuid,                                -- appareil à l'origine, s'il y en a un
+    detail          jsonb,                               -- nombres seulement (fichiers, octets)
+    created_at      timestamptz NOT NULL DEFAULT now()
 );
-
-CREATE TABLE usage_ledger (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    repository_id UUID REFERENCES repositories(id),
-    event_type VARCHAR(32) NOT NULL,
-    stored_bytes_delta BIGINT NOT NULL DEFAULT 0,
-    transfer_bytes_delta BIGINT NOT NULL DEFAULT 0,
-    event_reference UUID,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_repo_snapshots
-    ON snapshots(repository_id, committed_at DESC)
-    WHERE status = 'COMMITTED';
-
-CREATE INDEX idx_repo_blobs
-    ON blobs(repository_id, status);
-
-CREATE INDEX idx_snapshot_blobs_blob
-    ON snapshot_blobs(repository_id, blob_id);
-
-CREATE INDEX idx_backup_jobs_status
-    ON backup_jobs(status, lease_expires_at);
-
-CREATE INDEX idx_upload_sessions_expiry
-    ON upload_sessions(status, expires_at);
-
-CREATE INDEX idx_usage_tenant_date
-    ON usage_ledger(tenant_id, created_at);
-
-
-3.3 Ajustements importants avant production
-
-Le DDL est volontairement minimal sur certains points.
-
-A. Contraintes d'isolation
-
-Chaque requête métier doit vérifier que le repository appartient au tenant authentifié.
-
-Ne jamais accepter un tenant_id fourni par le plugin comme preuve d'autorisation.
-
-Ajouter :
-
-- Row Level Security sur les tables métier.
-- Un contexte tenant initialisé par transaction.
-- Des contraintes composites tenant/repository pour les relations sensibles.
-- Des tests automatisés d'accès croisé entre tenants.
-
-B. Immutabilité SQL
-
-Pour snapshots, les états COMMITTED doivent être protégés contre UPDATE et DELETE par des triggers ou des permissions SQL spécifiques.
-
-Pour les blobs, les métadonnées peuvent évoluer de PENDING à AVAILABLE, puis à DELETING et DELETED, mais leur contenu ne doit jamais être remplacé.
-
-C. Comptabilité des références
-
-Ne pas utiliser un simple reference_count comme unique garantie de sécurité. Il peut être désynchronisé après un crash.
-
-La table snapshot_blobs doit être la source de vérité des références. Les compteurs éventuels sont des caches reconstructibles.
-
-D. Objets non référencés
-
-Prévoir une table gc_candidates avec :
-
-- repository_id
-- blob_id
-- marked_at
-- not_before
-- gc_status
-
-Un objet ne devient supprimable qu'après vérification qu'aucun snapshot conservé ou en cours de publication ne le référence.
-
-4. Protocole cryptographique Zero-Knowledge
-
-C'est la partie que je traiterais comme un sous-projet autonome, avec revue de sécurité avant toute mise en production.
-
-4.1 Hiérarchie des clés
-
-Je recommande de ne pas utiliser directement une seule clé AES pour tous les usages.
-
-Passphrase utilisateur
-
-Argon2id
-
-KEK — 256 bits
-
-Clé de protection du DEK
-
-DEK — 256 bits
-
-Clé aléatoire propre au repository
-
-HKDF-SHA-256 avec labels distincts
-
-K_chunk_id
-
-HMAC des contenus
-
-K_chunk_enc
-
-Chiffrement des blocs
-
-K_manifest
-
-Chiffrement des manifestes
-
-K_manifest_mac
-
-Authenticité des manifestes
-
-Algorithmes
-
-Usage | Algorithme
-Génération aléatoire | CSPRNG
-Dérivation passphrase | Argon2id
-KDF interne | HKDF-SHA-256
-Chiffrement données | AES-256-GCM
-Identification chunks | HMAC-SHA-256
-Signature appareils | Ed25519
-Hash ciphertext | SHA-256
-
-Les clés dérivées doivent être indépendantes grâce à des labels de domaine explicites, par exemple obsidian-backup/v1/chunk-id.
-
-4.2 Création d'un repository
-
-À l'initialisation :
-
-1. Le client génère une DEK aléatoire de 32 octets.
-2. Il génère un salt aléatoire.
-3. Il dérive la KEK depuis la passphrase via Argon2id.
-4. Il enveloppe la DEK avec AES-256-GCM.
-5. Il génère une recovery key aléatoire.
-6. Il dérive une seconde clé de wrapping à partir de cette recovery key.
-7. Il enveloppe une seconde copie de la DEK.
-8. Il envoie au backend les deux enveloppes chiffrées, les paramètres KDF et le salt.
-
-Le backend stocke les enveloppes sans pouvoir les ouvrir.
-
-Recovery key : afficher une chaîne encodée avec checksum, demander une confirmation de sauvegarde à l'utilisateur et ne jamais la transmettre au serveur.
-
-Le backend ne peut pas récupérer un repository si l'utilisateur perd à la fois sa passphrase et sa recovery key. C'est une conséquence intentionnelle du zero-knowledge.
-
-4.3 Chiffrement des chunks
-
-Pour chaque chunk :
-
-1. Calculer content_id = HMAC-SHA256(K_chunk_id, plaintext).
-2. Déduire une clé de chiffrement spécifique au chunk via HKDF, en utilisant le content_id comme contexte.
-3. Générer un nonce aléatoire de 96 bits.
-4. Chiffrer avec AES-256-GCM.
-5. Utiliser comme AAD le repository ID, le content ID et la version du format.
-6. Calculer SHA-256 du ciphertext pour contrôler son intégrité de transport.
-
-Structure logique du conteneur :
-
-json
-
-{
-  "formatVersion": 1,
-  "algorithm": "AES-256-GCM",
-  "nonce": "base64...",
-  "ciphertext": "base64...",
-  "tag": "base64..."
-}
-
-En production, je stockerais les octets binaires dans un format compact versionné, pas dans du JSON Base64.
-
-Pourquoi une clé par chunk ? Cela permet de maintenir l'identité déterministe des blocs tout en isolant les opérations cryptographiques. Le nonce reste unique et aléatoire pour chaque chiffrement sous cette clé.
-
-La déduplication se fait sur content_id, avant chiffrement. Si le chunk existe déjà dans le repository, il n'est pas réuploadé.
-
-4.4 Chiffrement des manifestes
-
-Les manifestes sont chiffrés avec une clé dérivée indépendante.
-
-Le format logique doit inclure :
-
-json
-
-{
-  "formatVersion": 1,
-  "repositoryId": "opaque-id",
-  "snapshotId": "opaque-id",
-  "parentSnapshotId": "opaque-id",
-  "createdAt": "2026-12-17T22:30:00Z",
-  "files": [
-    {
-      "path": "Notes/Architecture.md",
-      "size": 12500,
-      "modifiedAt": 1797546600,
-      "chunks": [
-        {
-          "contentId": "opaque-chunk-id",
-          "length": 1048576
-        }
-      ]
-    }
-  ]
-}
-
-Le manifeste est :
-
-- Sérialisé avec un format canonique.
-- Chiffré avec AES-256-GCM.
-- Authentifié avec son tag GCM.
-- Identifié par le SHA-256 de son ciphertext.
-
-Les chemins, les noms, les tailles logiques et les timestamps restent ainsi confidentiels.
-
-Pour une implémentation plus avancée, tu peux remplacer le JSON par CBOR canonique. Cela réduit le volume et simplifie la sérialisation déterministe.
-
-4.5 Signatures des appareils
-
-Je recommande d'ajouter Ed25519 pour protéger l'intégrité de la publication des snapshots.
-
-Chaque appareil possède :
-
-- Une clé privée Ed25519 locale.
-- Une clé publique enregistrée au backend.
-- Un statut révocable.
-
-La signature porte sur un objet canonique comprenant :
-
-text
-
-protocol_version
-repository_id
-snapshot_id
-parent_snapshot_id
-manifest_ciphertext_hash
-sequence_number
-device_id
-
-Le backend vérifie la signature avec la clé publique enregistrée.
-
-Cela empêche un client non autorisé de publier arbitrairement un commit au nom d'un autre appareil.
-
-Attention : une signature appareil ne protège pas contre un appareil compromis. Il faut donc gérer la révocation et la rotation des clés d'appareils.
-
-4.6 Modèle de menace
-
-Menace | Protection
-Lecture directe du stockage S3 | Chiffrement client
-Accès PostgreSQL | Pas de contenu ni de clés en clair
-Fuite des URLs upload | Durée de vie courte
-Attaque cross-tenant | Isolation repository
-Altération chunk | AES-GCM
-Altération manifeste | AES-GCM + signature
-Replay de commit | Séquence et idempotence
-Perte passphrase | Recovery key
-Appareil perdu | Révocation device
-Suppression malveillante | Rétention et S3 Object Lock
-
-Une nuance importante : le zero-knowledge protège la confidentialité des données, pas nécessairement leur disponibilité. Un serveur malveillant pourrait supprimer ou cacher des objets. Pour cela, je recommande des audits d'intégrité côté client et des politiques de rétention S3 (Object Lock) indépendantes du backend applicatif.
-
-5. Contrats API REST
-
-Je recommande une API REST versionnée, avec une séparation entre les opérations de contrôle et les transferts de données.
-
-Le plugin ne reçoit jamais d'identifiants S3 et n'appelle jamais l'API de gestion du stockage. Il utilise l'API e-actes.app comme point de contrôle et le stockage S3 uniquement comme point de transfert des objets chiffrés, par des URL présignées.
-
-5.1 Convention générale
-
-Base URL :
-
-text
-
-https://api.e-actes.app/backup/v1
-
-Headers :
-
-http
-
-Authorization: DPoP <access_token>
-DPoP: <preuve>
-Content-Type: application/json
-X-Request-ID: <uuid>
-Idempotency-Key: <unique-key>
-
-Règles :
-
-- Toutes les ressources sont associées au tenant authentifié.
-- Le backend déduit le tenant du token.
-- Les UUID ne constituent jamais une autorisation.
-- Toutes les opérations mutantes sont idempotentes lorsque possible.
-- Les dates sont en UTC ISO-8601.
-- Les erreurs suivent un format uniforme.
-
-Format d'erreur :
-
-json
-
-{
-  "code": "QUOTA_EXCEEDED",
-  "message": "Repository quota exceeded",
-  "requestId": "req-123",
-  "details": {
-    "quotaBytes": 10737418240
-  }
-}
-
-5.2 Repository API
-
-Création
-
-POST /repositories
-
-Request :
-
-json
-
-{
-  "nameCiphertext": "base64...",
-  "crypto": {
-    "version": 1,
-    "kdf": "ARGON2ID",
-    "salt": "base64...",
-    "parameters": {
-      "memoryKiB": 65536,
-      "iterations": 3,
-      "parallelism": 1
-    },
-    "wrappedDek": "base64...",
-    "wrappedDekRecovery": "base64..."
-  }
-}
-
-Response :
-
-json
-
-{
-  "repositoryId": "uuid",
-  "status": "ACTIVE",
-  "quotaBytes": 10737418240,
-  "createdAt": "2026-12-17T22:30:00Z"
-}
-
-Liste
-
-GET /repositories
-
-Response :
-
-json
-
-{
-  "items": [
-    {
-      "id": "uuid",
-      "status": "ACTIVE",
-      "storedBytes": 1250000000,
-      "quotaBytes": 10737418240,
-      "lastBackupAt": "2026-12-17T22:30:00Z"
-    }
-  ]
-}
-
-5.3 Device API
-
-http
-
-POST   /repositories/{repositoryId}/devices
-GET    /repositories/{repositoryId}/devices
-DELETE /repositories/{repositoryId}/devices/{deviceId}
-
-À l'enregistrement, le client transmet sa clé publique Ed25519.
-
-Le backend conserve :
-
-- La clé publique.
-- La date d'enregistrement.
-- Le statut.
-- Le dernier accès.
-- L'identité opaque du device.
-
-La clé privée reste exclusivement sur l'appareil.
-
-Pour un nouvel appareil, la récupération du repository passe par la passphrase ou la recovery key et l'enveloppe DEK correspondante.
-
-5.4 Backup API
-
-Je recommande un protocole en trois étapes : prepare, upload, commit.
-
-A. Prepare
-
-POST /repositories/{id}/backups/prepare
-
-json
-
-{
-  "jobIdempotencyKey": "backup-20261217-001",
-  "deviceId": "device-uuid",
-  "baseSnapshotId": "snapshot-uuid",
-  "expectedObjects": [
-    {
-      "contentId": "base64...",
-      "encryptedSize": 1048576,
-      "ciphertextHash": "base64..."
-    }
-  ],
-  "manifest": {
-    "encryptedSize": 32768,
-    "ciphertextHash": "base64..."
-  }
-}
-
-Response :
-
-json
-
-{
-  "jobId": "job-uuid",
-  "status": "PREPARING",
-  "missingObjects": [
-    {
-      "contentId": "base64...",
-      "blobId": "blob-uuid",
-      "uploadSessionId": "session-uuid"
-    }
-  ],
-  "alreadyPresent": 12,
-  "expiresAt": "2026-12-18T00:00:00Z"
-}
-
-Le backend vérifie les quotas, l'autorisation, la propriété du repository et la disponibilité des objets.
-
-Il réserve les nouveaux objets dans une transaction PostgreSQL.
-
-B. Upload
-
-POST /repositories/{id}/backups/{jobId}/objects/{blobId}/upload-session
-
-Le backend renvoie une URL présignée `PUT` (ou, pour un gros objet, ouvre un upload multipart et renvoie les URL présignées de ses parts), valable quelques minutes, avec l'en-tête `If-None-Match: *` imposé.
-
-Le plugin transfère le ciphertext directement vers le stockage S3.
-
-Une fois le transfert terminé :
-
-POST /repositories/{id}/backups/{jobId}/objects/{blobId}/complete
-
-Request :
-
-json
-
-{
-  "etag": "\"9b2cf535f27731c974343645a3985328\"",
-  "encryptedSize": 1048576,
-  "ciphertextHash": "base64..."
-}
-
-Le backend récupère lui-même les métadonnées de l'objet (`HeadObject`) et compare les valeurs. Il ne fait pas confiance aux seules informations envoyées par le plugin.
-
-Le contrôle du hash peut être effectué sur le ciphertext en streaming par le backend ou via une vérification d'intégrité prise en charge par le stockage. Le client ne doit jamais pouvoir déclarer un objet disponible sans preuve de son existence.
-
-C. Commit
-
-POST /repositories/{id}/backups/{jobId}/commit
-
-json
-
-{
-  "snapshotId": "snapshot-uuid",
-  "parentSnapshotId": "parent-uuid",
-  "sequenceNumber": 42,
-  "manifest": {
-    "objectId": "manifest-uuid",
-    "ciphertextHash": "base64...",
-    "encryptedSize": 32768,
-    "etag": "\"6f3a1c0d9e8b7a6f5e4d3c2b1a090807\""
-  },
-  "signature": "base64..."
-}
-
-Response :
-
-json
-
-{
-  "snapshotId": "snapshot-uuid",
-  "status": "COMMITTED",
-  "committedAt": "2026-12-17T22:45:00Z"
-}
-
-Le backend valide les objets, la signature, les références et la cohérence du snapshot avant publication.
-
-D. Statut
-
-GET /repositories/{id}/backups/{jobId}
-
-Permet de reprendre un backup interrompu et de connaître les objets restant à transférer.
-
-5.5 Snapshot API
-
-http
-
-GET    /repositories/{id}/snapshots
-GET    /repositories/{id}/snapshots/{snapshotId}
-GET    /repositories/{id}/snapshots/{snapshotId}/manifest
-
-Le endpoint manifest renvoie uniquement :
-
-- L'identifiant de l'objet.
-- Son `ETag`.
-- Son hash ciphertext.
-- Une autorisation de lecture temporaire.
-
-Le plugin télécharge et déchiffre le manifeste localement.
-
-Pour une restauration complète, il n'est pas nécessaire que le backend connaisse la liste des fichiers du snapshot.
-
-5.6 Restore API
-
-http
-
-POST /repositories/{id}/restore/prepare
-GET  /repositories/{id}/restore/{jobId}
-POST /repositories/{id}/restore/{jobId}/complete
-
-Prepare :
-
-json
-
-{
-  "snapshotId": "snapshot-uuid",
-  "deviceId": "device-uuid",
-  "selection": {
-    "type": "FILES",
-    "pathsCiphertext": "base64..."
-  }
-}
-
-Pour un zero-knowledge strict, je recommande de ne pas envoyer de chemins en clair au backend.
-
-La solution la plus simple est de télécharger le manifeste complet chiffré et de calculer localement les chunks nécessaires.
-
-Pour de très gros repositories, tu pourras optimiser avec un protocole de sélection opaque, mais je ne le mettrais pas dans la première version.
-
-Response :
-
-json
-
-{
-  "restoreJobId": "restore-uuid",
-  "status": "PREPARING",
-  "manifestDownload": {
-    "objectId": "manifest-uuid",
-    "downloadUrl": "https://...",
-    "etag": "\"6f3a1c0d9e8b7a6f5e4d3c2b1a090807\""
-  }
-}
-
-Le client déchiffre le manifeste, identifie les chunks requis et demande les autorisations de lecture nécessaires.
-
-5.7 Codes d'erreur normalisés
-
-Code | Signification | Action client
-AUTH_EXPIRED | Session expirée | Renouveler token
-DEVICE_REVOKED | Appareil révoqué | Bloquer backup
-QUOTA_EXCEEDED | Quota dépassé | Informer utilisateur
-SNAPSHOT_CONFLICT | Parent obsolète | Réconciliation
-OBJECT_ALREADY_EXISTS | Chunk déjà présent | Réutiliser
-UPLOAD_EXPIRED | Session expirée | Recréer session
-OBJECT_INCOMPLETE | Upload incomplet | Reprendre
-INTEGRITY_ERROR | Hash incorrect | Rejeter objet
-REPOSITORY_LOCKED | Repository suspendu | Bloquer opération
-RETENTION_BLOCKED | Snapshot protégé | Refuser suppression
-
-6. Séquence complète de backup
-
-Voici le workflow de référence.
-
-mermaid
-
-
-sequenceDiagram
-    autonumber
-    participant P as Obsidian Plugin
-    participant C as Crypto Engine
-    participant API as API e-actes.app
-    participant DB as PostgreSQL
-    participant S3 as Stockage S3
-
-    P->>P: Scan vault
-    P->>P: Compare local index
-    P->>P: Build backup plan
-    P->>C: Chunk modified files
-    C->>C: Compute HMAC chunk IDs
-    C->>C: Encrypt new chunks
-    C->>C: Encrypt complete manifest
-
-    P->>API: POST backup prepare
-    API->>DB: Check tenant, quota, base snapshot
-    API->>DB: Reserve job and missing blobs
-    DB-->>API: Reservation
-    API-->>P: Job + missing objects
-
-    loop For each missing chunk
-        P->>API: Request upload session
-        API->>API: Presign PUT (If-None-Match: *)
-                API-->>P: Presigned URL
-        P->>S3: PUT ciphertext
-        S3-->>P: ETag
-        P->>API: Confirm object
-        API->>S3: HeadObject (ETag, size)
-        API->>DB: Mark blob available
-    end
-
-    P->>API: Request manifest upload
-    API->>S3: PutObject manifest (If-None-Match: *)
-    S3-->>API: ETag
-    P->>API: Submit signed commit
-    API->>DB: Validate all references
-    API->>DB: Transaction: COMMITTED
-    DB-->>API: Commit successful
-    API-->>P: Snapshot committed
-    P->>P: Update local index
-
-
-6.1 Cas particulier : crash pendant le backup
-
-Il faut prévoir tous les points de panne :
-
-Moment du crash | Reprise
-Avant prepare | Recommencer le scan
-Après prepare | Récupérer le job
-Pendant upload | Reprendre la session
-Après upload | Vérifier les objets existants
-Avant commit | Rejouer le commit
-Après commit | Récupérer le snapshot
-Pendant mise à jour locale | Reconstruire l'index depuis le snapshot
-
-L'API prepare doit être idempotente grâce à son Idempotency-Key.
-
-Le client doit pouvoir perdre son index local sans perdre la capacité de restaurer les données.
-
-6.2 Gestion des snapshots concurrents
-
-Scénario :
-
-- Device A commence depuis snapshot 10.
-- Device B commence également depuis snapshot 10.
-- A publie snapshot 11.
-- B tente de publier son snapshot.
-
-B ne doit pas pouvoir écraser A.
-
-Je recommande :
-
-- Une séquence monotone par repository.
-- Un contrôle du parent attendu.
-- Une transaction de commit.
-- Un mécanisme de conflit explicite.
-
-Pour la première version, un seul snapshot de tête par repository est suffisant. En cas de conflit, le client B doit télécharger le snapshot 11, réconcilier son état et produire un nouveau snapshot 12.
-
-Ne pas fusionner automatiquement les fichiers en conflit côté serveur : il ne connaît pas leur contenu.
-
-7. Séquence de restauration granulaire
-
-C'est une fonctionnalité particulièrement importante pour la qualité perçue du produit.
-
-Je distinguerais trois modes.
-
-7.1 Restauration d'un fichier
-
-Exemple : l'utilisateur a modifié accidentellement Notes/Architecture.md.
-
-Workflow :
-
-1. Il ouvre l'historique.
-2. Il choisit un snapshot.
-3. Le plugin télécharge le manifeste chiffré.
-4. Il déchiffre le manifeste localement.
-5. Il retrouve le chemin du fichier.
-6. Il identifie les chunks nécessaires.
-7. Il télécharge uniquement ces chunks.
-8. Il vérifie et déchiffre chaque chunk.
-9. Il reconstitue le fichier.
-10. Il présente un aperçu ou propose de restaurer.
-
-mermaid
-
-
-sequenceDiagram
-    participant U as User
-    participant P as Obsidian Plugin
-    participant C as Crypto Engine
-    participant API as API e-actes.app
-    participant G as Stockage S3
-
-    U->>P: Select file and snapshot
-    P->>API: Request snapshot metadata
-    API-->>P: Manifest object reference
-    P->>G: Download encrypted manifest
-    G-->>P: Ciphertext
-    P->>C: Decrypt manifest
-    C-->>P: File mapping and chunks
-    P->>API: Request chunk downloads
-    API-->>P: Temporary download URLs
-    P->>G: Download required chunks
-    G-->>P: Encrypted chunks
-    P->>C: Verify and decrypt
-    C-->>P: Reconstructed file
-    P->>U: Preview / Restore
-    U->>P: Confirm
-    P->>P: Write restored file
-
-
-7.2 Restauration d'un dossier
-
-Le principe est identique, mais le plugin sélectionne tous les fichiers dont le chemin appartient au dossier choisi.
-
-Attention aux opérations de restauration :
-
-- Préserver les fichiers actuels par défaut.
-- Ne pas supprimer les fichiers qui ne figurent pas dans l'ancien snapshot sans confirmation.
-- Prévoir les collisions de noms.
-- Écrire les fichiers dans un dossier temporaire avant leur publication.
-- Vérifier les tailles et les tags d'authenticité.
-
-7.3 Restauration complète
-
-Je propose deux possibilités UX :
-
-- Restore to new vault : créer un nouveau vault indépendant.
-- Restore into current vault : remplacer les fichiers existants après confirmation.
-
-Le premier mode doit être le comportement par défaut.
-
-Le plugin peut télécharger tous les objets nécessaires en parallèle, vérifier chaque bloc et reconstruire l'arborescence.
-
-Le dossier .obsidian doit être traité comme une partie du backup, mais sa restauration peut être proposée séparément pour éviter de remplacer involontairement la configuration active.
-
-8. Gestion de la rétention et Garbage Collection
-
-La rétention doit être indépendante du backup. Un snapshot conservé doit rester restaurable même si d'autres snapshots sont supprimés.
-
-8.1 Principe de référence
-
-Exemple :
-
-Références des chunks
-
-Snapshot A
-
-Chunk 1Chunk 2Chunk 3
-
-Snapshot B
-
-Chunk 1Chunk 2Chunk 4
-
-Snapshot C
-
-Chunk 1Chunk 4Chunk 5
-
-Suppression du snapshot B
-
-Chunk 1 conservéChunk 2 conservé par AChunk 4 conservé par CChunk 3 conservé par AChunk 5 conservé par C
-
-Point architectural essentiel : index des références
-
-Il y a une contrainte inhérente au zero-knowledge :
-
-Le backend ne peut pas lire le manifeste chiffré pour découvrir les chunks qu'il référence.
-
-Il faut donc lui transmettre un index de références opaque.
-
-Je recommande de faire envoyer au client, pendant le commit :
-
-json
-
-{
-  "referencedContentIds": [
-    "hmac-id-001",
-    "hmac-id-002",
-    "hmac-id-003"
-  ],
-  "referenceSetHash": "base64..."
-}
-
-Le backend :
-
-1. Vérifie que chaque identifiant correspond à un blob du repository.
-2. Vérifie que chaque blob est disponible.
-3. Enregistre les relations dans snapshot_blobs.
-4. Vérifie la signature de l'appareil sur le manifeste et l'empreinte de l'ensemble des références.
-
-Le client signe donc le hash du manifeste chiffré et le hash de l'ensemble des références.
-
-Cela permet au backend de faire son travail sans connaître le contenu des notes.
-
-Compromis de confidentialité à documenter : le backend connaît les identifiants HMAC des chunks, leur fréquence de réutilisation et les relations entre snapshots. Il ne connaît ni les fichiers ni leurs chemins. Il s'agit d'un modèle zero-knowledge sur les contenus, avec fuite limitée de métadonnées techniques.
-
-8.2 Algorithme Mark & Sweep
-
-Je recommande ce processus :
-
-mermaid
-
-
-flowchart TD
-    A[Start GC for repository] --> B[Acquire repository GC lock]
-    B --> C[Load protected snapshots]
-    C --> D[Collect all referenced blobs]
-    D --> E[Identify unreferenced blobs]
-    E --> F[Mark candidates with grace period]
-    F --> G[Wait 7 days]
-    G --> H{Still unreferenced?}
-    H -->|No| I[Cancel deletion]
-    H -->|Yes| J[Check active backup jobs]
-    J --> K{Referenced by pending job?}
-    K -->|Yes| I
-    K -->|No| L[Delete exact object version (VersionId)]
-    L --> M[Mark blob DELETED]
-    M --> N[Release GC lock]
-
-
-La période de grâce de sept jours permet de récupérer un objet si un backup interrompu ou un commit retardé l'avait encore prévu.
-
-La collecte doit être :
-
-- Idempotente.
-- Limitée à un repository.
-- Exécutable en plusieurs lots.
-- Journalisée.
-- Réexécutable après crash.
-
-Ne pas utiliser une simple règle de cycle de vie S3 (Lifecycle) qui supprime les chunks après X jours : elle ne connaît pas les références entre snapshots.
-
-8.3 Snapshots protégés
-
-Prévoir trois catégories :
-
-- Snapshots normaux : soumis à la rétention.
-- Snapshots favoris : conservation manuelle.
-- Snapshots protégés : suppression interdite tant qu'une protection explicite est active.
-
-Je recommande également une protection contre la suppression de tous les snapshots d'un repository sans confirmation renforcée.
-
-9. Gestion des clés et des appareils
-
-Cette partie doit être intégrée dès la conception, car elle détermine la possibilité de restaurer les données sur un autre ordinateur.
-
-9.1 Ajout d'un nouvel appareil
-
-Séquence :
-
-1. L'utilisateur se connecte au service.
-2. Le plugin génère une paire de clés Ed25519.
-3. L'utilisateur saisit sa passphrase ou sa recovery key.
-4. Le client récupère l'enveloppe DEK.
-5. Il dérive la clé de déverrouillage localement.
-6. Il déchiffre la DEK.
-7. Il enregistre la clé privée de signature localement.
-8. Il enregistre la clé publique auprès du backend.
-
-La DEK ne transite jamais en clair vers le backend.
-
-Pour la conservation locale, utiliser les mécanismes de stockage sécurisé disponibles sur la plateforme, avec une solution de repli explicitement documentée. Ne jamais considérer les paramètres ordinaires du plugin comme un coffre-fort cryptographique.
-
-9.2 Révocation
-
-Quand un utilisateur perd son ordinateur :
-
-- Révoquer son device côté backend.
-- Refuser immédiatement les nouveaux uploads et commits signés par cet appareil.
-- Invalider ses sessions et ses autorisations de transfert lorsque possible.
-- Conserver les snapshots déjà validés.
-
-La révocation ne doit pas supprimer les données sauvegardées.
-
-9.3 Rotation des clés
-
-Il faut distinguer deux opérations :
-
-Rotation des clés de wrapping
-
-On déverrouille le DEK puis on le ré-enveloppe avec une nouvelle KEK.
-
-Aucun chunk n'a besoin d'être téléchargé ou rechiffré.
-
-Rotation de la DEK
-
-C'est une opération plus lourde :
-
-- Générer une nouvelle DEK.
-- Rechiffrer tous les chunks.
-- Rechiffrer tous les manifestes.
-- Reconstruire les références.
-- Publier une nouvelle génération de repository.
-
-Je ne proposerais pas cette seconde opération dans le MVP.
-
-10. Stratégie de synchronisation et cohérence
-
-Un vault Obsidian peut être modifié pendant le backup. Il faut donc éviter de produire des snapshots incohérents.
-
-10.1 Snapshot logique
-
-Le scanner construit un inventaire de fichiers.
-
-Pour chaque fichier :
-
-- Capturer la taille et la date de modification.
-- Lire le contenu.
-- Calculer les chunks.
-- Vérifier que le fichier n'a pas changé pendant la lecture.
-
-Si le fichier a changé pendant sa lecture, il est relu.
-
-Pour les gros fichiers, il faut éviter de charger toute la donnée en mémoire.
-
-10.2 Fichiers temporaires
-
-Exclure par défaut les fichiers temporaires et caches, avec une liste configurable.
-
-Je suggère d'inclure :
-
-- Les fichiers Markdown.
-- Les pièces jointes.
-- Les images.
-- Les PDF.
-- .obsidian, avec exclusions ciblées pour certains fichiers volatils.
-- Les fichiers cachés du vault si l'utilisateur le souhaite.
-
-Ne pas exclure arbitrairement tous les fichiers cachés : certains utilisateurs peuvent y stocker des données importantes.
-
-10.3 Index local
-
-L'index local est une optimisation.
-
-Il peut contenir :
-
-json
-
-{
-  "path": "Notes/Architecture.md",
-  "size": 12500,
-  "mtime": 1797546600,
-  "contentHash": "local-hash",
-  "chunks": [
-    "opaque-id-1",
-    "opaque-id-2"
-  ],
-  "lastSnapshotId": "snapshot-uuid"
-}
-
-Il faut pouvoir le reconstruire à partir du vault et d'un manifeste restauré.
-
-L'index local peut lui-même être chiffré au repos.
-
-11. Observabilité, sécurité et exploitation
-
-11.1 Métriques backend
-
-Je suivrais au minimum :
-
-Métrique | Description
-backup_jobs_total | Nombre de backups
-backup_duration_seconds | Durée
-backup_bytes_uploaded | Volume transféré
-backup_dedup_ratio | Efficacité déduplication
-restore_duration_seconds | Durée restauration
-restore_failures_total | Échecs restauration
-s3_storage_bytes | Stockage physique
-s3_requests_total | Nombre de requêtes au stockage
-gc_candidates_total | Objets candidats
-gc_deleted_bytes_total | Volume supprimé
-tenant_quota_usage | Consommation par tenant
-
-Ne jamais inclure les noms de fichiers, les chemins ou les identifiants de chunks dans les logs applicatifs ordinaires.
-
-11.2 Protection du backend
-
-Je recommande :
-
-- Le compte e-actes.app pour l'identité (OAuth, jetons DPoP liés à l'appareil).
-- Tokens courts.
-- Refresh tokens avec rotation.
-- Clés publiques par device.
-- Rate limiting par tenant.
-- Quotas et limites de concurrence.
-- Identifiants S3 à privilèges minimaux (bucket de sauvegarde seulement, sans droit de lever Object Lock).
-- Identifiants S3 dans les secrets de l'hébergement de l'API (fichier `.env` protégé), jamais dans le code ni dans le plugin.
-- PostgreSQL avec sauvegardes chiffrées.
-- Audit des opérations administratives.
-- TLS partout.
-
-Le backend doit également disposer d'un mécanisme de protection contre les abus de stockage et les uploads excessifs.
-
-11.3 Protection du stockage S3
-
-Configuration recommandée :
-
-Paramètre | Recommandation
-Public access | Bloqué
-Droits | Moindre privilège (identifiants dédiés à l'API)
-Object versioning | Activé (requis par Object Lock)
-Object Lock | Rétention en mode gouvernance, puis conformité
-Retention policy | Selon niveau de protection
-Lifecycle | Uniquement pour nettoyage maîtrisé
-Object creation | `If-None-Match: *`
-Object deletion | Version exacte (`VersionId`), hors période de rétention
-Bucket location | Région dans l'Union européenne (France de préférence)
-
-Je séparerais idéalement les buckets de production et de staging, et je prévoirais une stratégie de restauration du backend PostgreSQL indépendante du stockage S3.
-
-12. Tests et critères d'acceptation
-
-Je considère cette partie comme non négociable pour un service qui promet de protéger des données personnelles.
-
-12.1 Tests cryptographiques
-
-Test | Résultat attendu
-Mauvaise passphrase | Déverrouillage impossible
-Mauvaise recovery key | Déverrouillage impossible
-Ciphertext modifié | Rejet AES-GCM
-Manifest modifié | Rejet authentification
-Chunk associé à un autre repository | Rejet
-Nonce incorrect | Rejet
-Device non autorisé | Commit refusé
-DEK ré-enveloppée | Anciennes données toujours lisibles
-Révocation device | Nouveaux commits refusés
-
-Je recommande d'utiliser des bibliothèques cryptographiques reconnues, plutôt que d'implémenter soi-même Argon2id, AES-GCM, HKDF ou Ed25519.
-
-12.2 Tests de fiabilité
-
-Simuler :
-
-- Arrêt brutal d'Obsidian pendant un upload.
-- Perte réseau.
-- Expiration d'une URL présignée ou d'un upload multipart en cours.
-- Crash backend pendant un commit.
-- Crash du processus GC.
-- Deux appareils qui publient simultanément.
-- Suppression accidentelle d'un snapshot.
-- Perte de l'index local.
-- Restauration d'un vault de plusieurs dizaines de Go.
-- Restauration d'un snapshot ancien après plusieurs mois.
-
-12.3 Critères de validation du MVP
-
-Je fixerais les objectifs suivants :
-
-- Un backup complet est restaurable sur un nouvel appareil.
-- Un backup incrémental ne transfère aucun chunk inchangé.
-- Un snapshot incomplet n'est jamais visible comme valide.
-- Une restauration granulaire ne télécharge que les chunks nécessaires.
-- Une suppression de snapshot ne détruit pas les données encore référencées.
-- Une perte de l'index local n'empêche pas la restauration.
-- Le backend ne peut pas déchiffrer les fichiers.
-- Un tenant ne peut accéder aux objets d'un autre tenant.
-- Un utilisateur peut récupérer son repository avec sa recovery key.
-- Tous les scénarios de crash permettent une reprise ou un état d'échec explicite.
-
-Un test de restauration complet doit être automatisé dans la CI, pas seulement vérifié manuellement.
-
-13. Plan d'implémentation détaillé
-
-Je découperais le développement en huit lots.
-
-Lot | Contenu | Livrable
-1 | Repository, tenants, devices | Backend initial
-2 | Cryptographie et gestion des clés | Crypto Engine
-3 | Scanner et stockage local | Vault Engine
-4 | Stockage S3 et protocole d'upload | Storage Engine
-5 | Manifeste et snapshots | Snapshot Engine
-6 | Déduplication et GC | Incremental Engine
-7 | Restauration granulaire | Restore Engine
-8 | UX, monitoring et hardening | Version de production
-
-Ordre de livraison que je privilégierais
-
-Roadmap produit
-
-1. Fondations
-   Backend multitenant, PostgreSQL, authentification, repository et devices.
-   Première priorité
-2. Backup sécurisé
-   Création DEK, recovery key, chiffrement des fichiers et upload S3 présigné.
-3. Snapshots
-   Manifestes chiffrés, commit atomique, historique immuable.
-4. Optimisation
-   Chunking, HMAC, déduplication par repository, index local.
-5. Restore
-   Fichier individuel, dossier, vault complet.
-6. Protection avancée
-   Rétention, GC, protection des snapshots, révocation des appareils.
-7. Multi-appareil et exploitation
-   Rejoindre un coffre, récupérer la tête, conflits ; tableau de bord, statistiques, quotas, supervision.
-
-14. Les cinq décisions que je figerais avant développement
-
-Il reste quelques arbitrages importants. Voici mes choix recommandés.
-
-Sujet | Choix
-Granularité | Repository = un vault
-Déduplication | CDC + HMAC, par repository
-Chiffrement | E2E, aucun déchiffrement serveur
-Manifestes | Snapshot complet chiffré
-Restauration | Téléchargement sélectif des chunks
-
-Deux précisions supplémentaires méritent une attention particulière :
-
-1. Ne pas confondre snapshot immuable et snapshot indépendant.
-
-Un snapshot est logiquement complet, mais ses données peuvent être partagées avec d'autres snapshots grâce à la déduplication. La suppression d'un snapshot ne doit jamais supprimer un chunk encore référencé.
-
-2. Ne pas confondre zero-knowledge et absence totale de métadonnées.
-
-Pour gérer les quotas, les références et le garbage collector, ton backend devra connaître des identifiants opaques de chunks. Le contenu, les noms de fichiers et les chemins restent confidentiels, mais le volume et les relations de déduplication ne sont pas totalement masqués.
-
-15. Architecture cible finale
-
-Plateforme de sauvegarde e-actes.app — zero-knowledge
-
-Composant | Choix
-Client | Plugin Obsidian (TypeScript) : clés et chiffrement sur le poste, chunks définis par le contenu, déduplication
-Identité | Compte e-actes.app : appareils, jetons DPoP, ressource `https://backup.e-actes.app`, scope `backup:rw`
-Backend | API e-actes.app (Java, Spring Boot), multi-tenant, module `backup` : isolation des repositories par compte
-Base de données | PostgreSQL (schéma `eactes`) : registre des repositories, snapshots, objets, quotas
-Stockage objet | S3 générique, bucket privé dans l'UE, Object Lock, transferts par URL présignées
-Snapshots | Immuables et restaurables
-Restauration | Fichier, dossier, coffre complet
-Multi-appareil | Tête unique par coffre, publication et récupération par snapshots, conflits gardés à côté
-
-16. Ma recommandation pour la suite : construire un véritable socle technique
-
-Avant de coder les huit lots, je produirais trois documents complémentaires qui permettront d'éviter les erreurs coûteuses :
-
-1. Crypto Protocol Specification : formats binaires exacts, enveloppes de clés, dérivation HKDF, AAD, gestion des nonces, rotation et recovery. À faire relire par un spécialiste sécurité.
-2. API OpenAPI 3.1 : contrats complets, schémas JSON, codes d'erreur, idempotence et authentification.
-3. Database Migrations + State Machines : migrations PostgreSQL, contraintes, transitions de statuts et invariants transactionnels.
-
-Il y a notamment un point que je traiterais avant tout développement : la cohérence entre le registre PostgreSQL, les objets S3 et les références opaques des snapshots. C'est le cœur de la fiabilité du système.
-
-Mon conseil : commencer par un prototype vertical complet : un vault Obsidian, un repository, un backup chiffré, un snapshot immuable, puis une restauration sur un deuxième appareil. Une fois ce scénario parfaitement fiable, la déduplication et le multitenancy pourront être industrialisés sans remettre en cause le protocole de base.
+```
+
+`backup_vault` gagne `display_label text` (le libellé d'affichage en clair, facultatif). Le plugin signale la
+suppression massive confirmée par `POST /events` (`{kind: "MASS_DELETE", files: n}`) ; les autres événements sont
+enregistrés par l'API.
+
+## 7. Synchronisation
+
+### 7.1 Identité du coffre (`vaultId`)
+
+Le contenu d'un coffre, son nom et son chemin changent : l'empreinte n'est pas calculée, elle est **tirée au hasard
+une fois** et enregistrée des deux côtés.
+
+- **Génération** : 128 bits aléatoires (`crypto.getRandomValues`), à la création du miroir.
+- **Côté serveur** : `backup_vault.vault_id`, en clair (aléatoire, il ne révèle rien).
+- **Côté poste** : dans l'état du plugin (`data.json`, section `state`, sous `.obsidian/`, jamais synchronisé), avec
+  `authDeviceId`.
+- **Remplacement** : remplacer le miroir tire un **nouveau** `vaultId` (et un nouveau trousseau). Un appareil qui a encore
+  l'ancien est refusé (`VAULT_MISMATCH`) au lieu de pousser son vieil état dans le nouveau miroir.
+- **Lien avec l'emplacement** : copier le dossier d'un coffre copie aussi `.obsidian/`, donc `vaultId` et
+  `authDeviceId`. Sur un autre ordinateur, sans danger (l'index local, dans IndexedDB, y manque : l'appareil repasse
+  par « rejoindre »). Sur le même ordinateur, les deux dossiers partageraient l'index local, la clé DPoP et le jeton
+  du compte. L'état du plugin garde donc aussi l'identifiant qu'Obsidian donne au coffre sur cette machine
+  (`app.appId`, propre au dossier, pas copié avec lui ; API interne, par `core/obsidian-internals.ts` avec son
+  contrôle `has…()`). S'il ne correspond plus, le dossier est traité comme une copie : nouvel `authDeviceId` (nouvel
+  appareil, nouvelle connexion au compte), `vaultId` effacé, passage par la décision 7.2. Ce contrôle protège aussi
+  la connexion au compte, qui a le même défaut aujourd'hui.
+
+### 7.2 Décision à la connexion
+
+| État local | Serveur | Décision |
+|---|---|---|
+| `vaultId` = celui du miroir | miroir existant | même coffre : synchroniser |
+| pas de `vaultId` | pas de miroir | proposer de **créer** le miroir (phrase de passe, clé de secours, nouveau `vaultId`) |
+| pas de `vaultId`, coffre vide (ou seulement la structure créée par le plugin) | miroir existant | **rejoindre** : déverrouiller, tout télécharger, enregistrer le `vaultId` |
+| pas de `vaultId`, coffre non vide | miroir existant | **comparer** (7.3), puis l'avocat choisit : rejoindre, remplacer, ne pas synchroniser |
+| `vaultId` ≠ celui du miroir | miroir existant | miroir remplacé ailleurs, ou autre compte : bloqué, mêmes trois choix |
+
+- **Rejoindre** un coffre non vide fusionne : les fichiers locaux absents du miroir y sont ajoutés, ceux du miroir
+  absents localement sont téléchargés, les fichiers de même chemin et de contenu différent suivent les règles de
+  conflit (7.5). Confirmation obligatoire.
+- **Remplacer** efface le miroir et y envoie ce coffre (`vault:replace`) ; les autres appareils seront bloqués.
+  Confirmation forte dans le plugin (saisie du nom du coffre), **puis sur le site**.
+- **Ne pas synchroniser** : la sauvegarde reste désactivée pour ce coffre ; rien n'est envoyé.
+- Jamais de fusion silencieuse.
+
+### 7.3 Comparaison par contenu (aide à la décision)
+
+Une fois la clé déverrouillée, le plugin calcule le `contentMac` de chaque fichier local (`HMAC(K_cmp, contenu)`) et
+le compare à ceux du miroir, qu'il lit dans les métadonnées déchiffrées (reçues par `changes`) :
+« 4 812 fichiers sur 4 900 sont déjà dans la sauvegarde ; 88 n'y sont pas ; 312 fichiers de la sauvegarde manquent
+ici ». Proche de 100 % : une copie du même coffre (rejoindre). Proche de 0 % : un autre coffre (ne pas fusionner). Le
+serveur n'apprend rien : la comparaison se fait entièrement sur le poste.
+
+### 7.4 Index local
+
+Pour chaque entrée connue (fichier ou dossier) : `fileId`, `kind`, chemin, `revision`, `objectId`, `contentMac`, taille
+et date sur le disque (l'état de base des fusions, section 7.5) ; plus le curseur `seq` et la **tête vérifiée** de la
+chaîne (`n`, jeton). Stocké hors du coffre (IndexedDB, nommé par `authDeviceId`), **chiffré** (`K_local`),
+reconstructible : perdu, le plugin relit tout le journal (`since=0`) et rapproche par `contentMac` — il perd alors
+la tête mémorisée, comme un nouvel appareil (section 7.6).
+
+### 7.5 Envoi, réception, conflits
+
+**Envoi (push)**
+
+1. Événements du coffre (création, modification, renommage, suppression de fichiers et de dossiers), regroupés après
+   quelques secondes de calme ; au démarrage, comparaison du coffre avec l'index (modifications faites quand Obsidian
+   était fermé : dossier du Bureau, Outlook, autre logiciel).
+2. **Renommage ou déplacement** : l'événement `rename` d'Obsidian donne l'ancien chemin ; l'index retrouve le
+   `fileId` ; même `fileId`, nouvelles métadonnées, pas d'envoi de contenu. **Dossier** renommé ou déplacé : son
+   entrée et celles de tout son contenu (nouveaux chemins) partent dans **un seul** `commit`, appliqué d'un bloc.
+   Hors d'Obsidian (fichier disparu à un endroit, apparu ailleurs avec le même contenu), le rapprochement se fait par
+   `contentMac` ; s'il est ambigu (plusieurs fichiers identiques) ou si le contenu a aussi changé, c'est une
+   suppression et une création (sans historique, rien n'est perdu).
+3. Contenus nouveaux : un `objectId` aléatoire neuf par contenu, chiffrement (`BACKUP-CRYPTO.md` §5),
+   `objects:prepare`, envoi direct vers S3, `complete`.
+4. `files:commit` du lot, chaîné sur la tête connue ; `409 HEAD_MOVED` : réception, puis nouveau calcul ;
+   `409 REVISION_CONFLICT` : fusion (ci-dessous) ; dans les deux cas, les métadonnées sont **rechiffrées** (révision et
+   commit changent) avant le nouvel essai.
+
+**Réception (pull)**
+
+1. Au démarrage, périodiquement et après chaque envoi : `changes?since=<curseur>`.
+2. **Vérifications avant toute application** (`BACKUP-CRYPTO.md` §6 et §7) : chaîne des commits recalculée depuis la
+   tête mémorisée ; chaque entrée présente dans un commit vérifié ; champs visibles égaux à ceux des métadonnées
+   déchiffrées ; révisions jamais en recul ; `sha256` de chaque objet téléchargé vérifié. Un échec arrête la
+   synchronisation (rien n'est appliqué) et alerte ; un recul de la tête est un **retour en arrière** (section 7.6).
+3. Ordre d'application d'un lot : **dossiers créés**, puis **renommages et déplacements** (parents d'abord), puis
+   **contenus** nouveaux ou modifiés, puis **suppressions** (fichiers, puis dossiers, du plus profond au moins
+   profond). Un chemin libéré dans le lot est ainsi disponible avant d'être réutilisé.
+4. Renommage appliqué par **`vault.rename`**, et **pas** par `fileManager.renameFile` : ce dernier réécrit aussi les
+   liens des autres notes, ce que l'appareil d'origine a déjà fait (les notes modifiées arrivent dans le même
+   journal) ; les liens seraient réécrits deux fois, d'où de fausses modifications et des conflits.
+5. Fichier supprimé → corbeille d'Obsidian ; dossier supprimé → retiré s'il est vide localement, sinon gardé avec ce
+   qu'il contient encore (fichiers créés ici depuis), et c'est signalé.
+6. Pendant l'application, les réactions du plugin aux créations et modifications sont **suspendues** (OCR automatique,
+   synchronisation de l'agenda, classement) : un fichier reçu n'est pas un nouveau fichier du cabinet.
+7. Le curseur et la tête mémorisée n'avancent qu'une fois le lot appliqué.
+
+**Conflits : fusion champ par champ**
+
+Le verrou par révision renvoie `409` au second appareil dès que la même entrée a changé ailleurs. Le plugin compare
+alors, pour chaque champ, l'état distant, son état local et l'état de base (dernier état connu, dans l'index) :
+
+| Distant / local | Règle |
+|---|---|
+| Chemin changé d'un côté, contenu changé de l'autre | Fusion : nouveau chemin de l'un, nouveau contenu de l'autre ; pas de conflit |
+| Chemin changé des deux côtés (deux déplacements) | Le premier arrivé (distant) l'emporte ; le fichier local est déplacé au chemin distant, et c'est signalé ; pas de copie |
+| Contenu changé des deux côtés | Version distante au chemin ; version locale enregistrée comme **nouvelle entrée** `<nom> (conflit <appareil> <date>).<ext>`, signalée ; rien n'est fusionné ni écrasé |
+| Supprimé d'un côté, modifié (contenu ou chemin) de l'autre | La modification l'emporte (l'entrée est recréée), signalé |
+| Dossier supprimé d'un côté, fichier ajouté dedans de l'autre | Le dossier est gardé (recréé) avec le fichier ajouté, signalé |
+
+**Règles de chemin** (appliquées par le plugin, le serveur ne lisant pas les chemins) :
+
+- **Collision** : deux entrées distinctes au même chemin (créées sur deux appareils) → la seconde reçoit le suffixe de
+  conflit.
+- **Casse** : sous Windows et macOS, `Note.md` et `note.md` sont le même fichier ; deux chemins égaux à la casse près
+  sont traités comme une collision sur tous les appareils (même sous Linux), pour que le coffre reste identique
+  partout.
+- **Caractères interdits sous Windows** (`< > : " / \ | ? *`, noms réservés `CON`, `NUL`…, point ou espace final) :
+  refusés à l'envoi depuis tous les systèmes, avec un message demandant de renommer, plutôt que de créer un coffre
+  qu'un poste Windows ne pourrait pas reproduire.
+- **Longueur** : chemin limité à 240 caractères (marge sous la limite historique de Windows) ; au-delà, refusé à
+  l'envoi avec un message.
+- **Appareil absent** plus longtemps que la conservation des marques de suppression (180 jours) : resynchronisation
+  complète, où l'état du serveur l'emporte pour les entrées que l'appareil n'a pas modifiées.
+
+### 7.6 Garde-fous (sans historique)
+
+- **Délai de grâce** : un contenu remplacé ou supprimé (objet `ORPHAN`) reste dans S3 **30 jours** avant effacement,
+  avec la métadonnée précédente de son entrée.
+- **Suppression massive, sur le poste** : si un lot reçu supprimerait plus de 50 fichiers ou 10 % du coffre, le plugin
+  demande confirmation avant d'appliquer ; un envoi équivalent est aussi confirmé.
+- **Quarantaine, côté serveur** (ce qu'un poste compromis ne peut pas contourner) : un commit qui supprime ou remplace
+  plus de 10 % du coffre ou plus de 200 entrées en une heure est accepté mais mis en quarantaine ; ses objets
+  remplacés passent `QUARANTINED` (pas d'effacement), l'avocat est alerté et doit **confirmer sur le site**, ou
+  **rétablir** l'état d'avant (métadonnées et objets précédents encore là).
+- **Opérations destructrices** (remplacer, supprimer le miroir) : confirmées sur le site, pas seulement depuis un
+  appareil.
+- **Retour en arrière du miroir** (restauration de la base, serveur malveillant) : un appareil qui voit la tête
+  reculer, ou un jeton différent pour un commit déjà vérifié, s'arrête **sans rien appliquer**, alerte, et signale
+  l'événement (`ROLLBACK_DETECTED`). Reprendre exige un choix explicite sur un appareil : republier son état (nouveau
+  commit chaîné sur sa tête vérifiée) ou accepter celui du serveur. Limite assumée : un appareil sans état (nouveau,
+  ou index local perdu) ne peut pas détecter un miroir tronqué ; l'empreinte de la tête, affichée sur le site et dans
+  chaque plugin, permet de comparer.
+- Les fichiers supprimés localement par une synchronisation vont dans la corbeille d'Obsidian.
+
+## 8. Fichiers synchronisés
+
+Tout le coffre, sauf : `.obsidian/` (configuration et données des plugins, dont `data.json`, propres à chaque
+appareil), `.trash/`, `.git/`, fichiers temporaires (`~$*`, `*.tmp`, `.DS_Store`), et une liste d'exclusions réglable.
+`.claude/` (instructions et skills de l'assistant, réécrites par le plugin) : à décider (section 11).
+
+## 9. Limites
+
+| Limite | Valeur de départ |
+|---|---|
+| Miroirs par compte | 1 |
+| Taille maximale d'un fichier | 200 Mio (chiffrement en mémoire) |
+| Envoi multipart | au-delà de 16 Mio, parts de 8 Mio |
+| Entrées avec un nouveau contenu par `commit` | 500 |
+| Entrées sans contenu (renommages, dossiers, suppressions) par `commit` | 20 000 |
+| Longueur d'un chemin | 240 caractères |
+| Validité d'une URL présignée | 10 minutes |
+| Réservation de quota non confirmée | 1 heure |
+| Conservation des marques de suppression | 180 jours |
+| Délai de grâce des contenus orphelins | 30 jours |
+| Conservation de la chaîne des commits | 180 jours |
+| Rechiffrement après une révocation | 30 jours |
+| Quarantaine | plus de 10 % du coffre ou plus de 200 entrées supprimées ou remplacées en une heure |
+
+Un fichier plus grand est signalé et n'est pas synchronisé.
+
+## 10. Exploitation et tests
+
+- **Effacement** (tâche périodique, seule à détenir des identifiants S3 avec droit d'effacement) : objets `ORPHAN`
+  depuis plus de 30 jours et toujours non référencés → `DeleteObject`, `DELETED`, `stored_bytes` diminué ;
+  idempotent, par lots, journalisé. Préfixe entier pour un miroir
+  remplacé ou supprimé, ou un compte supprimé.
+- **Purge** des marques de suppression et des commits de plus de 180 jours.
+- **Rotation** : suivi des coffres `rotation_required` et du rechiffrement (`reencrypt_before`) ; relance de
+  l'appareil autorisé le plus récent si la rotation tarde.
+- **Métriques** : octets stockés par compte, envois et téléchargements, conflits, échecs, durée de synchronisation ;
+  jamais de chemin ni d'identifiant de fichier dans les journaux.
+- **Tests** : vecteurs cryptographiques publiés par `BACKUP-CRYPTO.md`, vérifiés par le plugin et par l'API ; attaques
+  du serveur simulées (objet ou métadonnée recombinés, suppression basculée, révision rejouée, chaîne tronquée ou
+  réordonnée, clé de secours ou d'appareil substituée, paramètres Argon2id affaiblis) : toutes refusées ; rotation
+  après révocation (l'appareil révoqué ne lit rien de nouveau) ; quarantaine et rétablissement ; isolation entre comptes (chaque route avec le jeton
+  d'un autre compte) ; décision à la connexion (chaque ligne du tableau 7.2, `VAULT_MISMATCH` après remplacement,
+  dossier copié sur le même poste) ; deux appareils simulés (modifications concurrentes, renommage contre
+  modification, deux renommages concurrents, suppression contre modification, dossier supprimé contre fichier ajouté
+  dedans, renommage d'un dossier de plusieurs milliers de fichiers en un commit, collisions de chemin et de casse,
+  rattrapage après longue absence) ; liens des notes non réécrits à la réception d'un renommage ; reprise après coupure à chaque
+  étape (prepare, envoi, complete, commit) ; nouvel appareil reconstituant un coffre complet ; quota (réservations
+  concurrentes, dépassement) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
+  bucket de test) tourne dans l'intégration continue.
+
+## 11. Hors périmètre et décisions restantes
+
+Hors périmètre : historique et restauration à une date, découpage des fichiers, **plusieurs coffres sauvegardés sur
+un même compte**, partage d'un coffre entre comptes, cabinet en tant que tenant (organisation, membres), application
+mobile, déduplication côté serveur.
+
+À décider avant de développer :
+
+- **Hébergeur S3** : dans l'UE (France de préférence), identifiants à droits séparés (sans effacement pour l'API),
+  réplication ou sauvegarde du bucket, prix du stockage, des requêtes (un objet par fichier) et du trafic sortant (un
+  nouvel appareil télécharge tout le coffre). Les écritures conditionnelles sont un plus, pas un critère.
+- **Offre** : volume inclus par abonnement, `FREEBIE` admis ou non.
+- **`.claude/`** synchronisé ou non.
+- **Revue de sécurité** du protocole cryptographique (`BACKUP-CRYPTO.md`) par un spécialiste avant la mise en
+  production.
+
+## 12. Étapes
+
+1. **Fondations** : ressource `backup` dans l'API, tables, Row Level Security, connexion S3 (identifiants séparés),
+   quotas.
+2. **Identité et clés** : protocole de `BACKUP-CRYPTO.md` et ses vecteurs de test ; création du miroir, trousseau,
+   phrase de passe, clé de secours, clés d'appareil, `vaultId`, décision à la connexion, contrôle de copie
+   (`app.appId`), déverrouillage sur un nouvel appareil.
+3. **Envoi** : index local, scanner, objets, `commit`.
+4. **Réception** : journal, ordre d'application, renommages (`vault.rename`), dossiers, suspension des réactions du
+   plugin.
+5. **Conflits et garde-fous** : fusion champ par champ, règles de chemin, chaîne des commits et détection d'un
+   retour en arrière, quarantaine, confirmations sur le site, rotation après révocation.
+6. **Exploitation** : effacement, réconciliation, métriques.
+7. **Espace du compte** : page « Mon compte » du site (section 6.1), alertes par courriel.
