@@ -117,8 +117,13 @@ objet dans Garage ; un autre compte ne voit rien de tout cela.
     `dirty` persistante et reprise, comparaison au démarrage et rescan horaire, « Sauvegarder maintenant », barre
     d'état ; exclusions (`BACKUP-SPEC.md` §8) ; pas d'entrée pour les dossiers ;
   - envoi : `objects:prepare`, envoi direct vers S3, `complete`, `files:commit` chaîné ; reprise après coupure.
-- **API** : `objects:prepare` / `complete` (réservation, vérification `HeadObject`), `files:commit` (tête,
-  révisions, cohérence corps ↔ entrées, journal), `GET /changes` (lecture seule, pour la phase 4).
+- **API** : `objects:prepare` / `complete` (réservation, vérification `HeadObject`, **adoption** d'un objet déjà
+  dans S3 après une restauration de la base ou un plantage), `files:commit` (tête, révisions, cohérence corps ↔
+  entrées, journal), `GET /changes` (lecture seule, pour la phase 4), `PUT /devices/self/status`.
+- **Plugin** : à la republication, réannoncer l'`objectId` d'un contenu inchangé (index local) au lieu de le
+  rechiffrer, pour qu'il soit adopté.
+- **Avancement** : API faite (3a : routes, quota et réservations libérées au fil de l'eau, adoption ; envoi multipart
+  reporté, un seul `PUT` jusqu'à 200 Mio en attendant) ; plugin à faire (3b : cœur ; 3c : interface et garde-fous).
 - **Tests** : envoi complet d'un coffre d'exemple (quelques milliers de fichiers, dont de gros PDF), reprise à chaque
   étape, quota dépassé, fichier trop grand, renommage (pas de nouvel envoi de contenu).
 
