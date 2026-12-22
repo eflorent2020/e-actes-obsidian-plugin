@@ -1,6 +1,6 @@
 import { Notice, Platform, requestUrl } from "obsidian";
 import type EActesPlugin from "../main";
-import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId } from "./config";
+import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId, backupClientHeader } from "./config";
 import { DeviceCredentials } from "./credentials";
 import { startLoopback } from "./loopback";
 import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redirectUriFor } from "./pkce";
@@ -78,7 +78,8 @@ export class Account {
   async fetch(service: ServiceId, path: string, req: Omit<ServiceRequest, "url">): Promise<HttpResponse> {
     const { services } = await this.wire();
     try {
-      return await services.fetch(RESOURCES[service], { ...req, url: `${this.endpoints.services[service]}${path}` });
+      const headers = service === "backup" ? { ...(req.headers ?? {}), "X-Eactes-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
+      return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
       if (e instanceof AuthError && (e.code === "sign_in_required" || e.code === "signed_out")) this.changed();
       throw e;

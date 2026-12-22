@@ -1,5 +1,5 @@
 import { b64url, sha256b64url } from "./jose";
-import { AuthEndpoints, CLIENT_ID, RESOURCES } from "./config";
+import { AuthEndpoints, CLIENT_ID, SIGN_IN_RESOURCES } from "./config";
 
 /**
  * Autorisation de l'appareil (DESIGN.md du dépôt e-actes.app, §1, étapes 2 à 5) : PKCE, `state`, adresse de la page
@@ -30,7 +30,7 @@ export interface AuthorizeParams {
   state: string;
   /** Empreinte de la clé DPoP : lie le code (et les jetons) à cette clé. */
   jkt: string;
-  /** Ressources demandées : par défaut toutes (ocr et mcp), pour qu'un seul consentement suffise. */
+  /** Ressources demandées : par défaut ocr et mcp (SIGN_IN_RESOURCES), pour qu’un seul consentement suffise. */
   resources?: string[];
   /** Nom d'appareil proposé par la page (modifiable) ; hors OAuth, l'API ne le voit que s'il est accepté. */
   deviceHint?: string;
@@ -61,7 +61,7 @@ export function authorizeUrl(ep: AuthEndpoints, p: AuthorizeParams): string {
     state: p.state,
     dpop_jkt: p.jkt,
   });
-  for (const r of p.resources ?? Object.values(RESOURCES)) q.append("resource", r);
+  for (const r of p.resources ?? SIGN_IN_RESOURCES) q.append("resource", r);
   if (p.deviceHint) q.append("device_hint", p.deviceHint);
   return `${ep.consentPage}?${q.toString()}`;
 }

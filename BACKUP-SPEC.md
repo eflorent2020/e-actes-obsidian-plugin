@@ -149,7 +149,7 @@ S3 n'a pas de répertoires : un bucket, puis des clés d'objet dont les `/` tien
 |---|---|
 | Production | `eactes-backup-prod` |
 | Recette | `eactes-backup-staging` |
-| Local (docker compose, MinIO) | `eactes-backup-dev` |
+| Local (docker compose, Garage) | `eactes-backup-dev` |
 
 - **Un bucket par environnement**, avec ses propres identifiants : une erreur de configuration en recette ne peut pas
   toucher les données réelles ; la copie de secours ne concerne que le bucket de production. Aucun nom de client ni
@@ -1163,7 +1163,7 @@ Décisions prises :
   (`backend/src/test/resources/backup-vectors/v1.json`), copie dans le plugin (`test/fixtures/` (fichier `backup-vectors-v1.json`, créé en phase 1)),
   avec un contrôle en intégration continue que les deux sont identiques (empreinte SHA-256 inscrite dans les deux
   dépôts).
-- **Environnements** : MinIO dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
+- **Environnements** : Garage (S3 compatible, image `dxflrs/garage` ; MinIO ne publie plus d'images depuis fin 2025) dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
   développement et les tests d'intégration ; buckets `eactes-backup-staging` et `eactes-backup-prod`, accès public
   bloqué, règle de cycle de vie des uploads multipart inachevés, chacun avec ses identifiants (section 2.1).
 
