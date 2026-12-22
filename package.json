@@ -5,7 +5,7 @@
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc -noEmit -skipLibCheck && node scripts/check-doc-refs.mjs && node scripts/run-tests.mjs && node esbuild.config.mjs production",
+    "build": "tsc -noEmit -skipLibCheck && node scripts/check-doc-refs.mjs && node scripts/backup-vectors.mjs --check && node scripts/run-tests.mjs && node esbuild.config.mjs production",
     "check-obsidian": "node scripts/check-obsidian.mjs",
     "test": "node scripts/run-tests.mjs",
     "check-docs": "node scripts/check-doc-refs.mjs",
@@ -14,7 +14,8 @@
     "check-version": "node scripts/check-version.mjs",
     "version-bump": "node scripts/version-bump.mjs",
     "package-release": "node scripts/package-release.mjs",
-    "notices": "node scripts/third-party-notices.mjs"
+    "notices": "node scripts/third-party-notices.mjs",
+    "backup-vectors": "node scripts/backup-vectors.mjs"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {

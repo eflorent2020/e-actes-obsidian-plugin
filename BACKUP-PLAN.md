@@ -1,6 +1,6 @@
 # Plan de développement — Sauvegarde et multi-appareil e-actes.app
 
-Réalise `BACKUP-SPEC.md` (v2.2) et `BACKUP-CRYPTO.md` (relu). Trois dépôts sont concernés : le plugin
+Réalise `BACKUP-SPEC.md` (v2.9) et `BACKUP-CRYPTO.md` (relu). Trois dépôts sont concernés : le plugin
 (`e-actes-obsidian-plugin`), l'API et le site (`e-actes.app`), et l'exploitation (buckets S3, secrets, supervision).
 Les décisions préalables (hébergeur compatible S3, volume par compte, pas de phrase de passe mais appairage et phrase
 de récupération BIP-39, emplacement des vecteurs de test, environnements) sont consignées dans `BACKUP-SPEC.md` section 11 ; il n'y a pas de phase préparatoire.
@@ -49,9 +49,11 @@ peuvent avancer en parallèle ; ensuite, l'ordre est imposé par les dépendance
 - **API** (`app.eactes.api.backup.crypto`, tests seulement côté API pour les parties qu'elle n'utilise pas) : encodage
   à longueurs préfixées et lecture du corps d'un commit (utilisés en production pour vérifier les commits) ; le reste
   du protocole implémenté dans les tests, pour vérifier les vecteurs dans les deux langages.
-- **Vecteurs** : fichier de référence `backend/src/test/resources/backup-vectors/v1.json` (dépôt `e-actes.app`),
-  copie dans le plugin (`test/fixtures/`), contrôle d'égalité des deux en CI ; couverture, cas limites et vecteurs
+- **Vecteurs** : produits par un générateur indépendant (`scripts/backup-vectors.mjs`, `node:crypto`) dans
+  `test/fixtures/backup-vectors-v1.json`, vérifié à jour par le build du plugin ; copie dans `e-actes.app`
+  (`backend/src/test/resources/backup-vectors/v1.json`), contrôle d'égalité en CI ; couverture, cas limites et vecteurs
   négatifs de `BACKUP-CRYPTO.md` §11.1.
+- **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, à faire.
 
 **Fin de phase** : tous les vecteurs vérifiés par les deux implémentations en CI ; vecteurs négatifs refusés des deux
 côtés.
