@@ -3,6 +3,7 @@ import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } f
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
+import { applyAssistantMcp } from "./vault-init/mcp-config";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -158,6 +159,11 @@ export interface LcmSettings extends Arborescence {
   backupAuthorEmail: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
+  /**
+   * Outils juridiques (mcp.e-actes.app) pour Claudian : serveur « e-actes » déclaré dans .mcp.json du coffre, sans
+   * secret ; Claudian s'y connecte avec le compte e-actes.app (src/vault-init/mcp-config.ts).
+   */
+  assistantMcp: boolean;
   /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
   anonymisationPassword: string;
 }
@@ -216,6 +222,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   backupAuthorName: "e-actes.app",
   backupAuthorEmail: "sauvegarde@e-actes.app",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
+  assistantMcp: true,
   anonymisationPassword: "1234",
 };
 
@@ -459,6 +466,18 @@ export class LcmSettingTab extends PluginSettingTab {
           s.claudianSandboxOnly = v;
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Outils juridiques pour Claudian (Légifrance, Judilibre)")
+      .setDesc(
+        "Déclare le serveur « e-actes » (mcp.e-actes.app) dans .mcp.json du coffre, sans mot de passe ni jeton. Dans Claudian, la commande /mcp ouvre la connexion au compte e-actes.app dans le navigateur (un appareil « Assistant IA » de plus). Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.assistantMcp).onChange(async (v) => {
+          s.assistantMcp = v;
+          await save();
+          await applyAssistantMcp(this.plugin);
         })
       );
 

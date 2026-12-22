@@ -4,7 +4,8 @@ import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } fr
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
-import { LEGACY_MCP_SERVER, mergeMcpConfig } from "../src/vault-init/mcp-config";
+import { LEGACY_MCP_SERVER, MCP_SERVER, assistantMcpEntry, mergeMcpConfig } from "../src/vault-init/mcp-config";
+import { LOCAL, PRODUCTION } from "../src/auth/config";
 
 test("structure attendue : dossiers système, tableaux de bord, archives", () => {
   const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
@@ -94,4 +95,16 @@ test("mergeMcpConfig : serveur posé ou retiré, autres serveurs et clés conser
   assert.equal(mergeMcpConfig(null, LEGACY_MCP_SERVER, null), null, "pas de fichier : rien créé");
   assert.throws(() => mergeMcpConfig("{pas du json", "e-actes", entry));
   assert.throws(() => mergeMcpConfig("[]", "e-actes", entry), /pas un objet/);
+});
+
+test("assistantMcpEntry : serveur « e-actes » sans secret, client eactes-assistant ; métadonnées https seulement", () => {
+  assert.deepEqual(assistantMcpEntry(PRODUCTION), {
+    type: "http",
+    url: "https://mcp.e-actes.app/mcp",
+    oauth: { clientId: "eactes-assistant", scopes: "mcp:tools", authServerMetadataUrl: "https://api.e-actes.app/.well-known/oauth-authorization-server" },
+  });
+  assert.deepEqual(assistantMcpEntry(LOCAL), { type: "http", url: "http://localhost:8090/mcp", oauth: { clientId: "eactes-assistant", scopes: "mcp:tools" } });
+  const merged = JSON.parse(mergeMcpConfig(JSON.stringify({ mcpServers: { [LEGACY_MCP_SERVER]: {}, autre: { command: "x" } } }), MCP_SERVER, assistantMcpEntry(PRODUCTION))!);
+  assert.deepEqual(Object.keys(merged.mcpServers), [LEGACY_MCP_SERVER, "autre", "e-actes"], "ajouté sans toucher aux autres");
+  assert.equal(JSON.stringify(merged).includes("Authorization"), false, "aucun en-tête ni secret");
 });

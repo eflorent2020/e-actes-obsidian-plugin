@@ -1,13 +1,34 @@
 import { normalizePath } from "obsidian";
 import type EActesPlugin from "../main";
+import type { AuthEndpoints } from "../auth/config";
 
 /**
  * Serveurs MCP déclarés dans `.mcp.json` (racine du coffre), lu par Claude Code et donc par Claudian (qui lance
  * Claude Code dans le coffre). Les autres serveurs déclarés dans le fichier ne sont jamais touchés.
  *
- * Aujourd'hui : retrait de l'ancien serveur local du plugin (« e-actes-droit » : Légifrance / Judilibre via PISTE,
- * supprimé) et de son cache. Demain (PLAN-auth.md, T8) : déclaration de https://mcp.e-actes.app/mcp.
+ * - Serveur « e-actes » : https://mcp.e-actes.app/mcp (Légifrance, Judilibre) pour Claudian, SANS secret : Claude
+ *   Code s'y connecte lui-même (/mcp dans Claudian → navigateur → consentement sur www.e-actes.app), client OAuth
+ *   `eactes-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8). Réglage `assistantMcp`.
+ * - Retrait de l'ancien serveur local du plugin (« e-actes-droit » : Légifrance / Judilibre via PISTE, supprimé) et
+ *   de son cache.
  */
+
+/** Nom du serveur dans .mcp.json (préfixe des outils côté assistant : mcp__e-actes__…). */
+export const MCP_SERVER = "e-actes";
+
+/** Client OAuth des assistants MCP sur le compte e-actes.app (dépôt e-actes.app, DESIGN.md §1). */
+export const ASSISTANT_CLIENT_ID = "eactes-assistant";
+
+/**
+ * Entrée « e-actes » de .mcp.json pour un environnement (production ou pile locale). Claude Code exige une adresse
+ * https pour `authServerMetadataUrl` : en local, il la découvre lui-même. (fonction pure, testée)
+ */
+export function assistantMcpEntry(ep: AuthEndpoints): Record<string, unknown> {
+  const metadata = `${ep.issuer}/.well-known/oauth-authorization-server`;
+  const oauth: Record<string, string> = { clientId: ASSISTANT_CLIENT_ID, scopes: "mcp:tools" };
+  if (metadata.startsWith("https://")) oauth.authServerMetadataUrl = metadata;
+  return { type: "http", url: ep.mcpEndpoint, oauth };
+}
 
 export const MCP_CONFIG_PATH = ".mcp.json";
 
@@ -36,6 +57,24 @@ export function mergeMcpConfig(current: string | null, name: string, entry: unkn
   else delete servers[name];
   if (JSON.stringify(servers[name] ?? null) === before) return null;
   return JSON.stringify({ ...d, mcpServers: servers }, null, 2) + "\n";
+}
+
+/**
+ * Pose (réglage `assistantMcp` activé) ou retire le serveur « e-actes » de .mcp.json. Un fichier illisible n'est
+ * jamais écrasé ; jamais d'exception (journal).
+ */
+export async function applyAssistantMcp(plugin: EActesPlugin): Promise<void> {
+  const a = plugin.app.vault.adapter;
+  const on = plugin.settings.assistantMcp;
+  try {
+    const current = (await a.exists(MCP_CONFIG_PATH)) ? await a.read(MCP_CONFIG_PATH) : null;
+    const next = mergeMcpConfig(current, MCP_SERVER, on ? assistantMcpEntry(plugin.account.endpoints) : null);
+    if (next === null) return;
+    await a.write(MCP_CONFIG_PATH, next);
+    await plugin.log("info", "mcp", on ? `.mcp.json : serveur ${MCP_SERVER} déclaré (mcp.e-actes.app)` : `.mcp.json : serveur ${MCP_SERVER} retiré`);
+  } catch (e) {
+    await plugin.log("warn", "mcp", `.mcp.json non mis à jour (${(e as Error).message})`, e);
+  }
 }
 
 /**

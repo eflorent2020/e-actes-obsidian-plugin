@@ -18,7 +18,7 @@ import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { removeLegacyMcp } from "./vault-init/mcp-config";
+import { applyAssistantMcp, removeLegacyMcp } from "./vault-init/mcp-config";
 import { Account } from "./auth";
 import { Backup } from "./backup";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
@@ -75,7 +75,7 @@ export default class EActesPlugin extends Plugin {
       // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
       void this.account.keepAlive();
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
-      void removeLegacyMcp(this);
+      void removeLegacyMcp(this).then(() => applyAssistantMcp(this)); // puis serveur « e-actes » (mcp.e-actes.app)
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;

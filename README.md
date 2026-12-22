@@ -19,8 +19,8 @@ Requires the **Claudian** and **Templater** plugins.
 
 ## Your data stays yours
 
-> **No telemetry. No ads. No cloud for your case files.** An e-actes.app account is only needed for OCR (and,
-> soon, the legal tools).
+> **No telemetry. No ads. No cloud for your case files.** An e-actes.app account is only needed for OCR and the
+> legal tools.
 
 - **Your files, on your disk** – every case is plain Markdown in your Obsidian vault: readable without the plugin,
   without Obsidian, in twenty years. No database, no proprietary format, no lock-in.
@@ -47,7 +47,7 @@ firm's files exactly as a lawyer does, and every change stays visible, reviewabl
 - **Skills** – a *critique-conclusions* skill (review our submissions before filing, or prepare the answer to the
   opponent's): structure, references, contrary or more recent case law, consistency with the exhibit list and
   deadlines; the result is a note in the case's `Notes/` folder.
-- **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.e-actes.app` (see 4; coming).
+- **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.e-actes.app` (see 4).
 - **Guard-rails** – by default the assistant can only read and write the anonymised sandbox and the
   documentation folder (permission rules written by the plugin), never the real case files.
 - **Vault backup with git** – the whole vault is committed on every Obsidian start and close and pushed to the
@@ -81,8 +81,9 @@ assistant can work without seeing any client name.
 - **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (references, firm's comments),
   entered by hand; the assistant reads them before any outside search.
 - **For the assistant** – search and read Légifrance and Judilibre through the e-actes.app MCP service
-  (`mcp.e-actes.app`, e-actes.app account), which Claudian will reach directly (coming). The plugin no longer calls
-  the PISTE APIs itself and no longer runs a local MCP server.
+  (`mcp.e-actes.app`, e-actes.app account): the plugin declares the `e-actes` server in the vault's `.mcp.json`
+  (no secret) and Claudian signs in itself with `/mcp` (OAuth in the browser, its own device, legal tools only).
+  The plugin no longer calls the PISTE APIs itself and no longer runs a local MCP server.
 
 ### Case management
 

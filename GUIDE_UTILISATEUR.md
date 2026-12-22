@@ -665,9 +665,25 @@ Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les 
 des fondements des délais ont été retirés. Au premier démarrage de cette version, le plugin efface les identifiants
 PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'ancien cache (`piste-cache.sqlite`).
 
-L'accès à Légifrance et Judilibre passera par le service **mcp.e-actes.app** (compte e-actes.app), directement depuis
-Claudian. En attendant, l'assistant n'a pas d'outil juridique : il marque `À VÉRIFIER` ce qu'il cite sans l'avoir
-vérifié.
+### Légifrance et Judilibre dans Claudian
+
+L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.e-actes.app**
+(compte e-actes.app avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
+
+1. le plugin déclare le serveur `e-actes` dans `.mcp.json` à la racine du coffre (réglages → section **Claudian** →
+   **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton ;
+2. dans une **nouvelle conversation** Claudian, tapez `/mcp`, choisissez `e-actes` puis l'authentification : la page
+   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ;
+3. demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
+   sociale sur l'inaptitude publiés au Bulletin ».
+
+- C'est une connexion **distincte** de celle du plugin (section « Compte e-actes.app ») : Claudian garde ses propres
+  jetons, limités aux outils juridiques (jamais l'OCR). Elle apparaît comme un second appareil du compte, qu'on peut
+  retirer sur le site.
+- **Confidentialité** : l'assistant a pour consigne (AGENTS.md, règle 6) de n'y envoyer que des références et des
+  questions de droit, jamais un nom ni un fait d'un dossier.
+- Sans cette connexion, l'assistant n'a pas d'outil juridique : il marque `À VÉRIFIER` ce qu'il cite sans l'avoir
+  vérifié.
 
 ### Fiches de jurisprudence
 

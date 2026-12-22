@@ -13,6 +13,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   Obsidian), un appareil par coffre, jetons DPoP par service renouvelés automatiquement, déconnexion.
 - OCR : par le compte e-actes.app au lieu de la clé d'API (retirée de `data.json`) ; réglage « OCR automatique des
   nouvelles pièces ».
+- Claudian : outils juridiques de mcp.e-actes.app (serveur `e-actes` déclaré dans `.mcp.json`, sans secret ;
+  connexion par `/mcp` dans Claudian) ; réglage « Outils juridiques pour Claudian ».
 - Fiches de jurisprudence : saisies à la main (référence, juridiction, date, numéro, lien) ; les fiches existantes
   sont conservées.
 

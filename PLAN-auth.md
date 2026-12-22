@@ -121,20 +121,23 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
 - Hidden setting production / local: issuer `http://localhost:8085/api` (token, revoke, JWKS, consent page follow)
   and MCP `http://localhost:8090/mcp`.
 
-### T8 — Claudian access to mcp.e-actes.app (no proxy)
-Blocked by the API / mcp changes below; until then Claudian has no legal tools.
-- Declare the server in the vault's `.mcp.json` with no header and no secret:
-  `{"mcpServers": {"e-actes": {"type": "http", "url": "https://mcp.e-actes.app/mcp"}}}` (local environment:
-  `http://localhost:8090/mcp`, T7). Same merge rules as today (other servers untouched, unreadable file kept).
-- Claudian signs in on its own: first use → `/mcp` in Claudian → system browser → consent on www.e-actes.app.
-  Tokens are kept by Claude Code, never seen by the plugin. Guide: explain this second sign-in (one device for the
-  plugin, one for Claudian; both listed in the account's devices).
-- Templates: AGENTS.md rule 5 names the `e-actes` server and its tools (`legifrance_rechercher`,
-  `legifrance_consulter`, `judilibre_rechercher`, `judilibre_decision`, `judilibre_citant_article`,
-  `jurisprudence_question`, `judilibre_taxonomie`); `vault-init/claude-permissions.ts` allows `mcp__e-actes__*`
-  if needed.
-- Before the API work: confirm in Claude Code's documentation that it has no DPoP support and how it registers
-  (dynamic client registration or preset client id), and which redirect URI it uses.
+### T8 — Claudian access to mcp.e-actes.app (no proxy) ✅ (servers released; test of /mcp in Claudian pending)
+Findings (Claude Code docs): no DPoP, and `headersHelper` runs once per connection (a proof is per request), so
+bearer tokens; a preset client id is supported (`oauth.clientId`); callback `http://localhost:<port>/callback`;
+`oauth.authServerMetadataUrl` skips discovery; `resource=` not documented (the API defaults it).
+
+Client `eactes-assistant` (named after the role, not a vendor: any MCP client with a preset client id, PKCE and a
+loopback callback; Claudian runs Claude Code whatever the model): mcp only, bearer tokens (no `cnf`), localhost
+callback. API + site: eflorent2020/e-actes.app#31; mcp: eflorent2020/legi.e-actes.app#38.
+
+Plugin (`src/vault-init/mcp-config.ts`, `applyAssistantMcp` at startup and on the setting `assistantMcp`):
+- Declare the server in the vault's `.mcp.json`, no header, no secret:
+  `{"mcpServers": {"e-actes": {"type": "http", "url": "https://mcp.e-actes.app/mcp", "oauth": {"clientId":
+  "eactes-assistant", "scopes": "mcp:tools", "authServerMetadataUrl":
+  "https://api.e-actes.app/.well-known/oauth-authorization-server"}}}}` (local environment: localhost URLs, T7).
+  Same merge rules as today (`mergeMcpConfig`: other servers untouched, unreadable file kept).
+- Claudian signs in on its own: `/mcp` → system browser → `/autoriser` (« Assistant IA … ») → second device.
+- Templates: AGENTS.md / skill already name the `e-actes` server and its tools.
 
 ### T9 — dropped (see Decisions)
 
@@ -147,16 +150,12 @@ Blocked by the API / mcp changes below; until then Claudian has no legal tools.
 
 ## Changes outside the plugin
 
-Detailed in each repository's `TODO-claude-code-oauth.md`.
-
-- **API (`../e-actes.app`)**: authorization-server metadata (RFC 8414); a public client for Claude Code (preset or
-  dynamic registration, RFC 7591) allowed only `resource=https://mcp.e-actes.app` / `mcp:tools`, with a
-  `http://localhost:<port>/callback` redirect; tokens for that client **not** DPoP-bound (no `cnf.jkt`), same 5 min
-  lifetime, refresh rotation and device revocation.
-- **mcp (`../mcp.e-actes.app`)**: protected-resource metadata (RFC 9728) and `resource_metadata` in the `401`
-  challenge; accept `Authorization: Bearer` **only** for tokens whose `client_id` is the Claude Code client; DPoP
-  stays mandatory for `eactes-desktop`.
-- **ocr (`../ocr.e-actes.app`)**: nothing — only the plugin calls it, with DPoP.
+- **API + site (`../e-actes.app`, PR #31)**: clients list (`eactes-desktop` DPoP; `eactes-assistant` bearer, mcp
+  only, localhost callback), default resource, `https://mcp.e-actes.app/mcp` alias, `token_type` DPoP / Bearer,
+  `V4__oauth_assistant.sql`; `/autoriser` without `dpop_jkt` / `resource`.
+- **mcp (`../mcp.e-actes.app`, PR #38)**: `Authorization: Bearer` only for `eactes-assistant` tokens without `cnf`
+  (`LEGI_AUTH_BEARER_CLIENT_IDS`), second `WWW-Authenticate: Bearer` challenge.
+- **ocr**: nothing — only the plugin calls it, with DPoP.
 
 ## Order
 
