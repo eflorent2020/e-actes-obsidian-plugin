@@ -1,7 +1,7 @@
 import { App, TFile, TFolder, normalizePath } from "obsidian";
 import { LcmSettings, parseNumberList } from "./settings";
 import { addDays, diffDays, normalizeDate, parseUnit, todayISO, Unit } from "./dates";
-import { appLocale } from "./locale";
+import { appLocale, compareText } from "./locale";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 
 export type Kind = "echeance" | "audience";
@@ -111,7 +111,7 @@ export function listCases(app: App, s: LcmSettings): CaseInfo[] {
       const note = app.vault.getAbstractFileByPath(`${f.path}/_Dossier.md`);
       return { folder: f.name, path: f.path, caseNote: note instanceof TFile ? note : null };
     })
-    .sort((a, b) => b.folder.localeCompare(a.folder));
+    .sort((a, b) => compareText(b.folder, a.folder));
 }
 
 function titleFromName(basename: string): string {

@@ -30,3 +30,210 @@ Europe
 
 Cabinet
 - Chorus Pro / facturation électronique, déjà dans le catalogue PISTE : factures aux personnes publiques. La réforme de la facture électronique entre entreprises s'applique aux cabinets, avec une réception obligatoire à partir de septembre 2026 si je ne me trompe pas, ce qui concerne votre module Facturation.
+
+
+## Facturation et règlements — schéma et cycle de vie (projet)
+
+Principe : tout reste en notes (source de vérité lisible par Claudian, Bases, recherche, liens). Pas de SQLite pour les
+données ; au plus un index jetable (comme src/mcp/cache.ts) si les rapports devenaient lents. Ce qui compte : la
+numérotation sans trou et l'inaltérabilité des factures émises.
+
+### Rangement
+
+10 Dossiers/<dossier>/Facturation/
+  _Convention d'honoraires.md         (existant : note `facturation`, mode / taux / forfait sur _Dossier.md)
+  Temps passés.md                      une note `temps` par dossier, lignes ajoutées par une fenêtre de saisie
+  Factures/<AAAA-NNNN> <objet>/        UN DOSSIER par facture (comme les actes)
+    _Facture.md                        note `facture`
+    <AAAA-NNNN> <objet>.pdf            PDF émis (pièce légale) ; Factur-X plus tard
+  Règlements/<AAAA-MM-JJ> <mode> <montant>.md   une note `reglement` par encaissement
+20 Tableaux de bord/Facturation/       vues Bases : impayés, relances, CA, temps non facturé
+20 Tableaux de bord/Facturation/Registre des factures.md   registre unique, ajout seul : n°, date, dossier, client,
+                                       HT, TVA, TTC, empreinte ; source de la numérotation
+
+### Schéma (src/schema.ts)
+
+facture: {
+  dossier: DOSSIER_LINK,
+  statut: h("enum", { values: ["brouillon", "émise", "annulée"], default: "brouillon" }),
+  nature: h("enum", { values: ["facture", "provision", "avoir"], default: "facture" }),
+  numero: p("text"),                     // GÉRÉ PAR LE PLUGIN : attribué à l'émission (AAAA-NNNN), jamais saisi
+  date: h("date"),                       // date d'émission (fixée à l'émission, = aujourd'hui par défaut)
+  client: h("link", { from: "clients", required: true }),   // destinataire (peut différer du client du dossier : payeur)
+  objet: h("text", { required: true }),
+  montant_ht: h("number", { required: true }),              // somme des lignes du corps, recalculée tant que brouillon
+  taux_tva: h("number", { default: 20 }),                   // 0 : franchise / exonération (mention dans le modèle)
+  montant_tva: p("number"),
+  montant_ttc: p("number"),
+  provisions_deduites: h("list", { optional: true }),       // liens vers les factures de provision imputées (facture définitive)
+  avoir_de: h("link", { optional: true }),                  // avoir : facture annulée ou réduite (obligatoire si nature = avoir)
+  echeance: h("date"),                   // date limite de paiement (date + délai du réglage, 30 j par défaut)
+  emise_a: p("datetime"),                // GÉRÉ PAR LE PLUGIN
+  empreinte: p("text"),                  // GÉRÉ PAR LE PLUGIN : SHA-256 du corps + propriétés figées + PDF, à l'émission
+  pdf: p("link"),
+  // calculés depuis les règlements (comme `actes` / `procedures` des pièces)
+  regle: p("number", { optional: false, default: 0 }),
+  reste_du: p("number"),
+  etat_paiement: p("enum", { values: ["impayée", "partielle", "payée"] }),
+  derniere_relance: h("date", { optional: true }),
+  relances: h("number", { optional: true }),
+  tags: TAGS,
+}
+
+Corps de _Facture.md : tableau « ## Lignes » (désignation | quantité | unité (h, forfait, acte) | PU HT | total HT),
+alimenté depuis Temps passés.md (« Facturer le temps non facturé ») ou à la main ; débours (non soumis à TVA) dans une
+section « ## Débours » distincte.
+
+reglement: {
+  dossier: DOSSIER_LINK,
+  date: h("date", { required: true }),
+  montant: h("number", { required: true }),
+  mode: h("enum", { values: ["virement", "chèque", "carte", "CARPA", "espèces", "prélèvement"], open: true }),
+  payeur: h("link", { from: "people", allowText: true }),
+  reference: h("text"),                  // n° de chèque, libellé du virement, n° CARPA
+  imputations: h("list", { required: true }),   // « [[2026-0042]]: 1200 » : facture → montant imputé ; somme ≤ montant
+  tags: TAGS,
+}
+
+temps: {
+  dossier: DOSSIER_LINK,
+  // lignes dans le corps : date | avocat | durée (h, pas de 0,1) | diligence | facturable (oui/non) | facture (lien, vide = non facturée)
+  non_facture_h: p("number"),            // CALCULÉ : heures facturables non encore facturées
+  non_facture_ht: p("number"),           // CALCULÉ : × taux_horaire du dossier
+}
+
+_Dossier.md : ajout de facture_total_ht, regle_total, reste_du (calculés, P) pour le tableau de bord.
+
+Réglages : coordonnées de facturation du cabinet (raison sociale, adresse, SIRET, n° TVA, IBAN, barreau), délai de
+paiement (30 j), mentions (pénalités de retard, indemnité forfaitaire de 40 € pour les professionnels, franchise de
+TVA éventuelle), modèle Word/PDF de facture (src/export), préfixe de numérotation (AAAA-).
+
+### Cycle de vie d'une facture
+
+  brouillon ──« Émettre »──▶ émise ──(règlements)──▶ partielle ──▶ payée
+      │                        │
+      │ supprimable            └──« Annuler par un avoir »──▶ annulée (+ note avoir émise, liée par avoir_de)
+      ▼
+  (corbeille : aucun numéro consommé)
+
+1. Brouillon : créé par clic droit sur Facturation/ ou « Facturer le temps non facturé ». Pas de numéro, nom
+   provisoire « Brouillon <objet> ». Tout est modifiable ; montants recalculés depuis les lignes ; supprimable.
+2. Émettre (commande + bouton sur la note) :
+   - contrôles bloquants : client avec identité et adresse, objet, au moins une ligne, total = somme des lignes,
+     coordonnées du cabinet renseignées, date ≥ date de la dernière facture émise (ordre chronologique) ;
+   - numéro = suivant du registre (AAAA-NNNN, remise à 1 chaque année), écrit dans le registre AVANT la note (en cas
+     d'échec, le registre fait foi et le contrôle signale la note sans numéro) ;
+   - PDF généré depuis le modèle, dossier et note renommés « <numéro> <objet> » ;
+   - emise_a, empreinte posés ; lignes du temps passé marquées facturées (lien vers la facture) ;
+   - journal.log : émission.
+3. Émise = figée : le contrôle (checks.ts) recalcule l'empreinte ; toute différence → anomalie « Facture émise
+   modifiée » (sans correction automatique : revenir à la version émise ou émettre un avoir). Seuls derniere_relance,
+   relances, tags et les propriétés calculées restent modifiables (exclus de l'empreinte).
+4. Règlements : chaque note `reglement` impute des montants sur une ou plusieurs factures ; le plugin recalcule
+   regle / reste_du / etat_paiement (partielle, payée). Trop-perçu → anomalie sur le règlement.
+5. Relances : vue « À relancer » (émise, reste_du > 0, échéance dépassée) ; action « Relancer » = nouveau courriel
+   (modèle) au client, derniere_relance et relances mis à jour.
+6. Annuler : jamais de suppression ni de modification d'une émise. « Annuler par un avoir » crée un brouillon
+   nature = avoir, montants négatifs, avoir_de = la facture ; à son émission (numéro dans la même suite), la facture
+   passe à statut annulée (avoir total) ou garde son statut avec reste_du réduit (avoir partiel).
+7. Provisions : facture nature = provision (émise et numérotée comme les autres) ; la facture définitive liste les
+   provisions dans provisions_deduites et les déduit en pied (« dont provisions déjà réglées »).
+
+### Contrôles (checks.ts)
+
+- registre : numéros continus sans trou ni doublon ; chaque numéro du registre a sa note ; dates croissantes.
+- facture émise sans numéro, sans PDF ou dont l'empreinte diffère.
+- règlement : somme des imputations ≠ montant (inférieure : signalée « non imputé » ; supérieure : erreur).
+- avoir sans avoir_de ; avoir dont le montant dépasse le reste de la facture d'origine.
+- temps passé facturable non facturé depuis plus de N jours (réglage) : signalé sur le dossier.
+
+### Vues et sorties
+
+- Bases : factures impayées (balance âgée 0-30 / 30-60 / 60-90 / +90 j), à relancer, CA HT du mois et de l'année,
+  temps non facturé par dossier, règlements du mois par mode.
+- Export du livre des recettes (CSV) pour le comptable (comptabilité recettes-dépenses, BNC) ; FEC plus tard.
+- Hors périmètre : comptabilité, fonds de tiers (CARPA : seule la référence est notée), émission électronique
+  (Factur-X transmis à une plateforme agréée : réception obligatoire depuis sept. 2026, émission en sept. 2027 pour
+  les petites entreprises).
+
+### Étapes
+
+1. FAIT (branche feature/facturation-etape1) : schéma facture / reglement / temps, dossier neuf initialisé
+   (Facturation/Factures, Facturation/Règlements, Temps passés.md), 20 Tableaux de bord/Facturation (Factures,
+   Règlements, Temps non facturé), brouillons (« Nouvelle facture (brouillon) … »), lignes et totaux recalculés
+   (src/facturation.ts, syncFacturation), « Saisir du temps passé … ». Écarts au projet : `clients` (liste, au lieu de
+   `client`), `numero_facture` et `date_echeance` (au lieu de `numero` et `echeance` : le type d'une propriété est
+   commun à tout le coffre, `numero` d'un acte est un nombre, `echeance` d'une pièce un lien), montant_ht calculé (P),
+   montant_debours ajouté. Reste de l'étape : PDF depuis le modèle (avec l'émission, étape 2) ; « Facturer le temps non
+   facturé » (marquage des lignes à l'émission, étape 2) ; registre créé avec la numérotation (étape 2).
+2. Émission : FAIT (src/facturation-emission.ts, test/facturation-emission.test.ts). « Émettre la facture » (commande,
+   bouton de l'en-tête de _Facture.md, clic droit dans le dossier du brouillon) : contrôles bloquants, choix du modèle
+   Word (dossier des présentations, dernier modèle de facture proposé en premier), confirmation ; numéro = suivant du
+   registre, des factures du coffre (archives et reprises REDACTES comprises) et du réglage « Dernier n° émis hors du
+   coffre » ; Word puis PDF produits comme l'export d'un acte (export/renderWithTemplate : la facture est un texte
+   Markdown rempli dans le modèle) ; registre écrit AVANT la note ; une ligne du registre sans facture émise, même
+   dossier et même TTC, est reprise (émission interrompue). Empreinte = SHA-256 des propriétés figées (FROZEN_KEYS),
+   du corps et du PDF ; contrôle à chaque synchronisation (résultat mémorisé par dates de modification). Réglages :
+   section Facturation (identité du cabinet, délai, mentions, mention TVA 0 %). « Facturer le temps non facturé » :
+   brouillon depuis les lignes facturables non facturées (lien « brouillon » posé dans leur colonne Facture, remplacé
+   par le n° à l'émission ; brouillon supprimé = lien mort signalé). Écarts : date d'émission = toujours aujourd'hui ;
+   texte de la facture : modèle Markdown 60 Documentation/Modèles/Factures/Facture.md (variables {{…}},
+   src/facturation-modele.ts), sans l'identité du cabinet (papier à en-tête Word) ; « sans modèle » : texte intégré,
+   identité comprise.
+   À VÉRIFIER par le cabinet : texte par défaut des mentions (C. com. L. 441-10, D. 441-5 ; CGI 293 B).
+3. Règlements : FAIT (src/facturation-reglements.ts, test/facturation-reglements.test.ts). « Nouveau règlement … »
+   (clic droit sur Facturation/, commande) et « Enregistrer un règlement … » (facture émise : bouton, clic droit) :
+   date, montant, mode, payeur, référence, répartition proposée sur les factures dues du dossier (la plus ancienne
+   d'abord, modifiable) ; note Règlements/<date> <mode> <montant>.md, imputations « [[…/_Facture|n°]]: montant ».
+   CALCULÉS (syncPayments, hors empreinte) : regle / reste_du / etat_paiement des factures émises (annulée : reste 0),
+   facture_total_ht / regle_total / reste_du de _Dossier.md (seulement les dossiers qui ont factures ou règlements).
+   Contrôles : imputation vers une facture introuvable / brouillon / montant illisible ou absent (plusieurs factures),
+   somme ≠ montant (non imputé ; supérieure), trop-perçu. « Relancer le client … » : courriel sortant (format de
+   NewMailModal, garder aligné), réglage « Message de relance », PDF joint, derniere_relance / relances.
+   Vues : Factures.base (Impayées avec ancienneté 0-30/30-60/60-90/+90 j, À relancer, CA du mois, CA de l'année) ;
+   Règlements.base (De l'année par mode). Écarts : pas de totaux en pied de vue (Bases, à voir) ; la relance est comptée
+   à la préparation du courriel, pas à son envoi. Reprise REDACTES : 637 factures sur 656 retrouvent l'état REDACTES ;
+   19 non (11 « réglée » sans règlement importé, 8 « soldée sans règlement ») : décision du cabinet à prendre.
+4. Avoirs et provisions : FAIT (src/facturation-avoirs.ts, test/facturation-avoirs.test.ts). « Annuler par un
+   avoir … » (facture émise hors avoir) : brouillon nature avoir, avoir_de, mêmes clients et TVA, lignes en moins (total :
+   reste à annuler, avoirs déjà émis ou en brouillon déduits ; partiel : montant HT + motif) ; émission contrôlée
+   (origine émise, total négatif, pas plus que le reste) ; avoir couvrant tout le reste → origine « annulée »
+   (statut, hors empreinte) ; sinon crédit déduit de son reste dû. Avoir : reste 0, sans état ; annulée : reste
+   TTC − encaissé − avoirs (négatif = à rembourser, signalé trop-perçu). « Déduire des provisions … » (brouillon) :
+   provisions émises du dossier, non déduites ailleurs, même TVA → lignes négatives + provisions_deduites ; facture
+   imprimée « Net à payer TTC » et « Provisions déduites : … ». ÉCART au projet : déduction par lignes négatives (HT,
+   TVA et CA justes) plutôt qu'« en pied ». Contrôles : avoir sans origine (hors reprises REDACTES), avoirs > facture,
+   provision déduite deux fois. Vues CA : émises + annulées (avec leurs avoirs : net). Aussi : « Solder sans
+   règlement … » (créance abandonnée) : soldee_le + motif_solde, reste 0, état « soldée », aucun encaissement inventé ;
+   reprise REDACTES (import_facturation) : ETATFAC S → soldee_le (date de la reprise, REDACTES ne garde pas la date
+   du solde), échéance DATECH, relances NIVREL − 1, clés vides seulement.
+5. Export CSV du livre des recettes ; Factur-X et plateforme agréée : FAIT EN PARTIE (src/facturation-export.ts,
+   src/facturx.ts, test/facturation-export.test.ts).
+   - FAIT : commande « Exporter le livre des recettes et le journal des factures (CSV) » : période (1er janvier →
+     aujourd'hui par défaut), Facturation/Exports/ (jamais écrasé), dossiers ouverts ET archivés. Livre des recettes =
+     un encaissement par ligne (notes reglement), ventilé HT / TVA / débours au prorata des factures réglées (TVA due
+     à l'encaissement pour les prestations de services), « Non ventilé » pour la part non imputée ; journal des
+     factures = émises, annulées et avoirs de la période. CSV Excel français (« ; », virgule, UTF-8 BOM).
+   - FAIT : « Générer la facture électronique (XML) » (facture ou avoir émis) : XML CII (UN/CEFACT D16B) profil
+     EN 16931 à côté du PDF (PDF et empreinte inchangés). Avoir 381 en montants positifs ; prix nets positifs
+     (BR-27 : quantité négative pour une ligne en moins) ; TVA S au taux, E pour le taux 0 et les débours
+     (À VÉRIFIER avec le comptable : débours hors champ, art. 267 II 2° CGI) ; virement SEPA si IBAN réglé.
+   - FAIT : XML validé par la plateforme agréée (2026-12-18).
+   - FAIT : Factur-X à l'émission : PDF demandé en PDF/A (Word sous Windows : ExportAsFixedFormat UseISO19005_1,
+     PDF/A-3A constaté ; LibreOffice : SelectPdfVersion 3), XML CII joint (factur-x.xml, AFRelationship
+     Alternative, /AF du catalogue, text/xml), XMP remplacé (PDF/A-3B + schéma d'extension fx, profil EN 16931),
+     dictionnaire Info accordé ; AVANT l'empreinte : le PDF émis est la Factur-X (pdf-lib 1.17.1). Rendu
+     Electron ou Word pour Mac : pas de PDF/A, Factur-X intégrée mais signalée non conforme. Données incomplètes
+     (SIREN du cabinet, code postal…) : facture émise sans Factur-X, signalé.
+   - FAIT : « Générer la Factur-X (copie) » pour une facture déjà émise (reprise REDACTES, émise avant) : copie
+     « <nom> Factur-X.pdf », le PDF émis reste intact (empreinte) ; PDF d'origine non PDF/A : copie non conforme
+     PDF/A-3, signalée.
+   - FAIT : fiche client : siren, tva_intracommunautaire (facultatifs, clients seulement) → acheteur identifié
+     (SIREN schemeID 0002, TVA) ; réglages : code postal et ville du cabinet (adresse = rue).
+   - RESTE : validation PDF/A-3 d'une Factur-X émise par un validateur (veraPDF / plateforme) ; transmission par la
+     plateforme agréée (API, à brancher) ; e-reporting des factures aux particuliers ; FEC.
+
+Décidé : facture au nom de plusieurs clients (indivision, époux) : OUI (`clients`, liste) ; numérotation : PAR CABINET
+(une seule suite AAAA-NNNN).
+Questions ouvertes : certification anti-fraude TVA (art. 286 I 3° bis CGI) pour les encaissements de particuliers : à vérifier avec
+l'expert-comptable ; migration des notes `facturation` REDACTES existantes (restent en l'état, nature inconnue).

@@ -2,7 +2,8 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { patchStellaWasm } from "../scripts/esbuild-stella-wasm.mjs";
+import { dictionaryValue, packedDictionaryModule, packedWasmModule, patchStellaWasm } from "../scripts/esbuild-stella-wasm.mjs";
+import * as zlib from "node:zlib";
 import { stellaPipeline } from "../src/anonymisation/stella";
 
 // le moteur testé ici est celui du BUNDLE (scripts/run-tests.mjs applique le même plugin esbuild que main.js) :
@@ -28,4 +29,32 @@ test("moteur intégré : anonymisation en français et archive chiffrée restitu
   const key = new Uint8Array(32).fill(7);
   const back = p.restoreEncryptedRedactionSession({ archive: session.toEncryptedArchive(key), key, expectedSessionId: "T1" });
   assert.equal(back.toPlaintextJson(), session.toPlaintextJson(), "même dictionnaire après chiffrement / déchiffrement");
+});
+
+/** Chaîne compressée d'un module produit par le plugin, décompressée comme à l'exécution. */
+const unpacked = (mod: string): Buffer => zlib.brotliDecompressSync(Buffer.from(/"([A-Za-z0-9+/=]+)"/.exec(mod)![1], "base64"));
+
+test("démarrage : dictionnaire intégré compressé, même valeur ; forme inattendue laissée telle quelle", () => {
+  const src = '//#region dictionaries/names/fr.json\nvar fr_default = [\n\t"Élodie",\n\t"Zoë"\n];\n//#endregion\nexport { fr_default as default };\n\n//# sourceMappingURL=fr.mjs.map';
+  const out: string = packedDictionaryModule(src)!;
+  assert.match(out, /^import \{ unpackJson \} from "e-actes-unpack";\nexport default unpackJson\("[A-Za-z0-9+/=]+"\);\n$/);
+  assert.deepEqual(JSON.parse(unpacked(out).toString("utf8")), ["Élodie", "Zoë"]);
+  assert.equal(packedDictionaryModule(src.replace('"Zoë"', "'Zo\\u00eb'")), null, "pas du JSON");
+  assert.equal(packedDictionaryModule("//#region dictionaries/index.ts\nconst LOADERS = {};\n"), null, "module de code");
+});
+
+test("démarrage : dictionnaires installés presque tous compressés", () => {
+  const dir = path.join(process.cwd(), "node_modules/@stll/anonymize-data/dist");
+  const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const files = walk(dir).filter((f) => f.endsWith(".mjs") && fs.readFileSync(f, "utf8").startsWith("//#region dictionaries/") && !f.endsWith("index.mjs"));
+  const packed = files.filter((f) => dictionaryValue(fs.readFileSync(f, "utf8")) !== undefined);
+  // si une nouvelle version change le format, le gain disparaît sans erreur : ce test le signale
+  assert.ok(packed.length >= files.length - 10, `${packed.length} / ${files.length}`);
+});
+
+test("démarrage : WebAssembly intégré compressé, octets restitués", () => {
+  const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...new Array(1000).fill(7)]);
+  const out: string = packedWasmModule(bytes);
+  assert.match(out, /export default \(\) => unpackBytes\(packed\);/);
+  assert.deepEqual(new Uint8Array(unpacked(out)), bytes);
 });

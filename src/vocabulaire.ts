@@ -40,12 +40,28 @@ export const STATUT_AUDIENCE = {
   RADIEE: "radiée",
 } as const;
 
+/** `statut` d'une facture (`Facturation/Factures/<facture>/_Facture.md`). */
+export const STATUT_FACTURE = {
+  BROUILLON: "brouillon",
+  EMISE: "émise",
+  ANNULEE: "annulée",
+} as const;
+
+/** `etat_paiement` d'une facture émise : CALCULÉ d'après les règlements imputés (src/facturation-reglements.ts). */
+export const ETAT_PAIEMENT = {
+  IMPAYEE: "impayée",
+  PARTIELLE: "partielle",
+  PAYEE: "payée",
+  /** Soldée sans encaissement (créance abandonnée) : `soldee_le` posé. */
+  SOLDEE: "soldée",
+} as const;
+
 export type StatutDossier = (typeof STATUT_DOSSIER)[keyof typeof STATUT_DOSSIER];
 export type StatutProcedure = (typeof STATUT_PROCEDURE)[keyof typeof STATUT_PROCEDURE];
 export type StatutEcheance = (typeof STATUT_ECHEANCE)[keyof typeof STATUT_ECHEANCE];
 export type StatutAudience = (typeof STATUT_AUDIENCE)[keyof typeof STATUT_AUDIENCE];
 
-const GROUPS = { STATUT_DOSSIER, STATUT_PROCEDURE, STATUT_ECHEANCE, STATUT_AUDIENCE } as const;
+const GROUPS = { STATUT_DOSSIER, STATUT_PROCEDURE, STATUT_ECHEANCE, STATUT_AUDIENCE, STATUT_FACTURE, ETAT_PAIEMENT } as const;
 
 /** Variables des modèles : `{ "STATUT_ECHEANCE.A_FAIRE": "à faire", … }`. (fonction pure) */
 export function vocabTokens(): Record<string, string> {

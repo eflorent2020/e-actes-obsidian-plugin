@@ -8,6 +8,7 @@ import { LcmSettings } from "./settings";
 import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { catalogueCodes } from "./catalogues";
+import { ensureTimeNote } from "./facturation";
 
 // ---------------------------------------------------------------- dossiers sources des listes
 
@@ -144,15 +145,11 @@ export async function ensurePerson(plugin: EActesPlugin, spec: PersonSpec): Prom
 // ---------------------------------------------------------------- contenu des notes d'un dossier (le code fait foi, pas de modèle)
 
 /**
- * Corps de _Dossier.md : la synthèse seulement (2026-12-05 : plus de tableau de bord « Prochaines étapes / Agenda /
- * Procédures / Pièces / Chronologie » ni de gabarit vide, comme l'import REDACTES). Les anciens dossiers sont
- * nettoyés par gabarits.ts (stripDossierTemplate).
+ * Corps de _Dossier.md : vide (2026-12-15 : plus de « # Synthèse / **Résumé :** » ; 2026-12-05 : plus de tableau de
+ * bord « Prochaines étapes / Agenda / Procédures / Pièces / Chronologie »). Les anciens dossiers sont nettoyés par
+ * gabarits.ts (stripDossierTemplate) ; une synthèse écrite par l'utilisateur est conservée.
  */
-export const DOSSIER_BODY = `
-# Synthèse
-
-**Résumé :**
-`;
+export const DOSSIER_BODY = "";
 
 
 export interface NewCaseValues {
@@ -203,6 +200,7 @@ export async function createCase(plugin: EActesPlugin, v: NewCaseValues): Promis
   await ensureFolder(app, root);
   for (const sub of DOSSIER_SUBFOLDERS) await ensureFolder(app, normalizePath(`${root}/${sub.replace("{agenda}", s.agendaSubfolder)}`));
   const note = await app.vault.create(`${root}/_Dossier.md`, `${renderFrontmatter("dossier", fm)}\n${DOSSIER_BODY}`);
+  await ensureTimeNote(plugin, folderName); // Facturation/Temps passés.md (type temps), tableau vide
   if (created.length) new Notice(`Fiche(s) créée(s) : ${created.join(", ")}. Complète leurs propriétés (email, adresse…).`);
   return note;
 }

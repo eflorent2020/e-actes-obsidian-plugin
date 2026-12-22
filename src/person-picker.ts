@@ -201,6 +201,15 @@ class ValuePickerModal extends SuggestModal<string> {
   }
 }
 
+/** Rôle d'une fiche personne (40 Personnes) : liste du schéma (`personne.role`), choisie depuis le panneau Propriétés. */
+export function openRolePicker(plugin: EActesPlugin, note: TFile): void {
+  new ValuePickerModal(plugin.app, SCHEMA.personne.role.values ?? [], (v) => {
+    void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+      fm.role = v;
+    });
+  }).open();
+}
+
 /** Ouvre le choix d'une valeur (catalogue ou liste d'un réglage) pour une propriété de `_Dossier.md`. */
 export function openValuePicker(plugin: EActesPlugin, note: TFile, key: string): void {
   const field = SCHEMA.dossier[key];

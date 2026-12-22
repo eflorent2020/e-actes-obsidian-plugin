@@ -10,6 +10,8 @@ export interface PluginState {
   diagnosticSignature: string;
   /** Dernier modèle Word utilisé à l'export (proposé en premier ; src/export/). */
   lastExportTemplate: string;
+  /** Dernier modèle Word utilisé pour une facture (src/facturation-emission.ts). */
+  lastInvoiceTemplate: string;
   /** Réglages d'Obsidian déjà appliqués une fois au démarrage (vault-init VAULT_CONFIG) : pas réimposés ensuite. */
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
@@ -23,7 +25,7 @@ export interface PluginState {
   claudeRules: string[];
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -47,6 +49,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   return {
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
+    lastInvoiceTemplate: str(st.lastInvoiceTemplate),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
     authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
@@ -56,9 +59,24 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
 
 /**
  * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair), ancien serveur
- * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), supprimés.
+ * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), sauvegarde git (retirée).
  */
-export const OBSOLETE_KEYS = ["pisteClientId", "pisteClientSecret", "mcpEnabled", "mcpPort", "mcpToken", "ocrApiKey"];
+export const OBSOLETE_KEYS = [
+  "pisteClientId",
+  "pisteClientSecret",
+  "mcpEnabled",
+  "mcpPort",
+  "mcpToken",
+  "ocrApiKey",
+  // sauvegarde git du coffre (retirée) : backupToken était un secret enregistré en clair
+  "backupEnabled",
+  "backupRemote",
+  "backupUser",
+  "backupToken",
+  "backupBranch",
+  "backupAuthorName",
+  "backupAuthorEmail",
+];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
 export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolean {
@@ -95,7 +113,7 @@ export class Store {
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
-      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP et clé d'API de l'OCR retirés");
+      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
     }
   }
 

@@ -41,6 +41,10 @@ export interface Arborescence {
   modelesFolder: string;
   /** Modèles Word du cabinet (.docx / .dotx) proposés à l'export des actes (src/export/). */
   presentationsFolder: string;
+  /** Modèle Markdown de la facture imprimée (variables {{…}}, src/facturation-modele.ts) ; livré à l'initialisation. */
+  invoiceModel: string;
+  /** Registre des factures émises (src/facturation-emission.ts), tenu par le plugin, à côté des vues de facturation. */
+  invoiceRegister: string;
   /** Signature des courriels envoyés par SMTP (src/smtp.ts) ; modèle fourni à l'initialisation. Pas utilisée avec Outlook. */
   mailSignature: string;
   /** Tableau de bord d'agenda (.base) ouvert par l'icône du ruban, la barre d'état, la commande et les rappels. */
@@ -64,7 +68,9 @@ export const ARBORESCENCE: Readonly<Arborescence> = Object.freeze({
   modelesFolder: "60 Documentation/Modèles/Actes",
   presentationsFolder: "60 Documentation/Modèles/Présentations",
   mailSignature: "60 Documentation/Modèles/Courriels/Signature.md",
+  invoiceModel: "60 Documentation/Modèles/Factures/Facture.md",
   sidebarDashboard: "20 Tableaux de bord/Agenda.base",
+  invoiceRegister: "20 Tableaux de bord/Facturation/Registre des factures.md",
 });
 
 export const ARBORESCENCE_KEYS = Object.keys(ARBORESCENCE) as (keyof Arborescence)[];

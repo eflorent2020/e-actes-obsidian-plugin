@@ -27,10 +27,13 @@ Requires the **Claudian** and **Templater** plugins.
 - **No telemetry, no tracking, no ads** – the plugin never reports anything about you, your cases or your usage.
 - **No server of ours** – the plugin runs entirely inside Obsidian on your computer. Nothing leaves it unless you
   use a feature that needs it, and only to the service that feature names:
-  - your own mail server (IMAP / SMTP) or Outlook, your own git server for backups;
-  - the OCR service `ocr.e-actes.app`: only the document you choose to digitise, when you ask for it.
+  - your own mail server (IMAP / SMTP) or Outlook;
+  - the e-actes.app services (account, OCR, legal tools): only the document you choose to digitise, and only legal
+    references and legal questions, never case content;
+  - the official directory of the French administration (Service-Public.fr): only a court name or a département
+    number, when you search or import courts.
 - **Professional secrecy by design** – anonymisation runs locally; by default the AI assistant only sees anonymised
-  copies; passwords and API keys stay in the plugin's settings file, which is never backed up or committed.
+  copies; passwords and API keys stay in the plugin's settings file.
 
 ## Features
 
@@ -50,8 +53,6 @@ firm's files exactly as a lawyer does, and every change stays visible, reviewabl
 - **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.e-actes.app` (see 4).
 - **Guard-rails** – by default the assistant can only read and write the anonymised sandbox and the
   documentation folder (permission rules written by the plugin), never the real case files.
-- **Vault backup with git** – the whole vault is committed on every Obsidian start and close and pushed to the
-  firm's own git server; built in, nothing to install.
 
 ### 2. Anonymisation sandbox
 
@@ -185,10 +186,12 @@ As required by the Obsidian developer policies:
 - **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.e-actes.app`
   (e-actes.app account, signed in from the settings through the system browser; documents are sent when the user
   runs OCR, or for each new exhibit if automatic OCR is on); the account itself at `api.e-actes.app` (sign-in,
-  DPoP-bound tokens, no password stored); the user's own IMAP/SMTP mail server;
-  the user's own git server for the vault backup (the whole vault is pushed there: use a private, trusted server).
+  DPoP-bound tokens, no password stored); the legal tools at `mcp.e-actes.app`, used by Claudian (legal references
+  only); the official court directory (Service-Public.fr); the user's own IMAP/SMTP mail server.
 - **Files outside the vault** — files dropped in the `A classer e-actes` folder on the user's desktop (or the folder
-  chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; Outlook
+  chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; the
+  official directory of French administration (Service-Public.fr, no account) is queried with a court name or a
+  département number only, when you search or import courts; Outlook
   integration (Windows) runs PowerShell scripts shipped with the plugin;
   Word/PDF export may call LibreOffice or Word if installed; temporary files are written to the system temp folder.
 - **Other plugins** — requires Claudian and Templater; cleans its former entry from `.mcp.json`, writes `.claude/` settings and `AGENTS.md`
@@ -199,8 +202,7 @@ As required by the Obsidian developer policies:
 
 [GPL-3.0](LICENSE). Bundled third-party packages and data keep their own licenses — notably the anonymisation
 engine [`@stll/anonymize-wasm`](https://github.com/stella/anonymize) (Apache-2.0), whose dictionaries include
-GeoNames (CC BY 4.0) and Office for National Statistics (OGL v3) data, and [isomorphic-git](https://isomorphic-git.org)
-(MIT): see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (regenerated with `npm run notices`, also shipped in
+GeoNames (CC BY 4.0) and Office for National Statistics (OGL v3) data: see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (regenerated with `npm run notices`, also shipped in
 the release zip).
 
 ## Confidentiality

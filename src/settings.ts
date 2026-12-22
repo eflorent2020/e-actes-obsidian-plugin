@@ -113,6 +113,30 @@ export interface LcmSettings extends Arborescence {
   avocatParDefaut: string;
   /** Valeurs proposées pour `mode_honoraires` des dossiers, une par ligne. */
   modesHonoraires: string;
+  /** Facturation (src/facturation-emission.ts) : identité du cabinet portée par chaque facture émise. */
+  cabinetRaisonSociale: string;
+  /** Adresse du cabinet : rue, sur une ou plusieurs lignes (sans code postal ni ville). */
+  cabinetAdresse: string;
+  cabinetCodePostal: string;
+  cabinetVille: string;
+  /** SIRET (14 chiffres) ; ses 9 premiers chiffres (SIREN) identifient le cabinet dans la facture électronique. */
+  cabinetSiret: string;
+  /** N° de TVA intracommunautaire (obligatoire pour émettre une facture avec TVA). */
+  cabinetTva: string;
+  cabinetBarreau: string;
+  /** Coordonnées bancaires imprimées sur la facture (facultatif). */
+  cabinetIban: string;
+  cabinetBic: string;
+  /** Dernier n° de facture émis hors du coffre (REDACTES pendant la transition, AAAA-NNNN) : la numérotation continue après. */
+  dernierNumeroExterne: string;
+  /** Délai de paiement : date_echeance = date d'émission + N jours. */
+  delaiPaiementJours: number;
+  /** Mentions de bas de facture (conditions de paiement, pénalités de retard…). */
+  mentionsFacture: string;
+  /** Message du courriel de relance d'une facture impayée ; variables {numero} {date} {ttc} {echeance} {reste}. */
+  modeleRelance: string;
+  /** Mention ajoutée quand le taux de TVA de la facture est 0 (franchise, exonération). */
+  mentionTvaZero: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
   paused: boolean;
   /** Masquer Nouvelle note / Nouveau dossier / Modifier l'ordre de tri au-dessus de l'explorateur (voir ui/explorer-css.ts). */
@@ -147,16 +171,6 @@ export interface LcmSettings extends Arborescence {
   desktopInboxEnabled: boolean;
   /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
   desktopInboxPath: string;
-  /** Sauvegarde git du coffre (src/backup/) : git init, commit à l'ouverture et à la fermeture, push si dépôt distant. */
-  backupEnabled: boolean;
-  /** Dépôt distant (HTTPS) ; vide : sauvegarde locale seulement. */
-  backupRemote: string;
-  backupUser: string;
-  /** Jeton d'accès (ou mot de passe) du dépôt distant, ENREGISTRÉ EN CLAIR dans data.json (exclu de la sauvegarde). */
-  backupToken: string;
-  backupBranch: string;
-  backupAuthorName: string;
-  backupAuthorEmail: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
   /**
@@ -164,6 +178,8 @@ export interface LcmSettings extends Arborescence {
    * secret ; Claudian s'y connecte avec le compte e-actes.app (src/vault-init/mcp-config.ts).
    */
   assistantMcp: boolean;
+  /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
+  claudianCaseNotes: boolean;
   /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
   anonymisationPassword: string;
 }
@@ -200,6 +216,24 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   sentFolder: "INBOX/envoyés",
   avocatParDefaut: "",
   modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
+  cabinetRaisonSociale: "",
+  cabinetAdresse: "",
+  cabinetCodePostal: "",
+  cabinetVille: "",
+  cabinetSiret: "",
+  cabinetTva: "",
+  cabinetBarreau: "",
+  cabinetIban: "",
+  cabinetBic: "",
+  delaiPaiementJours: 30,
+  dernierNumeroExterne: "",
+  // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : C. com., art. L. 441-10 (pénalités) et
+  // D. 441-5 (indemnité forfaitaire de 40 €) ; CGI, art. 293 B (franchise en base de TVA)
+  mentionsFacture:
+    "Pas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux d'intérêt appliqué par la Banque centrale européenne à son opération de refinancement la plus récente, majoré de 10 points, et, pour un client professionnel, indemnité forfaitaire pour frais de recouvrement de 40 € (C. com., art. L. 441-10 et D. 441-5).",
+  mentionTvaZero: "TVA non applicable, art. 293 B du CGI.",
+  modeleRelance:
+    "Sauf erreur de notre part, notre facture n° {numero} du {date}, d'un montant de {ttc} TTC, échue le {echeance}, reste impayée à hauteur de {reste}.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les meilleurs délais. Vous la trouverez en pièce jointe. Si votre règlement a été effectué entre-temps, nous vous prions de ne pas tenir compte de ce message.",
   paused: false,
   hideNavButtons: false,
   hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
@@ -214,15 +248,9 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   ocrLanguage: "fr",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
-  backupEnabled: true,
-  backupRemote: "",
-  backupUser: "",
-  backupToken: "",
-  backupBranch: "main",
-  backupAuthorName: "e-actes.app",
-  backupAuthorEmail: "sauvegarde@e-actes.app",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
+  claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "1234",
 };
 
@@ -330,6 +358,8 @@ export class LcmSettingTab extends PluginSettingTab {
         });
       });
 
+    this.facturationSettings(save);
+
     new Setting(containerEl).setName("Export des actes").setHeading();
     this.text("LibreOffice (export PDF)", "Utilisé pour le PDF quand Microsoft Word n'est pas disponible. Vide = détection automatique ; sinon le chemin complet de « soffice ».", s.sofficePath, (v) => (s.sofficePath = v), save);
 
@@ -380,7 +410,7 @@ export class LcmSettingTab extends PluginSettingTab {
       save
     );
     new Setting(containerEl)
-      .setName("Anonymiser l'export")
+      .setName("Anonymiser l'export du calendrier")
       .setDesc("N'écrit que le numéro de dossier et la nature de l'échéance, sans noms ni détails. Recommandé si le fichier est stocké dans un cloud.")
       .addToggle((t) =>
         t.setValue(s.icsAnonymize).onChange(async (v) => {
@@ -427,30 +457,6 @@ export class LcmSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl).setName("Sauvegarde (git)").setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: "Tout le coffre est versionné avec git (rien à installer) : dépôt créé au premier démarrage, puis un commit à chaque ouverture et à chaque fermeture d'Obsidian, envoyé au dépôt distant s'il est renseigné. Le dossier .obsidian (configuration d'Obsidian, plugins et leurs mots de passe) est exclu. ⚠ Le dépôt distant reçoit tous les dossiers clients (secret professionnel) : serveur privé et de confiance uniquement ; il doit accepter les gros fichiers (GitHub refuse les fichiers de plus de 100 Mo). Le premier envoi d'un gros coffre est long (par lots d'environ 200 Mo).",
-    });
-    new Setting(containerEl)
-      .setName("Sauvegarde activée")
-      .addToggle((t) =>
-        t.setValue(s.backupEnabled).onChange(async (v) => {
-          s.backupEnabled = v;
-          await save();
-        })
-      );
-    this.text("Dépôt distant", "Adresse HTTPS du dépôt (ex. https://git.cabinet.fr/cabinet/coffre.git) ; vide : sauvegarde locale seulement (dossier .git du coffre). SSH n'est pas pris en charge.", s.backupRemote, (v) => (s.backupRemote = v), save);
-    this.text("Utilisateur", "Identifiant sur le serveur git.", s.backupUser, (v) => (s.backupUser = v), save);
-    this.secret("Jeton d'accès", "Jeton (ou mot de passe) du dépôt distant, avec droit d'écriture.", s.backupToken, (v) => (s.backupToken = v), save);
-    this.text("Branche", "Branche sauvegardée (défaut main).", s.backupBranch, (v) => (s.backupBranch = v || "main"), save);
-    this.text("Auteur des commits", "Nom affiché dans l'historique.", s.backupAuthorName, (v) => (s.backupAuthorName = v), save);
-    this.text("Courriel de l'auteur", "", s.backupAuthorEmail, (v) => (s.backupAuthorEmail = v), save);
-    new Setting(containerEl)
-      .setName("Sauvegarder maintenant")
-      .setDesc("Commit de tous les changements, puis envoi au dépôt distant s'il est renseigné.")
-      .addButton((b) => b.setButtonText("Sauvegarder").onClick(() => void this.plugin.backup.run("Sauvegarde manuelle", true)));
-
     new Setting(containerEl).setName("Claudian").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
@@ -464,6 +470,18 @@ export class LcmSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.claudianSandboxOnly).onChange(async (v) => {
           s.claudianSandboxOnly = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Autoriser les Notes des dossiers")
+      .setDesc(
+        "Avec la restriction : Claudian peut aussi lire et écrire dans 10 Dossiers/<dossier>/Notes/ (notes NON anonymisées). Le reste des dossiers (_Dossier.md, actes, pièces, correspondance, agenda) reste refusé. Ouvrir une nouvelle conversation Claudian après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.claudianCaseNotes).onChange(async (v) => {
+          s.claudianCaseNotes = v;
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction();
         })
@@ -580,7 +598,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
-        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export » s'applique aussi."
+        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export du calendrier » s'applique aussi."
       )
       .addToggle((t) =>
         t.setValue(s.outlookCalendarSync).onChange(async (v) => {
@@ -780,6 +798,56 @@ export class LcmSettingTab extends PluginSettingTab {
   hide(): void {
     this.offAccount?.();
     this.offAccount = undefined;
+  }
+
+  /** Facturation : identité du cabinet, délai et mentions imprimés sur les factures (src/facturation-emission.ts). */
+  private facturationSettings(save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    new Setting(this.containerEl)
+      .setName("Facturation")
+      .setHeading()
+      .setDesc("Identité du cabinet imprimée sur chaque facture émise et reprise dans la facture électronique (Factur-X). Raison sociale, adresse, code postal, ville et SIRET sont exigés pour émettre ; le n° de TVA aussi pour une facture avec TVA.");
+    this.text("Raison sociale", "Nom du cabinet ou de l'avocat, tel qu'il doit figurer sur la facture.", s.cabinetRaisonSociale, (v) => (s.cabinetRaisonSociale = v), save);
+    new Setting(this.containerEl)
+      .setName("Adresse")
+      .setDesc("Numéro et rue (complément sur une 2e ligne) ; code postal et ville dans les champs suivants.")
+      .addTextArea((t) => {
+        t.inputEl.rows = 3;
+        t.setValue(s.cabinetAdresse).onChange(async (v) => {
+          s.cabinetAdresse = v.trim();
+          await save();
+        });
+      });
+    this.text("Code postal", "Ex. 69003.", s.cabinetCodePostal, (v) => (s.cabinetCodePostal = v.trim()), save);
+    this.text("Ville", "Ex. Lyon.", s.cabinetVille, (v) => (s.cabinetVille = v.trim()), save);
+    this.text("SIRET", "14 chiffres (les 9 premiers, le SIREN, identifient le cabinet dans la facture électronique).", s.cabinetSiret, (v) => (s.cabinetSiret = v.replace(/\s+/g, "")), save);
+    this.text("N° de TVA intracommunautaire", "Ex. FR12345678901.", s.cabinetTva, (v) => (s.cabinetTva = v), save);
+    this.text("Barreau", "Ex. Lyon.", s.cabinetBarreau, (v) => (s.cabinetBarreau = v), save);
+    this.text("IBAN", "Imprimé sur la facture pour le règlement par virement (facultatif).", s.cabinetIban, (v) => (s.cabinetIban = v), save);
+    this.text("BIC", "Facultatif.", s.cabinetBic, (v) => (s.cabinetBic = v), save);
+    this.text("Dernier n° émis hors du coffre", "Ex. 2026-0439 : dernière facture émise par un autre logiciel (REDACTES) pendant la transition. La numérotation du coffre continue après ce numéro (et après toutes les factures du coffre).", s.dernierNumeroExterne, (v) => (s.dernierNumeroExterne = v), save);
+    this.num("Délai de paiement (jours)", "Date d'échéance = date d'émission + ce délai, sauf date d'échéance plus tardive saisie dans le brouillon.", s.delaiPaiementJours, (n) => (s.delaiPaiementJours = n), save);
+    new Setting(this.containerEl)
+      .setName("Mentions de la facture")
+      .setDesc("Conditions de paiement, pénalités de retard, indemnité forfaitaire… Texte par défaut à faire vérifier par votre expert-comptable.")
+      .addTextArea((t) => {
+        t.inputEl.rows = 5;
+        t.setValue(s.mentionsFacture).onChange(async (v) => {
+          s.mentionsFacture = v.trim();
+          await save();
+        });
+      });
+    new Setting(this.containerEl)
+      .setName("Message de relance")
+      .setDesc("Courriel de « Relancer le client » (facture impayée), placé entre la formule d'appel et la formule finale. Variables : {numero} {date} {ttc} {echeance} {reste}.")
+      .addTextArea((t) => {
+        t.inputEl.rows = 5;
+        t.setValue(s.modeleRelance).onChange(async (v) => {
+          s.modeleRelance = v.trim();
+          await save();
+        });
+      });
+    this.text("Mention si TVA à 0 %", "Ajoutée quand le taux de TVA de la facture est 0 (franchise en base, exonération).", s.mentionTvaZero, (v) => (s.mentionTvaZero = v), save);
   }
 
   private text(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {

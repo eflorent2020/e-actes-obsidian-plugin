@@ -1,0 +1,3 @@
+# Modèles intégrés au plugin (skills, AGENTS.md, bases…) : toujours en LF, même avec core.autocrlf=true sous Windows,
+# sinon le texte écrit dans le coffre change selon la machine de build (frontmatter de skill illisible en CRLF).
+src/vault-init/templates/** text eol=lf

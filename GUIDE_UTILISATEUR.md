@@ -15,7 +15,7 @@ L'arborescence est installée au premier lancement:
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `Juridictions` | — |
-| `Documentation` | `Modèles/` (avec `Présentations/` et `Actes/`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
 | `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
@@ -26,6 +26,8 @@ cabinet : voir « Claudian » → « Adapter les instructions de l'assistant ».
 ## Dossier:  Procédure, Actes et Pièces
 
 - Un dossier peut contenir une ou plusieurs procédures.
+  Dans la fenêtre « Nouvelle procédure », le bouton **+** devant la liste des juridictions crée une fiche de
+  juridiction (avec la recherche dans l'annuaire officiel), aussitôt choisie pour la procédure.
 
 - Un acte est **un répertoire** `Actes/<acte>/` contenant :
   - `_Acte.md` a alors des propriétés et contenu. Le contenu peut etre généré à partir d'un modèle en utilisant les propriétées de la procédure ou du dossier.
@@ -50,9 +52,15 @@ Dans la barre au-dessus de l'explorateur :
   `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
 - **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul
   (barré dès qu'une note d'un dossier est ouverte) ; un clic change l'affichage.
+- **Dossier déplié** : dès qu'une note d'un dossier est ouverte (par un lien, la recherche, un tableau de bord…), ce
+  dossier est déplié dans l'explorateur.
 
 `10 Dossiers` est trié du plus récent au plus ancien (réglage « Dossiers en ordre alphabétique inversé ») et se
 replie quand plus aucune note d'un dossier n'est ouverte.
+Dans chaque dossier, `Pièces`, `Notes` et `Agenda` sont toujours triés du plus récent au plus ancien (ordre
+alphabétique inversé : les noms commencent par la date). `Correspondance` est trié du plus récent au plus ancien
+d'après la date d'envoi (`date_envoi`, courrier sortant) ou de réception (`date_reception`, entrant), à défaut la
+date en tête du nom ; le tri suit aussitôt une date modifiée.
 Un clic sur le dossier d'un acte ouvre `_Acte.md` et le déplie (Ctrl+clic : nouvel onglet ; la flèche replie ou
 déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout réduire » est masqué (sauf en pause).
 
@@ -111,10 +119,33 @@ La documentation fait office de catalogue, de Thesaurus.
 
 - clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
 - Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+  Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
+  supprimables ; un dossier `Actions` existant n'est jamais complété.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
   des modèles de `60 Documentation/Modèles/Actes/`).
+- **Fiche de juridiction** (`50 Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
+  prud'hommes…), formation (JAF, JEX, 2e ch. B) et **juridiction parente** (JAF Lyon → TJ Lyon), **cour d'appel du
+  ressort**, adresse (voie, code postal, ville, code INSEE), greffe, téléphone, courriel, site, horaires,
+  communication électronique (RPVA, Télérecours…), identifiants officiels (`id_annuaire` de Service-Public.fr,
+  `code_judilibre` : `ca_lyon`, `tj69123`). Corps : informations pratiques, magistrats et usages, puis les
+  **procédures** et les **audiences à venir** devant elle (en direct). Les codes Judilibre (de la fiche, de sa
+  juridiction parente ou de sa cour d'appel) rendent la jurisprudence locale exacte ; sans eux, elle est déduite de
+  la ville. Les fiches existantes sont signalées par le contrôle des propriétés (« Propriétés absentes ») : un clic
+  ajoute les nouvelles clés, vides.
+- **Annuaire officiel** (Service-Public.fr, sans compte ni clé ; seul le texte cherché ou le numéro de département est
+  envoyé) :
+  - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
+    Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
+    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
+  - bouton **« Importer un département »** en haut de la vue des juridictions (à côté de « Nouvelle juridiction » ;
+    aussi Ctrl+P → « Importer les juridictions d'un département ») : saisissez
+    `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux
+    pour enfants, TA) et les cours d'appel de leur ressort sont proposées, cochées. Une fiche qui existe déjà (même
+    nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.
+  - L'annuaire ne donne **pas l'adresse** des juridictions : complétez-la dans la fiche. Le code Judilibre est rempli
+    pour une cour d'appel ; celui d'un tribunal judiciaire est à saisir à la main si besoin.
 - Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
@@ -144,6 +175,10 @@ Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand 
   le reste (`10 Dossiers`, `00 A classer`, agenda, personnes, juridictions, archives, réglages d'Obsidian dont les
   mots de passe) lui est refusé. C'est Claude Code qui applique ce refus (règles du fichier `.claude/settings.json` du
   coffre ; vos propres règles y sont conservées, et celles du plugin retirées si vous désactivez le réglage).
+- **Notes des dossiers** (réglage **« Autoriser les Notes des dossiers »**, activé par défaut) : Claudian peut aussi
+  **lire et écrire** dans `10 Dossiers/<dossier>/Notes/` (comptes rendus, notes de recherche…). Ces notes ne sont pas
+  anonymisées. Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé. Claudian peut
+  aussi voir les noms des dossiers (en listant `10 Dossiers`). Désactivez le réglage pour revenir au bac à sable seul.
 - Une section « Mode bac à sable » est ajoutée à `AGENTS.md` : l'assistant y apprend la restriction et **l'interdiction
   d'utiliser Bash pour lire ailleurs**.
 - **Limites** : Bash, la recherche web et WebFetch restent permis. L'interdiction de lire par Bash est une consigne,
@@ -232,7 +267,7 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 
 | Variable | Valeur (fiche client ; idem `adverse_…` pour la partie adverse) |
 |---|---|
-| `{{civilite}}` | `Monsieur` ou `Madame` (obligatoire sur les fiches client et partie adverse) |
+| `{{civilite}}` | `Monsieur`, `Madame` ou `Maître` (obligatoire sur les fiches client et partie adverse) |
 | `{{prenom}}`, `{{nom}}` | prénom, nom |
 | `{{ne_le}}` | « né le » / « née le » selon la civilité (accord) |
 | `{{date_naissance}}` | date ISO `date_naissance` imprimée **en toutes lettres** selon la langue d'Obsidian (français : « 15 novembre 1959 », « 1er » pour le premier du mois) |
@@ -240,6 +275,19 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 | `{{naissance_region}}` | département de naissance, sinon pays de naissance (ex. « PAS-DE-CALAIS », « SINGAPOUR ») |
 | `{{nationalite}}`, `{{profession}}` | nationalité, profession |
 | `{{domicile_adresse_ligne1}}`, `{{domicile_code_postal}}`, `{{domicile_ville}}` | domicile (adresse, code postal, ville) |
+| `{{date_mariage}}` | date ISO `date_mariage` en toutes lettres (facultative) |
+| `{{lieu_mariage}}`, `{{regime_matrimonial}}` | lieu du mariage, régime matrimonial (facultatifs) |
+| `{{numero_securite_sociale}}`, `{{numero_caf}}` | n° de sécurité sociale, n° d'allocataire CAF (facultatifs) |
+| `{{enfant_1_prenoms}}` … `{{enfant_5_prenoms}}` | prénoms des enfants 1 à 5 (facultatifs) |
+
+Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimonial`, `numero_securite_sociale`,
+`numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
+ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
+
+**Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
+(propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
+l'acte, à défaut de celle du dossier. Le contrôle signale un dossier ou une procédure dont l'avocat adverse lié n'a
+pas de barreau, et la fenêtre de confirmation du modèle l'indique.
 
 Une variable sans valeur (fiche absente ou incomplète) reste en place dans la note, avec une notice. Les autres
 variables ne sont pas encore résolues.
@@ -277,7 +325,8 @@ ses actes. « Mettre à jour les vues liées » pose la section dans les actes t
 Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présentation** donne la **mise en page** du
 document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
 « Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
-**`60 Documentation/Modèles/Présentations/`**.
+**`60 Documentation/Modèles/Présentations/`**. Un coffre neuf y reçoit **`Standard.docx`** : en-tête et pied de page
+génériques (`[Nom du cabinet]`, `[Adresse du cabinet]`…) à remplacer dans Word par ceux du cabinet.
 
 - **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
   **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.
@@ -507,7 +556,8 @@ dossier par défaut de l'autre messagerie est remplacé ; un nom choisi par toi 
 2. Dans Obsidian : **clic sur `00 A classer`** dans l'explorateur (l'import part tout seul, au plus une fois
    toutes les 30 secondes), ou clic droit → « Importer le dossier … », ou Ctrl+P → « Importer les courriels de la
    messagerie dans la boîte de réception ». Outlook doit être ouvert en mode Outlook.
-3. Chaque courriel devient un dossier de `00 A classer`, nommé `date adresse - objet` : la note
+3. Chaque courriel devient un dossier de `00 A classer`, nommé `date ← adresse - objet` (flèche du sens : `←` reçu,
+   `→` envoyé ; adresse coupée à 12 caractères suivis de « … », par ex. `2026-12-16 ← martin@avoca… - Conclusions`) : la note
    `_Correspondance.md` (message, expéditeur, destinataires, objet), le message d'origine (`original.eml`, ou
    `original.msg` avec Outlook) et toutes les pièces jointes, à plat : images du corps et pièces d'un courriel
    transféré joint comprises.
@@ -538,7 +588,8 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
    `40 Personnes`), objet et, si besoin, **pièces jointes choisies parmi les pièces du dossier** (« + pièce du
    dossier… » ; leur fichier principal est copié dans le dossier du courriel, la pièce reste intacte) **ou sur
    l'ordinateur** (bouton « Depuis l'ordinateur… » : le fichier est copié dans le dossier du courriel). Le plugin
-   crée le dossier `date Courriel à …` avec sa note `_Correspondance.md`.
+   crée le dossier `date → destinataire - objet` (même format qu'à l'import) avec sa note `_Correspondance.md`.
+   Les correspondances créées avant ce format gardent leur nom.
 2. L'objet s'écrit sous **`## Objet`** (une ligne) et le texte sous **`## Message`** (seule partie envoyée ; une autre
    section ajoutée à la note reste interne). La propriété `objet` recopie l'objet toute seule (tableaux de bord). Pour joindre d'autres fichiers, **dépose-les dans le dossier** de la correspondance (glisser-déposer).
    Tant qu'il n'est pas envoyé, clic droit sur le courriel → **« Ajouter une pièce jointe… »** pour joindre d'autres
@@ -549,6 +600,11 @@ Un courriel déjà importé n'est jamais importé deux fois, même si tu changes
 Sous chaque note de correspondance, le plugin affiche un **aperçu des pièces jointes** du dossier (vignettes ;
 PDF : première page). Clic sur une vignette : le fichier s'ouvre dans un onglet. Clic sur « Pièces jointes » :
 replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit dans la note.
+
+**Une pièce jointe devient une pièce après coup** : clic droit sur un fichier de `Correspondance/` (hors notes,
+message d'origine `original.eml` / `.msg` et fichiers techniques), y compris dans le sous-dossier d'une correspondance → **« Ajouter comme pièce au dossier… »** :
+description (reprise du nom du fichier) et « Notre pièce » / « Pièce adverse ». Le fichier est **copié** dans
+`Pièces/` sans numéro, comme au classement d'un courriel ; l'original reste dans la correspondance.
 3. Clic droit sur la note → **« Préparer l'envoi dans Outlook »** : le message s'ouvre, avec ta signature et les
    fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
 4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
@@ -651,8 +707,7 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 2. le navigateur affiche « Connexion réussie » : revenez dans Obsidian, l'état indique **Connecté**.
 
 - Ce coffre devient un **appareil** de votre compte (liste des appareils sur le site, où vous pouvez le retirer).
-  Aucun mot de passe n'est enregistré dans Obsidian : seulement une clé propre à ce poste et un jeton, hors du coffre
-  (jamais sauvegardés par git).
+  Aucun mot de passe n'est enregistré dans Obsidian : seulement une clé propre à ce poste et un jeton, hors du coffre.
 - La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
   ensuite, se reconnecter.
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
@@ -717,29 +772,6 @@ L'assistant :
 L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
 Pour adapter la marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre
 nom : votre copie n'est jamais réécrite.
-
-## Sauvegarde (git)
-
-Le coffre entier est versionné avec **git**, sans rien installer (le plugin embarque git) : réglages → e-actes.app →
-section **Sauvegarde (git)**, **activée par défaut**.
-
-- **Au premier démarrage** : le coffre devient un dépôt git (dossier caché `.git`) et un fichier `.gitignore` est
-  créé (modifiable ; jamais réécrit).
-- **À chaque ouverture et à chaque fermeture d'Obsidian** : tous les changements (notes, PDF, pièces, courriels…)
-  sont enregistrés dans un *commit* (« Ouverture 2026-12-15 09:12 »), puis envoyés au **dépôt distant** s'il est
-  renseigné. À la fermeture, Obsidian peut se fermer avant la fin : rien n'est perdu, l'ouverture suivante reprend.
-- **Sauvegarder maintenant** : bouton dans les réglages.
-- **Exclu** : tout le dossier `.obsidian` (configuration d'Obsidian, plugins, leurs réglages et mots de passe), la
-  corbeille. Après une restauration, réinstaller les plugins (e-actes, Claudian, Templater) et ressaisir leurs réglages.
-- **Dépôt distant** : adresse HTTPS, utilisateur et jeton d'accès (avec droit d'écriture). SSH n'est pas pris en
-  charge. ⚠ Il reçoit **tous les dossiers clients** : serveur privé et de confiance uniquement (secret professionnel).
-  Il doit accepter les **gros fichiers** : GitHub refuse les fichiers de plus de 100 Mo (un serveur Gitea, Forgejo
-  ou GitLab du cabinet convient).
-- **Premier envoi d'un gros coffre** : par lots d'environ 200 Mo (un commit et un envoi par lot), avec une notice de
-  progression ; cela peut prendre longtemps (plusieurs Go). Obsidian reste utilisable ; s'il est fermé entre-temps,
-  la suite repart à l'ouverture suivante. Le dossier `.git` occupe à peu près la taille du coffre en plus sur le disque.
-- **Un seul poste** : si le dépôt distant a été modifié ailleurs (un autre poste qui sauvegarde aussi), l'envoi est
-  refusé (message dans le journal) ; la sauvegarde locale est faite, la réconciliation se fait avec un outil git.
 
 ## Après une mise à jour d'Obsidian
 

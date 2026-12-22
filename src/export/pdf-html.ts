@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import type { ActeDocument, Block, Run } from "./model";
 import { DEFAULT_GEOMETRY, docDefaults, finalSectPr, pageGeometry, styleBlocks } from "./template-reader";
 
@@ -123,7 +122,7 @@ export function defaultFont(stylesXml: string, themeXml: string): string {
 
 /** Mise en page lue dans le modèle Word ; valeurs par défaut pour ce qui manque. (fonction pure, testée) */
 export async function templateLayout(template: Uint8Array | ArrayBuffer): Promise<TemplateLayout> {
-  const zip = await JSZip.loadAsync(template);
+  const zip = await (await import("jszip")).default.loadAsync(template); // jszip chargé au premier export seulement
   const read = async (p: string) => (zip.file(p) ? zip.file(p)!.async("string") : "");
   const doc = await read("word/document.xml");
   const styles = await read("word/styles.xml");

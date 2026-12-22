@@ -1,0 +1,49 @@
+filters:
+  and:
+    - type == "reglement"
+    - file.inFolder("{{casesFolder}}")
+views:
+  - type: table
+    name: Tous les règlements
+    order:
+      - date
+      - dossier
+      - montant
+      - mode
+      - payeur
+      - reference
+      - imputations
+    sort:
+      - property: date
+        direction: DESC
+  - type: table
+    name: De l'année par mode
+    filters:
+      and:
+        - note.date.year == today().year
+    order:
+      - mode
+      - date
+      - montant
+      - dossier
+      - payeur
+      - reference
+    sort:
+      - property: mode
+        direction: ASC
+      - property: date
+        direction: ASC
+  - type: table
+    name: Du mois
+    filters:
+      and:
+        - note.date >= today() - "30d"
+    order:
+      - date
+      - mode
+      - montant
+      - dossier
+      - payeur
+    sort:
+      - property: date
+        direction: DESC

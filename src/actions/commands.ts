@@ -1,5 +1,6 @@
 import { Command, Notice } from "obsidian";
 import { importDesktopFiles } from "../desktop-inbox";
+import { ImportDepartementModal } from "../juridictions/import";
 import { isActive } from "../agenda";
 import { importMails, mailImportAvailable } from "../import";
 import { resolveBundle, startClassement } from "../classer";
@@ -14,12 +15,18 @@ import { NewCourtModal, NewPersonModal, peopleSubfolderOf } from "../annuaire";
 import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { acteNoteOf, NewModeleModal, openActeWizard, updateModeleViews } from "../modeles";
 import { exportActe } from "../export";
+import { draftInvoiceOf, emitInvoice, invoiceUnbilledTime } from "../facturation-emission";
+import { NewPaymentModal, SettleModal, emittedInvoiceOf, remindInvoice, unpaidInvoiceOf } from "../facturation-reglements";
+import { ExportModal } from "../facturation-export";
+import { einvoiceTargetOf, generateCii } from "../facturx";
+import { CreditNoteModal, ProvisionModal, creditableInvoiceOf, provisionTargetOf } from "../facturation-avoirs";
 import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPicker, openValuePicker } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
 import type EActesPlugin from "../main";
 import { pickAction } from "../action-picker";
+import { PerfModal } from "../ui/perf-modal";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
 import { activeCase, activeItem, addEcheanceElement, confirmDate, markDone, newAudience, newEcheance, renvoi } from "./agenda-actions";
 
@@ -59,6 +66,7 @@ export function registerCommands(plugin: EActesPlugin): void {
       },
     },
     { id: "nouvelle-juridiction", name: "Nouvelle juridiction", callback: () => new NewCourtModal(p).open() },
+    { id: "importer-juridictions-departement", name: "Importer les juridictions d'un département (annuaire officiel)", callback: () => new ImportDepartementModal(p).open() },
     { id: "nouveau-modele", name: "Nouveau modèle d'acte", callback: () => new NewModeleModal(p).open() },
     when("nouveau-bordereau", "Communiquer des pièces (bordereau de l'acte)", () => { const f = active(); return f && acteOfPath(p.app, p.settings, f.path); }, (acte) => new NewBordereauModal(p, acte).open()),
     when("appliquer-modele", "Appliquer un modèle à l'acte (remplace le corps)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => openActeWizard(p, f)),
@@ -71,6 +79,15 @@ export function registerCommands(plugin: EActesPlugin): void {
     ...DOSSIER_VALUE_PICKERS.map((vp) =>
       when(`dossier-choisir-${vp.key}`, `Dossier : choisir ${vp.command}`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
     ),
+    when("emettre-facture", "Émettre la facture (numéro, PDF, registre)", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && draftInvoiceOf(p, f.path); }, (f) => void emitInvoice(p, f)),
+    when("facturer-temps", "Facturer le temps non facturé du dossier", () => activeCase(p), (c) => void invoiceUnbilledTime(p, c)),
+    when("nouveau-reglement", "Nouveau règlement (dossier, ou facture ouverte)", () => activeCase(p), (c) => { const f = active(); new NewPaymentModal(p, c, f ? emittedInvoiceOf(p, f.path) : null).open(); }),
+    when("relancer-facture", "Relancer le client (facture impayée)", () => { const f = active(); return f && unpaidInvoiceOf(p, f.path); }, (f) => void remindInvoice(p, f)),
+    when("facture-electronique", "Générer la Factur-X d'une facture déjà émise (copie PDF avec XML)", () => { const f = active(); return f && einvoiceTargetOf(p, f.path); }, (f) => void generateCii(p, f)),
+    { id: "exporter-livre-recettes", name: "Exporter le livre des recettes et le journal des factures (CSV)", callback: () => new ExportModal(p).open() },
+    when("annuler-par-avoir", "Annuler la facture par un avoir", () => { const f = active(); return f && creditableInvoiceOf(p, f.path); }, (f) => new CreditNoteModal(p, f).open()),
+    when("solder-facture", "Solder la facture sans règlement (créance abandonnée)", () => { const f = active(); return f && unpaidInvoiceOf(p, f.path); }, (f) => new SettleModal(p, f).open()),
+    when("deduire-provisions", "Déduire des provisions (brouillon de facture)", () => { const f = active(); return f && provisionTargetOf(p, f.path); }, (f) => new ProvisionModal(p, f).open()),
     when("nouveau-compte-rendu", "Nouveau compte rendu de rendez-vous", () => activeCase(p), (c) => new NewMeetingNoteModal(p, c).open()),
     {
       id: "mettre-a-jour-vues-liees",
@@ -99,6 +116,7 @@ export function registerCommands(plugin: EActesPlugin): void {
     when("confirmer-date", "Confirmer la date calculée", () => { const it = activeItem(p); return it && it.aVerifier && it; }, (it) => void confirmDate(p, it)),
     when("renvoyer-audience", "Renvoyer l'audience (créer la suivante)", () => { const it = activeItem(p); return it && it.kind === "audience" && isActive(it) && it; }, (it) => renvoi(p, it)),
     { id: "verifier-rappels", name: "Vérifier les rappels maintenant", callback: () => void p.sync.run(true) },
+    { id: "mesures-performance", name: "Mesures de performance…", callback: () => new PerfModal(p.app).open() },
     { id: "ouvrir-aujourdhui", name: "Ouvrir l'agenda (tableau de bord)", callback: () => void p.activateView() },
     { id: "exporter-ics", name: "Exporter l'agenda (.ics)", callback: () => void p.sync.exportIcs(true) },
     when("synchroniser-outlook-agenda", "Synchroniser l'agenda avec Outlook", () => localOutlookEnabled(p), () => void syncOutlookCalendar(p, true)),

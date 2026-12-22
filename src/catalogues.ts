@@ -1,9 +1,12 @@
-import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { compareText } from "./locale";
+import { timed } from "./core/perf";
 import type EActesPlugin from "./main";
 import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { FieldDef, NoteType, SCHEMA, renderFrontmatter } from "./schema";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, PEOPLE_FOLDERS } from "./annuaire";
+import { ImportDepartementModal } from "./juridictions/import";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
@@ -13,8 +16,8 @@ import actesBase from "./vault-init/templates/Actes types.base";
 import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
 import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
-import { acteSeeds, matiereSeeds } from "./catalogue-seeds";
-import { ACTES_LIES, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { actionSeeds, acteSeeds, matiereSeeds } from "./catalogue-seeds";
+import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -46,6 +49,8 @@ export interface CatalogueDef {
   title: string;
   /** Libellés des boutons et commandes. */
   newLabel: string;
+  /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
+  toolbarButtons?: { label: string; icon: string; run: (plugin: EActesPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
@@ -187,6 +192,7 @@ export const CATALOGUES: CatalogueDef[] = [
     usedBy: (app, code) => echeancesWith(app, "action", code),
     usedByText: (n, code) => `Utilisée par ${n} échéance(s) : elles gardent le code « ${code} », qui ne sera plus proposé (hors catalogue).`,
     body: (v) => `# ${String(v.code ?? "")}\n`,
+    seeds: () => actionSeeds().map((a) => ({ name: catalogueFileName(a.code), content: seedNote("action", { ...a }, `# ${a.code}\n`) })),
   },
   {
     id: "delais",
@@ -314,8 +320,12 @@ export const CATALOGUES: CatalogueDef[] = [
     baseTemplate: juridictionsBase,
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
-    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées
-    linkedViews: [[PROCEDURES_LIEES, ["Dossiers"]]],
+    // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
+    toolbarButtons: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
+    linkedViews: [
+      [PROCEDURES_LIEES, ["Dossiers"]],
+      [AUDIENCES_A_VENIR, []],
+    ],
   },
 ];
 
@@ -329,14 +339,27 @@ export function catalogueFileName(code: string): string {
 
 /** Notes Markdown du dossier d'un catalogue (sous-dossiers compris). */
 export function catalogueFiles(app: App, folder: string): TFile[] {
-  const dir = normalizePath(folder);
-  return dir ? app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(dir + "/")) : [];
+  // parcours du seul dossier du catalogue (pas des ~20 000 notes du coffre : appelé pour chaque note contrôlée)
+  const root = folder ? app.vault.getAbstractFileByPath(normalizePath(folder)) : null;
+  const out: TFile[] = [];
+  const walk = (dir: TFolder): void => {
+    for (const c of dir.children) {
+      if (c instanceof TFolder) walk(c);
+      else if (c instanceof TFile && c.extension === "md") out.push(c);
+    }
+  };
+  if (root instanceof TFolder) walk(root);
+  return out;
 }
 
 /** Codes d'un catalogue : propriété `code` de chaque note, à défaut son nom ; sans doublon, triés. */
 export function catalogueCodes(app: App, folder: string): string[] {
+  return timed("contrôles · catalogueCodes (dossier du catalogue)", () => catalogueCodesNow(app, folder));
+}
+
+function catalogueCodesNow(app: App, folder: string): string[] {
   const codes = catalogueFiles(app, folder).map((f) => String(app.metadataCache.getFileCache(f)?.frontmatter?.code ?? "").trim() || f.basename);
-  return [...new Set(codes)].sort((a, b) => a.localeCompare(b));
+  return [...new Set(codes)].sort(compareText);
 }
 
 /** Valeurs proposées d'un champ (liste d'un réglage ou codes d'un catalogue), ou null s'il n'en a pas. */

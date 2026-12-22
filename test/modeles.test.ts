@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { frontmatterBlock, identityValues, resolvePlaceholders, templateBody, withPrefix, withTemplateBody } from "../src/modeles";
+import { avocatAdverseValues, familleValues, frontmatterBlock, identityValues, resolvePlaceholders, templateBody, withPrefix, withTemplateBody } from "../src/modeles";
 import { ACTES_DU_MODELE, MODELES_LIES, linkedViewSection, stripLinkedView } from "../src/vues-liees";
 import { SCHEMA, renderFrontmatter, requiredKeys } from "../src/schema";
 
@@ -120,6 +120,16 @@ test("identityValues : identité complète du client (accord « né le », régi
     domicile_adresse_ligne1: "14 rue des remparts d'Ainay",
     domicile_code_postal: "69002",
     domicile_ville: "LYON",
+    date_mariage: "",
+    lieu_mariage: "",
+    regime_matrimonial: "",
+    numero_securite_sociale: "",
+    numero_caf: "",
+    enfant_1_prenoms: "",
+    enfant_2_prenoms: "",
+    enfant_3_prenoms: "",
+    enfant_4_prenoms: "",
+    enfant_5_prenoms: "",
   });
 });
 
@@ -138,7 +148,7 @@ test("identityValues : champs nettoyés ; absents ou invalides → vides ; fiche
   assert.equal(v.ne_le, ""); // pas de civilité → pas d'accord
   assert.equal(v.date_naissance, ""); // format non ISO
   const vide = identityValues(null);
-  assert.equal(Object.values(vide).length, 12);
+  assert.equal(Object.values(vide).length, 22);
   assert.ok(Object.values(vide).every((x) => x === ""));
 });
 
@@ -222,4 +232,35 @@ test("lien modèle ↔ acte type : vue « Modèles » sur l'acte type, acte_type
   assert.ok(!renderFrontmatter("documentation", {}).includes("acte_type:"));
   const fm = renderFrontmatter("documentation", { acte_type: "[[60 Documentation/Actes/Assignation en divorce|Assignation en divorce]]" });
   assert.ok(fm.includes('acte_type: "[[60 Documentation/Actes/Assignation en divorce|Assignation en divorce]]"'));
+});
+
+test("familleValues : mariage en toutes lettres, régime, organismes, prénoms des enfants 1 à 5 ; absents → vides", () => {
+  const v = familleValues({
+    date_mariage: "1985-06-01",
+    lieu_mariage: " LYON 2e ",
+    regime_matrimonial: "communauté réduite aux acquêts",
+    numero_securite_sociale: "1 59 11 62 119 001 23",
+    numero_caf: "1234567",
+    enfant_1_prenoms: "Paul, Marie",
+    enfant_5_prenoms: "Léa",
+  });
+  assert.equal(v.date_mariage, "1er juin 1985");
+  assert.equal(v.lieu_mariage, "LYON 2e");
+  assert.equal(v.regime_matrimonial, "communauté réduite aux acquêts");
+  assert.equal(v.numero_securite_sociale, "1 59 11 62 119 001 23");
+  assert.equal(v.numero_caf, "1234567");
+  assert.equal(v.enfant_1_prenoms, "Paul, Marie");
+  assert.equal(v.enfant_2_prenoms, "");
+  assert.equal(v.enfant_5_prenoms, "Léa");
+  assert.equal(familleValues({ date_mariage: "01/06/1985" }).date_mariage, ""); // format non ISO
+  // repris par identityValues, préfixables pour la partie adverse
+  assert.equal(withPrefix(identityValues({ numero_caf: "42" }), "adverse_").adverse_numero_caf, "42");
+});
+
+test("avocatAdverseValues : « Prénom NOM » et barreau de la fiche ; fiche absente → vides", () => {
+  assert.deepEqual(avocatAdverseValues({ civilite: "Maître", prenom: "Paul", nom: "MARTIN", barreau: " Lyon " }), { avocat_adverse: "Paul MARTIN", avocat_adverse_barreau: "Lyon" });
+  assert.deepEqual(avocatAdverseValues(null), { avocat_adverse: "", avocat_adverse_barreau: "" });
+  const r = resolvePlaceholders("Maître {{avocat_adverse}} du barreau de {{avocat_adverse_barreau}}", avocatAdverseValues({ prenom: "Paul", nom: "MARTIN" }));
+  assert.equal(r.text, "Maître Paul MARTIN du barreau de {{avocat_adverse_barreau}}");
+  assert.deepEqual(r.unresolved, ["avocat_adverse_barreau"]);
 });

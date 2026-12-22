@@ -8,7 +8,13 @@ import audiencesBase from "./templates/Audiences.base";
 import correspondanceBase from "./templates/Correspondance.base";
 import echeancesBase from "./templates/Échéances.base";
 import roleBase from "./templates/Rôle.base";
+import facturesBase from "./templates/Factures.base";
+import reglementsBase from "./templates/Règlements.base";
+import tempsBase from "./templates/Temps non facturé.base";
 import signatureNote from "./templates/Signature.md";
+import invoiceModelNote from "./templates/Facture.md";
+import standardPresentation from "./templates/Standard.docx";
+import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
@@ -42,6 +48,8 @@ export interface InitItem {
   kind: "folder" | "file";
   path: string;
   content?: string;
+  /** Contenu binaire (modèle Word), à la place de `content`. */
+  binary?: Uint8Array;
   /**
    * Contenu de départ : créé seulement si ce dossier vient d'être créé dans la même passe (coffre neuf, dossier
    * absent). Un élément que l'utilisateur a supprimé n'est donc jamais recréé au démarrage suivant.
@@ -60,8 +68,30 @@ const DASHBOARDS: [string, string][] = [
   ["Correspondance.base", correspondanceBase],
 ];
 
+/** Sous-dossier des tableaux de bord de la facturation, et ses vues (factures, règlements, temps non facturé). */
+export const FACTURATION_DASHBOARD_DIR = "Facturation";
+const FACTURATION_DASHBOARDS: [string, string][] = [
+  ["Factures.base", facturesBase],
+  ["Règlements.base", reglementsBase],
+  ["Temps non facturé.base", tempsBase],
+];
+
 /** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
 export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels"];
+
+/**
+ * Modèle Word de départ du dossier des présentations (export des actes, factures) : en-tête et pied de page génériques
+ * (« [Nom du cabinet] »…) à personnaliser. Contenu de départ : créé seulement avec le dossier (coffre neuf).
+ */
+export const STANDARD_PRESENTATION = "Standard.docx";
+
+/**
+ * Modèle d'acte de départ (dossier `modelesFolder`) : créé seulement avec le dossier (coffre neuf). Ses variables
+ * `{{prenom}}`… sont celles des modèles d'actes (src/modeles.ts), remplies à la génération : pas de `renderTemplate`.
+ */
+export const ACTE_MODEL_SEEDS: [string, string][] = [
+  ["ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md", assignationDivorce],
+];
 
 /** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
 export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
@@ -96,6 +126,8 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(dash);
   file(s.sidebarDashboard, agendaBase);
   for (const [name, t] of DASHBOARDS) file(`${dash}/${name}`, t);
+  folder(`${dash}/${FACTURATION_DASHBOARD_DIR}`);
+  for (const [name, t] of FACTURATION_DASHBOARDS) file(`${dash}/${FACTURATION_DASHBOARD_DIR}/${name}`, t);
 
   folder(s.officeFolder);
 
@@ -109,8 +141,16 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
   folder(dirOf(n(s.mailSignature)));
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
+  folder(dirOf(n(s.invoiceModel)));
+  file(s.invoiceModel, invoiceModelNote); // modèle de la facture imprimée, créé s'il manque (jamais réécrit)
+  const pres = n(s.presentationsFolder);
+  folder(pres);
+  items.push({ kind: "file", path: n(`${pres}/${STANDARD_PRESENTATION}`), binary: standardPresentation, seedOf: pres });
+  const actes = n(s.modelesFolder);
+  folder(actes);
+  for (const [name, content] of ACTE_MODEL_SEEDS) items.push({ kind: "file", path: n(`${actes}/${name}`), content, seedOf: actes });
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
-  // contenu de départ (`seeds` : délais, matières, actes) seulement dans un dossier neuf (les actions viennent de l'import)
+  // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {
     const dir = n(c.folder(s) || "");
     if (!dir || dir === "/") continue;
@@ -239,6 +279,7 @@ export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ 
         await app.vault.createFolder(it.path);
         createdNow.add(it.path);
       }
+      else if (it.binary) await app.vault.createBinary(it.path, it.binary.slice().buffer);
       else await app.vault.create(it.path, it.content ?? "");
       created.push(it.kind === "folder" ? it.path + "/" : it.path);
     } catch (e) {
@@ -267,7 +308,7 @@ export class VaultInit {
     const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
     p.state.claudeRules = perms.rules;
     await p.saveSettings();
-    await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
     await p.log("info", "structure", p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable (.claude/settings.json)" : "restriction de Claudian retirée");
     new Notice(p.settings.claudianSandboxOnly ? "Claudian restreint au bac à sable : ouvrir une nouvelle conversation." : "Restriction de Claudian retirée : ouvrir une nouvelle conversation.");
   }
@@ -282,7 +323,7 @@ export class VaultInit {
     const types = ensurePropertyTypes(p.app);
     failed.push(...types.failed);
     if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
-    const agents = await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly);
+    const agents = await ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
     try {
       const perms = await ensureClaudePermissions(p.app, p.settings, p.state.claudeRules);
       if (perms.changed) created.push(p.settings.claudianSandboxOnly ? ".claude/settings.json : Claudian restreint au bac à sable" : ".claude/settings.json : restriction de Claudian retirée");

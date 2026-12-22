@@ -310,11 +310,15 @@ try {
         }
         if ($isOut) { $when = [datetime]$it.SentOn } else { $when = [datetime]$it.ReceivedTime }
         $date = $when.ToString('yyyy-MM-dd')
-        # name: "<date> <address> - <subject>" (sender, or first recipient for a sent email)
+        # name: "<date> <arrow> <address, 12 chars + ellipsis> - <subject>" (same as mailFolderName, src/imap-import.ts)
+        # arrow: right = sent, left = received; address: sender, or first recipient for a sent email
         if ($isOut) { $addr = ''; if ($to.Count) { $addr = [string]$to[0].email; if (-not $addr) { $addr = [string]$to[0].name } } }
         else { $addr = $senderEmail; if (-not $addr) { $addr = [string]$it.SenderName } }
-        if (-not $addr) { $addr = 'expéditeur inconnu' }
-        $base = Get-CleanName ('{0} {1}' -f $date, $addr) 70
+        $addr = Get-CleanName $addr 200
+        if (-not $addr) { $addr = 'inconnu' }
+        if ($addr.Length -gt 12) { $addr = $addr.Substring(0, 12).TrimEnd() + [char]0x2026 }
+        if ($isOut) { $arrow = [char]0x2192 } else { $arrow = [char]0x2190 }
+        $base = '{0} {1} {2}' -f $date, $arrow, $addr
         $subj = Get-CleanName ([string]$it.Subject) 60
         $folderName = $base
         if ($subj) { $folderName = "$base - $subj" }

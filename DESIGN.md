@@ -41,6 +41,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   « 00 A classer ») : (1) emplacement : `dossier` / `procedure` = dossier et procédure où se trouve la note,
   `numero_dossier` = préfixe ; (2) générique, tous types : clés absentes, valeurs (`fieldIssues` : obligatoire, liste
   fermée, date, nombre, format), liens (cassé, mauvais dossier source `from`, texte au lieu d'un lien).
+  Les résultats sont gardés en mémoire par affaire (`CheckCache`) : une note modifiée dans une affaire ne fait
+  recontrôler que cette affaire ; tout le coffre est recontrôlé au démarrage, à l'intervalle, en manuel, après une
+  pause ou quand une note hors affaire change (personnes, juridictions, agenda du cabinet).
   Chaque anomalie porte une correction sûre (`fix`) ou des choix (`choices`) ; elle s'affiche dans un **bandeau en haut
   de la note** (Corriger / liste + Appliquer). Commande « Corriger les propriétés des notes » pour le coffre entier.
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
@@ -186,7 +189,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 | Terme | Ce que c'est | Où | Code |
 |---|---|---|---|
 | **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (`modelesFolder`, src/arborescence.ts) | `src/modeles.ts`, `ui/acte-header.ts` |
-| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
+| **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) ; `Standard.docx` anonyme livré avec un dossier neuf (src/vault-init/templates/) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
 | **Gabarit** (corps de note) | Texte de départ des notes créées par le plugin (`DOSSIER_BODY`, `ACTE_BODY`…) ; anciens gabarits retirés des vieilles notes | dans le code | `src/gabarits.ts`, `src/pieces.ts`, `src/dossier.ts`… |
 | **Templater** | Plugin tiers (dépendance), réservé aux modèles avancés (prévu) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
 
@@ -220,15 +223,19 @@ src/
   anonymisation/       bac à sable : index.ts (clic droit Anonymiser / Dé-anonymiser), redactor.ts (session stella,
                        noms ajoutés, variantes de casse), core.ts (logique pure, testée), stella.ts (moteur
                        @stll/anonymize-wasm INTÉGRÉ à main.js avec ses dictionnaires, chargé au premier usage :
-                       scripts/esbuild-stella-wasm.mjs ; mêmes archives chiffrées que l'ancien moteur natif)
+                       scripts/esbuild-stella-wasm.mjs ; .wasm et dictionnaires compressés (brotli) dans main.js,
+                       décompressés au premier usage : main.js lu et compilé à chaque lancement, 28 → 12 Mo ;
+                       mêmes archives chiffrées que l'ancien moteur natif)
+  juridictions/        annuaire officiel des juridictions (Service-Public.fr) : annuaire-officiel.ts (requêtes, correspondance
+                       des champs, ville, horaires, ressort des cours ; fonctions pures) ; import.ts (recherche, import
+                       d'un département, fiches complétées sans rien écraser) ; judilibre-codes.ts (code Judilibre d'une
+                       cour d'appel d'après sa ville ; celui d'un tribunal judiciaire venait de PISTE, laissé vide ;
+                       testé : test/judilibre-codes.test.ts)
   desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
-  backup/              sauvegarde git du coffre (isolé) : git.ts (isomorphic-git, sans « obsidian » : git init,
-                       .gitignore par défaut (.obsidian exclu), changements, lots de ~200 Mo, commit + push par lot ; testé sur un vrai
-                       dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
   auth/                compte e-actes.app (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
                        mcp, client eactes-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
                        WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour),
