@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.2 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.3 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -51,10 +51,12 @@ juridiques de l'assistant. La sauvegarde s'appuie dessus :
 ### Principe non négociable : zero-knowledge (secret professionnel)
 
 Les dossiers des clients sont couverts par le secret professionnel. Le service ne doit **jamais** pouvoir les lire :
-chiffrement sur le poste, clé du coffre dérivée d'une **phrase de passe de sauvegarde** que seul le cabinet connaît
-(distincte du mot de passe du compte), **clé de secours** à imprimer et à ranger. Ni e-actes.app, ni l'hébergeur du
-stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms de fichiers, aux chemins ou aux contenus.
-Phrase de passe **et** clé de secours perdues = sauvegarde irrécupérable ; le plugin le dit à la création.
+chiffrement sur le poste, clé du coffre ouverte par les **clés des appareils** du cabinet (un nouvel appareil est
+**appairé** depuis un appareil déjà autorisé), et **phrase de récupération** de 12 mots (BIP-39, liste française) à
+noter et à ranger, pour le jour où aucun appareil n'est disponible. Pas de mot de passe à retenir ni à saisir. Ni
+e-actes.app, ni l'hébergeur du stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms de fichiers,
+aux chemins ou aux contenus. Tous les appareils **et** la phrase de récupération perdus = sauvegarde irrécupérable ;
+le plugin le dit à la création.
 
 ## 0. Décisions d'architecture
 
@@ -68,8 +70,9 @@ Phrase de passe **et** clé de secours perdues = sauvegarde irrécupérable ; le
 | Entrées | **Fichiers et dossiers** (`kind`), chacun avec un **`fileId`** aléatoire, stable à travers les renommages et déplacements ; le chemin n'est qu'une métadonnée chiffrée |
 | Synchronisation | Journal de modifications du miroir (numéro de séquence), curseur par appareil ; commits chaînés et authentifiés par la clé du coffre (anti-rejeu, anti-retour en arrière) |
 | Concurrence | Verrou optimiste par entrée (`revision`) ; fusion champ par champ (chemin, contenu) ; deux contenus concurrents → copie de conflit, jamais d'écrasement |
-| Chiffrement | Zero-knowledge, protocole de `BACKUP-CRYPTO.md` : clé maîtresse par époque, clé propre à chaque objet et à chaque entrée, AES-256-GCM, HKDF, ECDH P-256, Argon2id |
-| Appareils | Clé d'appareil non exportable ; clé maîtresse jamais écrite sur disque ; révocation → rotation d'époque et rechiffrement progressif |
+| Chiffrement | Zero-knowledge, protocole de `BACKUP-CRYPTO.md` : clé maîtresse par époque, clé propre à chaque objet et à chaque entrée, AES-256-GCM, HKDF, ECDH P-256 ; aucun secret choisi par l'humain |
+| Appareils | Clé d'appareil non exportable ; clé maîtresse jamais écrite sur disque ; nouvel appareil **appairé** par un code à usage unique saisi par l'avocat, ou par la phrase de récupération ; révocation → rotation d'époque et rechiffrement progressif |
+| Récupération | **Phrase de récupération** : 12 mots BIP-39 (liste française), 128 bits, dont est dérivée la clé de secours P-256 |
 | Déduplication | **Aucune côté serveur** : identifiant d'objet aléatoire, l'égalité des contenus n'est pas révélée ; comparaisons sur le poste seulement |
 | Stockage | S3 générique, bucket privé dans l'Union européenne, URL présignées ; un seul envoi en cours par objet |
 | Base | PostgreSQL, schéma `eactes`, `user_id` sur chaque table, Row Level Security |
@@ -87,7 +90,7 @@ d'appliquer un état ancien du miroir.
 
 | Ne connaît jamais | Connaît |
 |---|---|
-| Phrase de passe, clé de secours, clé du coffre | Identifiants opaques : `vaultId`, `fileId`, `objectId` ; époques ; clés **publiques** (secours, appareils) |
+| Phrase de récupération, clé du coffre | Identifiants opaques : `vaultId`, `fileId`, `objectId` ; époques ; clés **publiques** (secours, appareils) |
 | Noms de fichiers, chemins, noms de dossiers | Taille chiffrée de chaque fichier, nombre de fichiers et de dossiers |
 | Contenus | Dates et auteurs (appareils) des modifications |
 | Arborescence ; égalité de contenus | Un renommage (métadonnée changée sans contenu) |
@@ -100,7 +103,7 @@ ni contenu.
 ```
 Plugin Obsidian (poste de confiance)          API e-actes.app (module backup)        Stockage S3
   scanner + index local (IndexedDB)    ──►      miroir du compte, fichiers,       ──►  objets chiffrés
-  chiffrement (WebCrypto + Argon2id)   DPoP     journal, objets, quota                 v1/u/<prefix>/o/<id>
+  chiffrement (WebCrypto)              DPoP     journal, objets, quota                 v1/u/<prefix>/o/<id>
   push / pull / conflits               ◄──      PostgreSQL (schéma eactes)
            │                                              │
            └────────── PUT / GET par URL présignée ───────┘
@@ -116,7 +119,7 @@ objets, métadonnées, chaîne ; pur, testé avec les vecteurs publiés), `keyri
 rotation), `identity.ts`
 (identité du coffre, décision à la connexion), `index.ts` (index local), `scanner.ts` (écarts coffre ↔ index),
 `push.ts`, `pull.ts`, `conflicts.ts`, `client.ts` (API, par `Account.fetch("backup", …)`), `ui/` (réglages, état,
-création, déverrouillage, choix à la connexion). Côté API : package `app.eactes.api.backup` (`VaultController`,
+création, phrase de récupération, appairage, choix à la connexion). Côté API : package `app.eactes.api.backup` (`VaultController`,
 `KeyringController`, `FileController`, `ObjectController`, `UsageService`, `S3ObjectStorage`, `GarbageCollector`,
 `QuarantineService`). L'API vérifie les formats et les liaisons qu'elle peut voir (époque, numéro de commit, jeton
 précédent), jamais le contenu chiffré.
@@ -187,10 +190,13 @@ sécurité). En résumé :
   clé des contenus, celle des métadonnées, celle de la chaîne des commits, celle des certificats d'appareil, celle du
   trousseau et celle de l'index local. Chaque objet a sa propre clé (`K_obj`, un seul message), chaque entrée la sienne
   (`K_ent`) : pas de réutilisation de nonce.
-- **Enveloppes de `MK_e`**, authentifiées (paramètres et sel dans l'AAD, plancher Argon2id appliqué par le client) :
-  phrase de passe (Argon2id), **clé de secours** (paire P-256 dont la clé privée est imprimée, la publique au
-  serveur), et une par **appareil** (clé P-256 non exportable). Un **trousseau** à en-tête authentifié par `MK_e`
-  liste la clé de secours et les clés d'appareil certifiées : le serveur ne peut en substituer aucune.
+- **Enveloppes de `MK_e`** (ECIES P-256, liées au coffre et à l'époque) : une vers la **clé de secours**, dérivée de
+  la phrase de récupération (12 mots BIP-39, liste française ; la clé publique seule au serveur), et une par
+  **appareil** (clé P-256 non exportable). Un **trousseau** à en-tête authentifié par `MK_e` liste la clé de secours et
+  les clés d'appareil certifiées : le serveur ne peut en substituer aucune.
+- **Appairage** : un appareil autorisé affiche un code à usage unique (10 caractères, 10 minutes), saisi sur le nouvel
+  appareil ; il authentifie la clé du nouvel appareil (HMAC), que l'appareil autorisé certifie et pour laquelle il
+  dépose une enveloppe. Sans appareil disponible : les 12 mots.
 - **Objets** : identifiant **aléatoire** (16 octets), pas de déduplication côté serveur ; `sha256` du chiffré dans les
   métadonnées chiffrées, vérifié au téléchargement.
 - **Métadonnées** : chemin (normalisé), taille, date, `contentMac`, **et une copie de tous les champs visibles du
@@ -198,9 +204,11 @@ sécurité). En résumé :
   rejouer, ni basculer une suppression.
 - **Journal chaîné** : chaque commit porte `token_n = HMAC(K_chain, commit n ‖ token_{n-1} ‖ empreintes des entrées)` ;
   chaque appareil vérifie la chaîne et mémorise la tête : un retour en arrière du miroir est détecté et refusé.
-- **Révocation** : rotation d'époque faite par un appareil restant (sans la phrase de passe ni la feuille de secours),
-  rechiffrement progressif des anciens objets en 30 jours.
-- **Poste** : clé maîtresse jamais sur disque, index local chiffré ; option « verrouiller à la fermeture ».
+- **Révocation** : rotation d'époque automatique, faite par un appareil restant (sans saisie ni phrase de
+  récupération), rechiffrement progressif des anciens objets en 30 jours.
+- **Poste** : clé maîtresse jamais sur disque, index local chiffré ; la clé d'appareil étant conservée dans le profil
+  d'Obsidian, la protection d'un poste éteint repose sur le **chiffrement du disque** du système, que le plugin
+  rappelle (c'est déjà la condition de la confidentialité du coffre, en clair sur ce disque).
 
 Le chemin est **normalisé avant chiffrement** : séparateur `/`, relatif à la racine du coffre, Unicode **NFC** (macOS
 écrit les accents en NFD), sans `/` final. Le serveur ne lisant pas les chemins, toutes les règles de chemin
@@ -215,7 +223,8 @@ Le chemin est **normalisé avant chiffrement** : séparateur `/`, relatif à la 
 | Fuite d'une URL présignée | Durée de vie de quelques minutes ; un seul objet |
 | Altération, recombinaison ou rejeu d'objets et de métadonnées | AES-GCM, champs visibles recopiés et liés dans les métadonnées, `sha256` du chiffré vérifié |
 | Retour en arrière ou troncature du miroir | Chaîne des commits authentifiée ; tête mémorisée par chaque appareil, qui s'arrête au lieu d'appliquer |
-| Substitution d'une clé (secours, appareil) ou affaiblissement des paramètres | Trousseau authentifié par `MK_e` ; paramètres dans l'AAD ; plancher appliqué par le client |
+| Substitution d'une clé (secours, appareil) | Trousseau authentifié par `MK_e` ; appairage authentifié par un code saisi par l'avocat |
+| Fuite de la base : attaque hors ligne | Aucune enveloppe dérivée d'un secret humain : rien à deviner par essais |
 | Mauvais coffre fusionné dans le miroir | Identité du coffre (`vaultId`) et choix explicite à la connexion (section 7.2) |
 | Appareil perdu ou révoqué | Révocation du grant (plus d'accès) et rotation d'époque (plus rien de nouveau lisible) |
 | Poste compromis | Confirmations destructrices sur le site, quarantaine des destructions massives (section 7.6) |
@@ -285,12 +294,15 @@ CREATE TABLE backup_file (
     CHECK (CASE WHEN kind = 'folder' OR deleted THEN object_id IS NULL ELSE object_id IS NOT NULL END)
 );
 
+-- Volume de sauvegarde accordé au compte : une colonne du compte (0 = pas de sauvegarde).
+ALTER TABLE app_user ADD COLUMN backup_quota_bytes bigint NOT NULL DEFAULT 0
+    CHECK (backup_quota_bytes >= 0);
+
 -- Consommation du compte, tenue à jour dans les mêmes transactions que les objets.
 CREATE TABLE backup_usage (
     user_id         uuid        PRIMARY KEY REFERENCES app_user (id) ON DELETE CASCADE,
     stored_bytes    bigint      NOT NULL DEFAULT 0,      -- objets AVAILABLE et ORPHAN (encore dans S3)
     reserved_bytes  bigint      NOT NULL DEFAULT 0,      -- envois annoncés, pas encore confirmés
-    quota_bytes     bigint      NOT NULL,                -- d'après l'abonnement
     updated_at      timestamptz NOT NULL DEFAULT now(),
     CHECK (stored_bytes >= 0 AND reserved_bytes >= 0)
 );
@@ -301,9 +313,7 @@ CREATE TABLE backup_keyring (
     epoch           bigint      NOT NULL,
     header          bytea       NOT NULL,                -- en-tête canonique (secours, appareils certifiés)
     tag             bytea       NOT NULL,                -- HMAC(K_cert_e, header)
-    env_pass        bytea,                               -- enveloppe phrase de passe (absente tant qu'elle n'est pas refaite)
-    kdf_params      bytea,                               -- paramètres Argon2id et sel (liés à env_pass)
-    env_rec         bytea       NOT NULL,                -- enveloppe vers la clé de secours
+    env_rec         bytea       NOT NULL,                -- enveloppe vers la clé de secours (phrase de récupération)
     prev_key        bytea,                               -- MK_{e-1} chiffrée sous l'époque e
     created_at      timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, epoch)
@@ -318,6 +328,19 @@ CREATE TABLE backup_device_key (
     env_dev         bytea       NOT NULL,                -- MK_e chiffrée vers cette clé
     PRIMARY KEY (user_id, epoch, grant_id),
     FOREIGN KEY (user_id, epoch) REFERENCES backup_keyring (user_id, epoch) ON DELETE CASCADE
+);
+
+-- Demandes d'appairage d'un nouvel appareil (BACKUP-CRYPTO.md §8.2), 10 minutes.
+CREATE TABLE backup_pairing (
+    user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
+    request_id      uuid        NOT NULL,                -- tiré par le nouvel appareil
+    grant_id        uuid        NOT NULL,                -- nouvel appareil
+    device_pub      bytea       NOT NULL,
+    tag             bytea,                               -- HMAC(K_pair, …), après saisie du code
+    status          text        NOT NULL,                -- PENDING, ACCEPTED, CODE_SENT, APPROVED, REFUSED, EXPIRED
+    expires_at      timestamptz NOT NULL,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, request_id)
 );
 
 -- Chaîne des commits (empreintes seulement, aucun contenu), gardée 180 jours.
@@ -361,7 +384,11 @@ trousseau). Erreurs : problem details avec `code` stable, comme le reste de l'AP
 | `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
 | `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
 | `PUT /keyring/{e}` | Nouvelle époque (rotation) : en-tête, tag, enveloppes de secours et d'appareils, clé précédente ; seulement `e = époque courante + 1` |
-| `PUT /keyring/{e}/devices/{grantId}` | Ajouter ou renouveler la clé d'un appareil (en-tête et tag mis à jour par un détenteur de `MK_e`) ; `PUT /keyring/{e}/passphrase` : refaire l'enveloppe de la phrase de passe |
+| `PUT /keyring/{e}/devices/{grantId}` | Ajouter ou renouveler la clé d'un appareil (en-tête et tag mis à jour par un détenteur de `MK_e`, après appairage ou phrase de récupération) |
+| `POST /pairing` | Nouvel appareil : demande d'appairage (`requestId`, clé publique) |
+| `GET /pairing` | Appareil autorisé : demandes en attente ; `POST /pairing/{id}:accept` (il affiche alors le code), `POST /pairing/{id}:refuse` |
+| `PUT /pairing/{id}/tag` | Nouvel appareil : `tag` calculé avec le code saisi |
+| `POST /pairing/{id}:approve` | Appareil autorisé, après vérification du `tag` : en-tête, `tag_e` et enveloppe du nouvel appareil ; `GET /pairing/{id}` : le nouvel appareil suit l'état |
 | `POST /vault:replace` | Remplacer le miroir : nouveau `vaultId`, nouveau préfixe S3, nouveau trousseau ; les fichiers et objets de l'ancien sont retirés et leur effacement est programmé. Exige une **confirmation sur le site** (`202` en attente, puis effectif après confirmation ; sinon `CONFIRMATION_REQUIRED`) |
 | `DELETE /vault` | Supprimer le miroir ; même **confirmation sur le site** ; effacement du préfixe S3 programmé |
 | `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `kind`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
@@ -389,7 +416,7 @@ Routes de la session du site (cookie), pour la page « Mon compte » (section 6.
   compte autant de fois qu'il y a de copies ; un renommage ne change rien. Pendant le rechiffrement après une
   rotation, l'ancien et le nouvel objet coexistent brièvement : ce surplus n'est pas décompté du quota.
 - **Réservation** : `objects:prepare` ajoute à `reserved_bytes`, sous verrou de la ligne `backup_usage`, et refuse
-  (`QUOTA_EXCEEDED`) si `stored + reserved + annoncé > quota` ; `complete` transfère la taille **vérifiée** de
+  (`QUOTA_EXCEEDED`) si `stored + reserved + annoncé > app_user.backup_quota_bytes` ; `complete` transfère la taille **vérifiée** de
   `reserved` à `stored` ; une réservation non confirmée expire (1 h) et est rendue.
 - **Libération** : effacement d'un objet orphelin après le délai de grâce → `stored_bytes` diminue dans la même
   transaction.
@@ -397,7 +424,9 @@ Routes de la session du site (cookie), pour la page « Mon compte » (section 6.
   bucket (objets inconnus, tailles divergentes) ; écarts journalisés.
 - **Dépassement** : le plugin cesse d'envoyer, garde ses modifications en attente et le dit ; rien n'est perdu sur
   le poste.
-- **Quota** : par compte, d'après l'abonnement ; affiché dans les réglages du plugin et sur le site.
+- **Quota** : colonne `backup_quota_bytes` du compte (`app_user`), réglée selon l'offre souscrite (par
+  l'administration ou la facturation) ; `0` = pas de sauvegarde ; affiché dans les réglages du plugin et sur le site.
+  Le quota s'applique au compte, quels que soient ses rôles (`FREEBIE` compris, si on lui accorde un volume).
 
 ### 6.1 Espace du compte sur le site
 
@@ -443,8 +472,11 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
 - **Confirmer** (ou refuser) un remplacement ou une suppression du miroir demandé depuis un appareil ; confirmer ou
   **rétablir** une destruction massive en quarantaine. Ces confirmations, hors du poste, sont ce qui protège d'un poste
   compromis.
-- Déverrouiller ou consulter les fichiers : **dans le plugin seulement**, qui détient la clé ; le site le dit. Pas de téléchargement des fichiers depuis le site (ils ne seraient pas lisibles).
-- Rappel : la clé de secours ne peut pas être retrouvée par e-actes.app ; le site rappelle de la garder imprimée.
+- Consulter les fichiers, appairer un appareil : **dans le plugin seulement**, qui détient la clé ; le site le dit. Pas de téléchargement des fichiers depuis le site (ils ne seraient pas lisibles).
+- Demandes d'appairage en cours (appareil, date) ; le code ne s'affiche **que** sur l'appareil autorisé, jamais sur le
+  site.
+- Rappel : la phrase de récupération ne peut pas être retrouvée par e-actes.app ; le site rappelle de la garder
+  notée et rangée, et que tous les appareils et la phrase perdus rendent la sauvegarde irrécupérable.
 
 Données ajoutées pour cette page :
 
@@ -513,8 +545,8 @@ une fois** et enregistrée des deux côtés.
 | État local | Serveur | Décision |
 |---|---|---|
 | `vaultId` = celui du miroir | miroir existant | même coffre : synchroniser |
-| pas de `vaultId` | pas de miroir | proposer de **créer** le miroir (phrase de passe, clé de secours, nouveau `vaultId`) |
-| pas de `vaultId`, coffre vide (ou seulement la structure créée par le plugin) | miroir existant | **rejoindre** : déverrouiller, tout télécharger, enregistrer le `vaultId` |
+| pas de `vaultId` | pas de miroir | proposer de **créer** le miroir (phrase de récupération affichée et vérifiée, nouveau `vaultId`) |
+| pas de `vaultId`, coffre vide (ou seulement la structure créée par le plugin) | miroir existant | **rejoindre** : appairage depuis un appareil autorisé (ou phrase de récupération), tout télécharger, enregistrer le `vaultId` |
 | pas de `vaultId`, coffre non vide | miroir existant | **comparer** (7.3), puis l'avocat choisit : rejoindre, remplacer, ne pas synchroniser |
 | `vaultId` ≠ celui du miroir | miroir existant | miroir remplacé ailleurs, ou autre compte : bloqué, mêmes trois choix |
 
@@ -528,7 +560,7 @@ une fois** et enregistrée des deux côtés.
 
 ### 7.3 Comparaison par contenu (aide à la décision)
 
-Une fois la clé déverrouillée, le plugin calcule le `contentMac` de chaque fichier local (`HMAC(K_cmp, contenu)`) et
+Une fois l'appareil appairé (clé du coffre ouverte), le plugin calcule le `contentMac` de chaque fichier local (`HMAC(K_cmp, contenu)`) et
 le compare à ceux du miroir, qu'il lit dans les métadonnées déchiffrées (reçues par `changes`) :
 « 4 812 fichiers sur 4 900 sont déjà dans la sauvegarde ; 88 n'y sont pas ; 312 fichiers de la sauvegarde manquent
 ici ». Proche de 100 % : une copie du même coffre (rejoindre). Proche de 0 % : un autre coffre (ne pas fusionner). Le
@@ -667,7 +699,7 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   jamais de chemin ni d'identifiant de fichier dans les journaux.
 - **Tests** : vecteurs cryptographiques publiés par `BACKUP-CRYPTO.md`, vérifiés par le plugin et par l'API ; attaques
   du serveur simulées (objet ou métadonnée recombinés, suppression basculée, révision rejouée, chaîne tronquée ou
-  réordonnée, clé de secours ou d'appareil substituée, paramètres Argon2id affaiblis) : toutes refusées ; rotation
+  réordonnée, clé de secours ou d'appareil substituée, appairage avec un code faux ou expiré) : toutes refusées ; rotation
   après révocation (l'appareil révoqué ne lit rien de nouveau) ; quarantaine et rétablissement ; isolation entre comptes (chaque route avec le jeton
   d'un autre compte) ; décision à la connexion (chaque ligne du tableau 7.2, `VAULT_MISMATCH` après remplacement,
   dossier copié sur le même poste) ; deux appareils simulés (modifications concurrentes, renommage contre
@@ -678,29 +710,42 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   concurrentes, dépassement) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
   bucket de test) tourne dans l'intégration continue.
 
-## 11. Hors périmètre et décisions restantes
+## 11. Hors périmètre et décisions
 
 Hors périmètre : historique et restauration à une date, découpage des fichiers, **plusieurs coffres sauvegardés sur
 un même compte**, partage d'un coffre entre comptes, cabinet en tant que tenant (organisation, membres), application
 mobile, déduplication côté serveur.
 
-À décider avant de développer :
+Décisions prises :
 
-- **Hébergeur S3** : dans l'UE (France de préférence), identifiants à droits séparés (sans effacement pour l'API),
-  réplication ou sauvegarde du bucket, prix du stockage, des requêtes (un objet par fichier) et du trafic sortant (un
-  nouvel appareil télécharge tout le coffre). Les écritures conditionnelles sont un plus, pas un critère.
-- **Offre** : volume inclus par abonnement, `FREEBIE` admis ou non.
-- **`.claude/`** synchronisé ou non.
-- **Revue de sécurité** du protocole cryptographique (`BACKUP-CRYPTO.md`) par un spécialiste avant la mise en
-  production.
+- **Hébergeur** : n'importe quel stockage **compatible S3** offrant les URL présignées et l'upload multipart ; le
+  point de terminaison, la région et les identifiants sont de la configuration (section 2.1). Les écritures
+  conditionnelles et les sommes de contrôle SHA-256 sont utilisées si l'hébergeur les propose ; la réplication ou la
+  sauvegarde du bucket est une mesure d'exploitation.
+- **Volume** : colonne `backup_quota_bytes` du compte (section 6).
+- **Pas de phrase de passe** : appareils appairés et **phrase de récupération** BIP-39 (12 mots, liste française
+  officielle, licence MIT), encodage écrit dans le plugin sans dépendance et testé contre les vecteurs officiels ;
+  plus d'Argon2id ni de bibliothèque WebAssembly pour la sauvegarde (`BACKUP-CRYPTO.md` §4.1 et §8.2).
+- **Protocole cryptographique** : `BACKUP-CRYPTO.md`, relu.
+- **Vecteurs de test** : fichier de référence dans le dépôt `e-actes.app`
+  (`backend/src/test/resources/backup-vectors/v1.json`), copie dans le plugin (`test/fixtures/` (fichier `backup-vectors-v1.json`, créé en phase 1)),
+  avec un contrôle en intégration continue que les deux sont identiques (empreinte SHA-256 inscrite dans les deux
+  dépôts).
+- **Environnements** : MinIO dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
+  développement et les tests d'intégration ; buckets `eactes-backup-staging` et `eactes-backup-prod`, accès public
+  bloqué, règle de cycle de vie des uploads multipart inachevés, chacun avec ses identifiants (section 2.1).
+
+Reste à décider :
+
+- **`.claude/`** (instructions et skills de l'assistant) synchronisé ou non (section 8).
 
 ## 12. Étapes
 
 1. **Fondations** : ressource `backup` dans l'API, tables, Row Level Security, connexion S3 (identifiants séparés),
    quotas.
 2. **Identité et clés** : protocole de `BACKUP-CRYPTO.md` et ses vecteurs de test ; création du miroir, trousseau,
-   phrase de passe, clé de secours, clés d'appareil, `vaultId`, décision à la connexion, contrôle de copie
-   (`app.appId`), déverrouillage sur un nouvel appareil.
+   phrase de récupération, clés d'appareil, appairage, `vaultId`, décision à la connexion, contrôle de copie
+   (`app.appId`).
 3. **Envoi** : index local, scanner, objets, `commit`.
 4. **Réception** : journal, ordre d'application, renommages (`vault.rename`), dossiers, suspension des réactions du
    plugin.
