@@ -463,6 +463,18 @@ export class LcmSettingTab extends PluginSettingTab {
       text: "Assistant Claudian (Claude Code dans le coffre) : ce à quoi il a accès.",
     });
     new Setting(containerEl)
+      .setName("Configuration initiale terminée")
+      .setDesc(
+        "Tant qu'elle ne l'est pas, l'assistant guide la configuration du cabinet (identité, messagerie, compte e-actes.app…) : il s'ouvre comme une note au démarrage, peut modifier ces réglages, et la restriction au bac à sable est suspendue. Coché par l'assistant à la fin ; décocher pour relancer la configuration."
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.state.onboardingDone).onChange(async (v) => {
+          this.plugin.state.onboardingDone = v;
+          await save();
+          await this.plugin.onboarding.changed();
+        })
+      );
+    new Setting(containerEl)
       .setName("Restreindre Claudian au bac à sable")
       .setDesc(
         "Claudian ne peut plus lire ni modifier que 15 Bac à sable (copies anonymisées) et 60 Documentation (Bash et la recherche web restent permis ; AGENTS.md lui interdit Bash pour lire ailleurs). Règles écrites dans .claude/settings.json du coffre (vos propres règles sont conservées). Ouvrir une nouvelle conversation Claudian après un changement."

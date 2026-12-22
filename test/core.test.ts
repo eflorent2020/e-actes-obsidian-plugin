@@ -52,10 +52,10 @@ import { DEFAULT_SETTINGS, knownSettings } from "../src/settings";
 
 test("loadState : section state lue ; sinon reprise des clés rangées dans les réglages par une version antérieure", () => {
   const old = { casesFolder: "10 Dossiers", diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"] };
-  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] });
-  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
+  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} });
+  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "la section state l'emporte, clé par clé");
   assert.deepEqual(loadState(null, null), DEFAULT_STATE);
-  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "valeurs invalides écartées");
+  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {} }, "valeurs invalides écartées");
 });
 
 test("réglages : l'état mémorisé n'en fait plus partie (retiré de data.json au prochain enregistrement)", () => {

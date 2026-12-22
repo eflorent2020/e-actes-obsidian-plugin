@@ -22,6 +22,8 @@ export interface PluginManager {
   enabledPlugins?: Set<string>;
   installPlugin?: (repo: string, version: string, manifest: unknown) => Promise<void>;
   enablePluginAndSave?: (id: string) => Promise<unknown>;
+  /** Instances des plugins chargés, par identifiant. */
+  plugins?: Record<string, unknown>;
 }
 
 export const pluginManager = (app: App): PluginManager | undefined => (app as unknown as { plugins?: PluginManager }).plugins;

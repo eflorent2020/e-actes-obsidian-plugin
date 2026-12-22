@@ -2,6 +2,8 @@ import { App, normalizePath } from "obsidian";
 import editorAgents from "./templates/AGENTS.md";
 import claudeNote from "./templates/CLAUDE.md";
 import sandboxSection from "./templates/AGENTS-bac-a-sable.md";
+import onboardingSection from "./templates/AGENTS-configuration-initiale.md";
+import { ONBOARDING_PATH } from "../onboarding-checklist";
 
 /**
  * Instructions des assistants à la racine du coffre : `AGENTS.md` (contenu de l'ÉDITEUR, fourni par le plugin dans
@@ -55,13 +57,14 @@ const LABELS: Record<AgentsAction, string> = {
   ajoute: "AGENTS.md : instructions de l'éditeur ajoutées en tête (votre texte est conservé dessous)",
 };
 
-/** Crée ou met à jour AGENTS.md et crée CLAUDE.md s'il manque. Jamais d'exception. */
-/** Contenu de l'éditeur, avec la section « Mode bac à sable » si la restriction de Claudian est active. (fonction pure, testée) */
 /**
  * AGENTS.md fourni par le plugin ; restriction au bac à sable : section « Mode bac à sable » ajoutée, avec l'accès
- * aux Notes des dossiers si `caseNotes` (réglage « Autoriser les Notes des dossiers »). (fonction pure, testée)
+ * aux Notes des dossiers si `caseNotes` (réglage « Autoriser les Notes des dossiers »). Configuration initiale en
+ * cours (`onboarding`) : section qui renvoie aux instructions cachées (src/onboarding.ts) ; la restriction est alors
+ * suspendue (`sandboxOnly` faux). (fonction pure, testée)
  */
-export function editorContent(sandboxOnly: boolean, caseNotes = false): string {
+export function editorContent(sandboxOnly: boolean, caseNotes = false, onboarding = false): string {
+  if (onboarding) return `${editorAgents.trim()}\n\n${onboardingSection.split("{{ONBOARDING}}").join(ONBOARDING_PATH).trim()}\n`;
   if (!sandboxOnly) return editorAgents;
   const acces = caseNotes
     ? "`15 Bac à sable/` (copies anonymisées), `60 Documentation/` et le sous-dossier `Notes/` de chaque dossier de `10 Dossiers/`"
@@ -73,13 +76,14 @@ export function editorContent(sandboxOnly: boolean, caseNotes = false): string {
   return `${editorAgents.trim()}\n\n${section.trim()}\n`;
 }
 
-export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = false, caseNotes = false): Promise<{ changed: string[]; failed: string[] }> {
+/** Crée ou met à jour AGENTS.md et crée CLAUDE.md s'il manque. Jamais d'exception. */
+export async function ensureAgents(app: App, pluginDir: string, sandboxOnly = false, caseNotes = false, onboarding = false): Promise<{ changed: string[]; failed: string[] }> {
   const changed: string[] = [];
   const failed: string[] = [];
   try {
     const path = "AGENTS.md";
     const file = app.vault.getFileByPath(path);
-    const r = mergeAgents(file ? await app.vault.read(file) : null, editorContent(sandboxOnly, caseNotes));
+    const r = mergeAgents(file ? await app.vault.read(file) : null, editorContent(sandboxOnly, caseNotes, onboarding));
     if (r.previous !== undefined) await app.vault.adapter.write(normalizePath(`${pluginDir}/AGENTS.precedent.md`), r.previous);
     if (r.action !== "inchange") {
       if (file) await app.vault.process(file, () => r.content);

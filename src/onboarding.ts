@@ -1,0 +1,137 @@
+import { Notice, normalizePath } from "obsidian";
+import type EActesPlugin from "./main";
+import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
+import { ONBOARDING_PATH, claudianReglagesValides, onboardingMissing } from "./onboarding-checklist";
+import { onboardingAllowRules } from "./vault-init/claude-permissions";
+
+/**
+ * Configuration initiale du cabinet (onboarding), menée par l'assistant Claudian.
+ *
+ * Tant que `state.onboardingDone` est faux (coffre neuf, ou coffre existant dont la liste n'est pas complète,
+ * src/onboarding-checklist.ts) :
+ *  - la restriction de Claudian au bac à sable est suspendue, et des règles `allow` lui permettent de lire les
+ *    instructions et de modifier data.json sans demande de permission (src/vault-init/claude-permissions.ts) ;
+ *  - les instructions sont écrites dans `.claude/AGENT-onboarding.md` (caché : dossier non indexé par Obsidian) et
+ *    AGENTS.md y renvoie (src/vault-init/agents.ts) ;
+ *  - au démarrage, le panneau de Claudian est placé dans la zone principale (comme une note) et ouvert.
+ *
+ * L'assistant enregistre les réglages directement dans data.json : Obsidian appelle alors `onExternalSettingsChange`
+ * (main.ts), le plugin relit le fichier (Store.reload) puis `afterExternalChange` applique les conséquences. Quand
+ * l'assistant écrit `state.onboardingDone: true`, la restriction est rétablie, les instructions supprimées et le
+ * panneau replacé à son emplacement d'avant. Le réglage « Configuration initiale terminée » fait de même (ou relance
+ * la configuration).
+ */
+/** Instructions de la configuration initiale, avec le chemin de data.json du plugin. (fonction pure, testée) */
+export function onboardingInstructions(pluginDir: string): string {
+  return onboardingTemplate.split("{{dataPath}}").join(normalizePath(`${pluginDir}/data.json`));
+}
+
+export class Onboarding {
+  constructor(private plugin: EActesPlugin) {}
+
+  get pending(): boolean {
+    return !this.plugin.state.onboardingDone;
+  }
+
+  /** Restriction effective au bac à sable : réglage actif ET configuration initiale terminée. */
+  get restricted(): boolean {
+    return this.plugin.settings.claudianSandboxOnly && !this.pending;
+  }
+
+  private get pluginDir(): string {
+    return this.plugin.manifest.dir ?? ".obsidian/plugins/e-actes";
+  }
+
+  /** Règles allow de .claude/settings.json : seulement pendant la configuration initiale. */
+  get allowRules(): string[] {
+    return this.pending ? onboardingAllowRules(this.pluginDir, ONBOARDING_PATH) : [];
+  }
+
+  /** Instructions cachées : écrites (à jour) pendant la configuration, supprimées ensuite. Jamais d'exception. */
+  async writeInstructions(): Promise<void> {
+    const a = this.plugin.app.vault.adapter;
+    const content = this.pending ? onboardingInstructions(this.pluginDir) : null;
+    try {
+      const current = (await a.exists(ONBOARDING_PATH)) ? await a.read(ONBOARDING_PATH) : null;
+      if (current === content) return;
+      if (content === null) return await a.remove(ONBOARDING_PATH);
+      if (!(await a.exists(".claude"))) await a.mkdir(".claude");
+      await a.write(ONBOARDING_PATH, content);
+    } catch (e) {
+      await this.plugin.log("warn", "onboarding", `${ONBOARDING_PATH} non écrit`, e);
+    }
+  }
+
+  /** Démarrage (interface prête, dépendances vérifiées) : panneau de Claudian ouvert dans la zone principale. Jamais d'exception. */
+  async startup(): Promise<void> {
+    try {
+      await this.openAtStartup();
+    } catch (e) {
+      await this.plugin.log("error", "onboarding", "démarrage de la configuration initiale", e);
+    }
+  }
+
+  private async openAtStartup(): Promise<void> {
+    await this.applyClaudianReglages();
+    if (!this.pending) return;
+    await this.claudianToMain();
+    await this.plugin.claudian.openPanel();
+    const missing = onboardingMissing(this.plugin.settings).length;
+    new Notice(`e-actes.app : configuration du cabinet à terminer${missing ? ` (${missing} élément(s))` : ""}. Écrivez « bonjour » à l'assistant pour commencer.`, 15000);
+  }
+
+  /** data.json relu après une modification extérieure : `wasPending` / `wasRestricted` = état d'avant la relecture. */
+  async afterExternalChange(wasPending: boolean, wasRestricted: boolean): Promise<void> {
+    await this.applyClaudianReglages();
+    if (wasPending !== this.pending || wasRestricted !== this.restricted) await this.changed();
+  }
+
+  /** Configuration terminée ou relancée (assistant, réglage) : permissions, AGENTS.md, instructions, panneau. */
+  async changed(): Promise<void> {
+    const p = this.plugin;
+    await p.vaultInit.applyClaudeRestriction(false);
+    if (this.pending) {
+      await this.claudianToMain();
+      await p.claudian.openPanel();
+      new Notice("Configuration du cabinet relancée : l'assistant n'est plus restreint au bac à sable pendant la configuration.", 10000);
+      return;
+    }
+    const before = p.state.claudianPlacementBefore;
+    if (before) {
+      await p.claudian.setPlacement(before);
+      p.state.claudianPlacementBefore = "";
+      await p.saveSettings();
+    }
+    await p.log("info", "onboarding", "configuration initiale terminée");
+    new Notice(
+      p.settings.claudianSandboxOnly
+        ? "Configuration du cabinet terminée. L'assistant est de nouveau restreint au bac à sable (secret professionnel) : ouvrez une nouvelle conversation."
+        : "Configuration du cabinet terminée : ouvrez une nouvelle conversation avec l'assistant.",
+      15000
+    );
+  }
+
+  /** Panneau de Claudian dans la zone principale ; l'emplacement d'avant est retenu pour la fin. */
+  private async claudianToMain(): Promise<void> {
+    const p = this.plugin;
+    const current = p.claudian.placement;
+    if (!current || current === "main-tab") return;
+    if (await p.claudian.setPlacement("main-tab")) {
+      p.state.claudianPlacementBefore = current;
+      await p.saveSettings();
+    }
+  }
+
+  /** Réglages de Claudian demandés par l'assistant (state.claudianReglages) : appliqués puis vidés. */
+  private async applyClaudianReglages(): Promise<void> {
+    const p = this.plugin;
+    const asked = p.state.claudianReglages;
+    if (!Object.keys(asked).length) return;
+    const values = claudianReglagesValides(asked);
+    if (Object.keys(values).length && !(await p.claudian.applySettings(values))) return; // Claudian absent : réessayé plus tard
+    const ignored = Object.keys(asked).filter((k) => !(k in values));
+    p.state.claudianReglages = {};
+    await p.saveSettings();
+    await p.log("info", "onboarding", `réglages de Claudian appliqués : ${Object.keys(values).join(", ") || "aucun"}${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}`);
+  }
+}
