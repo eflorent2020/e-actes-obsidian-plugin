@@ -1,6 +1,6 @@
 {
   "name": "e-actes",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat.",
   "main": "main.js",
   "scripts": {
