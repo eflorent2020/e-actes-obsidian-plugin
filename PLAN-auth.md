@@ -89,10 +89,14 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
   origin is shared by all vaults.
 - Access tokens: memory only (T4). `minAppVersion` stays 1.9.0.
 
-### T3 — Sign-in (`auth/login`)
-- Loopback server (`127.0.0.1`, port 0, `/callback`, ~5 min timeout) → browser → check `state` + `iss` →
-  `authorization_code` exchange (returns the ocr token) → store refresh token.
-- Handle `access_denied`, browser closed, port error. Sign-out: `POST /oauth/revoke`, delete token and key.
+### T3 — Sign-in ✅ (manual test in Obsidian pending)
+- `src/auth/token-client.ts`: token endpoint (code exchange, refresh, revoke), DPoP proof with `htu` = token
+  endpoint, `DPoP-Nonce` kept, one retry on `use_dpop_nonce`; checked against production (proof accepted).
+- `src/auth/loopback.ts`: `127.0.0.1:<free port>/callback`, 5 min, one answer then closed; page shown in the browser.
+- `src/auth/index.ts` (`Account`): sign-in (key, PKCE, `state`, consent page opened with `window.open` → system
+  browser, callback checked, code exchanged for the ocr resource, refresh token stored), cancel, sign-out (revoke +
+  clear), status. Settings section « Compte e-actes.app »; commands `compte-se-connecter` / `compte-se-deconnecter`.
+- T7 done early: `authEnvironment` (`production` / `local`) in `data.json` only (DEVELOPER.md).
 
 ### T4 — Token manager: one DPoP access token per app
 - `Map<resource, {accessToken, expiresAt, scope}>` for `https://ocr.e-actes.app` and `https://mcp.e-actes.app`.
@@ -114,7 +118,7 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
 - `convertToMarkdown` uses `authFetch`; error map: `401`, `403`, `402 USAGE_LIMIT_EXCEEDED`.
 - Remove `ocrApiKey` (setting, UI, migration from `data.json`); texts « sans clé d'API » → « non connecté ».
 
-### T7 — Development environment
+### T7 — Development environment ✅ (with T3)
 - Hidden setting production / local: issuer `http://localhost:8085/api` (token, revoke, JWKS, consent page follow)
   and MCP `http://localhost:8090/mcp`.
 

@@ -32,6 +32,22 @@ export interface AuthorizeParams {
   jkt: string;
   /** Ressources demandées : par défaut toutes (ocr et mcp), pour qu'un seul consentement suffise. */
   resources?: string[];
+  /** Nom d'appareil proposé par la page (modifiable) ; hors OAuth, l'API ne le voit que s'il est accepté. */
+  deviceHint?: string;
+}
+
+/** Longueur maximale d'un nom d'appareil (API : deviceName ≤ 64). */
+export const DEVICE_NAME_MAX = 64;
+
+/**
+ * Nom d'appareil proposé : « <coffre> — <poste> » (un appareil par coffre : le coffre distingue deux coffres d'un
+ * même poste, le poste deux copies d'un coffre), tronqué à 64 caractères. (fonction pure, testée)
+ */
+export function deviceHint(vault: string, host: string): string {
+  const v = vault.trim().replace(/\s+/g, " ");
+  const h = host.trim().replace(/\.(local|lan|home)$/i, "");
+  const name = v && h ? `${v} — ${h}` : v || h || "Obsidian";
+  return name.length > DEVICE_NAME_MAX ? `${name.slice(0, DEVICE_NAME_MAX - 1)}…` : name;
 }
 
 /** Adresse de la page de consentement, ouverte dans le navigateur du système. (fonction pure, testée) */
@@ -46,6 +62,7 @@ export function authorizeUrl(ep: AuthEndpoints, p: AuthorizeParams): string {
     dpop_jkt: p.jkt,
   });
   for (const r of p.resources ?? Object.values(RESOURCES)) q.append("resource", r);
+  if (p.deviceHint) q.append("device_hint", p.deviceHint);
   return `${ep.consentPage}?${q.toString()}`;
 }
 

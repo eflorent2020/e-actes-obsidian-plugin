@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { accessTokenHash, b64url, b64urlText, dpopProof, generateDpopKey, htuOf, jwkThumbprint, proofParts, publicJwkOf } from "../src/auth/jose";
-import { authorizeUrl, checkCallback, pkcePair, randomB64url, redirectUriFor } from "../src/auth/pkce";
+import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redirectUriFor } from "../src/auth/pkce";
 import { LOCAL, PRODUCTION } from "../src/auth/config";
 import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
 import { newDeviceId, refreshSecretId } from "../src/auth/storage";
+import { HttpFn, HttpRequest, TokenClient, TokenError, formBody, parseTokenResponse } from "../src/auth/token-client";
+import { callbackPage, startLoopback } from "../src/auth/loopback";
 
 // Compte e-actes.app (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
 
@@ -81,6 +83,9 @@ test("authorizeUrl : page de consentement, PKCE S256, dpop_jkt, les deux ressour
   assert.equal(q.get("state"), "S");
   assert.equal(q.get("dpop_jkt"), "J");
   assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app"]);
+  assert.equal(q.get("device_hint"), null, "pas de nom proposé sans deviceHint");
+  const hinted = new URL(authorizeUrl(PRODUCTION, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", deviceHint: "Cabinet — PC" }));
+  assert.equal(hinted.searchParams.get("device_hint"), "Cabinet — PC");
   assert.ok(authorizeUrl(LOCAL, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", resources: ["x"] }).startsWith("http://localhost:8085/autoriser?"));
 });
 
@@ -144,4 +149,103 @@ test("MigratingSecretStore : jeton repris d'IndexedDB après la mise à jour d'O
   await m.clear();
   assert.equal(await primary.get(), null);
   assert.equal(await legacy.get(), null, "déconnexion : les deux places vidées");
+});
+
+// ------------------------------------------------------------------ T3 : point de jeton, adresse de bouclage
+
+/** Faux point de jeton : exige un nonce, vérifie la preuve, renvoie un jeton par ressource. */
+function fakeTokenServer() {
+  const calls: { form: URLSearchParams; proof: Record<string, unknown> }[] = [];
+  let nonce = "n1";
+  const http: HttpFn = async (req) => {
+    const form = new URLSearchParams(req.body);
+    const proof = decodePart(req.headers.DPoP.split(".")[1]);
+    calls.push({ form, proof });
+    const reply = (status: number, body: unknown) => ({ status, text: JSON.stringify(body), header: (n: string) => (n.toLowerCase() === "dpop-nonce" ? nonce : null) });
+    if (proof.nonce !== nonce) return reply(400, { error: "use_dpop_nonce", error_description: "nonce" });
+    nonce = `n${calls.length + 1}`;
+    if (form.get("refresh_token") === "mort") return reply(400, { error: "invalid_grant", error_description: "The grant is invalid, expired or revoked." });
+    return reply(200, { access_token: `at-${form.get("resource")}`, token_type: "DPoP", expires_in: 300, refresh_token: `rt${calls.length}`, scope: "ocr:convert" });
+  };
+  return { http, calls };
+}
+
+test("parseTokenResponse : jetons, expiration, erreurs OAuth et réponses inattendues", () => {
+  const ok = parseTokenResponse(200, JSON.stringify({ access_token: "a", token_type: "DPoP", expires_in: 300, refresh_token: "r", scope: "" }), 1000);
+  assert.deepEqual(ok, { accessToken: "a", refreshToken: "r", expiresAt: 301_000, scope: "" });
+  assert.throws(() => parseTokenResponse(400, '{"error":"invalid_grant","error_description":"x"}', 0), (e: TokenError) => e.code === "invalid_grant" && e.mustSignIn && e.message === "invalid_grant : x");
+  assert.throws(() => parseTokenResponse(503, "<html>", 0), (e: TokenError) => e.code === "http_503" && !e.mustSignIn);
+  assert.throws(() => parseTokenResponse(200, '{"access_token":"a","token_type":"Bearer","expires_in":1,"refresh_token":"r"}', 0), (e: TokenError) => e.code === "bad_response");
+  assert.equal(formBody({ a: "x y", b: "é&" }), "a=x+y&b=%C3%A9%26");
+});
+
+test("TokenClient : nonce demandé puis repris, formulaire de l'échange et du rafraîchissement, preuve du point de jeton", async () => {
+  const { http, calls } = fakeTokenServer();
+  const key = await generateDpopKey();
+  const client = new TokenClient(LOCAL, http, () => 5000);
+  const t = await client.exchange(key, { code: "C", verifier: "V", redirectUri: "http://127.0.0.1:1/callback", resource: "https://ocr.e-actes.app" });
+  assert.equal(calls.length, 2, "use_dpop_nonce : un seul nouvel essai");
+  assert.equal(calls[0].proof.nonce, undefined);
+  assert.equal(calls[1].proof.nonce, "n1");
+  assert.deepEqual(Object.fromEntries(calls[1].form), { grant_type: "authorization_code", code: "C", redirect_uri: "http://127.0.0.1:1/callback", code_verifier: "V", client_id: "eactes-desktop", resource: "https://ocr.e-actes.app" });
+  assert.equal(calls[1].proof.htu, "http://localhost:8085/api/oauth/token");
+  assert.equal(calls[1].proof.htm, "POST");
+  assert.equal(calls[1].proof.ath, undefined, "pas d'ath au point de jeton");
+  assert.deepEqual(t, { accessToken: "at-https://ocr.e-actes.app", refreshToken: "rt2", expiresAt: 305_000, scope: "ocr:convert" });
+  const r = await client.refresh(key, t.refreshToken, "https://mcp.e-actes.app");
+  assert.equal(calls.length, 3, "nonce déjà connu : pas de nouvel essai");
+  assert.equal(calls[2].proof.nonce, "n3");
+  assert.deepEqual(Object.fromEntries(calls[2].form), { grant_type: "refresh_token", refresh_token: "rt2", client_id: "eactes-desktop", resource: "https://mcp.e-actes.app" });
+  assert.equal(r.accessToken, "at-https://mcp.e-actes.app");
+  await assert.rejects(client.refresh(key, "mort", "https://ocr.e-actes.app"), (e: TokenError) => e.mustSignIn);
+});
+
+test("TokenClient : serveur injoignable, nonce refusé deux fois, révocation", async () => {
+  const key = await generateDpopKey();
+  const down = new TokenClient(PRODUCTION, async () => { throw new Error("ECONNREFUSED"); });
+  await assert.rejects(down.refresh(key, "r", "x"), (e: TokenError) => e.code === "network" && /ECONNREFUSED/.test(e.message));
+  assert.equal(await down.revoke("r"), false);
+  let n = 0;
+  const stubborn = new TokenClient(PRODUCTION, async () => ({ status: 400, text: '{"error":"use_dpop_nonce"}', header: () => `x${++n}` }));
+  await assert.rejects(stubborn.refresh(key, "r", "x"), (e: TokenError) => e.code === "use_dpop_nonce");
+  assert.equal(n, 2);
+  const seen: HttpRequest[] = [];
+  const rev = new TokenClient(PRODUCTION, async (req) => (seen.push(req), { status: 200, text: "", header: () => null }));
+  assert.equal(await rev.revoke("r1"), true);
+  assert.equal(seen[0].url, "https://api.e-actes.app/oauth/revoke");
+  assert.equal(seen[0].body, "token=r1&client_id=eactes-desktop");
+  assert.equal(seen[0].headers.DPoP, undefined);
+});
+
+test("startLoopback : 127.0.0.1, port libre, /callback seulement, une réponse puis fermeture", async () => {
+  const lb = await startLoopback(5000);
+  assert.ok(lb.port > 0);
+  const miss = await fetch(`http://127.0.0.1:${lb.port}/autre?code=x`);
+  assert.equal(miss.status, 404);
+  const hit = await fetch(`http://127.0.0.1:${lb.port}/callback?code=K&state=S`);
+  assert.equal(hit.status, 200);
+  assert.match(await hit.text(), /Connexion réussie/);
+  const q = await lb.result;
+  assert.equal(q.get("code"), "K");
+  await assert.rejects(fetch(`http://127.0.0.1:${lb.port}/callback?code=K`), "fermé après le retour");
+});
+
+test("startLoopback : délai dépassé, annulation ; page d'échec", async () => {
+  const slow = await startLoopback(20);
+  await assert.rejects(slow.result, /délai dépassé/);
+  const c = await startLoopback(5000);
+  c.close();
+  await assert.rejects(c.result, /annulée/);
+  assert.match(callbackPage(false), /Connexion interrompue/);
+});
+
+test("deviceHint : « coffre — poste », suffixe réseau retiré, repli, 64 caractères au plus", () => {
+  assert.equal(deviceHint("Cabinet Dupont", "PC-ACCUEIL"), "Cabinet Dupont — PC-ACCUEIL");
+  assert.equal(deviceHint("  Cabinet   Dupont ", "macbook-de-marie.local"), "Cabinet Dupont — macbook-de-marie");
+  assert.equal(deviceHint("Cabinet", ""), "Cabinet");
+  assert.equal(deviceHint("", "PC"), "PC");
+  assert.equal(deviceHint("", ""), "Obsidian");
+  const long = deviceHint("C".repeat(80), "PC");
+  assert.equal(long.length, 64);
+  assert.ok(long.endsWith("…"));
 });

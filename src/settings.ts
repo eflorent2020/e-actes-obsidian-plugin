@@ -130,6 +130,11 @@ export interface LcmSettings extends Arborescence {
   outlookCalendarSync: boolean;
   /** Nom du sous-calendrier Outlook (sous le calendrier par défaut). */
   outlookCalendarName: string;
+  /**
+   * Compte e-actes.app : « production » ou « local » (pile docker compose des dépôts e-actes.app / mcp.e-actes.app ;
+   * développement). Pas dans l'onglet des réglages : data.json (DEVELOPER.md).
+   */
+  authEnvironment: "production" | "local";
   /** Clé d'API du service d'OCR ocr.e-actes.app, ENREGISTRÉE EN CLAIR dans data.json. */
   ocrApiKey: string;
   /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
@@ -195,6 +200,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   propertiesCollapsed: true,
   outlookCalendarSync: true,
   outlookCalendarName: "e-actes.app",
+  authEnvironment: "production",
   ocrApiKey: "",
   ocrLanguage: "fr",
   desktopInboxEnabled: true,
@@ -270,6 +276,7 @@ class AvocatSuggest extends AbstractInputSuggest<string> {
 }
 
 export class LcmSettingTab extends PluginSettingTab {
+  private offAccount?: () => void;
   constructor(app: App, private plugin: EActesPlugin) {
     super(app, plugin);
   }
@@ -282,6 +289,9 @@ export class LcmSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings();
       this.plugin.scheduleSync();
     };
+
+    // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
+    this.accountSection(containerEl);
 
     new Setting(containerEl).setName("Dossiers").setHeading();
     new Setting(containerEl)
@@ -684,6 +694,41 @@ export class LcmSettingTab extends PluginSettingTab {
           }
         })
       );
+  }
+
+  /** Compte e-actes.app (src/auth/) : état, connexion dans le navigateur, déconnexion. */
+  private accountSection(containerEl: HTMLElement): void {
+    const account = this.plugin.account;
+    new Setting(containerEl).setName("Compte e-actes.app").setHeading();
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Donne accès aux services e-actes.app (OCR, puis outils juridiques). La connexion se fait dans votre navigateur : ce poste y est enregistré comme un appareil du compte (un appareil par coffre), sans mot de passe enregistré dans Obsidian.",
+    });
+    const row = new Setting(containerEl).setName("État").setDesc("…");
+    const render = async () => {
+      row.controlEl.empty();
+      if (!account.available) return void row.setDesc("Application de bureau seulement.");
+      if (account.inProgress) {
+        row.setDesc("Connexion en cours dans le navigateur…");
+        row.addButton((b) => b.setButtonText("Annuler").onClick(() => account.cancelSignIn()));
+        return;
+      }
+      const on = await account.isSignedIn();
+      row.setDesc(on ? `Connecté${this.plugin.settings.authEnvironment === "local" ? " (pile locale)" : ""}.` : "Non connecté.");
+      if (on) row.addButton((b) => b.setButtonText("Se déconnecter").onClick(() => void account.signOut()));
+      else row.addButton((b) => b.setButtonText("Se connecter").setCta().onClick(() => {
+        void account.signIn();
+        void render();
+      }));
+    };
+    this.offAccount?.();
+    this.offAccount = account.onChange(() => void render());
+    void render();
+  }
+
+  hide(): void {
+    this.offAccount?.();
+    this.offAccount = undefined;
   }
 
   private text(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {

@@ -641,6 +641,22 @@ dans `15 Bac à sable`.
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,
   Linux). Le premier usage après le démarrage d'Obsidian prend environ une seconde (chargement du moteur).
 
+## Compte e-actes.app
+
+Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compte e-actes.app. Réglages → e-actes.app
+→ section **Compte e-actes.app** → **Se connecter** (ou Ctrl+P → « Se connecter au compte e-actes.app ») :
+
+1. la page d'autorisation s'ouvre dans votre navigateur habituel : connectez-vous au site si besoin, puis acceptez ;
+2. le navigateur affiche « Connexion réussie » : revenez dans Obsidian, l'état indique **Connecté**.
+
+- Ce coffre devient un **appareil** de votre compte (liste des appareils sur le site, où vous pouvez le retirer).
+  Aucun mot de passe n'est enregistré dans Obsidian : seulement une clé propre à ce poste et un jeton, hors du coffre
+  (jamais sauvegardés par git).
+- La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
+  ensuite, se reconnecter.
+- **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
+- Application de bureau seulement.
+
 ## Légifrance et Judilibre
 
 Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les identifiants PISTE, le serveur MCP local

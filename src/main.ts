@@ -19,6 +19,7 @@ import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { removeLegacyMcp } from "./vault-init/mcp-config";
+import { Account } from "./auth";
 import { Backup } from "./backup";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 
@@ -46,6 +47,8 @@ export default class EActesPlugin extends Plugin {
   dependencies = new DependencyManager(this);
   /** Sauvegarde git du coffre : commit à l'ouverture et à la fermeture, push si dépôt distant (src/backup/). */
   backup = new Backup(this);
+  /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
+  account = new Account(this);
 
   async onload(): Promise<void> {
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian

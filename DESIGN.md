@@ -235,7 +235,10 @@ src/
                        credentials.ts (clé DPoP + jeton de rafraîchissement, stockages injectés) ; sans « obsidian »,
                        testé (test/auth.test.ts). storage.ts : clé non exportable dans IndexedDB, jeton dans les
                        secrets d'Obsidian (app.secretStorage, 1.11.4+ ; avant : IndexedDB, repris ensuite), nommés par state.authDeviceId (un appareil
-                       par coffre) ; jetons d'accès en mémoire seulement
+                       par coffre) ; jetons d'accès en mémoire seulement. token-client.ts (point de jeton : échange,
+                       rafraîchissement, révocation, nonce DPoP ; transport injecté, testé), loopback.ts (retour sur
+                       127.0.0.1:<port libre>/callback, module http de Node, testé), index.ts = Account (connexion par
+                       le navigateur du système, état, déconnexion ; réglages et commandes)
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
