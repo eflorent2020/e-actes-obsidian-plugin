@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.9 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.10 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -391,6 +391,7 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 
 | Méthode et chemin | Rôle |
 |---|---|
+| `GET /head` | **Relevé léger** de l'état du miroir, sans corps lourd : `headN`, `headToken`, `seq`, époque, `rotationRequired`, `formatVersion` ; une seule ligne lue. Appelé toutes les 10 minutes par chaque appareil ouvert (section 7.5) ; `404 NO_VAULT` s'il n'y a pas de miroir |
 | `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage, `formatVersion`, versions du plugin (`minClientVersion`, `nextMinClientVersion` et sa date, `recommendedClientVersion`), `restoredAt` ; `404 NO_VAULT` s'il n'existe pas |
 | `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
 | `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
@@ -707,8 +708,11 @@ conflit (ci-dessous).
 **Réception (pull)**
 
 1. **Déclenchement** : au démarrage d'Obsidian, après chaque envoi réussi, à la commande « Sauvegarder maintenant », au
-   retour du réseau, et **toutes les 10 minutes** un relevé de la tête (`GET /vault` : `head_n` comparé à la tête
-   mémorisée) ; si elle a avancé, `changes?since=<curseur>`. Une modification faite sur un appareil apparaît donc sur
+   retour du réseau, et **toutes les 10 minutes** un relevé de la tête (`GET /head`, point d'accès léger : `headN` et
+   `headToken` comparés à la tête mémorisée) ; si elle a avancé, `changes?since=<curseur>` ; si elle a reculé, ou si le
+   jeton diffère pour un numéro déjà vérifié, retour en arrière (section 7.6). Le même relevé signale une rotation
+   requise et un format plus récent ; `GET /vault`, plus complet (usage, versions du plugin en vigueur), n'est lu qu'au
+   démarrage et à l'ouverture des réglages. Une modification faite sur un appareil apparaît donc sur
    les autres dans les 10 minutes (ou dès qu'ils envoient eux-mêmes).
 2. **Vérifications avant toute application** (`BACKUP-CRYPTO.md` §6 et §7) : chaîne des commits recalculée depuis la
    tête mémorisée ; chaque entrée présente dans un commit vérifié ; champs visibles égaux à ceux des métadonnées
@@ -862,8 +866,8 @@ fortement** :
 
 *Rotation* (`BACKUP-CRYPTO.md` §8.3) :
 
-- Le premier appareil autorisé en ligne la fait **automatiquement**, sans saisie : il consulte `GET /vault` au
-  démarrage et toutes les quelques minutes ; si `rotation_required`, il tire la clé de l'époque suivante, l'enveloppe
+- Le premier appareil autorisé en ligne la fait **automatiquement**, sans saisie : il voit `rotationRequired`
+  dans le relevé de la tête (`GET /head`, au démarrage et toutes les 10 minutes) ; si la rotation est requise, il tire la clé de l'époque suivante, l'enveloppe
   pour la clé de secours et pour les appareils restants, retire l'appareil révoqué du trousseau, puis reprend ses
   envois.
 - **Avocat qui n'avait qu'un appareil** (le cas le plus courant de vol) : personne ne peut faire la rotation, mais

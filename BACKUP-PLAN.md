@@ -77,7 +77,7 @@ côtés.
   (`SET LOCAL eactes.user_id` par transaction), rôle de base séparé pour les tâches.
 - **Stockage** : `S3ObjectStorage` (AWS SDK pour Java v2, point de terminaison configurable), URL présignées `PUT` et
   `GET` avec somme de contrôle imposée, deux jeux d'identifiants (`EACTES_BACKUP_S3_*`, section 2.1 de la spec).
-- **Routes** : `GET/PUT /vault`, `GET /keyring`, `PUT /keyring/{e}` (époque 0 seulement à ce stade),
+- **Routes** : `GET /head` (relevé léger de la tête, appelé toutes les 10 minutes par chaque appareil), `GET/PUT /vault`, `GET /keyring`, `PUT /keyring/{e}` (époque 0 seulement à ce stade),
   `PUT /keyring/{e}/devices/{grantId}`, `GET /usage` ; quota par compte (`backup_usage`, réservations).
 - **Tests** : isolation entre comptes sur chaque route (jeton d'un autre compte), Row Level Security en direct (requête
   sans contexte = aucune ligne), MinIO réel pour les URL présignées.
