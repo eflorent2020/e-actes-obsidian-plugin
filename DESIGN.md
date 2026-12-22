@@ -231,8 +231,11 @@ src/
                        dépôt : test/backup.test.ts), index.ts (ouverture / fermeture, bouton, notices)
   auth/                compte e-actes.app (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
                        mcp, client eactes-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
-                       WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour) ; sans
-                       « obsidian », testé (test/auth.test.ts)
+                       WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour),
+                       credentials.ts (clé DPoP + jeton de rafraîchissement, stockages injectés) ; sans « obsidian »,
+                       testé (test/auth.test.ts). storage.ts : clé non exportable dans IndexedDB, jeton dans les
+                       secrets d'Obsidian (app.secretStorage, 1.11.4+ ; avant : IndexedDB, repris ensuite), nommés par state.authDeviceId (un appareil
+                       par coffre) ; jetons d'accès en mémoire seulement
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du

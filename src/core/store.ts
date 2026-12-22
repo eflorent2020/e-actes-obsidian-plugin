@@ -14,11 +14,16 @@ export interface PluginState {
   vaultConfigApplied: string[];
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
   mailFoldersSignature: string;
+  /**
+   * Identifiant d'appareil du compte e-actes.app pour ce coffre (aléatoire, créé à la première connexion) : nomme la
+   * clé DPoP (IndexedDB) et le jeton de rafraîchissement (secrets d'Obsidian) de ce coffre (src/auth/storage.ts).
+   */
+  authDeviceId: string;
   /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
   claudeRules: string[];
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", claudeRules: [] };
+export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] };
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -44,6 +49,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     lastExportTemplate: str(pick("lastExportTemplate")),
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
+    authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
     claudeRules: Array.isArray(st.claudeRules) ? st.claudeRules.filter((x): x is string => typeof x === "string") : [],
   };
 }

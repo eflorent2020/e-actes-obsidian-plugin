@@ -3,6 +3,8 @@ import * as assert from "node:assert/strict";
 import { accessTokenHash, b64url, b64urlText, dpopProof, generateDpopKey, htuOf, jwkThumbprint, proofParts, publicJwkOf } from "../src/auth/jose";
 import { authorizeUrl, checkCallback, pkcePair, randomB64url, redirectUriFor } from "../src/auth/pkce";
 import { LOCAL, PRODUCTION } from "../src/auth/config";
+import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
+import { newDeviceId, refreshSecretId } from "../src/auth/storage";
 
 // Compte e-actes.app (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
 
@@ -92,4 +94,54 @@ test("checkCallback : state et iss contrôlés, refus, erreur, code", () => {
   assert.deepEqual(checkCallback(q("error=access_denied&state=S"), "S", iss), { ok: false, reason: "refus" });
   assert.deepEqual(checkCallback(q(`error=server_error&state=S&iss=${iss}`), "S", iss), { ok: false, reason: "erreur", detail: "server_error" });
   assert.deepEqual(checkCallback(q(`state=S&iss=${iss}`), "S", iss), { ok: false, reason: "invalide", detail: "code" });
+});
+
+test("DeviceCredentials : clé créée une fois puis réutilisée, jeton de rafraîchissement remplacé, effacement complet", async () => {
+  const keys = new MemoryKeyStore();
+  const secrets = new MemorySecretStore();
+  let created = 0;
+  const newKey = async () => (created++, generateDpopKey());
+  const c = new DeviceCredentials(keys, secrets, newKey);
+  assert.equal(await c.existingKey(), null, "pas de clé créée sans connexion");
+  assert.equal(await c.isSignedIn(), false);
+  const k = await c.ensureKey();
+  assert.equal(await c.ensureKey(), k);
+  assert.equal(await c.thumbprint(), await jwkThumbprint(k.publicJwk));
+  assert.equal(await new DeviceCredentials(keys, secrets, newKey).ensureKey(), k, "clé relue du stockage, pas recréée");
+  assert.equal(created, 1);
+  assert.equal(await c.isSignedIn(), false, "clé sans jeton");
+  await c.setRefreshToken("r1");
+  await c.setRefreshToken("r2");
+  assert.equal(await c.refreshToken(), "r2");
+  assert.equal(await c.isSignedIn(), true);
+  await c.clear();
+  assert.equal(await c.refreshToken(), null);
+  assert.equal(await keys.load(), null);
+  assert.notEqual(await c.ensureKey(), k, "nouvelle clé après effacement (nouvel appareil)");
+  assert.equal(created, 2);
+});
+
+test("stockage : identifiant d'appareil et du secret valides pour le stockage des secrets d'Obsidian", () => {
+  const id = newDeviceId((a) => a.fill(0xab));
+  assert.equal(id, "ab".repeat(16));
+  assert.match(newDeviceId(), /^[0-9a-f]{32}$/);
+  assert.match(refreshSecretId(id), /^[a-z0-9-]+$/);
+});
+
+test("MigratingSecretStore : jeton repris d'IndexedDB après la mise à jour d'Obsidian, puis seulement dans les secrets", async () => {
+  const primary = new MemorySecretStore();
+  const legacy = new MemorySecretStore();
+  const m = new MigratingSecretStore(primary, legacy);
+  assert.equal(await m.get(), null);
+  await legacy.set("ancien");
+  assert.equal(await m.get(), "ancien");
+  assert.equal(await primary.get(), "ancien", "déplacé");
+  assert.equal(await legacy.get(), null, "ancienne place vidée");
+  await m.set("nouveau");
+  assert.equal(await m.get(), "nouveau");
+  await legacy.set("reste");
+  assert.equal(await m.get(), "nouveau", "les secrets l'emportent");
+  await m.clear();
+  assert.equal(await primary.get(), null);
+  assert.equal(await legacy.get(), null, "déconnexion : les deux places vidées");
 });

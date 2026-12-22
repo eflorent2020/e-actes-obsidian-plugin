@@ -52,10 +52,10 @@ import { DEFAULT_SETTINGS, knownSettings } from "../src/settings";
 
 test("loadState : section state lue ; sinon reprise des clés rangées dans les réglages par une version antérieure", () => {
   const old = { casesFolder: "10 Dossiers", diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"] };
-  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", claudeRules: [] });
-  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", vaultConfigApplied: [], mailFoldersSignature: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
+  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] });
+  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
   assert.deepEqual(loadState(null, null), DEFAULT_STATE);
-  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", claudeRules: [] }, "valeurs invalides écartées");
+  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "valeurs invalides écartées");
 });
 
 test("réglages : l'état mémorisé n'en fait plus partie (retiré de data.json au prochain enregistrement)", () => {
@@ -69,4 +69,10 @@ test("hasObsoleteKeys : identifiants PISTE et ancien serveur MCP local repérés
   assert.equal(hasObsoleteKeys({}, { mcpToken: "abc" }), true);
   assert.equal(hasObsoleteKeys({ ocrLanguage: "fr" }, { claudeRules: [] }), false);
   assert.equal(hasObsoleteKeys(undefined, null), false);
+});
+
+test("loadState : identifiant d'appareil du compte gardé s'il est valide (32 hexadécimaux minuscules)", () => {
+  assert.equal(loadState({ authDeviceId: "0123456789abcdef0123456789abcdef" }, {}).authDeviceId, "0123456789abcdef0123456789abcdef");
+  assert.equal(loadState({ authDeviceId: "ABC" }, {}).authDeviceId, "");
+  assert.equal(loadState({ authDeviceId: 3 }, {}).authDeviceId, "");
 });

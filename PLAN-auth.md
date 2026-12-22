@@ -38,7 +38,7 @@ the same two commands in the palette.
 
 ## Tasks
 
-### T0 — Cleanup (first, its own PR; independent of the auth work)
+### T0 — Cleanup (first, its own PR; independent of the auth work) ✅
 
 Removes the local MCP server, PISTE and everything depending on it. OCR keeps working with its API key until T6.
 
@@ -72,19 +72,22 @@ Docs: `DESIGN.md` module map (`mcp/`, `references/`, `jurisprudence/` lines), `G
 
 Done when: `npm run build` passes, PISTE is only named by the migration code, an old `data.json` loads cleanly.
 
-### T1 — Pure auth core, `src/auth/` (no `obsidian` import, tested)
+### T1 — Pure auth core, `src/auth/` (no `obsidian` import, tested) ✅
 - base64url, RFC 7638 thumbprint (`{"crv","kty","x","y"}` in that order), `ath`, DPoP proof build + ES256 sign with
   WebCrypto (signature already raw `r||s`). No new dependency.
 - PKCE verifier / challenge, `state`, authorize URL with both `resource=` parameters.
 - Tests against a fixed key; every function with cognitive complexity > 5 is tested (`./bin/cccc`).
 
-### T2 — Key and refresh-token storage
-- DPoP key: non-extractable `CryptoKey` in IndexedDB, database **keyed by vault** (`app.appId`: the
-  `app://obsidian.md` origin is shared by all vaults).
-- Refresh token never in clear in `data.json`: Obsidian `SecretStorage` (1.11+, to verify; would raise
-  `minAppVersion` from 1.9.0) or `window.electron.remote.safeStorage` through `core/obsidian-internals.ts`
-  (`has…()` + entry in `scripts/obsidian-internals.json`).
-- Access tokens: memory only.
+### T2 — Key and refresh-token storage ✅
+- `src/auth/credentials.ts`: `DeviceCredentials` (key created once at sign-in, refresh token replaced on every
+  rotation, `clear()` on sign-out / `invalid_grant`), stores injected (memory stores for tests).
+- `src/auth/storage.ts`: DPoP key = non-extractable `CryptoKey` in IndexedDB; refresh token in Obsidian's public
+  `app.secretStorage` (1.11.4+), else in IndexedDB next to the key (Obsidian 1.9.0 compatible; the token is
+  DPoP-bound, useless without the key, and whoever reads one reads the other). After an Obsidian update the token
+  moves from IndexedDB to the secret storage on first read (`MigratingSecretStore`). No Electron internals.
+  Both named by `state.authDeviceId` (random, data.json): one device per vault, since the `app://obsidian.md`
+  origin is shared by all vaults.
+- Access tokens: memory only (T4). `minAppVersion` stays 1.9.0.
 
 ### T3 — Sign-in (`auth/login`)
 - Loopback server (`127.0.0.1`, port 0, `/callback`, ~5 min timeout) → browser → check `state` + `iss` →
