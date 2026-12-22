@@ -3,7 +3,7 @@ import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } f
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
-import { applyAssistantMcp } from "./vault-init/mcp-config";
+import { STATUS_LABELS } from "./claudian-mcp";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -471,15 +471,38 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Outils juridiques pour Claudian (Légifrance, Judilibre)")
       .setDesc(
-        "Déclare le serveur « e-actes » (mcp.e-actes.app) dans .mcp.json du coffre, sans mot de passe ni jeton. Dans Claudian, la commande /mcp ouvre la connexion au compte e-actes.app dans le navigateur (un appareil « Assistant IA » de plus). Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
+        "Donne à Claudian le serveur « e-actes » (mcp.e-actes.app), déclaré à Claude Code pour ce coffre, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
       )
       .addToggle((t) =>
         t.setValue(s.assistantMcp).onChange(async (v) => {
           s.assistantMcp = v;
           await save();
-          await applyAssistantMcp(this.plugin);
+          await this.plugin.claudianMcp.apply();
+          void renderMcp();
         })
       );
+    const mcpRow = new Setting(containerEl).setName("Connexion de Claudian").setDesc("…");
+    const renderMcp = async () => {
+      const m = this.plugin.claudianMcp;
+      mcpRow.controlEl.empty();
+      if (!m.available) return void mcpRow.setDesc("Application de bureau seulement.");
+      if (!s.assistantMcp) return void mcpRow.setDesc("Outils juridiques désactivés.");
+      if (m.busy) return void mcpRow.setDesc("Connexion en cours dans le navigateur…");
+      mcpRow.setDesc("Vérification…");
+      const st = await m.status();
+      mcpRow.setDesc(`${STATUS_LABELS[st]} Claudian a sa propre connexion au compte e-actes.app (un appareil « Assistant IA »), limitée aux outils juridiques.`);
+      if (st === "connected") mcpRow.addButton((b) => b.setButtonText("Déconnecter Claudian").onClick(async () => { await m.logout(); void renderMcp(); }));
+      else if (st !== "no_cli")
+        mcpRow.addButton((b) =>
+          b.setButtonText("Connecter Claudian").setCta().onClick(async () => {
+            const p = m.login();
+            void renderMcp();
+            await p;
+            void renderMcp();
+          })
+        );
+    };
+    void renderMcp();
 
     new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
     this.secret(

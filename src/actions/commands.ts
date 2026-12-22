@@ -130,6 +130,7 @@ export function registerCommands(plugin: EActesPlugin): void {
     // compte e-actes.app (src/auth/) : aussi dans les réglages
     when("compte-se-connecter", "Se connecter au compte e-actes.app", () => p.account.available && !p.account.inProgress, () => void p.account.signIn()),
     { id: "compte-se-deconnecter", name: "Se déconnecter du compte e-actes.app", callback: () => void p.account.signOut() },
+    when("claudian-connecter-outils-juridiques", "Connecter Claudian aux outils juridiques (Légifrance, Judilibre)", () => p.claudianMcp.available && p.settings.assistantMcp && !p.claudianMcp.busy, () => void p.claudianMcp.login()),
   ];
   for (const c of commands) p.addCommand(c);
 }

@@ -130,7 +130,13 @@ Client `eactes-assistant` (named after the role, not a vendor: any MCP client wi
 loopback callback; Claudian runs Claude Code whatever the model): mcp only, bearer tokens (no `cnf`), localhost
 callback. API + site: eflorent2020/e-actes.app#31; mcp: eflorent2020/legi.e-actes.app#38.
 
-Plugin (`src/vault-init/mcp-config.ts`, `applyAssistantMcp` at startup and on the setting `assistantMcp`):
+Plugin, first try: entry in the vault's `.mcp.json` → in Claudian (non-interactive Claude Code) the server stays
+« Pending approval » and `/mcp` sign-in is impossible; a project cannot approve its own servers
+(`enabledMcpjsonServers` in `.claude/settings.json` is ignored). Fix (`src/claudian-mcp.ts`): declare it in Claude
+Code's LOCAL scope for the vault folder (`claude mcp add-json --scope local`, no approval), sign in with a
+« Connecter Claudian » button (`claude mcp login e-actes`, browser), status from `claude mcp get`; the `claude`
+program comes from Claudian's settings (`.claudian/claudian-settings.json`) or PATH; `.cmd` on Windows via cmd.exe
+with checked quoting. The `.mcp.json` entry is removed. Original description, kept for the entry itself:
 - Declare the server in the vault's `.mcp.json`, no header, no secret:
   `{"mcpServers": {"e-actes": {"type": "http", "url": "https://mcp.e-actes.app/mcp", "oauth": {"clientId":
   "eactes-assistant", "scopes": "mcp:tools", "authServerMetadataUrl":

@@ -18,7 +18,8 @@ import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { applyAssistantMcp, removeLegacyMcp } from "./vault-init/mcp-config";
+import { removeLegacyMcp } from "./vault-init/mcp-config";
+import { ClaudianMcp } from "./claudian-mcp";
 import { Account } from "./auth";
 import { Backup } from "./backup";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
@@ -49,6 +50,8 @@ export default class EActesPlugin extends Plugin {
   backup = new Backup(this);
   /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
+  /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
+  claudianMcp = new ClaudianMcp(this);
 
   async onload(): Promise<void> {
     // langue d'Obsidian : format des dates et tris (src/locale.ts) ; changer la langue redémarre Obsidian
@@ -75,7 +78,7 @@ export default class EActesPlugin extends Plugin {
       // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
       void this.account.keepAlive();
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
-      void removeLegacyMcp(this).then(() => applyAssistantMcp(this)); // puis serveur « e-actes » (mcp.e-actes.app)
+      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;

@@ -244,9 +244,13 @@ src/
                        403 insufficient_scope → AuthError ; testés), index.ts = Account (connexion par le navigateur
                        du système, état, déconnexion, fetch(service, chemin) pour les services, rafraîchissement au
                        démarrage ; réglages et commandes)
-  vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : serveur « e-actes »
-                       (mcp.e-actes.app, sans secret, client OAuth eactes-assistant : Claudian se connecte avec /mcp ;
-                       réglage assistantMcp ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
+  claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
+                       (.claudian/claudian-settings.json, sinon PATH), serveur « e-actes » déclaré dans la portée
+                       LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par
+                       `claude mcp login` (navigateur), état par `claude mcp get` ; fonctions pures testées
+                       (test/claudian-mcp.test.ts)
+  vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « e-actes » (mcp.e-actes.app,
+                       sans secret, client OAuth eactes-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md

@@ -670,13 +670,16 @@ PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'anci
 L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.e-actes.app**
 (compte e-actes.app avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
 
-1. le plugin déclare le serveur `e-actes` dans `.mcp.json` à la racine du coffre (réglages → section **Claudian** →
-   **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton ;
-2. dans une **nouvelle conversation** Claudian, tapez `/mcp`, choisissez `e-actes` puis l'authentification : la page
-   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ;
-3. demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
+1. le plugin déclare le serveur `e-actes` à Claude Code pour ce coffre (réglages → section **Claudian** →
+   **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton dans le coffre ;
+2. même section, **Connecter Claudian** (ou Ctrl+P → « Connecter Claudian aux outils juridiques ») : la page
+   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ; l'état
+   passe à « Claudian est connecté » ;
+3. ouvrez une **nouvelle conversation** Claudian et demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
    sociale sur l'inaptitude publiés au Bulletin ».
 
+- Le plugin utilise le programme `claude` de Claudian (chemin des réglages de Claudian, sinon emplacements
+  habituels) ; s'il est introuvable, l'état l'indique. **Déconnecter Claudian** efface ses jetons.
 - C'est une connexion **distincte** de celle du plugin (section « Compte e-actes.app ») : Claudian garde ses propres
   jetons, limités aux outils juridiques (jamais l'OCR). Elle apparaît comme un second appareil du compte, qu'on peut
   retirer sur le site.

@@ -6,9 +6,10 @@ import type { AuthEndpoints } from "../auth/config";
  * Serveurs MCP déclarés dans `.mcp.json` (racine du coffre), lu par Claude Code et donc par Claudian (qui lance
  * Claude Code dans le coffre). Les autres serveurs déclarés dans le fichier ne sont jamais touchés.
  *
- * - Serveur « e-actes » : https://mcp.e-actes.app/mcp (Légifrance, Judilibre) pour Claudian, SANS secret : Claude
- *   Code s'y connecte lui-même (/mcp dans Claudian → navigateur → consentement sur www.e-actes.app), client OAuth
- *   `eactes-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8). Réglage `assistantMcp`.
+ * - Serveur « e-actes » : https://mcp.e-actes.app/mcp (Légifrance, Judilibre) pour Claudian, sans secret, client
+ *   OAuth `eactes-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8) : entrée décrite ici
+ *   (assistantMcpEntry), déclarée à Claude Code dans sa portée locale par src/claudian-mcp.ts (une entrée de
+ *   .mcp.json demanderait une approbation que Claudian ne peut pas donner).
  * - Retrait de l'ancien serveur local du plugin (« e-actes-droit » : Légifrance / Judilibre via PISTE, supprimé) et
  *   de son cache.
  */
@@ -57,24 +58,6 @@ export function mergeMcpConfig(current: string | null, name: string, entry: unkn
   else delete servers[name];
   if (JSON.stringify(servers[name] ?? null) === before) return null;
   return JSON.stringify({ ...d, mcpServers: servers }, null, 2) + "\n";
-}
-
-/**
- * Pose (réglage `assistantMcp` activé) ou retire le serveur « e-actes » de .mcp.json. Un fichier illisible n'est
- * jamais écrasé ; jamais d'exception (journal).
- */
-export async function applyAssistantMcp(plugin: EActesPlugin): Promise<void> {
-  const a = plugin.app.vault.adapter;
-  const on = plugin.settings.assistantMcp;
-  try {
-    const current = (await a.exists(MCP_CONFIG_PATH)) ? await a.read(MCP_CONFIG_PATH) : null;
-    const next = mergeMcpConfig(current, MCP_SERVER, on ? assistantMcpEntry(plugin.account.endpoints) : null);
-    if (next === null) return;
-    await a.write(MCP_CONFIG_PATH, next);
-    await plugin.log("info", "mcp", on ? `.mcp.json : serveur ${MCP_SERVER} déclaré (mcp.e-actes.app)` : `.mcp.json : serveur ${MCP_SERVER} retiré`);
-  } catch (e) {
-    await plugin.log("warn", "mcp", `.mcp.json non mis à jour (${(e as Error).message})`, e);
-  }
 }
 
 /**
