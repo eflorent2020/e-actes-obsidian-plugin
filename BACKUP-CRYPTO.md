@@ -1,6 +1,6 @@
 # Protocole cryptographique — Sauvegarde et multi-appareil e-actes.app
 
-Version : 2 (relue ; sans phrase de passe, phrase de récupération BIP-39) — complète `BACKUP-SPEC.md` (v2.3), dont
+Version : 2.1 (relue ; sans phrase de passe, phrase de récupération BIP-39 ; formats précisés par l'implémentation de la phase 1, section 14) — complète `BACKUP-SPEC.md` (v2.3), dont
 elle détaille la section 3.
 
 Ce document fixe les clés, les formats, les liaisons et les vérifications. Il répond aux sept points de la revue
@@ -150,7 +150,7 @@ env_rec = ECIES(RecPub, MK_e, AAD = enc("wrap-rec", vaultId, uint64(e)))
 eph   = paire P-256 éphémère
 Z     = ECDH(eph.priv, Pub)
 K     = HKDF(Z, sel = 0, info = enc("ecies", ctx, eph.pub, Pub))
-env   = eph.pub ‖ AES-GCM(K, nonce aléatoire, message, AAD = enc("ecies", ctx))
+env   = 0x01 ‖ 0x01 ‖ eph.pub ‖ nonce ‖ AES-GCM(K, nonce, message, AAD = enc("ecies", ctx))
 ```
 
 ### 4.3 Trousseau (keyring)
@@ -158,9 +158,10 @@ env   = eph.pub ‖ AES-GCM(K, nonce aléatoire, message, AAD = enc("ecies", ctx
 Le serveur stocke, par époque, un **trousseau** dont l'en-tête est authentifié :
 
 ```
-header_e = enc("keyring", vaultId, uint64(e), SHA-256(RecPub), liste triée des (deviceId, SHA-256(DevPub)))
+header_e = enc("keyring", vaultId, uint64(e), SHA-256(RecPub), uint64(nb appareils),
+               puis pour chaque appareil trié par deviceId : deviceId, SHA-256(DevPub))
 tag_e    = HMAC(K_cert_e, header_e)
-prev_e   = AES-GCM(K_ring_e, nonce, MK_{e-1}, AAD = enc("prev", vaultId, uint64(e)))     (si e > 0)
+prev_e   = 0x01 ‖ 0x01 ‖ nonce ‖ AES-GCM(K_ring_e, nonce, MK_{e-1}, AAD = enc("prev", vaultId, uint64(e)))  (e > 0)
 ```
 
 - Un appareil qui ouvre une enveloppe vérifie `tag_e` avant toute chose : un en-tête modifié, une clé de secours ou
@@ -222,10 +223,10 @@ Chaque `commit` est un maillon d'une **chaîne authentifiée par la clé du coff
 réordonner, ni tronquer sans que les appareils qui ont vu la suite le détectent.
 
 ```
-body_n  = enc("commit", vaultId, uint64(e), uint64(n), token_{n-1}, deviceId,
-              pour chaque entrée triée par fileId : fileId ‖ uint64(revision) ‖ deleted
-                                                    ‖ objectId ‖ SHA-256(meta))
-token_n = HMAC(K_chain_e, body_n)
+body_n  = enc("commit", vaultId, uint64(e), uint64(n), token_{n-1}, deviceId, uint64(nb entrées),
+              puis pour chaque entrée triée par fileId : fileId, uint64(revision), deleted (1 octet),
+                                                       objectId (vide si supprimée), SHA-256(meta))
+token_n = HMAC(K_chain_e, body_n)                    token_0 = chaîne vide (premier commit : n = 1)
 ```
 
 - Le client propose `n = n_tête + 1` et `token_{n-1}` = le jeton de tête qu'il connaît. Le serveur n'accepte que si la
@@ -371,13 +372,13 @@ chaîné sur le dernier jeton qu'il a vérifié) ou accepter l'état du serveur.
 
 Indispensables, et à garder **exhaustifs** : tout changement de format ou de champ ajoute ses vecteurs avant le code.
 
-- **Un seul fichier de vecteurs** (`test-vectors/v1.json` : entrées et sorties attendues en hexadécimal), versionné
+- **Un seul fichier de vecteurs** (`backup-vectors-v1.json` : entrées et sorties attendues en hexadécimal), versionné
   avec le protocole et lu **à l'identique** par la suite de tests du plugin (TypeScript) et par celle de l'API (Java),
   dans l'intégration continue des deux dépôts. Les aléas (sels, nonces, clés éphémères, identifiants) y sont fixés,
   pour que chaque sortie soit reproductible octet à octet.
 - **Couverture** : chaque dérivation HKDF (une par étiquette), la phrase de récupération (entropie ↔ 12 mots ↔ index,
-  avec les vecteurs officiels de BIP-39, puis dérivation de `RecPriv`, y compris un cas où le premier candidat est
-  rejeté), l'appairage (`K_pair`, `tag`), chaque enveloppe (secours, appareil),
+  avec les vecteurs officiels de BIP-39, puis dérivation de `RecPriv` ; le rejet d'un candidat, de probabilité 2^-32,
+  est vérifié sur la fonction de choix avec des candidats fixés : 0, n, au-delà de n, n − 1 accepté), l'appairage (`K_pair`, `tag`), chaque enveloppe (secours, appareil),
   l'en-tête et le tag du trousseau, un objet, une métadonnée de fichier, une métadonnée supprimée, un
   maillon de chaîne et une chaîne de plusieurs commits, un changement d'époque, chaque encodage à longueurs préfixées.
 - **Cas limites** : chaînes vides, chemins non ASCII (accents, écritures non latines), chemin fourni en NFD (le
@@ -390,9 +391,12 @@ Indispensables, et à garder **exhaustifs** : tout changement de format ou de ch
 - **Aller-retour croisé** : en plus du fichier, un test d'intégration fait produire des structures par le plugin et les
   fait vérifier par l'API, et inversement.
 
-Le fichier de référence est dans le dépôt `e-actes.app` (`backend/src/test/resources/backup-vectors/v1.json`), sa
-copie dans le plugin (`test/fixtures/` (fichier `backup-vectors-v1.json`, créé en phase 1)) ; l'intégration continue des deux dépôts vérifie que
-les deux sont identiques.
+Le fichier est produit par un **générateur indépendant** des deux implémentations (`scripts/backup-vectors.mjs` dans
+le dépôt du plugin : primitives de `node:crypto`, c'est-à-dire OpenSSL, encodages réécrits) et rangé dans
+`test/fixtures/backup-vectors-v1.json` ; le build du plugin vérifie qu'il est à jour (`--check`). Sa copie dans le
+dépôt `e-actes.app` (`backend/src/test/resources/backup-vectors/v1.json`) est comparée à celle du plugin par
+l'intégration continue de l'API. Trois implémentations doivent donc s'accorder : le générateur, le plugin (WebCrypto)
+et l'API (JCA).
 
 ## 12. Réponses aux points de la revue
 
@@ -421,3 +425,31 @@ Reportées dans `BACKUP-SPEC.md` (version 2.3) :
   l'appairage ;
   remplacement et suppression du miroir confirmés sur le site ; quarantaine des destructions massives.
 - Révocation d'un appareil sur le site : déclenche la rotation d'époque.
+
+## 14. Formats précisés par l'implémentation (phase 1)
+
+Points que le texte laissait ouverts, fixés par le code (`src/backup/crypto/`) et par les vecteurs :
+
+- **Clés publiques** P-256 : forme non compressée SEC1 (`0x04 ‖ x ‖ y`, 65 octets), partout (enveloppes, en-tête du
+  trousseau, appairage). Secret ECDH : coordonnée x (32 octets).
+- **HKDF** : sel de 32 octets nuls, sortie de 32 octets, pour toutes les dérivations (y compris `K_pair` et la clé de
+  secours).
+- **En-têtes des chiffrés** : tous commencent par `0x01 ‖ 0x01` (version, suite) : objet (`‖ uint64(e) ‖ objectId ‖
+  nonce ‖ chiffré`), métadonnée (`‖ nonce ‖ chiffré`), enveloppe ECIES (`‖ eph.pub ‖ nonce ‖ chiffré`), `prev_e`
+  (`‖ nonce ‖ chiffré`). Le chiffré AES-GCM est suivi de son tag de 16 octets.
+- **Listes dans `enc`** : précédées de leur nombre (`uint64`), puis chaque élément champ par champ (trousseau, corps
+  d'un commit) ; doublons refusés.
+- **Champ absent dans `enc`** : chaîne d'octets vide (`objectId` d'une entrée supprimée, `token_0`).
+- **Table des champs de `meta_plain`** (format 1) : 0 `v` (= 1), 1 `vaultId`, 2 `epoch`, 3 `fileId`, 4 `revision`,
+  5 `commit`, 6 `deleted`, 7 `objectId`, 8 `objectEpoch`, 9 `blobSha256`, 10 `path`, 11 `size`, 12 `mtime` (ms depuis
+  l'époque Unix, non signé), 13 `contentMac` ; les 14 champs sont toujours présents ; une entrée supprimée a les champs
+  7, 8, 9, 11, 12, 13 à `null`, une entrée présente n'en a aucun à `null`.
+- **Code d'appairage** : alphabet de Crockford (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), 10 caractères tirés chacun d'un
+  octet aléatoire modulo 32 (uniforme), affiché `XXXXX-XXXXX` ; saisie : majuscules, espaces et tirets ignorés, `O` lu
+  `0`, `I` et `L` lus `1` ; `K_pair` est dérivée de la forme canonique (10 caractères ASCII, sans tiret).
+- **Phrase de récupération** : la liste française officielle est en NFD dans le dépôt de BIP-39 (empreinte du fichier
+  vérifiée par les tests) ; le plugin l'affiche en NFC. Saisie : mots séparés par des espaces, virgules, points-virgules
+  ou retours à la ligne ; chaque mot reconnu par ses quatre premières lettres sans accents, la suite devant correspondre
+  si elle est saisie.
+- **Clé de secours dans WebCrypto** : la clé publique de `d` est calculée par le plugin (multiplication du point de
+  base, vérifiée contre OpenSSL par les vecteurs), puis la paire est importée en JWK (`d`, `x`, `y`), non exportable.
