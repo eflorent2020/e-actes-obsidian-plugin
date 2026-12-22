@@ -94,6 +94,12 @@ objet dans MinIO ; un autre compte ne voit rien de tout cela.
   - **chiffrement du disque** (`BACKUP-SPEC.md` §7.7) : détection sur Windows (BitLocker), macOS (FileVault) et Linux
     (LUKS), étape non contournable sans réponse à la création du miroir et à chaque appairage, bandeau et rappels tant
     que le disque n'est pas chiffré, état déclaré au serveur (`PUT /devices/self/status`) ;
+  - **autre service de synchronisation** (`BACKUP-SPEC.md` §7.10) : détection d'Obsidian Sync, des plugins de
+    synchronisation et des dossiers OneDrive, Dropbox, iCloud, Google Drive, Nextcloud, Syncthing ; refus si une autre
+    synchronisation du coffre est active, avertissement et « Je comprends le risque » pour un dossier cloud ; fichiers
+    « à la demande » ni lus ni envoyés ;
+  - **noms normalisés à l'enregistrement** (`BACKUP-SPEC.md` §7.5) : NFC, caractères interdits sous Windows, noms
+    réservés, renommage par `fileManager.renameFile`, passe initiale à la création du miroir ;
   - clé d'appareil (P-256 non exportable, IndexedDB), enveloppe d'appareil, MK en mémoire seulement ;
   - index local chiffré (IndexedDB, nommé par `authDeviceId`) ; identité du coffre (`vaultId` dans l'état du plugin) ;
   - **déclenchement de l'envoi** (`BACKUP-SPEC.md` §7.5) : événements du coffre, délai de calme de 30 secondes par
@@ -136,8 +142,9 @@ le coffre d'exemple ; aucune réaction du plugin (OCR, agenda) déclenchée par 
 **Objectif** : rien ne se perd ni ne s'écrase en cas de concurrence, d'erreur ou d'attaque du serveur. C'est le seuil
 de la **bêta interne** (coffres fictifs, équipe e-actes).
 
-- **Plugin** : fusion champ par champ (`BACKUP-SPEC.md` §7.5), copies de conflit, règles de chemin (casse, caractères
-  Windows, longueur, NFC), confirmation des suppressions massives, détection d'un **retour en arrière** du miroir
+- **Plugin** : fusion champ par champ (`BACKUP-SPEC.md` §7.5), copies de conflit, règles de chemin (casse, longueur,
+  noms non conformes reçus d'un plugin ancien), détection d'un autre service de synchronisation **après** activation
+  (pause, alerte), fichiers « à la demande » jamais traités comme supprimés, confirmation des suppressions massives, détection d'un **retour en arrière** du miroir
   (arrêt, alerte, choix explicite), empreinte de la tête affichée.
 - **API** : quarantaine des destructions massives, confirmations sur le site pour remplacer ou supprimer le miroir,
   délai de grâce et **tâche d'effacement** (identifiants séparés), purge des marques et des commits de plus de
@@ -179,6 +186,9 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 - **API** : `GET /api/account/backup` (session du site), `backup_usage_daily`, `backup_event`, alertes par courriel
   (file d'envoi existante) : quota 80 % et 100 %, appareil en retard, quarantaine, retour en arrière détecté, miroir
   remplacé.
+- **Suppression du compte** avec **confirmation par courriel** (lien à usage unique, 30 minutes, rien n'est effacé
+  avant le clic) puis effacement immédiat (base et préfixe S3, `backup_purge`, `BACKUP-SPEC.md` §10) ; courriel de fin
+  d'effacement.
 - **Offre** : quotas tirés de l'abonnement, changement d'offre.
 
 **Fin de phase** : un compte de bêta voit sur le site l'état exact de sa sauvegarde et reçoit les alertes.

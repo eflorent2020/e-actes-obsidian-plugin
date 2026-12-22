@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.8 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.9 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -214,7 +214,7 @@ sécurité). En résumé :
 
 Le chemin est **normalisé avant chiffrement** : séparateur `/`, relatif à la racine du coffre, Unicode **NFC** (macOS
 écrit les accents en NFD), sans `/` final. Le serveur ne lisant pas les chemins, toutes les règles de chemin
-(collisions, casse, caractères interdits) sont appliquées par le plugin (section 7.5).
+(noms normalisés, collisions, casse, longueur) sont appliquées par le plugin (section 7.5).
 
 ### 3.1 Modèle de menace
 
@@ -751,6 +751,24 @@ alors, pour chaque champ, l'état distant, son état local et l'état de base (d
 
 **Règles de chemin** (appliquées par le plugin, le serveur ne lisant pas les chemins) :
 
+- **Noms normalisés à l'enregistrement** : à chaque création ou renommage d'un fichier ou d'un dossier dans le coffre
+  (événements `create` et `rename`, comparaison au démarrage, rescan), le plugin vérifie le nom et, s'il ne respecte
+  pas les règles ci-dessous, le **renomme aussitôt** (`fileManager.renameFile`, qui met à jour les liens des notes) ;
+  une notice indique l'ancien et le nouveau nom (`NAME_NORMALIZED`). Rien n'est refusé à l'envoi : un nom non conforme
+  n'atteint jamais le miroir.
+  - **Accents** : forme Unicode composée **NFC** (`é` en un seul caractère). macOS écrit souvent la forme décomposée
+    (NFD : `e` suivi de l'accent) ; sans normalisation, un même nom aurait deux encodages et apparaîtrait en double, ou
+    en conflit sans fin, entre un Mac et un PC. Les accents eux-mêmes sont conservés (les dossiers du plugin en
+    contiennent : `15 Bac à sable`, `60 Documentation/Modèles`).
+  - **Caractères interdits sous Windows** (`< > : " \ | ? *`, caractères de contrôle) : remplacés par `-` ; **point
+    ou espace final** retirés ; **noms réservés** (`CON`, `PRN`, `AUX`, `NUL`, `COM1` à `COM9`, `LPT1` à `LPT9`, avec ou
+    sans extension) : suffixés de `_`. Un poste Windows peut ainsi toujours reproduire le coffre.
+  - Si le nouveau nom est déjà pris, suffixe ` (2)`, ` (3)`…
+  - À la **création du miroir**, une première passe normalise tout le coffre, après en avoir montré la liste à
+    l'avocat (« 12 noms vont être corrigés »).
+  - À la **réception**, un nom non conforme (écrit par un plugin plus ancien) est normalisé de la même façon avant
+    d'être appliqué, et le renommage est renvoyé au miroir.
+
 - **Collision** : deux entrées distinctes au même chemin (créées sur deux appareils) : si leur contenu est identique
   (même `contentMac` ; cas des vues Bases, d'`AGENTS.md` ou des modèles créés par le plugin sur chaque appareil), elles
   sont **rapprochées** : l'entrée locale adopte le `fileId` distant, sans conflit ; sinon la seconde reçoit le suffixe
@@ -758,9 +776,6 @@ alors, pour chaque champ, l'état distant, son état local et l'état de base (d
 - **Casse** : sous Windows et macOS, `Note.md` et `note.md` sont le même fichier ; deux chemins égaux à la casse près
   sont traités comme une collision sur tous les appareils (même sous Linux), pour que le coffre reste identique
   partout.
-- **Caractères interdits sous Windows** (`< > : " / \ | ? *`, noms réservés `CON`, `NUL`…, point ou espace final) :
-  refusés à l'envoi depuis tous les systèmes, avec un message demandant de renommer, plutôt que de créer un coffre
-  qu'un poste Windows ne pourrait pas reproduire.
 - **Longueur** : chemin limité à 240 caractères (marge sous la limite historique de Windows) ; au-delà, refusé à
   l'envoi avec un message.
 - **Appareil absent** plus longtemps que la conservation des marques de suppression (180 jours) : resynchronisation
@@ -911,7 +926,8 @@ endroit. Textes courts, sans jargon ; jamais de chemin de fichier dans un messag
 | `OFFLINE` | Pas de réseau ou service injoignable | « Hors ligne : les modifications partiront au retour du réseau » | — | barre d'état ; courriel si plus de 24 h sans envoi alors que des fichiers attendent |
 | `QUOTA_80`, `QUOTA_FULL` | Quota à 80 %, atteint | « Espace de sauvegarde presque plein / plein : les envois sont suspendus » | Voir l'offre | bandeau, site, courriel |
 | `FILE_TOO_LARGE` | Fichier au-delà de la limite | « Ce fichier n'est pas sauvegardé (trop volumineux) » | Le réduire ou l'exclure | notice, liste dans les réglages |
-| `PATH_REFUSED` | Chemin invalide sous Windows ou trop long | « Nom à modifier pour être sauvegardé » (le nom, sur le poste seulement) | Renommer | notice, liste dans les réglages |
+| `NAME_NORMALIZED` | Nom corrigé à l'enregistrement (accents, caractères interdits sous Windows) | « “a:b.pdf” renommé en “a-b.pdf” pour être sauvegardé » | — | notice |
+| `PATH_REFUSED` | Chemin trop long | « Nom à modifier pour être sauvegardé » (le nom, sur le poste seulement) | Renommer | notice, liste dans les réglages |
 | `CONFLICT_COPY` | Contenu modifié sur deux appareils | « Version de l'autre appareil gardée ; la vôtre est enregistrée à côté » | Ouvrir les deux | notice, liste des conflits |
 | `MOVE_ALIGNED` | Deux déplacements concurrents | « Fichier déplacé comme sur l'autre appareil » | — | notice |
 | `MASS_DELETE_CONFIRM` | Suppression massive à appliquer ou à envoyer | « n fichiers vont être supprimés » | Confirmer / annuler | fenêtre |
@@ -928,7 +944,47 @@ endroit. Textes courts, sans jargon ; jamais de chemin de fichier dans un messag
 | `CLIENT_TOO_OLD`, `UPDATE_SOON` | Plugin sous la version minimale, ou bientôt | « Mettez à jour le plugin pour reprendre la sauvegarde » / « … avant le … » ; rien n'est perdu | Ouvrir les plugins communautaires | fenêtre, bandeau ; site (appareils concernés) |
 | `FORMAT_UNSUPPORTED` | Un autre appareil écrit un format plus récent | « Une version plus récente du plugin est nécessaire sur cet appareil » | Mettre à jour | fenêtre |
 | `SERVICE_RESTORED` | Base du service restaurée (section 10.2) | « Le service a été restauré : republiez vos dernières modifications » | Republier (recommandé) | fenêtre, site, courriel |
+| `OTHER_SYNC_DETECTED` | Coffre synchronisé par un autre service (section 7.10) | « Ce coffre est aussi synchronisé par OneDrive / Obsidian Sync… » | Marche à suivre ; « Je comprends le risque » (dossiers cloud seulement) | fenêtre, bandeau |
 | `SERVER_ERROR` | Erreur répétée du service | « La sauvegarde rencontre une erreur » (code) | Copier le diagnostic (section 10.1) | barre d'état ; courriel si elle dure plus de 24 h |
+
+### 7.10 Coffre déjà synchronisé par un autre service
+
+Beaucoup de coffres sont rangés dans OneDrive, Dropbox, iCloud ou Google Drive, ou synchronisés par Obsidian Sync ou
+git. Deux synchronisations sur les mêmes fichiers produisent des conflits croisés, de fausses modifications (fichiers
+« à la demande » dont le contenu n'est pas sur le disque, dates réécrites) et des **suppressions qui se propagent**
+d'un service à l'autre.
+
+**Détection**, à la création du miroir, à l'appairage, au démarrage et une fois par jour :
+
+| Service | Indices |
+|---|---|
+| Obsidian Sync | plugin principal « Sync » activé (`core/obsidian-internals.ts`) |
+| Plugins de synchronisation | `remotely-save`, `obsidian-livesync`, `obsidian-git` (avec tirage automatique) activés |
+| OneDrive | coffre sous `%OneDrive%`, `%OneDriveCommercial%` (Windows) ou `~/Library/CloudStorage/OneDrive-*` (macOS) |
+| Dropbox | un dossier parent contient `.dropbox` ou `.dropbox.cache` ; `~/Library/CloudStorage/Dropbox` |
+| iCloud Drive | `~/Library/Mobile Documents/com~apple~CloudDocs` ; `iCloudDrive` (Windows) |
+| Google Drive | `~/Library/CloudStorage/GoogleDrive-*` ; lecteur virtuel de Google Drive (Windows, nom du volume) |
+| Nextcloud, ownCloud, Syncthing, Resilio | un dossier parent contient `.sync_*.db`, `.owncloudsync.log`, `.stfolder` ou `.sync` |
+| git | `.git/` à la racine du coffre ou dans un dossier parent |
+
+**Décision** :
+
+- **Obsidian Sync ou un plugin de synchronisation activé** : la sauvegarde **refuse** de s'activer (et se met en pause
+  si elle l'était), avec un message qui explique pourquoi et comment désactiver l'autre synchronisation. Deux services
+  qui répliquent le coffre entre appareils se renverraient sans fin leurs modifications.
+- **Dossier OneDrive, Dropbox, iCloud, Google Drive ou équivalent** : avertissement fort à la création et à
+  l'appairage, avec la marche à suivre recommandée (déplacer le coffre hors du dossier synchronisé, ou exclure ce
+  dossier du service) ; pour continuer quand même, case **« Je comprends le risque »** cochée explicitement, choix
+  enregistré. Ensuite :
+  - un fichier **« à la demande »** (contenu absent du disque : attributs Windows `OFFLINE` ou
+    `RECALL_ON_DATA_ACCESS`, lus par `core/process.ts` ; taille sur disque nulle sous macOS) n'est **ni lu ni
+    envoyé** (le lire déclencherait son téléchargement) et n'est **jamais** traité comme supprimé ; il est signalé ;
+  - le seuil de confirmation des suppressions massives (section 7.6) est abaissé de moitié ;
+  - bandeau permanent dans la section « Sauvegarde » des réglages.
+- **git** sans tirage automatique : simple information (git ne modifie le coffre que sur une commande de l'avocat) ;
+  `.git/` est de toute façon exclu (section 8).
+- Une détection **après** l'activation (coffre déplacé, Obsidian Sync activé ensuite) met la sauvegarde en pause et
+  alerte (`OTHER_SYNC_DETECTED`) jusqu'à la décision de l'avocat.
 
 ## 8. Fichiers synchronisés
 
@@ -980,8 +1036,12 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   `backup_purge` (préfixe seul, sans lien avec le compte) ; la tâche d'effacement est déclenchée aussitôt (pas à son
   prochain passage) et efface tout le préfixe, objets et uploads multipart en cours ; terminé en quelques minutes pour
   un coffre de 20 Gio, réessayé jusqu'au succès, puis la ligne de `backup_purge` est effacée. Une confirmation est
-  envoyée par courriel une fois l'effacement terminé. La suppression se fait sur le site, confirmée par courriel ou
-  par une nouvelle authentification ; elle est irréversible et c'est dit avant.
+  envoyée par courriel une fois l'effacement terminé. **Confirmation par courriel obligatoire** : la suppression
+  se demande sur le site (qui dit ce qui sera effacé et que c'est irréversible), puis un courriel est envoyé à
+  l'adresse du compte avec un lien à usage unique, valable 30 minutes ; **rien n'est effacé avant le clic sur ce
+  lien**, qui ouvre une dernière page de confirmation. Un mot de passe volé ne suffit donc pas à détruire le compte et
+  sa sauvegarde : il faut aussi la boîte aux lettres. Une demande non confirmée expire sans effet ; une demande
+  confirmée est signalée aux appareils (`DEVICE_REVOKED` à leur requête suivante).
 - **Purge** des marques de suppression et des commits de plus de 180 jours.
 - **Rotation** : suivi des coffres `rotation_required` et du rechiffrement (`reencrypt_before`) ; relance de
   l'appareil autorisé le plus récent si la rotation tarde.
@@ -1003,7 +1063,10 @@ Un fichier plus grand est signalé et n'est pas synchronisé.
   d'`agenda.ics` et de `00 A classer/` (y compris après changement des réglages), collisions de chemin et de casse,
   rattrapage après longue absence) ; liens des notes non réécrits à la réception d'un renommage ; reprise après coupure à chaque
   étape (prepare, envoi, complete, commit) ; nouvel appareil reconstituant un coffre complet ; quota (réservations
-  concurrentes, dépassement) ; versions (plugin sous la version minimale refusé sur toutes les routes, lectures
+  concurrentes, dépassement) ; noms normalisés à l'enregistrement (NFD reçu d'un Mac, caractères interdits, noms réservés, collision après
+  correction, liens mis à jour) ; autre service de synchronisation détecté (Obsidian Sync refusé, dossier OneDrive avec
+  fichiers à la demande jamais lus ni supprimés, détection après activation) ; suppression du compte (rien n'est
+  effacé sans le clic sur le lien du courriel, lien expiré, lien réutilisé) ; versions (plugin sous la version minimale refusé sur toutes les routes, lectures
   comprises, sans perte des modifications en attente ; annonce et bandeau ; format plus récent refusé ; passage de
   format en deux temps avec deux appareils de versions différentes) ; restauration de la base (sauvegarde d'essai
   restaurée, retour en arrière détecté, republication, objets inconnus effacés après réconciliation) ; réconciliation avec l'inventaire du bucket. Un essai de bout en bout (deux coffres, un
@@ -1077,7 +1140,9 @@ et du bucket des coffres (section 10). Dans les sauvegardes de la base déjà fa
 
 Hors périmètre : historique et restauration à une date, découpage des fichiers, **plusieurs coffres sauvegardés sur
 un même compte**, partage d'un coffre entre comptes, cabinet en tant que tenant (organisation, membres), application
-mobile, déduplication côté serveur.
+mobile, déduplication côté serveur, **imports en double** (courriels ou calendrier Outlook importés sur plusieurs
+appareils : chacun importe dans sa boîte `00 A classer/`, non synchronisée ; un élément classé sur deux appareils
+apparaît deux fois, le cabinet choisit sur quel appareil il importe).
 
 Décisions prises :
 
