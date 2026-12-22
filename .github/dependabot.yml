@@ -1,0 +1,20 @@
+version: 2
+# Gitflow : les mises à jour visent develop et partent avec la release suivante (comme e-actes.app, legi, openpaddle).
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      # outils de build et de test : une seule pull request
+      dev-dependencies:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]

@@ -3,6 +3,7 @@ import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } f
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
+import { STATUS_LABELS } from "./claudian-mcp";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -154,25 +155,31 @@ export interface LcmSettings extends Arborescence {
   outlookCalendarSync: boolean;
   /** Nom du sous-calendrier Outlook (sous le calendrier par défaut). */
   outlookCalendarName: string;
-  /** Clé d'API du service d'OCR ocr.e-actes.app, ENREGISTRÉE EN CLAIR dans data.json. */
-  ocrApiKey: string;
+  /**
+   * Compte e-actes.app : « production » ou « local » (pile docker compose des dépôts e-actes.app / mcp.e-actes.app ;
+   * développement). Pas dans l'onglet des réglages : data.json (DEVELOPER.md).
+   */
+  authEnvironment: "production" | "local";
+  /**
+   * OCR automatique des nouvelles pièces (src/ocr.ts registerAutoOcr) : avec le compte e-actes.app connecté, le
+   * fichier principal de chaque nouvelle pièce est envoyé au service. Les courriels sont toujours convertis sur le poste.
+   */
+  ocrAuto: boolean;
   /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
   ocrLanguage: string;
-  /** Identifiants d'application PISTE (piste.gouv.fr, API Légifrance…), ENREGISTRÉS EN CLAIR dans data.json. */
-  pisteClientId: string;
-  pisteClientSecret: string;
   /** Dossier « A classer e-actes » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
   desktopInboxEnabled: boolean;
   /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
   desktopInboxPath: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
+  /**
+   * Outils juridiques (mcp.e-actes.app) pour Claudian : serveur « e-actes » déclaré dans .mcp.json du coffre, sans
+   * secret ; Claudian s'y connecte avec le compte e-actes.app (src/vault-init/mcp-config.ts).
+   */
+  assistantMcp: boolean;
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
   claudianCaseNotes: boolean;
-  /** Serveur MCP « droit français » (Légifrance, Judilibre) pour Claudian, dans Obsidian (src/mcp/). */
-  mcpEnabled: boolean;
-  /** Port local (127.0.0.1) du serveur MCP. */
-  mcpPort: number;
   /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
   anonymisationPassword: string;
 }
@@ -236,16 +243,14 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   propertiesCollapsed: true,
   outlookCalendarSync: true,
   outlookCalendarName: "e-actes.app",
-  ocrApiKey: "",
+  authEnvironment: "production",
+  ocrAuto: true,
   ocrLanguage: "fr",
-  pisteClientId: "",
-  pisteClientSecret: "",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
+  assistantMcp: true,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
-  mcpEnabled: true,
-  mcpPort: 31780,
   anonymisationPassword: "1234",
 };
 
@@ -309,6 +314,7 @@ class AvocatSuggest extends AbstractInputSuggest<string> {
 }
 
 export class LcmSettingTab extends PluginSettingTab {
+  private offAccount?: () => void;
   constructor(app: App, private plugin: EActesPlugin) {
     super(app, plugin);
   }
@@ -321,6 +327,9 @@ export class LcmSettingTab extends PluginSettingTab {
       await this.plugin.saveSettings();
       this.plugin.scheduleSync();
     };
+
+    // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
+    this.accountSection(containerEl);
 
     new Setting(containerEl).setName("Dossiers").setHeading();
     new Setting(containerEl)
@@ -424,13 +433,19 @@ export class LcmSettingTab extends PluginSettingTab {
     if (mailBackendOf(s) === "outlook") this.outlookCalendarSettings(save); // agenda Outlook : seulement avec Outlook local
 
     new Setting(containerEl).setName("OCR (ocr.e-actes.app)").setHeading();
-    this.secret(
-      "Clé d'API",
-      "Clé fournie par ocr.e-actes.app pour la reconnaissance de texte des documents. Clé renseignée : le fichier principal de chaque nouvelle pièce est envoyé automatiquement au service et le texte reconnu écrit dans sa note. Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, même sans clé. ⚠ ne pas partager.",
-      s.ocrApiKey,
-      (v) => (s.ocrApiKey = v),
-      save
-    );
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Reconnaissance de texte des documents (PDF, Word, images) par le service ocr.e-actes.app, avec le compte e-actes.app (section ci-dessus). Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, sans compte.",
+    });
+    new Setting(containerEl)
+      .setName("OCR automatique des nouvelles pièces")
+      .setDesc("Compte connecté : le fichier principal de chaque nouvelle pièce est envoyé au service et le texte reconnu écrit dans sa note. Désactivé : seulement sur demande (clic droit → « Reconnaissance optique de caractères … »). ⚠ Le document quitte le poste (secret professionnel).")
+      .addToggle((t) =>
+        t.setValue(s.ocrAuto).onChange(async (v) => {
+          s.ocrAuto = v;
+          await save();
+        })
+      );
     new Setting(containerEl)
       .setName("Langue des documents")
       .setDesc("Langue envoyée au service avec chaque document (OCR automatique des nouvelles pièces, et choix par défaut de la fenêtre d'OCR). Les langues latines partagent le même modèle : un document mixte français / anglais passe en « Français ».")
@@ -471,37 +486,41 @@ export class LcmSettingTab extends PluginSettingTab {
           await this.plugin.vaultInit.applyClaudeRestriction();
         })
       );
-    new Setting(containerEl).setName("API PISTE (piste.gouv.fr)").setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: "Identifiants de l'application créée sur piste.gouv.fr (accès aux API publiques, dont Légifrance). ⚠ ne pas partager.",
-    });
-    this.text("Client ID", "Identifiant OAuth de l'application PISTE (« client_id »).", s.pisteClientId, (v) => (s.pisteClientId = v), save);
-    this.secret("Client secret", "Secret OAuth de l'application PISTE (« client_secret »).", s.pisteClientSecret, (v) => (s.pisteClientSecret = v), save);
     new Setting(containerEl)
-      .setName("Serveur MCP pour Claudian")
+      .setName("Outils juridiques pour Claudian (Légifrance, Judilibre)")
       .setDesc(
-        "Donne à l'assistant (Claudian) l'accès à Légifrance et Judilibre avec ces identifiants, sans rien installer : serveur local dans Obsidian, déclaré dans .mcp.json à la racine du coffre. Ouvrir une nouvelle conversation Claudian après un changement."
+        "Donne à Claudian le serveur « e-actes » (mcp.e-actes.app), déclaré à Claude Code pour ce coffre, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
       )
       .addToggle((t) =>
-        t.setValue(s.mcpEnabled).onChange(async (v) => {
-          s.mcpEnabled = v;
+        t.setValue(s.assistantMcp).onChange(async (v) => {
+          s.assistantMcp = v;
           await save();
-          await this.plugin.droitMcp.apply();
+          await this.plugin.claudianMcp.apply();
+          void renderMcp();
         })
       );
-    new Setting(containerEl)
-      .setName("Port du serveur MCP")
-      .setDesc("Port local (127.0.0.1). À changer seulement si un autre logiciel l'utilise déjà.")
-      .addText((t) =>
-        t.setValue(String(s.mcpPort)).onChange(async (v) => {
-          const port = parsePort(v);
-          if (port === null) return;
-          s.mcpPort = port;
-          await save();
-          this.plugin.droitMcp.scheduleApply();
-        })
-      );
+    const mcpRow = new Setting(containerEl).setName("Connexion de Claudian").setDesc("…");
+    const renderMcp = async () => {
+      const m = this.plugin.claudianMcp;
+      mcpRow.controlEl.empty();
+      if (!m.available) return void mcpRow.setDesc("Application de bureau seulement.");
+      if (!s.assistantMcp) return void mcpRow.setDesc("Outils juridiques désactivés.");
+      if (m.busy) return void mcpRow.setDesc("Connexion en cours dans le navigateur…");
+      mcpRow.setDesc("Vérification…");
+      const st = await m.status();
+      mcpRow.setDesc(`${STATUS_LABELS[st]} Claudian a sa propre connexion au compte e-actes.app (un appareil « Assistant IA »), limitée aux outils juridiques.`);
+      if (st === "connected") mcpRow.addButton((b) => b.setButtonText("Déconnecter Claudian").onClick(async () => { await m.logout(); void renderMcp(); }));
+      else if (st !== "no_cli")
+        mcpRow.addButton((b) =>
+          b.setButtonText("Connecter Claudian").setCta().onClick(async () => {
+            const p = m.login();
+            void renderMcp();
+            await p;
+            void renderMcp();
+          })
+        );
+    };
+    void renderMcp();
 
     new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
     this.secret(
@@ -744,6 +763,41 @@ export class LcmSettingTab extends PluginSettingTab {
           }
         })
       );
+  }
+
+  /** Compte e-actes.app (src/auth/) : état, connexion dans le navigateur, déconnexion. */
+  private accountSection(containerEl: HTMLElement): void {
+    const account = this.plugin.account;
+    new Setting(containerEl).setName("Compte e-actes.app").setHeading();
+    containerEl.createEl("p", {
+      cls: "setting-item-description",
+      text: "Donne accès aux services e-actes.app (OCR, puis outils juridiques). La connexion se fait dans votre navigateur : ce poste y est enregistré comme un appareil du compte (un appareil par coffre), sans mot de passe enregistré dans Obsidian.",
+    });
+    const row = new Setting(containerEl).setName("État").setDesc("…");
+    const render = async () => {
+      row.controlEl.empty();
+      if (!account.available) return void row.setDesc("Application de bureau seulement.");
+      if (account.inProgress) {
+        row.setDesc("Connexion en cours dans le navigateur…");
+        row.addButton((b) => b.setButtonText("Annuler").onClick(() => account.cancelSignIn()));
+        return;
+      }
+      const on = await account.isSignedIn();
+      row.setDesc(on ? `Connecté${this.plugin.settings.authEnvironment === "local" ? " (pile locale)" : ""}.` : "Non connecté.");
+      if (on) row.addButton((b) => b.setButtonText("Se déconnecter").onClick(() => void account.signOut()));
+      else row.addButton((b) => b.setButtonText("Se connecter").setCta().onClick(() => {
+        void account.signIn();
+        void render();
+      }));
+    };
+    this.offAccount?.();
+    this.offAccount = account.onChange(() => void render());
+    void render();
+  }
+
+  hide(): void {
+    this.offAccount?.();
+    this.offAccount = undefined;
   }
 
   /** Facturation : identité du cabinet, délai et mentions imprimés sur les factures (src/facturation-emission.ts). */

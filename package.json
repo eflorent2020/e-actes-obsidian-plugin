@@ -1,6 +1,6 @@
 {
   "name": "e-actes",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat.",
   "main": "main.js",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "node scripts/run-tests.mjs",
     "check-docs": "node scripts/check-doc-refs.mjs",
     "smoke-export": "node scripts/smoke-export.mjs",
-    "smoke-piste": "node scripts/smoke-piste.mjs",
+    "smoke-auth": "node scripts/smoke-auth.mjs",
     "check-version": "node scripts/check-version.mjs",
     "version-bump": "node scripts/version-bump.mjs",
     "package-release": "node scripts/package-release.mjs",

@@ -2,10 +2,8 @@ import { App, Modal, Notice, Setting, TFile, normalizePath, requestUrl } from "o
 import type EActesPlugin from "../main";
 import { inFolder } from "../agenda";
 import { todayISO } from "../dates";
-import { fold } from "../references/parse";
 import { createCourt } from "../annuaire";
-import { caOf, tjOf } from "../jurisprudence/local";
-import * as jl from "../mcp/judilibre";
+import { caOf, fold } from "./judilibre-codes";
 import { AnnuaireRecord, OfficialCourt, departementQueries, normalizeDepartement, ressortOf, searchQuery, toOfficialCourt } from "./annuaire-officiel";
 
 /**
@@ -14,8 +12,8 @@ import { AnnuaireRecord, OfficialCourt, departementQueries, normalizeDepartement
  *  - « Importer les juridictions d'un département » : toutes les juridictions du département (et les cours d'appel de
  *    leur ressort), cochées ; une fiche existante (même identifiant, même nom, ou nom officiel en alias) est
  *    seulement COMPLÉTÉE (propriétés vides remplies, rien n'est écrasé).
- * Code Judilibre : déduit pour une cour d'appel ; pour un tribunal judiciaire, lu dans la taxonomie Judilibre si
- * PISTE est configuré (sinon laissé vide).
+ * Code Judilibre : déduit pour une cour d'appel (judilibre-codes.ts) ; laissé vide pour un tribunal judiciaire (il
+ * venait de la taxonomie Judilibre, lue par PISTE : accès retiré du plugin).
  */
 
 async function getJson(url: string): Promise<{ results?: AnnuaireRecord[]; message?: string }> {
@@ -51,21 +49,9 @@ export async function departementCourts(dep: string): Promise<{ courts: Official
   return { courts: sorted, cours };
 }
 
-/** Code Judilibre « tjNNNNN » d'un tribunal judiciaire (taxonomie lue une fois), ou "" (PISTE absent, erreur). */
-async function tjCode(plugin: EActesPlugin, c: OfficialCourt, cache: { tax?: Record<string, unknown> | null }): Promise<string> {
-  if (c.serviceType !== "tgi" || !plugin.settings.pisteClientId) return "";
-  try {
-    if (cache.tax === undefined) cache.tax = await jl.tribunauxJudiciaires(plugin.droitMcp.client);
-    return (cache.tax && tjOf(c.ville, cache.tax)) || "";
-  } catch {
-    cache.tax = null;
-    return "";
-  }
-}
-
 /** Propriétés de la fiche d'une juridiction officielle ; `courName` : nom de la fiche de la cour du ressort. */
-export async function officialValues(plugin: EActesPlugin, c: OfficialCourt, courName: string | null, cache: { tax?: Record<string, unknown> | null } = {}): Promise<Record<string, unknown>> {
-  const judilibre = c.serviceType === "cour_appel" ? caOf(c.ville) ?? "" : await tjCode(plugin, c, cache);
+export async function officialValues(plugin: EActesPlugin, c: OfficialCourt, courName: string | null): Promise<Record<string, unknown>> {
+  const judilibre = c.serviceType === "cour_appel" ? caOf(c.ville) ?? "" : "";
   return {
     type_juridiction: c.type_juridiction,
     ...(c.serviceType === "te" ? { formation: "tribunal pour enfants" } : {}),
@@ -185,7 +171,6 @@ export class ImportDepartementModal extends Modal {
     this.close();
     if (!rows.length) return;
     const notice = new Notice(`Import des juridictions : 0 / ${rows.length}…`, 0);
-    const cache: { tax?: Record<string, unknown> | null } = {};
     // nom de fiche de chaque cour (existante ou créée dans cet import), pour le lien `cour_appel`
     const nameOf = (c: OfficialCourt) => existingCourt(this.app, this.plugin.settings.courtsFolder, c)?.basename ?? c.court;
     let created = 0;
@@ -195,7 +180,7 @@ export class ImportDepartementModal extends Modal {
     for (const [i, r] of ordered.entries()) {
       try {
         const ressort = ressortOf(r.c, this.cours);
-        const values = await officialValues(this.plugin, r.c, ressort ? nameOf(ressort) : null, cache);
+        const values = await officialValues(this.plugin, r.c, ressort ? nameOf(ressort) : null);
         const existing = existingCourt(this.app, this.plugin.settings.courtsFolder, r.c);
         if (existing) {
           await completeCourt(this.app, existing, values);

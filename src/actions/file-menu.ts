@@ -15,8 +15,6 @@ import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewModeleModal } from "../modeles";
 import { NewCaseModal } from "../dossier";
 import { menuSection } from "../ui/context-menu";
-import { VerifyReferencesModal, verifiableNote } from "../references";
-import { CheckDelaisModal } from "../references/delais";
 import type EActesPlugin from "../main";
 import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-actions";
 import { caseMenuEntries } from "./case-menu";
@@ -184,10 +182,7 @@ function fixEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   return count ? [entry(`Corriger les propriétés (${count}) …`, "list-checks", () => new FixLinksModal(plugin, caseFolder).open())] : [];
 }
 
-/**
- * Acte : son bordereau (numérotation des pièces, règle 3), une correspondance liée (fichier de l'acte joint au choix) ;
- * acte ou pièce d'une copie du bac à sable : vérifier ses références.
- */
+/** Acte : son bordereau (numérotation des pièces, règle 3), une correspondance liée (fichier de l'acte joint au choix). */
 function acteEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const out: MenuEntry[] = [];
   const acte = acteOfPath(plugin.app, s, file.path);
@@ -195,9 +190,6 @@ function acteEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
     out.push(entry("Communiquer des pièces …", "list-ordered", () => new NewBordereauModal(plugin, acte).open()));
     out.push(entry("Nouvelle correspondance …", "mail-plus", () => new NewMailModal(plugin, acte.caseFolder, "email", null, acte).open()));
   }
-  const note = verifiableNote(plugin, file.path);
-  if (note) out.push(entry("Vérifier les références juridiques …", "scale", () => new VerifyReferencesModal(plugin, note).open()));
-  if (file instanceof TFolder && file.path === normalizePath(s.delaisFolder)) out.push(entry("Contrôler les fondements (Légifrance) …", "scale", () => new CheckDelaisModal(plugin).open()));
   return out;
 }
 
