@@ -53,7 +53,7 @@ jobs:
       - run: npm run build
       # pull request : le plugin construit, à essayer avant la fusion (Actions → ce run → Artifacts)
       - if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e-actes-${{ github.event.pull_request.number }}
           path: |
