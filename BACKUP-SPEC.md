@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.12 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.13 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -404,7 +404,7 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /vault:replace` | Remplacer le miroir : nouveau `vaultId`, nouveau préfixe S3, nouveau trousseau ; les fichiers et objets de l'ancien sont retirés et leur effacement est programmé. Exige une **confirmation sur le site** (`202` en attente, puis effectif après confirmation ; sinon `CONFIRMATION_REQUIRED`) |
 | `DELETE /vault` | Supprimer le miroir ; même **confirmation sur le site** ; effacement du préfixe S3 programmé |
 | `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
-| `POST /objects:prepare` | Annonce `[{objectId, encryptedSize, sha256}]` (identifiants aléatoires neufs) ; réserve le quota ; renvoie les URL présignées `PUT` (ou multipart) ; un objet déjà annoncé par ce même envoi (reprise) n'est pas redemandé ; un identifiant déjà utilisé par ailleurs est refusé |
+| `POST /objects:prepare` | Annonce `[{objectId, encryptedSize, sha256, epoch?}]` (identifiants aléatoires neufs) ; réserve le quota (`QUOTA_EXCEEDED`) ; renvoie les URL présignées `PUT`, liées à la taille et au SHA-256 annoncés. Un objet déjà annoncé par ce même envoi (reprise) n'est pas réservé deux fois. **Adoption** : un objet que la base ne connaît pas mais que S3 contient déjà, avec exactement cette taille et ce SHA-256 (appareil qui republie après une restauration de la base, ou plantage entre l'envoi et `complete`), est repris tel quel : `AVAILABLE` aussitôt, compté une fois, réponse `alreadyUploaded` sans URL. Un identifiant réutilisé pour autre chose est refusé (`OBJECT_ID_TAKEN`), jamais écrasé |
 | `POST /objects/{objectId}:complete` | L'API vérifie l'objet (`HeadObject`) ; `PENDING → AVAILABLE` ; réservation → stockage |
 | `POST /objects:download` | Liste d'`objectId` → URL présignées `GET` |
 | `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
@@ -1149,8 +1149,11 @@ sauvegarde donc elle-même sur S3.
 2. Les appareils voient la tête reculer : retour en arrière détecté, synchronisation arrêtée sans rien appliquer ;
    `restoredAt` leur fait proposer « republier » (section 7.6). Les modifications des dernières 24 heures, présentes
    sur les appareils, repartent ainsi vers le miroir.
-3. Les objets envoyés après la sauvegarde sont dans le bucket mais inconnus de la base : la réconciliation (inventaire
-   S3, section 6) les efface après 7 jours (le temps des republications, qui envoient de nouveaux objets).
+3. Les objets envoyés après la sauvegarde sont dans le bucket mais inconnus de la base. En republiant, l'appareil
+   **réannonce le même `objectId`** pour un contenu qu'il n'a pas modifié depuis (son index local garde l'identifiant,
+   la taille chiffrée et `blobSha256`) : l'API l'**adopte** au lieu d'en recevoir une copie (section 5). Ni doublon, ni
+   nouvel envoi, ni quota compté deux fois. Les objets que personne ne réclame sont effacés par la réconciliation
+   (inventaire S3, section 6) après 7 jours.
 4. Les objets référencés par la base restaurée existent toujours dans le bucket : l'effacement n'agit que sur des
    objets orphelins depuis plus de 30 jours, plus longtemps que l'âge de la sauvegarde quotidienne. Restaurer une
    sauvegarde **plus ancienne que 30 jours** (hebdomadaire ou mensuelle) exige d'abord la réconciliation : les entrées
