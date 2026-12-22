@@ -1,8 +1,137 @@
-Spécification technique — Obsidian Premium Backup
+# Spécification technique — Sauvegarde et multi-appareil e-actes.app
 
-Zero-knowledgeMulti-tenantGoogle Cloud StorageSnapshots immuablesDéduplication par repository
+Zero-knowledge · Compte e-actes.app · Stockage objet S3 · Snapshots immuables · Déduplication par coffre ·
+Multi-appareil
 
-Version : 1.0 — Architecture de référence Stack : Obsidian Plugin (TypeScript) · Backend Java (Spring Boot) · PostgreSQL · Google Cloud Storage Objectif : sauvegarde incrémentale, chiffrée côté client, avec restauration granulaire et historique indépendant des mécanismes de versioning du fournisseur de stockage.
+Version : 1.1 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot) · PostgreSQL · stockage
+objet compatible S3.
+
+## Introduction
+
+### Pourquoi
+
+Le coffre Obsidian d'un cabinet est la source de vérité de toute son activité : dossiers, actes, pièces, courriels,
+agenda, factures. Il vit aujourd'hui sur un seul ordinateur. Deux besoins en découlent :
+
+1. **Sauvegarder** : perdre l'ordinateur ou le disque, ou supprimer un dossier par erreur, ne doit jamais faire perdre
+   le travail du cabinet ; il faut pouvoir revenir à l'état d'un fichier, d'un dossier ou du coffre entier à une date
+   donnée.
+2. **Travailler sur plusieurs appareils** : le même coffre sur le poste du bureau et sur l'ordinateur portable (audience,
+   domicile), sans copie à la main ni service de synchronisation tiers qui verrait les dossiers des clients.
+
+Le plugin a eu une **sauvegarde git** (isomorphic-git, poussée vers un dépôt choisi par l'utilisateur). Elle a été
+retirée : le coffre entier partait **en clair** vers un serveur tiers, le jeton du dépôt était enregistré en clair dans
+`data.json`, les gros fichiers (PDF, pièces) se prêtaient mal à git, et il n'y avait ni restauration granulaire ni
+multi-appareil. Ce document décrit ce qui la remplace.
+
+### Ce qui change : chaque utilisateur a un compte e-actes.app
+
+Depuis la version 0.1.0 du plugin, chaque coffre se connecte au **compte e-actes.app** de l'avocat (connexion dans le
+navigateur, PKCE, clé DPoP propre à l'appareil ; voir le dépôt e-actes.app, `DESIGN.md` §1, et `PLAN-auth.md`). Ce
+compte sert déjà à l'OCR (`ocr.e-actes.app`) et aux outils juridiques de l'assistant (`mcp.e-actes.app`). La
+sauvegarde s'appuie dessus au lieu de créer une identité à part :
+
+- **Identité, tenant, appareils** : l'utilisateur et ses appareils sont ceux du compte. Un « appareil » de ce document
+  est un appareil du compte (une connexion du plugin, visible et révocable sur le site, identifiée par `sid` dans les
+  jetons). Le tenant est d'abord l'utilisateur ; l'organisation (cabinet de plusieurs avocats) vient plus tard.
+- **Autorisation** : une nouvelle ressource OAuth de l'API, `https://backup.e-actes.app`, scope `backup:rw`, accordée
+  au client `eactes-desktop` (le plugin, jetons DPoP) et **jamais** au client `eactes-assistant` (Claudian) : un
+  assistant ne doit pas pouvoir lire ni effacer les sauvegardes. Rôles admis : ceux de l'abonnement (`CUSTOMER`, et
+  `FREEBIE` selon l'offre). Le plugin appelle le service avec `Account.fetch("backup", …)`, comme l'OCR. Les contrats de
+  la section 5 utilisent `Authorization: DPoP` + preuve.
+- **Backend** : **l'API e-actes.app**, multi-tenant, qui porte déjà les comptes, les rôles et les appareils, porte aussi
+  la sauvegarde : un module `backup` (Spring Boot, schéma `eactes` de PostgreSQL) et une connexion à un stockage objet
+  **S3 générique**. Pas de service séparé : la ressource `https://backup.e-actes.app` est l'audience des jetons, servie
+  par l'API sous `https://api.e-actes.app/backup/v1`. Elle reste le point de contrôle : le plugin ne reçoit jamais
+  d'identifiants du stockage, seulement des URL de transfert signées et de courte durée.
+- **Quotas et facturation** : par compte, d'après l'abonnement ; le volume stocké (chiffré) est connu du backend.
+
+### Principe non négociable : zero-knowledge (secret professionnel)
+
+Les dossiers des clients sont couverts par le secret professionnel de l'avocat. Le service de sauvegarde ne doit
+**jamais** pouvoir les lire : chiffrement côté client, clé du coffre dérivée d'une **phrase de passe de sauvegarde**
+que seul le cabinet connaît (distincte du mot de passe du compte), clé de secours (« recovery key ») à imprimer et à
+ranger. Ni e-actes.app, ni l'hébergeur du stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms
+de fichiers, aux chemins ou aux contenus (section 0.1). Conséquence assumée : phrase de passe **et** clé de secours
+perdues = sauvegarde irrécupérable ; le plugin doit le dire clairement à la création, et e-actes.app ne peut pas
+« réinitialiser » une sauvegarde.
+
+### Stockage objet S3 générique
+
+Le contenu chiffré est stocké dans un stockage objet **compatible S3**, sans dépendance à un fournisseur : l'API
+e-actes.app y accède par l'API S3 standard (point de terminaison, région et identifiants configurables), et
+l'hébergeur peut changer sans toucher au plugin. Hébergeur dans l'Union européenne, de préférence en France : les
+données sont chiffrées, mais leur localisation et le contrat de l'hébergeur restent un sujet de conformité (RGPD,
+attentes des barreaux). Mécanismes S3 utilisés :
+
+| Besoin | Mécanisme S3 |
+|---|---|
+| Espace de stockage | bucket privé, accès public bloqué, clés d'objet opaques `r/<id>/chunks/…` (section 2) |
+| Transfert direct client ↔ stockage | URL présignée `PUT` / `GET` (petit objet) ; upload **multipart** à parts présignées (gros objet) ; durée de vie courte |
+| Création seulement, jamais d'écrasement | `PutObject` / `CompleteMultipartUpload` avec `If-None-Match: *` (écriture conditionnelle) |
+| Version exacte d'un objet | `ETag` (et `VersionId` si le versioning est actif), mémorisés dans PostgreSQL |
+| Protection contre l'effacement | **Object Lock** (mode gouvernance, puis conformité) et versioning, indépendants de l'application |
+| Accès au stockage | identifiants S3 du seul backend (secret de l'API, jamais dans le plugin), droits limités au bucket |
+| Code | `ObjectStorage` → `S3ObjectStorage` (AWS SDK pour Java v2, point de terminaison configurable) |
+
+L'hébergeur retenu doit prendre en charge les **écritures conditionnelles** (`If-None-Match`) et **Object Lock** ;
+c'est un critère de choix, à vérifier avant de signer.
+
+### Multi-appareil : ce que cela veut dire ici
+
+Le multi-appareil n'est **pas** une synchronisation en temps réel. Il repose sur les snapshots de la sauvegarde :
+
+- chaque appareil **publie** un snapshot quand le coffre a changé (au fil de l'eau, et à la fermeture) ;
+- au démarrage et périodiquement, il **récupère** le dernier snapshot publié (la « tête » du coffre) et applique les
+  fichiers modifiés ailleurs, en téléchargeant seulement les morceaux manquants ;
+- deux appareils qui ont modifié le **même fichier** depuis la même tête : rien n'est fusionné ni écrasé ; la version
+  de l'autre appareil est gardée à côté (copie de conflit nommée, signalée), et c'est l'avocat qui tranche
+  (section 6.2 : contrôle du parent attendu, une seule tête par coffre) ;
+- un nouvel appareil rejoint le coffre en se connectant au compte, puis en saisissant la phrase de passe ou la clé de
+  secours (section 9.1).
+
+Un coffre = un dépôt de sauvegarde (« repository »). Le partage d'un même coffre entre plusieurs avocats d'un cabinet
+relève du tenant « organisation » : hors du premier périmètre.
+
+### Ce qui reste à adapter dans la spécification
+
+La suite du document est l'architecture de référence ; ces points sont à reprendre lors de l'écriture des documents
+de la section 16 (protocole cryptographique, OpenAPI, migrations) :
+
+- **Identité et appareils** (sections 1.3, 5.3, 9) : réutiliser le compte et ses appareils (grants OAuth) plutôt
+  qu'une table `device` indépendante ; la signature des snapshots (section 4.5) peut s'appuyer sur une clé d'appareil
+  WebCrypto (P-256, comme la clé DPoP, ou Ed25519 si disponible dans Obsidian), non exportable.
+- **Argon2id** n'existe pas dans WebCrypto : bibliothèque WebAssembly à intégrer (et à auditer), comme le moteur
+  d'anonymisation ; paramètres adaptés aux postes des cabinets.
+- **Stockage des secrets locaux** : clé du coffre déverrouillée en mémoire, clé d'appareil et index local selon les
+  mêmes règles que le compte (secrets d'Obsidian, IndexedDB) ; jamais dans `data.json` ni dans le coffre.
+- **Fichiers exclus** : `.obsidian/` (configuration, données des plugins), la corbeille, les fichiers temporaires ;
+  liste à figer (le coffre contient aussi `.claude/`, `.mcp.json`…).
+- **Restauration** (section 7) : toujours vers un emplacement ou un nom distinct par défaut, jamais en écrasant sans
+  confirmation ; cohérent avec les règles du coffre (ne jamais supprimer de fichier).
+
+### Périmètre et étapes
+
+1. **Fondations** : ressource `backup` dans l'API, module `backup`, connexion S3, repository par coffre, quotas.
+2. **Sauvegarde chiffrée** : phrase de passe, clé de secours, chiffrement des fichiers, upload présigné.
+3. **Snapshots** : manifestes chiffrés, commit atomique, historique.
+4. **Incrémental** : chunking, déduplication, index local.
+5. **Restauration** : fichier, dossier, coffre complet.
+6. **Multi-appareil** : rejoindre un coffre, récupérer la tête, conflits.
+7. **Protection** : rétention, ramasse-miettes, Object Lock, révocation, supervision.
+
+Hors périmètre de la première version : recherche ou aperçu côté serveur (impossible par construction), partage d'un
+coffre entre plusieurs comptes, application mobile, rotation de la clé du coffre (section 9.3).
+
+### Décisions à prendre avant de développer
+
+- **Hébergeur S3** (UE, France de préférence) : écritures conditionnelles, Object Lock, prix du stockage et du trafic
+  sortant (une restauration complète télécharge tout le coffre).
+- **Offre** : volume inclus par abonnement, `FREEBIE` admis ou non, conservation de l'historique (durées).
+- **Revue de sécurité** du protocole cryptographique par un spécialiste avant toute mise en production (section 4).
+
+Les sections 0 à 16 détaillent l'architecture ; « le backend » y désigne l'API e-actes.app (module `backup`), « le
+stockage » le bucket S3, « le tenant » le compte e-actes.app.
 
 0. Décisions d'architecture
 
@@ -20,12 +149,12 @@ Chunking | CDC, moyenne 1 MiB
 Déduplication | Limitée au repository
 Manifeste | Complet par snapshot, chiffré
 Snapshot | Immuable
-Stockage | GCS privé
-Upload | Direct GCS avec sessions resumable
+Stockage | S3 générique, bucket privé
+Upload | Direct vers S3 par URL présignées (multipart pour les gros objets)
 Base de données | PostgreSQL
 Cohérence | Commit atomique logique
 Restauration | Fichier, dossier ou vault complet
-Versioning GCS | Protection supplémentaire, non requis
+Versioning S3 / Object Lock | Protection supplémentaire, recommandée
 
 0.1 Principe fondamental
 
@@ -78,9 +207,9 @@ Restore Manager
 
 Les opérations cryptographiques et la lecture du vault sont effectuées ici.
 
-HTTPS / JSON / OAuth2
+HTTPS / JSON / jetons DPoP du compte e-actes.app
 
-Backend Java — Spring Boot
+API e-actes.app — module backup (Spring Boot)
 
 Identity & Tenant
 
@@ -98,13 +227,13 @@ Retention Engine
 
 Audit & Jobs
 
-Google Cloud Storage API
+API S3
 
 PostgreSQL
 
 Metadata et transactions
 
-GCS
+Stockage S3
 
 Objets chiffrés
 
@@ -152,7 +281,7 @@ src/
 │
 ├── storage/
 │   ├── BackupApiClient.ts
-│   ├── GcsUploadClient.ts
+│   ├── S3TransferClient.ts
 │   └── TransferQueue.ts
 │
 ├── snapshot/
@@ -181,7 +310,7 @@ Point important : ne pas considérer le stockage local du plugin comme une sourc
 
 text
 
-com.example.backup
+app.eactes.api.backup
 ├── identity/
 ├── tenant/
 ├── repository/
@@ -195,7 +324,7 @@ com.example.backup
 ├── blob/
 ├── storage/
 │   ├── ObjectStorage.java
-│   └── GcsObjectStorage.java
+│   └── S3ObjectStorage.java
 ├── retention/
 ├── restore/
 ├── quota/
@@ -208,7 +337,7 @@ com.example.backup
 
 Le backend ne contient volontairement aucun service DecryptService ou ManifestParser : il ne doit pas interpréter le contenu des données sauvegardées.
 
-2. Modèle de stockage GCS
+2. Modèle de stockage S3
 
 2.1 Convention d'objets
 
@@ -216,7 +345,7 @@ Je recommande un préfixe aléatoire par repository, sans informations personnel
 
 text
 
-gs://backup-production/
+s3://eactes-backup-production/
     r/
       7fa2c9.../
         chunks/
@@ -233,7 +362,7 @@ gs://backup-production/
 
 Les noms d'objets ne doivent pas contenir les chemins Obsidian, les noms de tenants ou les noms de vault.
 
-Le backend conserve la correspondance entre identifiants techniques et objets GCS dans PostgreSQL.
+Le backend conserve la correspondance entre identifiants techniques et objets S3 dans PostgreSQL.
 
 2.2 Nature des objets
 
@@ -241,17 +370,17 @@ Objet | Contenu | Chiffré
 Chunk | Fragment de fichier | Oui
 Manifest | Arborescence complète | Oui
 Commit record | Identifiant du snapshot et références | Oui côté client
-Metadata GCS | Identifiants techniques opaques | Pas nécessairement
+Métadonnées S3 | Identifiants techniques opaques | Pas nécessairement
 
 Le commit record est un élément particulier : le backend a besoin de connaître le statut et les références techniques pour garantir la cohérence. On conserve donc un enregistrement technique minimal dans PostgreSQL, et une preuve cryptographique chiffrée côté client.
 
 2.3 Immutabilité
 
-Chaque objet est créé avec une condition GCS ifGenerationMatch=0.
+Chaque objet est créé avec l'écriture conditionnelle S3 `If-None-Match: *` (sur `PutObject` et sur `CompleteMultipartUpload`).
 
 Cela signifie : créer l'objet uniquement s'il n'existe pas déjà à cet emplacement.
 
-Le backend mémorise la génération GCS retournée à la création et utilise cette génération pour les lectures et suppressions conditionnelles.
+Le backend mémorise l'`ETag` (et le `VersionId` si le versioning est actif) retourné à la création et l'utilise pour les lectures conditionnelles (`If-Match`) et les suppressions ciblées (`VersionId`).
 
 Il faut également :
 
@@ -259,13 +388,13 @@ Il faut également :
 - Ne jamais modifier un manifeste publié.
 - Ne jamais modifier un snapshot COMMITTED.
 - Ne jamais supprimer un chunk référencé par un snapshot conservé.
-- Utiliser des préconditions de génération pour toutes les opérations sensibles.
+- Utiliser des préconditions (`If-None-Match`, `If-Match`, `VersionId`) pour toutes les opérations sensibles.
 
-L'immutabilité logique de l'application est distincte de l'immutabilité physique GCS : pour une protection contre un administrateur ou un compte de service compromis, il faudra aussi étudier GCS Bucket Lock / Retention Policy et les permissions IAM associées.
+L'immutabilité logique de l'application est distincte de l'immutabilité physique du stockage : pour une protection contre un administrateur ou des identifiants compromis, il faudra aussi activer S3 Object Lock (rétention en mode gouvernance, puis conformité) et le versioning, avec des droits d'accès séparés.
 
 3. Modèle SQL PostgreSQL
 
-Je recommande PostgreSQL comme registre de métadonnées et GCS comme stockage de contenu.
+Je recommande PostgreSQL comme registre de métadonnées et S3 comme stockage de contenu.
 
 La base ne contient jamais de chemins de fichiers, de noms de notes ou de contenus en clair.
 
@@ -339,7 +468,7 @@ CREATE TABLE snapshots (
     device_id UUID NOT NULL REFERENCES devices(id),
     sequence_number BIGINT NOT NULL,
     manifest_object_id UUID NOT NULL,
-    manifest_generation VARCHAR(64),
+    manifest_etag VARCHAR(128),
     manifest_ciphertext_hash BYTEA NOT NULL,
     manifest_size BIGINT NOT NULL,
     file_count BIGINT,
@@ -359,7 +488,7 @@ CREATE TABLE blobs (
     repository_id UUID NOT NULL REFERENCES repositories(id),
     content_id BYTEA NOT NULL,
     object_key VARCHAR(512) NOT NULL,
-    object_generation VARCHAR(64),
+    object_etag VARCHAR(128),
     encrypted_size BIGINT NOT NULL,
     ciphertext_hash BYTEA,
     status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
@@ -404,7 +533,7 @@ CREATE TABLE upload_sessions (
     blob_id UUID NOT NULL REFERENCES blobs(id),
     status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
     expected_size BIGINT NOT NULL,
-    actual_generation VARCHAR(64),
+    actual_etag VARCHAR(128),
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -663,7 +792,7 @@ Attention : une signature appareil ne protège pas contre un appareil compromis.
 4.6 Modèle de menace
 
 Menace | Protection
-Lecture directe GCS | Chiffrement client
+Lecture directe du stockage S3 | Chiffrement client
 Accès PostgreSQL | Pas de contenu ni de clés en clair
 Fuite des URLs upload | Durée de vie courte
 Attaque cross-tenant | Isolation repository
@@ -672,15 +801,15 @@ Altération manifeste | AES-GCM + signature
 Replay de commit | Séquence et idempotence
 Perte passphrase | Recovery key
 Appareil perdu | Révocation device
-Suppression malveillante | Rétention et protection GCS
+Suppression malveillante | Rétention et S3 Object Lock
 
-Une nuance importante : le zero-knowledge protège la confidentialité des données, pas nécessairement leur disponibilité. Un serveur malveillant pourrait supprimer ou cacher des objets. Pour cela, je recommande des audits d'intégrité côté client et des politiques de rétention GCS indépendantes du backend applicatif.
+Une nuance importante : le zero-knowledge protège la confidentialité des données, pas nécessairement leur disponibilité. Un serveur malveillant pourrait supprimer ou cacher des objets. Pour cela, je recommande des audits d'intégrité côté client et des politiques de rétention S3 (Object Lock) indépendantes du backend applicatif.
 
 5. Contrats API REST
 
 Je recommande une API REST versionnée, avec une séparation entre les opérations de contrôle et les transferts de données.
 
-Le plugin ne doit jamais appeler directement les API GCS de gestion de buckets. Il utilise ton backend comme point de contrôle et GCS uniquement comme endpoint de transfert des objets chiffrés.
+Le plugin ne reçoit jamais d'identifiants S3 et n'appelle jamais l'API de gestion du stockage. Il utilise l'API e-actes.app comme point de contrôle et le stockage S3 uniquement comme point de transfert des objets chiffrés, par des URL présignées.
 
 5.1 Convention générale
 
@@ -688,13 +817,14 @@ Base URL :
 
 text
 
-https://backup.example.com/api/v1
+https://api.e-actes.app/backup/v1
 
 Headers :
 
 http
 
-Authorization: Bearer <access_token>
+Authorization: DPoP <access_token>
+DPoP: <preuve>
 Content-Type: application/json
 X-Request-ID: <uuid>
 Idempotency-Key: <unique-key>
@@ -853,9 +983,9 @@ B. Upload
 
 POST /repositories/{id}/backups/{jobId}/objects/{blobId}/upload-session
 
-Le backend initie une session GCS resumable et renvoie une URI temporaire au client.
+Le backend renvoie une URL présignée `PUT` (ou, pour un gros objet, ouvre un upload multipart et renvoie les URL présignées de ses parts), valable quelques minutes, avec l'en-tête `If-None-Match: *` imposé.
 
-Le plugin transfère le ciphertext directement vers GCS.
+Le plugin transfère le ciphertext directement vers le stockage S3.
 
 Une fois le transfert terminé :
 
@@ -866,12 +996,12 @@ Request :
 json
 
 {
-  "generation": "1734471000123456",
+  "etag": "\"9b2cf535f27731c974343645a3985328\"",
   "encryptedSize": 1048576,
   "ciphertextHash": "base64..."
 }
 
-Le backend récupère lui-même les métadonnées GCS et compare les valeurs. Il ne fait pas confiance aux seules informations envoyées par le plugin.
+Le backend récupère lui-même les métadonnées de l'objet (`HeadObject`) et compare les valeurs. Il ne fait pas confiance aux seules informations envoyées par le plugin.
 
 Le contrôle du hash peut être effectué sur le ciphertext en streaming par le backend ou via une vérification d'intégrité prise en charge par le stockage. Le client ne doit jamais pouvoir déclarer un objet disponible sans preuve de son existence.
 
@@ -889,7 +1019,7 @@ json
     "objectId": "manifest-uuid",
     "ciphertextHash": "base64...",
     "encryptedSize": 32768,
-    "generation": "1734471000123457"
+    "etag": "\"6f3a1c0d9e8b7a6f5e4d3c2b1a090807\""
   },
   "signature": "base64..."
 }
@@ -923,7 +1053,7 @@ GET    /repositories/{id}/snapshots/{snapshotId}/manifest
 Le endpoint manifest renvoie uniquement :
 
 - L'identifiant de l'objet.
-- Sa génération GCS.
+- Son `ETag`.
 - Son hash ciphertext.
 - Une autorisation de lecture temporaire.
 
@@ -968,7 +1098,7 @@ json
   "manifestDownload": {
     "objectId": "manifest-uuid",
     "downloadUrl": "https://...",
-    "generation": "1734471000123457"
+    "etag": "\"6f3a1c0d9e8b7a6f5e4d3c2b1a090807\""
   }
 }
 
@@ -999,9 +1129,9 @@ sequenceDiagram
     autonumber
     participant P as Obsidian Plugin
     participant C as Crypto Engine
-    participant API as Java Backend
+    participant API as API e-actes.app
     participant DB as PostgreSQL
-    participant GCS as Google Cloud Storage
+    participant S3 as Stockage S3
 
     P->>P: Scan vault
     P->>P: Compare local index
@@ -1019,19 +1149,18 @@ sequenceDiagram
 
     loop For each missing chunk
         P->>API: Request upload session
-        API->>GCS: Initiate resumable upload
-        GCS-->>API: Session URI
-        API-->>P: Upload URI
-        P->>GCS: Upload ciphertext
-        GCS-->>P: Generation + result
+        API->>API: Presign PUT (If-None-Match: *)
+                API-->>P: Presigned URL
+        P->>S3: PUT ciphertext
+        S3-->>P: ETag
         P->>API: Confirm object
-        API->>GCS: Verify generation and metadata
+        API->>S3: HeadObject (ETag, size)
         API->>DB: Mark blob available
     end
 
     P->>API: Request manifest upload
-    API->>GCS: Create immutable manifest object
-    GCS-->>API: Generation
+    API->>S3: PutObject manifest (If-None-Match: *)
+    S3-->>API: ETag
     P->>API: Submit signed commit
     API->>DB: Validate all references
     API->>DB: Transaction: COMMITTED
@@ -1109,8 +1238,8 @@ sequenceDiagram
     participant U as User
     participant P as Obsidian Plugin
     participant C as Crypto Engine
-    participant API as Java Backend
-    participant G as GCS
+    participant API as API e-actes.app
+    participant G as Stockage S3
 
     U->>P: Select file and snapshot
     P->>API: Request snapshot metadata
@@ -1234,7 +1363,7 @@ flowchart TD
     H -->|Yes| J[Check active backup jobs]
     J --> K{Referenced by pending job?}
     K -->|Yes| I
-    K -->|No| L[Delete using GCS generation precondition]
+    K -->|No| L[Delete exact object version (VersionId)]
     L --> M[Mark blob DELETED]
     M --> N[Release GC lock]
 
@@ -1249,7 +1378,7 @@ La collecte doit être :
 - Journalisée.
 - Réexécutable après crash.
 
-Ne pas utiliser une simple règle Lifecycle GCS qui supprime les chunks après X jours : elle ne connaît pas les références entre snapshots.
+Ne pas utiliser une simple règle de cycle de vie S3 (Lifecycle) qui supprime les chunks après X jours : elle ne connaît pas les références entre snapshots.
 
 8.3 Snapshots protégés
 
@@ -1386,8 +1515,8 @@ backup_bytes_uploaded | Volume transféré
 backup_dedup_ratio | Efficacité déduplication
 restore_duration_seconds | Durée restauration
 restore_failures_total | Échecs restauration
-gcs_storage_bytes | Stockage physique
-gcs_operations_total | Nombre d'opérations
+s3_storage_bytes | Stockage physique
+s3_requests_total | Nombre de requêtes au stockage
 gc_candidates_total | Objets candidats
 gc_deleted_bytes_total | Volume supprimé
 tenant_quota_usage | Consommation par tenant
@@ -1398,36 +1527,36 @@ Ne jamais inclure les noms de fichiers, les chemins ou les identifiants de chunk
 
 Je recommande :
 
-- OAuth2/OIDC pour l'identité utilisateur.
+- Le compte e-actes.app pour l'identité (OAuth, jetons DPoP liés à l'appareil).
 - Tokens courts.
 - Refresh tokens avec rotation.
 - Clés publiques par device.
 - Rate limiting par tenant.
 - Quotas et limites de concurrence.
-- IAM GCP à privilèges minimaux.
-- Secret Manager pour les credentials techniques.
+- Identifiants S3 à privilèges minimaux (bucket de sauvegarde seulement, sans droit de lever Object Lock).
+- Identifiants S3 dans les secrets de l'hébergement de l'API (fichier `.env` protégé), jamais dans le code ni dans le plugin.
 - PostgreSQL avec sauvegardes chiffrées.
 - Audit des opérations administratives.
 - TLS partout.
 
 Le backend doit également disposer d'un mécanisme de protection contre les abus de stockage et les uploads excessifs.
 
-11.3 Protection GCS
+11.3 Protection du stockage S3
 
 Configuration recommandée :
 
 Paramètre | Recommandation
 Public access | Bloqué
-IAM | Least privilege
-Object versioning | Facultatif
-Soft Delete | Activé selon budget
+Droits | Moindre privilège (identifiants dédiés à l'API)
+Object versioning | Activé (requis par Object Lock)
+Object Lock | Rétention en mode gouvernance, puis conformité
 Retention policy | Selon niveau de protection
 Lifecycle | Uniquement pour nettoyage maîtrisé
-Object creation | Condition ifGenerationMatch=0
-Object deletion | Condition de génération
-Bucket location | Région choisie selon résidence des données
+Object creation | `If-None-Match: *`
+Object deletion | Version exacte (`VersionId`), hors période de rétention
+Bucket location | Région dans l'Union européenne (France de préférence)
 
-Je séparerais idéalement les buckets de production et de staging, et je prévoirais une stratégie de restauration du backend PostgreSQL indépendante de GCS.
+Je séparerais idéalement les buckets de production et de staging, et je prévoirais une stratégie de restauration du backend PostgreSQL indépendante du stockage S3.
 
 12. Tests et critères d'acceptation
 
@@ -1454,7 +1583,7 @@ Simuler :
 
 - Arrêt brutal d'Obsidian pendant un upload.
 - Perte réseau.
-- Expiration d'une session GCS.
+- Expiration d'une URL présignée ou d'un upload multipart en cours.
 - Crash backend pendant un commit.
 - Crash du processus GC.
 - Deux appareils qui publient simultanément.
@@ -1488,11 +1617,11 @@ Lot | Contenu | Livrable
 1 | Repository, tenants, devices | Backend initial
 2 | Cryptographie et gestion des clés | Crypto Engine
 3 | Scanner et stockage local | Vault Engine
-4 | GCS et protocole d'upload | Storage Engine
+4 | Stockage S3 et protocole d'upload | Storage Engine
 5 | Manifeste et snapshots | Snapshot Engine
 6 | Déduplication et GC | Incremental Engine
 7 | Restauration granulaire | Restore Engine
-8 | UX, monitoring et hardening | Version Premium
+8 | UX, monitoring et hardening | Version de production
 
 Ordre de livraison que je privilégierais
 
@@ -1502,7 +1631,7 @@ Roadmap produit
    Backend multitenant, PostgreSQL, authentification, repository et devices.
    Première priorité
 2. Backup sécurisé
-   Création DEK, recovery key, chiffrement des fichiers et upload GCS.
+   Création DEK, recovery key, chiffrement des fichiers et upload S3 présigné.
 3. Snapshots
    Manifestes chiffrés, commit atomique, historique immuable.
 4. Optimisation
@@ -1511,8 +1640,8 @@ Roadmap produit
    Fichier individuel, dossier, vault complet.
 6. Protection avancée
    Rétention, GC, protection des snapshots, révocation des appareils.
-7. Premium
-   Dashboard, statistiques, quotas, multi-device et monitoring.
+7. Multi-appareil et exploitation
+   Rejoindre un coffre, récupérer la tête, conflits ; tableau de bord, statistiques, quotas, supervision.
 
 14. Les cinq décisions que je figerais avant développement
 
@@ -1537,47 +1666,17 @@ Pour gérer les quotas, les références et le garbage collector, ton backend de
 
 15. Architecture cible finale
 
-Premium Backup Platform
+Plateforme de sauvegarde e-actes.app — zero-knowledge
 
-Architecture recommandéeZero-knowledge
-
-Clés et chiffrement côté client
-
-Deduplication
-
-Content-defined chunks
-
-Snapshots
-
-Immuables et restaurables
-
-Recovery
-
-Fichier, dossier, vault
-
-Multi-tenant
-
-Isolation des repositories
-
-Google Cloud
-
-Stockage objet privé
-
-Client
-
-Obsidian / TypeScript
-
-Backend
-
-Java / Spring Boot
-
-Database
-
-PostgreSQL
-
-Object storage
-
-Google Cloud Storage
+Composant | Choix
+Client | Plugin Obsidian (TypeScript) : clés et chiffrement sur le poste, chunks définis par le contenu, déduplication
+Identité | Compte e-actes.app : appareils, jetons DPoP, ressource `https://backup.e-actes.app`, scope `backup:rw`
+Backend | API e-actes.app (Java, Spring Boot), multi-tenant, module `backup` : isolation des repositories par compte
+Base de données | PostgreSQL (schéma `eactes`) : registre des repositories, snapshots, objets, quotas
+Stockage objet | S3 générique, bucket privé dans l'UE, Object Lock, transferts par URL présignées
+Snapshots | Immuables et restaurables
+Restauration | Fichier, dossier, coffre complet
+Multi-appareil | Tête unique par coffre, publication et récupération par snapshots, conflits gardés à côté
 
 16. Ma recommandation pour la suite : construire un véritable socle technique
 
@@ -1587,6 +1686,6 @@ Avant de coder les huit lots, je produirais trois documents complémentaires qui
 2. API OpenAPI 3.1 : contrats complets, schémas JSON, codes d'erreur, idempotence et authentification.
 3. Database Migrations + State Machines : migrations PostgreSQL, contraintes, transitions de statuts et invariants transactionnels.
 
-Il y a notamment un point que je traiterais avant tout développement : la cohérence entre le registre PostgreSQL, les objets GCS et les références opaques des snapshots. C'est le cœur de la fiabilité du système.
+Il y a notamment un point que je traiterais avant tout développement : la cohérence entre le registre PostgreSQL, les objets S3 et les références opaques des snapshots. C'est le cœur de la fiabilité du système.
 
 Mon conseil : commencer par un prototype vertical complet : un vault Obsidian, un repository, un backup chiffré, un snapshot immuable, puis une restauration sur un deuxième appareil. Une fois ce scénario parfaitement fiable, la déduplication et le multitenancy pourront être industrialisés sans remettre en cause le protocole de base.
