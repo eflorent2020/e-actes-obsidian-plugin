@@ -69,3 +69,18 @@ jobs:
       - uses: actions/checkout@v7
       - name: actionlint (+ shellcheck des blocs run)
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
+  # Sauvegarde de bout en bout (BACKUP-PLAN.md, phase 4) : l'API publiée (develop), Postgres et Garage dans Docker ;
+  # deux postes simulés avec le code du plugin (appairage, modifications croisées) et un poste neuf reconstitué.
+  backup-e2e:
+    name: Sauvegarde de bout en bout
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run e2e:backup

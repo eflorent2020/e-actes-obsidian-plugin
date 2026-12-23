@@ -174,8 +174,11 @@ reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la
   comparaison du coffre local avec le miroir (`compare.ts`) et choix « rejoindre et fusionner » ou « ne pas
   synchroniser », place disque vérifiée, reconstitution (notes d'abord, puis du plus petit au plus gros, avancement dans
   la barre d'état, reprise après coupure), « Appairer un nouveau poste » sur un poste relié, dossier de coffre copié
-  détecté (`app.appId`). « Remplacer le miroir » (confirmation sur le site) vient avec la phase 5. Reste : 4d (bout en
-  bout en CI).
+  détecté (`app.appId`). « Remplacer le miroir » (confirmation sur le site) vient avec la phase 5 ; 4d faite : essai de
+  bout en bout dans la CI du plugin (`npm run e2e:backup` : l'API publiée de develop, Postgres et Garage dans Docker ;
+  compte, connexion PKCE + DPoP, miroir créé et envoyé, second poste appairé, modifications croisées, poste neuf rejoint
+  par la phrase de récupération et reconstitué à l'identique ; aucun chemin en clair dans la base). **Phase 4 terminée
+  côté code** ; reste l'essai d'une semaine sur deux vrais postes.
 
 **Fin de phase** : deux appareils de test restent identiques pendant une semaine d'usage ; un poste neuf reconstitue
 le coffre d'exemple ; aucune réaction du plugin (OCR, agenda) déclenchée par un fichier reçu.
