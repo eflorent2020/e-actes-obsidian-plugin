@@ -79,8 +79,11 @@ export function accessView(access: BackupAccess): { desc: string; action: "conse
   }
 }
 
-/** Section « Sauvegarde » des réglages. */
-export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, redraw: () => void): void {
+/**
+ * Section « Sauvegarde » des réglages ; redessinée quand la connexion au compte change (connexion, déconnexion,
+ * autorisation). Rend la fonction qui arrête cette écoute (à la fermeture des réglages).
+ */
+export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, redraw: () => void): () => void {
   new Setting(containerEl).setName("Sauvegarde chiffrée").setHeading();
   containerEl.createEl("p", {
     cls: "setting-item-description",
@@ -88,14 +91,24 @@ export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, re
   });
   const row = new Setting(containerEl).setName("État").setDesc("…");
   const banner = containerEl.createDiv();
+  // un rendu plus récent l'emporte : l'état du compte arrive après une requête, deux rendus peuvent se croiser
+  let seq = 0;
   const render = async (): Promise<void> => {
+    const n = ++seq;
+    if (!Platform.isDesktopApp) return void row.setDesc("Application de bureau seulement.");
+    if (plugin.backup.active) {
+      row.controlEl.empty();
+      banner.empty();
+      return renderActive(plugin, row, banner, render, redraw);
+    }
+    const access = await plugin.account.backupAccess().catch((e: Error) => e);
+    if (n !== seq) return;
     row.controlEl.empty();
     banner.empty();
-    if (!Platform.isDesktopApp) return void row.setDesc("Application de bureau seulement.");
-    if (plugin.backup.active) return renderActive(plugin, row, banner, render, redraw);
-    await renderAccess(plugin, row, render, redraw);
+    renderAccess(plugin, access, row, render, redraw);
   };
   void render();
+  return plugin.account.onChange(() => void render());
 }
 
 function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, render: () => Promise<void>, redraw: () => void): void {
@@ -149,8 +162,7 @@ function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promi
   if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
 }
 
-async function renderAccess(plugin: EActesPlugin, row: Setting, render: () => Promise<void>, redraw: () => void): Promise<void> {
-  const access = await plugin.account.backupAccess().catch((e: Error) => e);
+function renderAccess(plugin: EActesPlugin, access: BackupAccess | Error, row: Setting, render: () => Promise<void>, redraw: () => void): void {
   if (access instanceof Error) return void row.setDesc(`Compte injoignable (${access.message}).`);
   const view = accessView(access);
   row.setDesc(view.desc);

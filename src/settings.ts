@@ -286,6 +286,7 @@ export function lawyerChangeText(current: string, next: string, nextHasFiche: bo
 
 export class LcmSettingTab extends PluginSettingTab {
   private offAccount?: () => void;
+  private offBackup?: () => void;
   constructor(app: App, private plugin: EActesPlugin) {
     super(app, plugin);
   }
@@ -302,7 +303,8 @@ export class LcmSettingTab extends PluginSettingTab {
     // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
     this.accountSection(containerEl, save);
     // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
-    backupSection(containerEl, this.plugin, () => this.display());
+    this.offBackup?.();
+    this.offBackup = backupSection(containerEl, this.plugin, () => this.display());
 
     new Setting(containerEl).setName("Dossiers").setHeading();
     new Setting(containerEl)
@@ -842,6 +844,8 @@ export class LcmSettingTab extends PluginSettingTab {
   hide(): void {
     this.offAccount?.();
     this.offAccount = undefined;
+    this.offBackup?.();
+    this.offBackup = undefined;
   }
 
   /** Facturation : numérotation, délai et mentions imprimés sur les factures (src/facturation-emission.ts). */
