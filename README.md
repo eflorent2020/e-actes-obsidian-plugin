@@ -17,9 +17,7 @@ reminders, calendar) up to date.
 
 Requires the **Claudian** and **Templater** plugins.
 
-**Installation (French): see [INSTALL.md](INSTALL.md)** — Obsidian, the downloadable starter vault
-(`e-actes-coffre.zip`, e-actes.app + Templater + Claudian), where to put it, first-run setup, and Claude Code for the
-optional assistant.
+**Installation (French): https://www.e-actes.app/demarrer**
 
 ## Your data stays yours
 

@@ -26,8 +26,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   configuré si tout est déjà renseigné. Réglage « Configuration initiale terminée » (décocher pour relancer).
 - Coffre neuf : modèle d'acte de départ dans `60 Documentation/Modèles/Actes/` (assignation en divorce devant le JAF,
   variables du client, de la partie adverse et de l'avocat du cabinet).
-- `INSTALL.md` : installation pas à pas (Obsidian, coffre de départ, emplacement hors OneDrive,
-  configuration, Claude Code pour l'assistant facultatif, ajout d'un poste, mises à jour).
+- Installation pas à pas sur https://www.e-actes.app/demarrer (compte, Obsidian, coffre de départ, emplacement hors
+  OneDrive, configuration, Claude Code pour l'assistant facultatif) ; `INSTALL.md` y renvoie.
 - Configuration initiale par un assistant du plugin (fenêtres classiques, sans Claudian) : coffre neuf ou
   restauration, connexion au compte (et jonction de la sauvegarde), avocat par défaut, identité du cabinet reprise de
   l'annuaire des entreprises par SIREN / SIRET (n° de TVA calculé), messagerie Outlook ou IMAP / SMTP avec préréglages
