@@ -138,6 +138,17 @@ export interface NewVault {
   envDev: Bytes;
 }
 
+/** Un appareil du compte relié à la sauvegarde (`GET /devices`). */
+export interface BackupDevice {
+  grantId: string;
+  name: string;
+  self: boolean;
+  holdsKey: boolean;
+  os: string | null;
+  diskEncryption: string | null;
+  lastUsedAt: string | null;
+}
+
 /** Remplacement ou suppression du miroir demandé par ce poste, en attente de confirmation sur le site. */
 export interface Confirmation {
   id: string;
@@ -292,6 +303,33 @@ export class BackupApi {
       headN: Number(j.headN),
       headToken: opt(j.headToken),
     };
+  }
+
+  /** Les appareils du compte reliés à la sauvegarde. */
+  async devices(): Promise<BackupDevice[]> {
+    const j = await this.call<Record<string, any>[]>("GET", "/devices");
+    return (j as unknown as Record<string, any>[]).map((d) => ({
+      grantId: String(d.grantId), name: String(d.name ?? ""), self: !!d.self, holdsKey: !!d.holdsKey, os: d.os ?? null,
+      diskEncryption: d.diskEncryption ?? null, lastUsedAt: d.lastUsedAt ?? null,
+    }));
+  }
+
+  /** Retire un autre appareil (perdu, volé) ; `wipe` : effacer son coffre s'il se reconnecte (au mieux). */
+  async revokeDevice(grantId: string, wipe: boolean): Promise<void> {
+    await this.call("POST", `/devices/${grantId}:revoke`, { wipe });
+  }
+
+  /** Rotation : nouvelle époque, clé enveloppée pour la clé de secours et pour chaque appareil restant. */
+  async rotate(epoch: number, r: { header: Bytes; tag: Bytes; envRec: Bytes; prevKey: Bytes; devices: { grantId: string; envDev: Bytes }[] }): Promise<void> {
+    await this.call("PUT", `/keyring/${epoch}`, {
+      header: b64u(r.header), tag: b64u(r.tag), envRec: b64u(r.envRec), prevKey: b64u(r.prevKey),
+      devices: r.devices.map((d) => ({ grantId: d.grantId, envDev: b64u(d.envDev) })),
+    });
+  }
+
+  /** Appareil révoqué : son coffre a été effacé, comme demandé. */
+  async wiped(): Promise<void> {
+    await this.call("POST", "/devices/self:wiped");
   }
 
   /** Demande de remplacement du miroir : exécutée seulement après confirmation sur le site. */

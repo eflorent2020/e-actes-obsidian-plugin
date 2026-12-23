@@ -64,6 +64,7 @@ export class Account {
     if (this.wired?.env === env) return this.wired;
     const client = new TokenClient(env, obsidianHttp);
     const tokens = new ServiceTokens(await this.credentials(), client);
+    tokens.onWipe = () => void this.plugin.backup.remoteWipe();
     return (this.wired = { env, client, tokens, services: new ServiceClient(tokens, obsidianHttp) });
   }
 

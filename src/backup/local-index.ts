@@ -60,11 +60,15 @@ export class LocalIndex {
 
   private constructor(private kv: KeyValue, private kLocal: Bytes) {}
 
-  /** Charge et déchiffre l'index (un enregistrement illisible est ignoré : il sera refait depuis le miroir). */
-  static async open(kv: KeyValue, kLocal: Bytes): Promise<LocalIndex> {
+  /**
+   * Charge et déchiffre l'index (un enregistrement illisible est ignoré : il sera refait depuis le miroir). `older` :
+   * les clés locales des époques précédentes, du plus récent au plus ancien ; après une rotation, un enregistrement
+   * scellé sous l'une d'elles est relu puis réécrit sous la clé courante.
+   */
+  static async open(kv: KeyValue, kLocal: Bytes, older: Bytes[] = []): Promise<LocalIndex> {
     const idx = new LocalIndex(kv, kLocal);
     for (const key of await kv.keys()) {
-      const v = await idx.read(key);
+      const v = await idx.readAny(key, older);
       if (v === null) continue;
       if (key === HEAD_KEY) idx.chain = v as ChainState;
       else if (key.startsWith("f:")) idx.remember(v as FileRecord);
@@ -74,11 +78,23 @@ export class LocalIndex {
 
   private aad = (key: string) => enc("local-index", str(key));
 
-  private async read(key: string): Promise<unknown> {
+  private async readAny(key: string, older: Bytes[]): Promise<unknown> {
+    const v = await this.read(key);
+    if (v !== null || !older.length) return v;
+    for (const k of older) {
+      const old = await this.read(key, k);
+      if (old === null) continue;
+      await this.write(key, old); // réécrit sous la clé de l'époque courante
+      return old;
+    }
+    return null;
+  }
+
+  private async read(key: string, kLocal: Bytes = this.kLocal): Promise<unknown> {
     const sealed = await this.kv.get(key);
     if (!sealed || sealed.length < 12 + 16) return null;
     try {
-      return fromJson(new TextDecoder().decode(await aesGcmDecrypt(this.kLocal, sealed.subarray(0, 12), sealed.subarray(12), this.aad(key))));
+      return fromJson(new TextDecoder().decode(await aesGcmDecrypt(kLocal, sealed.subarray(0, 12), sealed.subarray(12), this.aad(key))));
     } catch {
       return null;
     }

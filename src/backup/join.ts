@@ -29,7 +29,7 @@ import {
 import { DeviceKey, OpenMirror, openMirror } from "./mirror";
 
 /** Le trousseau servi décrit-il exactement ce coffre, cette clé de secours et ces appareils, et son tag est-il bon ? */
-async function checkKeyring(k: KeyringInfo, vid: Bytes, recoveryPub: Bytes, kCert: Bytes): Promise<void> {
+export async function checkKeyring(k: KeyringInfo, vid: Bytes, recoveryPub: Bytes, kCert: Bytes): Promise<void> {
   const rebuilt = await keyringHeader(vid, k.epoch, recoveryPub, k.devices.map((d) => ({ deviceId: uuidBytes(d.grantId), publicKey: d.devicePub })));
   if (!equal(rebuilt, k.header)) throw new ProtocolError("KEYRING_HEADER");
   await verifyKeyringTag(kCert, k.header, k.tag);

@@ -35,7 +35,13 @@ export interface Tokens {
 
 /** Erreur du point de jeton : `code` OAuth (`invalid_grant`…) ou `network` / `http_<statut>` / `bad_response`. */
 export class TokenError extends Error {
-  constructor(readonly code: string, readonly status: number, message: string) {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    message: string,
+    /** Appareil retiré avec demande d'effacement du coffre (sauvegarde, `eactes_wipe`). */
+    readonly wipe = false
+  ) {
     super(message);
   }
   /** Appareil révoqué ou jeton expiré : reconnexion nécessaire. */
@@ -58,7 +64,7 @@ export function parseTokenResponse(status: number, text: string, now: number): T
   if (status !== 200) {
     const code = typeof json?.error === "string" ? json.error : `http_${status}`;
     const desc = typeof json?.error_description === "string" ? json.error_description : "";
-    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code);
+    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code, json?.eactes_wipe === true);
   }
   const access = json?.access_token;
   const refresh = json?.refresh_token;

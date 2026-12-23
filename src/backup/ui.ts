@@ -13,7 +13,7 @@ import type { DiskEncryption, OtherSync } from "./guards";
 import { osName } from "./decisions";
 import type { BackupAccess } from "../auth";
 import { systemChecks } from "./system";
-import { JoinBackupModal, PairDeviceModal, pollUntil } from "./ui-join";
+import { DevicesModal, JoinBackupModal, PairDeviceModal, pollUntil } from "./ui-join";
 import { createMirror } from "./mirror";
 import { normalizePathName } from "./names";
 import { deviceKey } from "./storage";
@@ -108,6 +108,7 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
   row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
   row.addButton((x) => x.setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open()));
+  row.addButton((x) => x.setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open()));
   row.addButton((x) =>
     x.setButtonText("Désactiver sur ce poste").onClick(async () => {
       plugin.state.backupEnabled = false;

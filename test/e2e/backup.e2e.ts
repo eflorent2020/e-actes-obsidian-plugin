@@ -1,7 +1,8 @@
 /**
  * Scénario de bout en bout de la sauvegarde (lancé par scripts/e2e-backup.mjs) contre la vraie API, Postgres et
  * Garage, avec le code du plugin : compte, connexion (PKCE + DPoP), création du miroir, envoi, appairage d'un second
- * poste, réception, modifications croisées, poste neuf rejoint par la phrase de récupération et reconstitué.
+ * poste, réception, modifications croisées, poste neuf rejoint par la phrase de récupération et reconstitué, poste
+ * retiré (refus immédiat, rotation, rechiffrement).
  */
 import { execFileSync } from "child_process";
 import * as assert from "node:assert/strict";
@@ -11,11 +12,12 @@ import { DeviceCredentials, MemoryKeyStore, MemorySecretStore } from "../../src/
 import { pkcePair, randomB64url } from "../../src/auth/pkce";
 import { ServiceClient, ServiceTokens } from "../../src/auth/session";
 import { HttpFn, TokenClient } from "../../src/auth/token-client";
-import { BackupApi, Transport } from "../../src/backup/api";
-import { Bytes, generateKeyPair } from "../../src/backup/crypto";
+import { BackupApi, BackupApiError, Transport, uuidBytes } from "../../src/backup/api";
+import { Bytes, decryptObject, generateKeyPair } from "../../src/backup/crypto";
 import { acceptPairing, approvePairing, finishPairing, joinWithRecovery, requestPairing, sendPairingCode } from "../../src/backup/join";
 import { LocalIndex, MemoryKeyValue } from "../../src/backup/local-index";
-import { DeviceKey, OpenMirror, createMirror } from "../../src/backup/mirror";
+import { DeviceKey, OpenMirror, createMirror, keysOf, openMirror } from "../../src/backup/mirror";
+import { reencryptBatch, rotateMirror } from "../../src/backup/rotation";
 import { Puller, VaultWriter } from "../../src/backup/pull";
 import { Pusher, VaultFiles, pushWithPull } from "../../src/backup/push";
 
@@ -143,14 +145,16 @@ const putObject = async (url: string, headers: Record<string, string[]>, body: B
 };
 const getObject = async (url: string): Promise<Bytes> => new Uint8Array(await (await fetch(url)).arrayBuffer());
 
-/** Un poste relié au miroir : son coffre, son index, ses envois et réceptions. */
-async function station(d: { api: BackupApi; grantId: string }, mirror: OpenMirror) {
-  const vault = new Vault();
-  const index = await LocalIndex.open(new MemoryKeyValue(), mirror.keys.local);
+/** Un poste relié au miroir : son coffre, son index, ses envois et réceptions (coffre et index repris après une rotation). */
+async function station(d: { api: BackupApi; grantId: string }, mirror: OpenMirror, keep?: { vault: Vault; kv: MemoryKeyValue }) {
+  const vault = keep?.vault ?? new Vault();
+  const kv = keep?.kv ?? new MemoryKeyValue();
+  const older = await Promise.all([...Array(mirror.epoch).keys()].reverse().map(async (e) => (await keysOf(mirror, e)).local));
+  const index = await LocalIndex.open(kv, mirror.keys.local, older);
   const pusher = new Pusher(d.api, mirror, index, vault.disk, putObject, d.grantId);
   const puller = new Puller(d.api, mirror, index, vault.writer, getObject);
   const sync = () => pushWithPull(() => pusher.pushAll(), () => puller.pullAll());
-  return { vault, index, pusher, puller, sync };
+  return { vault, kv, index, pusher, puller, sync };
 }
 
 const done = (r: { status: string }) => assert.equal(r.status, "done", JSON.stringify(r));
@@ -219,6 +223,42 @@ async function main(): Promise<void> {
   done(await C.puller.pullAll());
   same(A.vault, C.vault, "poste neuf");
   console.log("✔ poste C : rejoint par la phrase de récupération, coffre reconstitué à l'identique");
+
+  // poste B perdu : A le retire (avec effacement) ; B est refusé aussitôt, avant l'expiration de son jeton
+  await a.api.revokeDevice(b.grantId, true);
+  const refused = await b.api.head().then(() => null, (e: BackupApiError) => e);
+  assert.ok(refused instanceof BackupApiError && refused.code === "DEVICE_REVOKED" && refused.body.wipe === true, "B refusé");
+  await b.api.wiped();
+  // écritures refusées tant que la rotation n'est pas faite
+  assert.equal((await a.api.head()).rotationRequired, true);
+  A.vault.files.set("10 Dossiers/Dupont c. Société Générale/Pièces/03 Jugement.pdf", randomBytes(50_000));
+  await A.index.markDirty("10 Dossiers/Dupont c. Société Générale/Pièces/03 Jugement.pdf", () => crypto.randomUUID());
+  assert.equal((await A.sync()).status, "error");
+  // rotation par A (sans saisie), puis envoi à la nouvelle époque ; son index se relit
+  const mirror1 = await rotateMirror(a.api, mirror, a.key, a.grantId);
+  assert.equal(mirror1.epoch, 1);
+  const A1 = await station(a, mirror1, { vault: A.vault, kv: A.kv });
+  done(await A1.sync());
+  const jugement = A1.index.byPath("10 Dossiers/Dupont c. Société Générale/Pièces/03 Jugement.pdf")?.synced;
+  assert.equal(jugement?.objectEpoch, 1);
+  // l'objet écrit après la rotation : illisible avec la clé que B connaissait
+  const [dl] = await a.api.download([jugement!.objectId!]);
+  const blob = await getObject(dl.url);
+  await assert.rejects(decryptObject(mirrorB.keys.content, uuidBytes(mirror.vaultId), { objectId: jugement!.objectId!, epoch: 1 }, blob));
+  // rechiffrement progressif des objets de l'époque 0
+  const started = Date.now();
+  for (let batch = reencryptBatch(A1.index.all(), 1, 50); batch.length; batch = reencryptBatch(A1.index.all(), 1, 50)) {
+    for (const r of batch) await A1.index.put({ ...r, dirty: true });
+    done(await A1.sync());
+  }
+  console.log(`  rechiffrement : ${A1.index.all().length} fichiers en ${Date.now() - started} ms`);
+  // plus aucun fichier courant sous l'époque 0 (les anciens objets, orphelins, sont effacés après le délai de grâce)
+  assert.equal(sql("SELECT count(*) FROM eactes.backup_file f JOIN eactes.backup_object o ON o.user_id = f.user_id AND o.object_id = f.object_id WHERE o.epoch = 0"), "0");
+  // C (resté relié) suit la rotation et reçoit tout
+  const C1 = await station(c, await openMirror(c.api, c.key, c.grantId), { vault: C.vault, kv: C.kv });
+  done(await C1.puller.pullAll());
+  same(A.vault, C.vault, "après rotation");
+  console.log("✔ poste B retiré : refusé aussitôt, rotation, nouvel objet illisible pour lui, rechiffrement fait");
 }
 
 main().then(
