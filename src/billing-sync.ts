@@ -1,9 +1,11 @@
 /**
  * Identité de facturation du compte e-actes.app tenue à jour depuis le plugin (route PUT /desktop/v1/billing de
- * l'API, ressource https://api.e-actes.app/account) : prise dans les réglages « Facturation », complétée par la fiche
- * de l'avocat par défaut quand un champ y est vide. Le site s'en sert pour préremplir la facturation du compte.
+ * l'API, ressource https://api.e-actes.app/account) : prise dans la fiche de l'avocat par défaut (src/cabinet.ts).
+ * Le site s'en sert pour préremplir la facturation du compte.
  * Sans « obsidian » : fonctions pures, testées (test/billing-sync.test.ts).
  */
+
+import type { Cabinet } from "./cabinet";
 
 /** Corps attendu par l'API (mêmes règles que le site : SIREN obligatoire, SIRET commençant par le SIREN). */
 export interface BillingBody {
@@ -14,37 +16,43 @@ export interface BillingBody {
   vatNumber: string | null;
 }
 
-/** Réglages « Facturation » du cabinet utilisés ici. */
-export interface CabinetSettings {
-  cabinetRaisonSociale: string;
-  cabinetAdresse: string;
-  cabinetCodePostal: string;
-  cabinetVille: string;
-  cabinetSiret: string;
-  cabinetTva: string;
-}
-
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
 const digits = (v: string): string => v.replace(/\D/g, "");
 
+/** Clé de Luhn (mod 10), portée par le SIREN et le SIRET : une faute de frappe se voit avant l'envoi. */
+export function luhn(d: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < d.length; i++) {
+    const n = Number(d[d.length - 1 - i]) * (i % 2 ? 2 : 1);
+    sum += n > 9 ? n - 9 : n;
+  }
+  return d.length > 0 && sum % 10 === 0;
+}
+
+const FICHE = "fiche de l'avocat par défaut";
+
+/** Ce qui ne va pas dans le SIRET de la fiche (null : rien). */
+function siretProblem(siret: string): string | null {
+  if (siret.length < 9) return `SIRET (propriété siret de la ${FICHE}) : le SIREN en est tiré`;
+  if (!luhn(siret.slice(0, 9))) return `SIRET (propriété siret de la ${FICHE}) : le SIREN ${siret.slice(0, 9)} n'est pas valide (clé de contrôle)`;
+  if (siret.length === 14 && !luhn(siret)) return `SIRET (propriété siret de la ${FICHE}) : ${siret} n'est pas valide (clé de contrôle)`;
+  return null;
+}
+
 /**
- * Le corps à envoyer, ou ce qui manque pour l'envoyer. `fiche` : propriétés de la fiche de l'avocat par défaut (vide
- * si aucune). L'adresse est sur plusieurs lignes, comme sur une facture.
+ * Le corps à envoyer, ou ce qui manque pour l'envoyer, depuis l'identité du cabinet (fiche de l'avocat par défaut,
+ * src/cabinet.ts). L'adresse est sur plusieurs lignes, comme sur une facture.
  */
-export function billingBody(s: CabinetSettings, fiche: Record<string, unknown>): { body: BillingBody | null; missing: string[] } {
-  const person = [str(fiche.civilite), str(fiche.prenom), str(fiche.nom)].filter(Boolean).join(" ");
-  const company = str(s.cabinetRaisonSociale) || str(fiche.cabinet) || person;
-  const city = [str(s.cabinetCodePostal), str(s.cabinetVille)].filter(Boolean).join(" ");
-  const address = [str(s.cabinetAdresse), city].filter(Boolean).join("\n") || str(fiche.adresse);
-  const siret = digits(str(s.cabinetSiret));
-  const siren = siret.length >= 9 ? siret.slice(0, 9) : "";
+export function billingBody(c: Cabinet): { body: BillingBody | null; missing: string[] } {
+  const city = [c.codePostal, c.ville].filter(Boolean).join(" ");
+  const address = [c.adresse, city].filter(Boolean).join("\n");
+  const siret = digits(c.siret);
   const missing = [
-    company ? null : "raison sociale (réglages, « Facturation »)",
-    address ? null : "adresse du cabinet (réglages, « Facturation »)",
-    siren ? null : "SIRET du cabinet (réglages, « Facturation ») : le SIREN en est tiré",
+    c.raisonSociale ? null : `raison sociale (propriété cabinet de la ${FICHE})`,
+    address ? null : `adresse (propriétés adresse, code_postal, ville de la ${FICHE})`,
+    siretProblem(siret),
   ].filter((m): m is string => m !== null);
   if (missing.length) return { body: null, missing };
-  return { body: { company, address, siren, siret: siret.length === 14 ? siret : null, vatNumber: str(s.cabinetTva) || null }, missing };
+  return { body: { company: c.raisonSociale, address, siren: siret.slice(0, 9), siret: siret.length === 14 ? siret : null, vatNumber: c.tva || null }, missing };
 }
 
 /** Empreinte du corps : republier seulement ce qui a changé. */

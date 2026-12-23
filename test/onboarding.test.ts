@@ -9,12 +9,6 @@ import { onboardingInstructions } from "../src/onboarding";
 
 const complete = {
   ...DEFAULT_SETTINGS,
-  cabinetRaisonSociale: "Cabinet Dupont",
-  cabinetAdresse: "1 rue de la République",
-  cabinetCodePostal: "69001",
-  cabinetVille: "Lyon",
-  cabinetSiret: "12345678900012",
-  cabinetBarreau: "Lyon",
   avocatParDefaut: "Me Dupont",
   anonymisationPassword: "un vrai mot de passe",
 };
@@ -29,7 +23,7 @@ test("configuration initiale : messagerie IMAP incomplète, mot de passe d'anony
   assert.deepEqual(onboardingMissing(imap), ["Messagerie (Outlook local, ou serveurs IMAP / SMTP)"]);
   assert.deepEqual(onboardingMissing({ ...imap, mailPassword: "p" }), []);
   assert.equal(onboardingMissing({ ...complete, anonymisationPassword: "1234" }).length, 1);
-  assert.equal(onboardingMissing({ ...complete, cabinetVille: "  " }).length, 1, "espaces seuls : non renseigné");
+  assert.equal(onboardingMissing({ ...complete, avocatParDefaut: "  " }).length, 1, "espaces seuls : non renseigné");
 });
 
 test("configuration initiale : drapeau lu dans state, réglages de Claudian demandés", () => {
@@ -45,8 +39,15 @@ test("configuration initiale : drapeau lu dans state, réglages de Claudian dema
 });
 
 test("configuration initiale : autorisations allow posées puis retirées, refus et règles du cabinet intacts", () => {
-  const allow = onboardingAllowRules(".obsidian/plugins/e-actes", ONBOARDING_PATH);
-  assert.deepEqual(allow, ["Read(./.claude/AGENT-onboarding.md)", "Read(./.obsidian/plugins/e-actes/data.json)", "Edit(./.obsidian/plugins/e-actes/data.json)"]);
+  const allow = onboardingAllowRules(".obsidian/plugins/e-actes", ONBOARDING_PATH, "40 Personnes");
+  assert.deepEqual(allow, [
+    "Read(./.claude/AGENT-onboarding.md)",
+    "Read(./.obsidian/plugins/e-actes/data.json)",
+    "Edit(./.obsidian/plugins/e-actes/data.json)",
+    "Read(./40 Personnes/Avocats/**)",
+    "Write(./40 Personnes/Avocats/**)",
+    "Edit(./40 Personnes/Avocats/**)",
+  ]);
   const mine = JSON.stringify({ permissions: { allow: ["Bash(npm:*)"], deny: ["Read(./secret)"] } });
   const on = JSON.parse(mergeDenyRules(mine, allow, [], "allow")!);
   assert.deepEqual(on.permissions.allow, ["Bash(npm:*)", ...allow]);
@@ -78,6 +79,6 @@ test("configuration initiale : instructions avec le chemin de data.json, sans va
   const t = onboardingInstructions(".obsidian/plugins/e-actes");
   assert.ok(t.includes("`.obsidian/plugins/e-actes/data.json`"));
   assert.doesNotMatch(t, /\{\{/);
-  for (const k of ["cabinetSiret", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte e-actes.app", "Connecter Claudian"]) assert.ok(t.includes(k), k);
+  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte e-actes.app", "Connecter Claudian"]) assert.ok(t.includes(k), k);
   assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
 });

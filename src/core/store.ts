@@ -146,6 +146,16 @@ export const OBSOLETE_KEYS = [
   "backupBranch",
   "backupAuthorName",
   "backupAuthorEmail",
+  // identité du cabinet : dans la fiche de l'avocat par défaut (src/cabinet.ts), réglages retirés sans report
+  "cabinetRaisonSociale",
+  "cabinetAdresse",
+  "cabinetCodePostal",
+  "cabinetVille",
+  "cabinetSiret",
+  "cabinetTva",
+  "cabinetBarreau",
+  "cabinetIban",
+  "cabinetBic",
 ];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
@@ -185,7 +195,7 @@ export class Store {
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
-      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
+      await this.journal.log("info", "store", "data.json : réglages retirés (identifiants PISTE, ancien serveur MCP, clé d'API de l'OCR, sauvegarde git, identité du cabinet, désormais dans la fiche de l'avocat)");
     }
   }
 

@@ -15,7 +15,7 @@ Facture : {{titre}} (Facture / Avoir / Facture de provision n° …), {{numero}}
 Client : {{destinataires_libelle}} (Destinataire / Destinataires), {{destinataires}} (noms et adresses).
 Montants, titres compris (disparaissent s'il n'y a rien) : {{honoraires}}, {{debours}}, {{totaux}}.
 Mentions : {{provisions}}, {{mention_tva}} (TVA à 0 %), {{reglement}} (IBAN, BIC), {{mentions}} (réglages).
-Cabinet (réglages, section Facturation) : {{cabinet_identite}} (bloc complet), {{cabinet_raison_sociale}},
+Cabinet (fiche de l'avocat par défaut) : {{cabinet_identite}} (bloc complet), {{cabinet_raison_sociale}},
 {{cabinet_adresse}}, {{cabinet_siret}}, {{cabinet_tva}}, {{cabinet_barreau}}.
 
 Ce commentaire n'est pas imprimé.

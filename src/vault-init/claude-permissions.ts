@@ -43,12 +43,14 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
 
 /**
  * Règles `allow` posées pendant la configuration initiale (onboarding, src/onboarding.ts) : l'assistant lit les
- * instructions cachées et modifie data.json du plugin sans demande de permission. Retirées quand elle est terminée.
+ * instructions cachées, modifie data.json du plugin et crée ou remplit la fiche de l'avocat par défaut
+ * (`<peopleFolder>/Avocats/`, identité du cabinet) sans demande de permission. Retirées quand elle est terminée.
  * (fonction pure, testée)
  */
-export function onboardingAllowRules(pluginDir: string, onboardingPath: string): string[] {
+export function onboardingAllowRules(pluginDir: string, onboardingPath: string, peopleFolder: string): string[] {
   const data = normalizePath(`${pluginDir}/data.json`);
-  return [`Read(./${normalizePath(onboardingPath)})`, `Read(./${data})`, `Edit(./${data})`];
+  const avocats = normalizePath(`${peopleFolder}/Avocats`);
+  return [`Read(./${normalizePath(onboardingPath)})`, `Read(./${data})`, `Edit(./${data})`, `Read(./${avocats}/**)`, `Write(./${avocats}/**)`, `Edit(./${avocats}/**)`];
 }
 
 /**

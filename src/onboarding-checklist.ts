@@ -21,12 +21,9 @@ export interface OnboardingItem {
 const filled = (...v: string[]) => v.every((x) => x.trim() !== "");
 
 export const ONBOARDING_ITEMS: OnboardingItem[] = [
-  {
-    id: "cabinet",
-    label: "Identité du cabinet (raison sociale, adresse, SIRET, barreau)",
-    done: (s) => filled(s.cabinetRaisonSociale, s.cabinetAdresse, s.cabinetCodePostal, s.cabinetVille, s.cabinetSiret, s.cabinetBarreau),
-  },
-  { id: "avocat", label: "Avocat proposé par défaut pour les nouveaux dossiers", done: (s) => filled(s.avocatParDefaut) },
+  // l'identité du cabinet (raison sociale, adresse, SIRET, barreau…) est dans la fiche de cet avocat (src/cabinet.ts) :
+  // remplie par l'assistant (AGENT-onboarding.md), pas contrôlée ici (la liste ne lit que les réglages)
+  { id: "avocat", label: "Avocat par défaut et identité du cabinet (fiche de l'avocat)", done: (s) => filled(s.avocatParDefaut) },
   {
     id: "messagerie",
     label: "Messagerie (Outlook local, ou serveurs IMAP / SMTP)",

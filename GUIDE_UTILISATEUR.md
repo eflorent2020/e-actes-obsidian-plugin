@@ -711,10 +711,14 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 - La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
   ensuite, se reconnecter.
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
-- **Avocat par défaut** (au-dessus de l'état) : choisi parmi les fiches de `40 Personnes/Avocats` ; sans fiche à ce
-  nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie. Une fois choisi, l'**identité de
-  facturation** du compte (raison sociale, adresse, SIREN tiré du SIRET, SIRET, TVA) est envoyée au compte : prise dans
-  les réglages « Facturation », complétée par la fiche de l'avocat ; le site s'en sert pour préremplir la facturation.
+- **Avocat par défaut** (au-dessus de l'état) : champ de recherche parmi les fiches de `40 Personnes/Avocats` ; sans
+  fiche à ce nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie, sinon « Ouvrir la
+  fiche ». **Sa fiche porte l'identité du cabinet** : propriétés `cabinet` (raison sociale ; à défaut, le nom de
+  l'avocat), `adresse` (numéro et rue), `code_postal`, `ville`, `siret`, `barreau`, `tva_intracommunautaire`
+  (obligatoire pour facturer avec TVA), `iban` et `bic` (facultatifs). Elle est imprimée sur les factures et reprise
+  dans la Factur-X. Une fois l'avocat choisi, l'**identité de facturation** du compte (raison sociale, adresse, SIREN
+  tiré du SIRET, SIRET, TVA) est envoyée au compte ; le site s'en sert pour préremplir la facturation. Un SIRET dont
+  la clé de contrôle est fausse est signalé avant l'envoi.
   Hors connexion, ou si l'envoi est refusé, la raison s'affiche et le bouton **Publier** relance l'envoi. Un poste
   connecté avant cette fonction doit être autorisé à nouveau une fois (« Se déconnecter » puis « Se connecter »).
 - Le lien **Mon compte sur le site**, à côté de l'état (« Connecté »), ouvre la page « Mon compte » dans le navigateur

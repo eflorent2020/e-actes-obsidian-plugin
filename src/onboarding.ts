@@ -44,7 +44,7 @@ export class Onboarding {
 
   /** Règles allow de .claude/settings.json : seulement pendant la configuration initiale. */
   get allowRules(): string[] {
-    return this.pending ? onboardingAllowRules(this.pluginDir, ONBOARDING_PATH) : [];
+    return this.pending ? onboardingAllowRules(this.pluginDir, ONBOARDING_PATH, this.plugin.settings.peopleFolder) : [];
   }
 
   /** Instructions cachées : écrites (à jour) pendant la configuration, supprimées ensuite. Jamais d'exception. */

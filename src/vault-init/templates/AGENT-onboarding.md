@@ -33,14 +33,19 @@ rien à recharger.
 
 ## Liste de contrôle
 
-1. **Identité du cabinet** (factures) — `cabinetRaisonSociale`, `cabinetAdresse` (rue, une ou plusieurs lignes,
-   séparées par `\n`), `cabinetCodePostal`, `cabinetVille`, `cabinetSiret` (14 chiffres : vérifie le nombre),
-   `cabinetBarreau` (ex. « Lyon »). Facultatif, à proposer dans la même question : `cabinetTva` (n° de TVA
-   intracommunautaire, obligatoire pour facturer avec TVA), `cabinetIban`, `cabinetBic`.
-2. **Avocat par défaut des nouveaux dossiers** — `avocatParDefaut` : nom de la fiche de l'avocat dans
-   `40 Personnes/Avocats/` (sans `.md`). Si la fiche n'existe pas, propose de la créer (une note avec les propriétés
-   d'une personne, voir AGENTS.md) avant d'enregistrer le réglage.
-3. **Messagerie** — demande d'abord : « Utilisez-vous Microsoft Outlook (classique) sur ce poste, ou une autre
+1. **Avocat par défaut et identité du cabinet** (nouveaux dossiers, factures, compte e-actes.app) — l'identité du
+   cabinet n'est pas un réglage : elle est dans la **fiche de l'avocat par défaut**, une note de
+   `40 Personnes/Avocats/` (propriétés d'une personne, `role: avocat`, voir AGENTS.md).
+   - Demande le nom de l'avocat. Si sa fiche n'existe pas, crée-la : `40 Personnes/Avocats/<Prénom Nom>.md`, avec
+     `type: personne`, `role: avocat`, `civilite: Maître`, `prenom`, `nom`.
+   - Puis enregistre le réglage `avocatParDefaut` : le nom de la fiche (sans `.md`).
+   - Remplis ensuite, dans les propriétés de cette fiche (avec l'outil d'édition, sans toucher au reste de la note) :
+     `cabinet` (raison sociale du cabinet, telle qu'elle figure sur les factures ; à défaut, le nom de l'avocat),
+     `adresse` (numéro et rue, sur une ligne), `code_postal`, `ville`, `siret` (14 chiffres : vérifie le nombre ; les
+     9 premiers sont le SIREN), `barreau` (ex. « Lyon »), `email`, `telephone`. Facultatif, à proposer dans la même
+     question : `tva_intracommunautaire` (obligatoire pour facturer avec TVA), `iban`, `bic`. Écris le code postal et
+     le SIRET entre guillemets (`code_postal: "06000"`) pour garder les zéros de tête.
+2. **Messagerie** — demande d'abord : « Utilisez-vous Microsoft Outlook (classique) sur ce poste, ou une autre
    messagerie ? »
    - Outlook classique (Windows) : `mailBackend` = `"outlook"`. Rien d'autre à renseigner.
    - Autre messagerie : `mailBackend` = `"imap"`, puis `imapHost`, `smtpHost`, `mailUser` (identifiant commun),
@@ -48,14 +53,14 @@ rien à recharger.
      défaut (`imapPort` 993, `smtpPort` 465, sécurité `"tls"`) sauf indication contraire du fournisseur ; pour
      STARTTLS : `smtpPort` 587 et `smtpSecurity` = `"starttls"`. Si l'utilisateur ne connaît pas ses serveurs,
      propose ceux de son fournisseur (OVH, Gandi, Gmail, Microsoft 365…) en le disant clairement, à confirmer.
-4. **Compte e-actes.app** (reconnaissance de texte des pièces, outils juridiques Légifrance / Judilibre) — rien à
+3. **Compte e-actes.app** (reconnaissance de texte des pièces, outils juridiques Légifrance / Judilibre) — rien à
    écrire dans `data.json`, et tu ne peux pas le faire à sa place : la connexion se fait dans le navigateur. Demande à
    l'utilisateur, dans les réglages du plugin, section **Compte e-actes.app**, de cliquer sur **Se connecter** et
    d'accepter dans le navigateur ; puis, section **Claudian**, sur **Connecter Claudian** (tes outils juridiques).
    Sans compte, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
-5. **Mot de passe des copies anonymisées** — `anonymisationPassword` (protège le dictionnaire qui permet de
+4. **Mot de passe des copies anonymisées** — `anonymisationPassword` (protège le dictionnaire qui permet de
    retrouver les vrais noms des copies du bac à sable). La valeur par défaut `1234` doit être changée.
-6. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
+5. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
    langue française. À écrire dans `state.claudianReglages` (le plugin les applique dans Claudian puis vide cette
    clé) ; clés possibles : `userName` (texte), `locale` (`"fr"`), `model`, `effortLevel` (texte),
    `titleGenerationLocale` (`"fr"`), `enableAutoTitleGeneration` (vrai / faux), `chatFontScale` (nombre, 100 = normal).
