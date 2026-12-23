@@ -100,7 +100,10 @@ class FakeServer {
 
 class Disk implements VaultFiles {
   files = new Map<string, Bytes>();
+  /** Fichiers « à la demande » : présents, contenu absent du disque. */
+  placeholders = new Set<string>();
   async read(path: string) {
+    if (this.placeholders.has(path)) return "placeholder" as const;
     const data = this.files.get(path);
     return data ? { data, mtime: 1_766_400_000_000 } : null;
   }
@@ -224,4 +227,21 @@ test("index local : chiffré au repos, un enregistrement illisible est ignoré",
   const again = await LocalIndex.open(kv, key);
   assert.equal(again.all().length, 1);
   assert.equal((await LocalIndex.open(kv, crypto.getRandomValues(new Uint8Array(32)))).all().length, 0);
+});
+
+test("sauvegarde : un fichier « à la demande » n'est ni lu ni pris pour une suppression", async () => {
+  const { api, device, grantId, server, disk } = await setup();
+  const { mirror } = await createMirror(api, device, grantId);
+  const index = await LocalIndex.open(new MemoryKeyValue(), mirror.keys.local);
+  const pusher = new Pusher(api, mirror, index, disk, server.put, grantId);
+  disk.files.set("Pièces/scan.pdf", te.encode("%PDF scan"));
+  await index.markDirty("Pièces/scan.pdf", newId);
+  await pusher.pushAll();
+  // OneDrive libère l'espace : le fichier reste, son contenu n'est plus sur le disque
+  disk.placeholders.add("Pièces/scan.pdf");
+  await index.markDirty("Pièces/scan.pdf", newId);
+  assert.deepEqual(await pusher.pushAll(), { status: "nothing" });
+  assert.equal(server.headN, 1);
+  assert.equal(index.dirty().length, 0);
+  assert.equal(index.byPath("Pièces/scan.pdf")?.synced?.deleted, false);
 });

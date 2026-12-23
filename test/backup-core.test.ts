@@ -3,7 +3,7 @@ import * as assert from "node:assert/strict";
 import { caseKey, freeName, normalizePathName, normalizeSegment } from "../src/backup/names";
 import { isSynced } from "../src/backup/exclusions";
 import { CALM_MS, MAX_WAIT_MS, due, readyAt, touch } from "../src/backup/schedule";
-import { cloudFolder, diskEncryption, otherSync, parseBitLocker, parseFileVault, parseLsblk } from "../src/backup/guards";
+import { cloudFolder, diskEncryption, otherSync, parseBitLocker, parseFileVault, parseLsblk, parsePlaceholders, placeholderScript, placeholderStat, shouldRemindDisk, syncPause } from "../src/backup/guards";
 
 // Cœur de la sauvegarde côté plugin (BACKUP-SPEC.md §7.5, §8) : noms, exclusions, calendrier d'envoi.
 
@@ -97,4 +97,23 @@ test("autres synchronisations : Obsidian Sync et plugins bloquent, dossiers clou
   const r = otherSync(false, (id) => id === "obsidian-git", env("/home/me/coffre", (d) => (d === "/home/me/coffre" ? [".git"] : [])));
   assert.deepEqual(r, { blocking: [], cloud: null, git: true });
   assert.equal(otherSync(false, off, env("/home/me/coffre", (d) => (d === "/home/me/coffre" ? [".git"] : []))).git, true);
+});
+
+test("après l'activation : rappels du disque, pause si une autre synchronisation apparaît, fichiers à la demande", () => {
+  assert.ok(shouldRemindDisk("2026-12-23", "2026-12-23", ""));
+  assert.ok(!shouldRemindDisk("2026-12-23", "2026-12-20", "2026-12-23"));
+  assert.ok(shouldRemindDisk("2026-12-24", "2026-12-20", "2026-12-23"));
+  assert.ok(!shouldRemindDisk("2027-01-02", "2026-12-20", "2026-12-28"));
+  assert.ok(shouldRemindDisk("2027-01-04", "2026-12-20", "2026-12-28"));
+  const none = { blocking: [], cloud: null, git: false };
+  assert.equal(syncPause(none, ""), null);
+  assert.equal(syncPause({ ...none, cloud: "OneDrive" }, "OneDrive"), null);
+  assert.match(syncPause({ ...none, cloud: "OneDrive" }, "") ?? "", /OneDrive/);
+  assert.match(syncPause({ ...none, blocking: ["Obsidian Sync"], cloud: "OneDrive" }, "OneDrive") ?? "", /Obsidian Sync/);
+  assert.ok(placeholderStat({ size: 4096, blocks: 0 }));
+  assert.ok(!placeholderStat({ size: 4096, blocks: 8 }));
+  assert.ok(!placeholderStat({ size: 0, blocks: 0 }));
+  assert.ok(!placeholderStat({ size: 4096 }));
+  assert.match(placeholderScript("C:\\Users\\me\\OneDrive\\L'étude"), /'C:\\Users\\me\\OneDrive\\L''étude'/);
+  assert.deepEqual(parsePlaceholders("C:\\Users\\me\\OneDrive\\Coffre\\Pièces\\a.pdf\r\nC:\\Ailleurs\\b.pdf\r\n\r\n", "C:\\Users\\me\\OneDrive\\Coffre"), ["Pièces/a.pdf"]);
 });

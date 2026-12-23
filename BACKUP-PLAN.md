@@ -131,9 +131,12 @@ objet dans Garage ; un autre compte ne voit rien de tout cela.
   à compléter, prête ; la connexion demande la sauvegarde, hors offre elle est autorisée et signalée, API PR 39 et 40 ;
   assistant d'activation : synchronisation concurrente refusée, disque non chiffré ou dossier cloud acceptés
   explicitement, noms à corriger, phrase de récupération montrée, imprimable, vérifiée sur trois mots AVANT la création
-  du miroir ; état du disque déclaré ; barre d'état). Reste de la 3c : rappels réguliers et bandeau tant que le disque
-  n'est pas chiffré, détection d'une autre synchronisation **après** l'activation (pause), fichiers « à la demande » ;
-  rejoindre une sauvegarde existante (appairage, phrase de récupération) vient avec la phase 4.
+  du miroir ; état du disque déclaré ; barre d'état) ; garde-fous après l'activation faits (disque contrôlé au
+  démarrage et à chaque rescan, déclaré au serveur s'il change, rappel chaque jour pendant 7 jours puis chaque semaine,
+  bandeau dans les réglages ; autre synchronisation apparue ensuite → pause, « Reprendre (je comprends le risque) » pour
+  un dossier cloud ; fichiers « à la demande » ni lus ni pris pour des suppressions). **Phase 3 terminée côté code** ;
+  reste l'essai réel dans Obsidian sur la pile locale (API, Garage). Rejoindre une sauvegarde existante (appairage,
+  phrase de récupération) vient avec la phase 4.
 - **Tests** : envoi complet d'un coffre d'exemple (quelques milliers de fichiers, dont de gros PDF), reprise à chaque
   étape, quota dépassé, fichier trop grand, renommage (pas de nouvel envoi de contenu).
 

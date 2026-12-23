@@ -45,6 +45,12 @@ export interface PluginState {
    * dossier du coffre ; vide tant que le coffre n'est relié à aucun miroir.
    */
   backupVaultId: string;
+  /** Date d'activation de la sauvegarde sur ce coffre (AAAA-MM-JJ) : rythme des rappels du chiffrement du disque. */
+  backupActivatedAt: string;
+  /** Dernier rappel du chiffrement du disque (AAAA-MM-JJ). */
+  backupDiskRemindedAt: string;
+  /** Dossier cloud accepté à l'activation (« Je comprends le risque ») ; un autre, détecté ensuite, met en pause. */
+  backupCloudAccepted: string;
 }
 
 export const DEFAULT_STATE: PluginState = {
@@ -61,6 +67,9 @@ export const DEFAULT_STATE: PluginState = {
   claudianReglages: {},
   backupEnabled: false,
   backupVaultId: "",
+  backupActivatedAt: "",
+  backupDiskRemindedAt: "",
+  backupCloudAccepted: "",
 };
 
 /** Contenu de data.json. */
@@ -98,6 +107,9 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
+    backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
+    backupDiskRemindedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupDiskRemindedAt)) ? str(st.backupDiskRemindedAt) : "",
+    backupCloudAccepted: str(st.backupCloudAccepted),
   };
 }
 
