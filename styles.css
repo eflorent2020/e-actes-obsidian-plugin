@@ -208,3 +208,5 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 /* Réglages : « Avocat par défaut », champ de recherche élargi (nom complet d'une fiche) */
 .lcm-default-lawyer .search-input-container { width: 26em; max-width: 100%; }
 .lcm-default-lawyer .search-input-container input { width: 100%; }
+.lcm-default-lawyer { flex-wrap: wrap; }
+.lcm-default-lawyer-status { flex-basis: 100%; padding-top: 6px; }

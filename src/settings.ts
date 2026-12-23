@@ -759,7 +759,8 @@ export class LcmSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     const row = new Setting(containerEl).setName("Avocat par défaut");
     row.settingEl.addClass("lcm-default-lawyer");
-    const status = row.descEl.createDiv();
+    // texte et état sur une ligne à part, sous le nom et le champ (pleine largeur)
+    const status = row.settingEl.createDiv({ cls: "setting-item-description lcm-default-lawyer-status" });
     const show = (text: string, publish: boolean) => {
       status.empty();
       status.appendText("Avocat du cabinet en charge des nouveaux dossiers. Sa fiche porte l'identité du cabinet : factures et facturation du compte. ");
