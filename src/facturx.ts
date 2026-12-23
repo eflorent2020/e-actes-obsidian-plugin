@@ -1,3 +1,4 @@
+import { invoiceTexts } from "./facturation-modele";
 import { Notice, TFile } from "obsidian";
 import type EActesPlugin from "./main";
 import { parseAmount, round2, tableRows } from "./facturation";
@@ -305,7 +306,7 @@ export async function generateCii(plugin: EActesPlugin, invoice: TFile): Promise
       client: first ? clientInfo(plugin, first, invoice.path) : undefined,
     },
     cabinetOf(plugin),
-    { factures: s.mentionsFacture, tvaZero: s.mentionTvaZero }
+    { factures: invoiceTexts(app, s.invoiceModel).mentions, tvaZero: s.mentionTvaZero }
   );
   const issues = ciiIssues(data);
   if (issues.length) return void new Notice(`Factur-X impossible :\n- ${issues.join("\n- ")}`, 12000);

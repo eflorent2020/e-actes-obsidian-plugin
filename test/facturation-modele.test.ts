@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel } from "../src/facturation-modele";
+import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, DEFAULT_INVOICE_TEXTS, invoiceTextsOf } from "../src/facturation-modele";
 import { invoiceDocument, invoiceModelIssues, invoiceVariables, type Cabinet, type InvoiceDocData } from "../src/facturation-emission";
 import { INVOICE_BODY, invoiceTotals } from "../src/facturation";
 import { renderTemplate } from "../src/vault-init";
@@ -65,4 +65,17 @@ test("invoiceModelIssues : variable inconnue bloquante ; toutes les variables on
   assert.match(invoiceModelIssues("# {{titre}}\n{{numero_client}}", "M.md")[0], /\{\{numero_client\}\}/);
   assert.deepEqual(Object.keys(invoiceVariables(data())).sort(), Object.keys(INVOICE_VARIABLES).sort());
   assert.deepEqual(fillInvoiceModel(BUILTIN_INVOICE_MODEL, invoiceVariables(data())).unknown, []);
+});
+
+test("mentions et message de relance : propriétés du modèle, textes par défaut = ceux du modèle livré", () => {
+  assert.deepEqual(invoiceTextsOf(null), DEFAULT_INVOICE_TEXTS, "modèle absent : textes par défaut");
+  assert.deepEqual(invoiceTextsOf({ type: "documentation" }), DEFAULT_INVOICE_TEXTS, "propriété absente : texte par défaut");
+  assert.deepEqual(invoiceTextsOf({ mentions_facture: "  Payable à réception.  ", message_relance: null }), { mentions: "Payable à réception.", relance: "" }, "propriété vide : rien");
+  // bloc YAML littéral (|-) du modèle livré : lignes indentées de deux espaces, ligne vide entre paragraphes
+  const block = (key: string) => {
+    const m = new RegExp(`^${key}: \\|-\\n((?:  .*\\n|\\n)*)`, "m").exec(deliveredModel)!;
+    return m[1].split("\n").map((l) => l.replace(/^  /, "")).join("\n").trim();
+  };
+  assert.equal(block("mentions_facture"), DEFAULT_INVOICE_TEXTS.mentions);
+  assert.equal(block("message_relance"), DEFAULT_INVOICE_TEXTS.relance);
 });

@@ -122,10 +122,6 @@ export interface LcmSettings extends Arborescence {
   dernierNumeroExterne: string;
   /** Délai de paiement : date_echeance = date d'émission + N jours. */
   delaiPaiementJours: number;
-  /** Mentions de bas de facture (conditions de paiement, pénalités de retard…). */
-  mentionsFacture: string;
-  /** Message du courriel de relance d'une facture impayée ; variables {numero} {date} {ttc} {echeance} {reste}. */
-  modeleRelance: string;
   /** Mention ajoutée quand le taux de TVA de la facture est 0 (franchise, exonération). */
   mentionTvaZero: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
@@ -209,13 +205,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
   delaiPaiementJours: 30,
   dernierNumeroExterne: "",
-  // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : C. com., art. L. 441-10 (pénalités) et
-  // D. 441-5 (indemnité forfaitaire de 40 €) ; CGI, art. 293 B (franchise en base de TVA)
-  mentionsFacture:
-    "Pas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux d'intérêt appliqué par la Banque centrale européenne à son opération de refinancement la plus récente, majoré de 10 points, et, pour un client professionnel, indemnité forfaitaire pour frais de recouvrement de 40 € (C. com., art. L. 441-10 et D. 441-5).",
+  // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : CGI, art. 293 B (franchise en base de TVA)
   mentionTvaZero: "TVA non applicable, art. 293 B du CGI.",
-  modeleRelance:
-    "Sauf erreur de notre part, notre facture n° {numero} du {date}, d'un montant de {ttc} TTC, échue le {echeance}, reste impayée à hauteur de {reste}.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les meilleurs délais. Vous la trouverez en pièce jointe. Si votre règlement a été effectué entre-temps, nous vous prions de ne pas tenir compte de ce message.",
   paused: false,
   hideNavButtons: false,
   hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
@@ -880,29 +871,9 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Facturation")
       .setHeading()
-      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs.");
+      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés mentions_facture et message_relance.");
     this.text("Dernier n° émis hors du coffre", "Ex. 2026-0439 : dernière facture émise par un autre logiciel (REDACTES) pendant la transition. La numérotation du coffre continue après ce numéro (et après toutes les factures du coffre).", s.dernierNumeroExterne, (v) => (s.dernierNumeroExterne = v), save);
     this.num("Délai de paiement (jours)", "Date d'échéance = date d'émission + ce délai, sauf date d'échéance plus tardive saisie dans le brouillon.", s.delaiPaiementJours, (n) => (s.delaiPaiementJours = n), save);
-    new Setting(this.containerEl)
-      .setName("Mentions de la facture")
-      .setDesc("Conditions de paiement, pénalités de retard, indemnité forfaitaire… Texte par défaut à faire vérifier par votre expert-comptable.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 5;
-        t.setValue(s.mentionsFacture).onChange(async (v) => {
-          s.mentionsFacture = v.trim();
-          await save();
-        });
-      });
-    new Setting(this.containerEl)
-      .setName("Message de relance")
-      .setDesc("Courriel de « Relancer le client » (facture impayée), placé entre la formule d'appel et la formule finale. Variables : {numero} {date} {ttc} {echeance} {reste}.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 5;
-        t.setValue(s.modeleRelance).onChange(async (v) => {
-          s.modeleRelance = v.trim();
-          await save();
-        });
-      });
     this.text("Mention si TVA à 0 %", "Ajoutée quand le taux de TVA de la facture est 0 (franchise en base, exonération).", s.mentionTvaZero, (v) => (s.mentionTvaZero = v), save);
   }
 

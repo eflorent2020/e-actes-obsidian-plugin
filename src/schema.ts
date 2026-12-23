@@ -585,6 +585,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
    *  vers le catalogue des actes types ; l'acte type affiche ses modèles (vue liée « Modèles »). */
   documentation: {
     acte_type: h("link", { optional: true, from: "actes" }),
+    // modèle de facture du cabinet (60 Documentation/Modèles/Factures/Facture.md, src/facturation-modele.ts)
+    mentions_facture: h("text", { optional: true }),
+    message_relance: h("text", { optional: true }),
   },
   /** Catalogue des actions : une note par action dans le dossier du dossier `actionsFolder` (src/arborescence.ts) (repris de REDACTES ACTION). */
   action: {

@@ -156,6 +156,9 @@ export const OBSOLETE_KEYS = [
   "cabinetBarreau",
   "cabinetIban",
   "cabinetBic",
+  // mentions de la facture et message de relance : dans le modèle de facture (src/facturation-modele.ts)
+  "mentionsFacture",
+  "modeleRelance",
 ];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */

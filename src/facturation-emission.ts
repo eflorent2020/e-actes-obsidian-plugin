@@ -13,7 +13,7 @@ import { TemplateChoice, TemplatePickerModal, listTemplates } from "./export/tem
 import { INVOICE_BODY, InvoiceTotals, TimeRow, caseClients, draftFolderName, ensureTimeNote, invoiceTotals, parseAmount, round2, tableRows, timeRowOf, timeRows } from "./facturation";
 import { FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, TEMPS_NOTE, asLink, renderFrontmatter, stripFrontmatter, toDatetime } from "./schema";
 import { STATUT_FACTURE } from "./vocabulaire";
-import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, readInvoiceModel } from "./facturation-modele";
+import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, invoiceTexts, readInvoiceModel } from "./facturation-modele";
 
 /**
  * Facturation, étape 2 (TODO) : émission d'une facture, registre, empreinte, « Facturer le temps non facturé ».
@@ -670,6 +670,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
     const finalDir = emittedFolder(plugin, draftDir.parent?.path ?? "", numero, input.objet, draftDir.path);
     const finalName = finalDir.slice(finalDir.lastIndexOf("/") + 1);
     // propriétés figées : celles du brouillon + numéro, dates, montants recalculés
+    const texts = invoiceTexts(app, plugin.settings.invoiceModel); // mentions du modèle de facture du cabinet
     const frozen: Record<string, unknown> = { ...plan.fm, numero_facture: numero, date: input.date, date_echeance: plan.echeance, ...input.totals };
     // 1. Word puis PDF, en mémoire
     const markdown = invoiceDocument({
@@ -684,7 +685,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
       tauxTva: input.tauxTva,
       totals: input.totals,
       cabinet: input.cabinet,
-      mentions: plugin.settings.mentionsFacture,
+      mentions: texts.mentions,
       mentionTvaZero: plugin.settings.mentionTvaZero,
       reference: plan.origin ? `Avoir sur la facture n° ${plan.origin.numero} du ${frDate(plan.origin.date)}` : undefined,
       provisions: plan.provisions,
@@ -695,7 +696,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
     const fx = ciiDataOf(
       { numero, nature: input.nature, date: input.date, echeance: plan.echeance, body: plan.content, tauxTva: input.tauxTva, totals: { ht: input.totals.montant_ht, tva: input.totals.montant_tva, debours: input.totals.montant_debours, ttc: input.totals.montant_ttc }, origin: plan.origin?.numero ?? "", client: input.clients[0] },
       input.cabinet,
-      { factures: plugin.settings.mentionsFacture, tvaZero: plugin.settings.mentionTvaZero }
+      { factures: texts.mentions, tvaZero: plugin.settings.mentionTvaZero }
     );
     const fxIssues = ciiIssues(fx);
     let facturx = "";
