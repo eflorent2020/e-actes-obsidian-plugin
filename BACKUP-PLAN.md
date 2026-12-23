@@ -126,9 +126,14 @@ objet dans Garage ; un autre compte ne voit rien de tout cela.
   reporté, un seul `PUT` jusqu'à 200 Mio en attendant) ; plugin, 3b faite (`src/backup/` : client de l'API, création
   et ouverture du miroir avec trousseau vérifié, index local chiffré dans IndexedDB, clé d'appareil non exportable,
   chaîne d'envoi avec compression et adoption, noms normalisés, exclusions, délai de calme, comparaison au démarrage
-  et rescan horaire, commande « Sauvegarder maintenant » ; inactif tant que la sauvegarde n'est pas activée) ; 3c à
-  faire (réglages, création du miroir et phrase de récupération, nouveau consentement incluant la ressource de
-  sauvegarde, chiffrement du disque, autres services de synchronisation, barre d'état).
+  et rescan horaire, commande « Sauvegarder maintenant » ; inactif tant que la sauvegarde n'est pas activée) ; 3c faite
+  pour l'essentiel (section « Sauvegarde chiffrée » des réglages selon l'accès : non connecté, hors offre, autorisation
+  à compléter, prête ; la connexion demande la sauvegarde, hors offre elle est autorisée et signalée, API PR 39 et 40 ;
+  assistant d'activation : synchronisation concurrente refusée, disque non chiffré ou dossier cloud acceptés
+  explicitement, noms à corriger, phrase de récupération montrée, imprimable, vérifiée sur trois mots AVANT la création
+  du miroir ; état du disque déclaré ; barre d'état). Reste de la 3c : rappels réguliers et bandeau tant que le disque
+  n'est pas chiffré, détection d'une autre synchronisation **après** l'activation (pause), fichiers « à la demande » ;
+  rejoindre une sauvegarde existante (appairage, phrase de récupération) vient avec la phase 4.
 - **Tests** : envoi complet d'un coffre d'exemple (quelques milliers de fichiers, dont de gros PDF), reprise à chaque
   étape, quota dépassé, fichier trop grand, renommage (pas de nouvel envoi de contenu).
 

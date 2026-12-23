@@ -14,10 +14,11 @@ export const RESOURCES = {
 export type ServiceId = keyof typeof RESOURCES;
 
 /**
- * Ressources demandées à la connexion. Pas la sauvegarde : réservée aux comptes de la bêta (rôle BACKUP_BETA), elle
- * ferait refuser tout le consentement d'un autre compte ; elle sera demandée à part, quand le compte y a droit.
+ * Ressources demandées à la connexion, sauvegarde comprise : un service que l'offre du compte n'inclut pas encore est
+ * autorisé quand même (signalé sur la page de consentement) et fonctionnera dès qu'elle l'inclura, sans nouvelle
+ * autorisation ; aucun jeton n'est émis pour lui d'ici là.
  */
-export const SIGN_IN_RESOURCES: readonly string[] = [RESOURCES.ocr, RESOURCES.mcp];
+export const SIGN_IN_RESOURCES: readonly string[] = [RESOURCES.ocr, RESOURCES.mcp, RESOURCES.backup];
 
 /** En-tête de version exigé par la sauvegarde (BACKUP-SPEC.md §5.1) ; formats de données lus et écrits : 1. */
 export const BACKUP_FORMATS = { min: 1, max: 1 } as const;

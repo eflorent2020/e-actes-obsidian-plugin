@@ -52,14 +52,13 @@ const uuid = (): string => {
 };
 
 /**
- * Crée le miroir du compte depuis cet appareil. Renvoie les 12 mots de la phrase de récupération, à montrer UNE fois
- * à l'avocat (ils ne sont gardés nulle part), et le miroir ouvert.
+ * Crée le miroir du compte depuis cet appareil. `entropy` : celle de la phrase de récupération, déjà montrée à
+ * l'avocat et vérifiée (rien n'est créé s'il abandonne avant) ; elle n'est gardée nulle part. Renvoie aussi les mots.
  */
-export async function createMirror(api: BackupApi, device: DeviceKey, grantId: string): Promise<{ words: string[]; mirror: OpenMirror }> {
+export async function createMirror(api: BackupApi, device: DeviceKey, grantId: string, entropy: Bytes = randomBytes(16)): Promise<{ words: string[]; mirror: OpenMirror }> {
   const vaultId = uuid();
   const vid = uuidBytes(vaultId);
   const mk = randomBytes(32);
-  const entropy = randomBytes(16);
   const rec = await recoveryKeyPair(entropy, vid);
   const keys = await deriveEpochKeys(mk, vid, 0);
   const header = await keyringHeader(vid, 0, rec.publicKey, [{ deviceId: uuidBytes(grantId), publicKey: device.publicKey }]);

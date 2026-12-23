@@ -105,6 +105,8 @@ export class ServiceTokens {
         await this.creds.clear();
         throw authError("sign_in_required");
       }
+      // service hors de l'offre du compte, ou pas encore autorisé sur cet appareil : le jeton de rafraîchissement reste bon
+      if (e instanceof TokenError && e.code === "invalid_target") throw authError("forbidden");
       throw authError("unavailable", e instanceof Error ? e.message : String(e));
     }
     await this.creds.setRefreshToken(t.refreshToken); // l'ancien est mort : enregistré avant tout usage
