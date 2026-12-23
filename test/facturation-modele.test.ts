@@ -70,7 +70,10 @@ test("invoiceModelIssues : variable inconnue bloquante ; toutes les variables on
 test("mentions et message de relance : propriétés du modèle, textes par défaut = ceux du modèle livré", () => {
   assert.deepEqual(invoiceTextsOf(null), DEFAULT_INVOICE_TEXTS, "modèle absent : textes par défaut");
   assert.deepEqual(invoiceTextsOf({ type: "documentation" }), DEFAULT_INVOICE_TEXTS, "propriété absente : texte par défaut");
-  assert.deepEqual(invoiceTextsOf({ mentions_facture: "  Payable à réception.  ", message_relance: null }), { mentions: "Payable à réception.", relance: "" }, "propriété vide : rien");
+  assert.deepEqual(invoiceTextsOf({ mentions_facture: "  Payable à réception.  ", message_relance: null, delai_paiement_jours: 45 }), { delaiPaiementJours: 45, mentions: "Payable à réception.", relance: "" }, "propriété vide : rien");
+  assert.equal(invoiceTextsOf({ delai_paiement_jours: 0 }).delaiPaiementJours, 0, "paiement à réception");
+  for (const bad of [null, "", "trente", -5, 2.5]) assert.equal(invoiceTextsOf({ delai_paiement_jours: bad }).delaiPaiementJours, 30, String(bad));
+  assert.match(deliveredModel, /^delai_paiement_jours: 30$/m, "modèle livré : délai par défaut");
   // bloc YAML littéral (|-) du modèle livré : lignes indentées de deux espaces, ligne vide entre paragraphes
   const block = (key: string) => {
     const m = new RegExp(`^${key}: \\|-\\n((?:  .*\\n|\\n)*)`, "m").exec(deliveredModel)!;

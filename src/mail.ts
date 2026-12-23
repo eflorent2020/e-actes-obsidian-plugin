@@ -206,7 +206,7 @@ export function outlookAvailable(): boolean {
 }
 
 /**
- * Outlook local : messagerie « Microsoft Outlook local » choisie dans les réglages ET Outlook utilisable (Windows,
+ * Outlook local : messagerie « Outlook local » choisie dans les réglages ET Outlook utilisable (Windows,
  * application de bureau). Faux en mode IMAP : les commandes Outlook (préparer, vérifier, importer, synchroniser
  * l'agenda) disparaissent.
  */

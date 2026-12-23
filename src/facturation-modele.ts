@@ -93,11 +93,14 @@ export async function readInvoiceModel(app: App, path: string): Promise<string |
 }
 
 /**
- * Textes du modèle de facture du cabinet (ses propriétés) : `mentions_facture` (mentions imprimées et reprises dans la
- * Factur-X) et `message_relance` (courriel de relance, variables {numero} {date} {ttc} {echeance} {reste}). Les valeurs
+ * Réglages du modèle de facture du cabinet (ses propriétés) : `delai_paiement_jours` (date d'échéance = date
+ * d'émission + ce délai, sauf échéance plus tardive saisie dans le brouillon), `mentions_facture` (mentions imprimées
+ * et reprises dans la Factur-X) et `message_relance` (courriel de relance, variables {numero} {date} {ttc} {echeance}
+ * {reste}). Les valeurs
  * par défaut sont celles du modèle livré (src/vault-init/templates/Facture.md, même texte : test/facturation-modele).
  */
 export interface InvoiceTexts {
+  delaiPaiementJours: number;
   mentions: string;
   relance: string;
 }
@@ -105,16 +108,22 @@ export interface InvoiceTexts {
 // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : C. com., art. L. 441-10 (pénalités) et
 // D. 441-5 (indemnité forfaitaire de 40 €)
 export const DEFAULT_INVOICE_TEXTS: Readonly<InvoiceTexts> = Object.freeze({
+  delaiPaiementJours: 30,
   mentions:
     "Pas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux d'intérêt appliqué par la Banque centrale européenne à son opération de refinancement la plus récente, majoré de 10 points, et, pour un client professionnel, indemnité forfaitaire pour frais de recouvrement de 40 € (C. com., art. L. 441-10 et D. 441-5).",
   relance:
     "Sauf erreur de notre part, notre facture n° {numero} du {date}, d'un montant de {ttc} TTC, échue le {echeance}, reste impayée à hauteur de {reste}.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les meilleurs délais. Vous la trouverez en pièce jointe. Si votre règlement a été effectué entre-temps, nous vous prions de ne pas tenir compte de ce message.",
 });
 
-/** Textes depuis les propriétés du modèle : propriété absente → texte par défaut ; vide → rien. (fonction pure, testée) */
+/**
+ * Réglages depuis les propriétés du modèle : texte absent → texte par défaut, vide → rien ; délai absent ou invalide
+ * (nombre entier de jours, 0 ou plus) → délai par défaut. (fonction pure, testée)
+ */
 export function invoiceTextsOf(fm: Record<string, unknown> | null): InvoiceTexts {
   const pick = (k: string, d: string) => (fm && k in fm ? (typeof fm[k] === "string" ? (fm[k] as string).trim() : "") : d);
-  return { mentions: pick("mentions_facture", DEFAULT_INVOICE_TEXTS.mentions), relance: pick("message_relance", DEFAULT_INVOICE_TEXTS.relance) };
+  const days = Number(fm?.delai_paiement_jours);
+  const delai = fm?.delai_paiement_jours !== null && fm?.delai_paiement_jours !== "" && Number.isInteger(days) && days >= 0 ? days : DEFAULT_INVOICE_TEXTS.delaiPaiementJours;
+  return { delaiPaiementJours: delai, mentions: pick("mentions_facture", DEFAULT_INVOICE_TEXTS.mentions), relance: pick("message_relance", DEFAULT_INVOICE_TEXTS.relance) };
 }
 
 /** Textes du modèle de facture du cabinet (note `invoiceModel`) ; textes par défaut s'il manque. */

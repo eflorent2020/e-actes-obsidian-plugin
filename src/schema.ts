@@ -586,6 +586,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
   documentation: {
     acte_type: h("link", { optional: true, from: "actes" }),
     // modèle de facture du cabinet (60 Documentation/Modèles/Factures/Facture.md, src/facturation-modele.ts)
+    delai_paiement_jours: h("number", { optional: true }),
     mentions_facture: h("text", { optional: true }),
     message_relance: h("text", { optional: true }),
   },

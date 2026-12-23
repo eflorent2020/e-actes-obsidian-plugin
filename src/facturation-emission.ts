@@ -538,7 +538,7 @@ async function planEmission(plugin: EActesPlugin, file: TFile): Promise<Plan> {
   const orphan = rows.find((r) => !emittedNumbers.has(r.numero) && r.dossier === dossier && r.ttc !== null && Math.abs(r.ttc - totals.montant_ttc) < 0.005);
   const numero = orphan?.numero ?? nextInvoiceNumber(today.slice(0, 4), [...rows.map((r) => r.numero), ...invoices.map((x) => str(x.fm.numero_facture)), plugin.settings.dernierNumeroExterne]);
   const wanted = str(fm.date_echeance).slice(0, 10);
-  const echeance = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted > today ? wanted : addDays(today, plugin.settings.delaiPaiementJours);
+  const echeance = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted > today ? wanted : addDays(today, invoiceTexts(plugin.app, plugin.settings.invoiceModel).delaiPaiementJours);
   // avoir : facture d'origine émise, avoirs déjà émis sur elle
   let origin: Plan["origin"] = null;
   const target = linkPath(str(fm.avoir_de));

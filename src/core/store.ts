@@ -159,6 +159,7 @@ export const OBSOLETE_KEYS = [
   // mentions de la facture et message de relance : dans le modèle de facture (src/facturation-modele.ts)
   "mentionsFacture",
   "modeleRelance",
+  "delaiPaiementJours",
   // calendrier exporté : valeurs fixes (CALENDAR_DEFAULTS, src/calendar-events.ts)
   "icsAnonymize",
   "hearingDurationMinutes",

@@ -515,7 +515,7 @@ Paramètres → e-actes.app → **Courriels → Messagerie** :
 
 | Choix | Pour qui | Ce qui change |
 |---|---|---|
-| **Microsoft Outlook local** | Windows avec Outlook classique (pas le « nouvel Outlook ») | Envoi préparé dans Outlook, import, synchronisation de l'agenda dans Outlook |
+| **Outlook local** | Windows avec Outlook classique (pas le « nouvel Outlook ») | Envoi préparé dans Outlook, import, synchronisation de l'agenda dans Outlook |
 | **IMAP / SMTP** | Toute autre messagerie (OVH, Gandi, Infomaniak, Gmail…), Mac, Linux | Import depuis le serveur, envoi par SMTP depuis Obsidian ; pas d'agenda Outlook (l'export `agenda.ics` reste disponible) |
 
 En **IMAP**, renseigne les informations que te donne ton hébergeur (souvent page « configurer un logiciel de

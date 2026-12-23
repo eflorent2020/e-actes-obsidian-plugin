@@ -17,7 +17,7 @@ import { STATUS_LABELS } from "./claudian-mcp";
 /** Moyen d'envoi et de réception des courriels : Outlook classique piloté sous Windows, ou serveur IMAP/SMTP. */
 export type MailBackend = "outlook" | "imap";
 export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
-  { value: "outlook", label: "Microsoft Outlook local" },
+  { value: "outlook", label: "Outlook local" },
   { value: "imap", label: "IMAP / SMTP" },
 ];
 
@@ -118,8 +118,6 @@ export interface LcmSettings extends Arborescence {
   /** Facturation (src/facturation-emission.ts). L'identité du cabinet est dans la fiche de l'avocat par défaut (src/cabinet.ts). */
   /** Dernier n° de facture émis hors du coffre (REDACTES pendant la transition, AAAA-NNNN) : la numérotation continue après. */
   dernierNumeroExterne: string;
-  /** Délai de paiement : date_echeance = date d'émission + N jours. */
-  delaiPaiementJours: number;
   /** Mention ajoutée quand le taux de TVA de la facture est 0 (franchise, exonération). */
   mentionTvaZero: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
@@ -199,7 +197,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   sentFolder: "INBOX/envoyés",
   avocatParDefaut: "",
   modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
-  delaiPaiementJours: 30,
   dernierNumeroExterne: "",
   // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : CGI, art. 293 B (franchise en base de TVA)
   mentionTvaZero: "TVA non applicable, art. 293 B du CGI.",
@@ -305,18 +302,6 @@ export class LcmSettingTab extends PluginSettingTab {
     // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
     this.offBackup?.();
     this.offBackup = backupSection(containerEl, this.plugin, () => this.display());
-
-    new Setting(containerEl).setName("Dossiers").setHeading();
-    new Setting(containerEl)
-      .setName("Modes d'honoraires")
-      .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 4;
-        t.setValue(s.modesHonoraires).onChange(async (v) => {
-          s.modesHonoraires = v;
-          await save();
-        });
-      });
 
     this.facturationSettings(save);
 
@@ -854,9 +839,18 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Facturation")
       .setHeading()
-      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés mentions_facture et message_relance.");
+      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Le délai de paiement, les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés delai_paiement_jours, mentions_facture et message_relance.");
     this.text("Dernier n° émis hors du coffre", "Ex. 2026-0439 : dernière facture émise par un autre logiciel (REDACTES) pendant la transition. La numérotation du coffre continue après ce numéro (et après toutes les factures du coffre).", s.dernierNumeroExterne, (v) => (s.dernierNumeroExterne = v), save);
-    this.num("Délai de paiement (jours)", "Date d'échéance = date d'émission + ce délai, sauf date d'échéance plus tardive saisie dans le brouillon.", s.delaiPaiementJours, (n) => (s.delaiPaiementJours = n), save);
+    new Setting(this.containerEl)
+      .setName("Modes d'honoraires")
+      .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
+      .addTextArea((t) => {
+        t.inputEl.rows = 4;
+        t.setValue(s.modesHonoraires).onChange(async (v) => {
+          s.modesHonoraires = v;
+          await save();
+        });
+      });
     this.text("Mention si TVA à 0 %", "Ajoutée quand le taux de TVA de la facture est 0 (franchise en base, exonération).", s.mentionTvaZero, (v) => (s.mentionTvaZero = v), save);
   }
 

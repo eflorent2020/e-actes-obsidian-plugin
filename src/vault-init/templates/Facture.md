@@ -1,5 +1,6 @@
 ---
 type: documentation
+delai_paiement_jours: 30
 mentions_facture: |-
   Pas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux d'intérêt appliqué par la Banque centrale européenne à son opération de refinancement la plus récente, majoré de 10 points, et, pour un client professionnel, indemnité forfaitaire pour frais de recouvrement de 40 € (C. com., art. L. 441-10 et D. 441-5).
 message_relance: |-
@@ -23,6 +24,8 @@ Montants, titres compris (disparaissent s'il n'y a rien) : {{honoraires}}, {{deb
 Mentions : {{provisions}}, {{mention_tva}} (TVA à 0 %), {{reglement}} (IBAN, BIC), {{mentions}} (propriété
 mentions_facture ci-dessus : conditions de paiement, pénalités de retard, indemnité forfaitaire ; texte par défaut à
 faire vérifier par votre expert-comptable ; reprise aussi dans la facture électronique).
+Échéance : la propriété delai_paiement_jours ci-dessus donne la date d'échéance (date d'émission + ce délai), sauf
+date d'échéance plus tardive saisie dans le brouillon.
 Relance : la propriété message_relance est le courriel de « Relancer le client » (facture impayée), placé entre la
 formule d'appel et la formule finale ; variables {numero} {date} {ttc} {echeance} {reste} (accolades simples).
 Cabinet (fiche de l'avocat par défaut) : {{cabinet_identite}} (bloc complet), {{cabinet_raison_sociale}},
