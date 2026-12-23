@@ -54,7 +54,14 @@ export class JoinBackupModal extends Modal {
   private device: DeviceKey | null = null;
   private grantId = "";
 
-  constructor(private plugin: EActesPlugin, private disk: DiskEncryption, private cloud: string, private done: () => void) {
+  constructor(
+    private plugin: EActesPlugin,
+    private disk: DiskEncryption,
+    private cloud: string,
+    private done: () => void,
+    /** Remplacer la sauvegarde par ce coffre (assistant d'activation, nouvelle phrase de récupération). */
+    private replace: () => void = () => undefined
+  ) {
     super(plugin.app);
     this.api = new BackupApi(plugin.account.backupTransport());
   }
@@ -71,6 +78,18 @@ export class JoinBackupModal extends Modal {
       .setName("Avec la phrase de récupération")
       .setDesc("Si aucun autre poste n'est disponible (poste perdu, volé, remplacé) : les 12 mots notés à la création.")
       .addButton((b) => b.setButtonText("Saisir les 12 mots").onClick(() => this.recovery()));
+    new Setting(el)
+      .setName("Remplacer la sauvegarde par ce coffre")
+      .setDesc("Seulement si la sauvegarde existante n'est plus utile (phrase perdue, aucun poste relié) : elle sera effacée, après confirmation sur le site ; les autres postes devront rejoindre la nouvelle.")
+      .addButton((b) =>
+        b
+          .setButtonText("Remplacer…")
+          .setWarning()
+          .onClick(() => {
+            this.close();
+            this.replace();
+          })
+      );
   }
 
   onClose(): void {

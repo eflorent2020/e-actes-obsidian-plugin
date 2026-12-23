@@ -13,7 +13,7 @@ import type { DiskEncryption, OtherSync } from "./guards";
 import { osName } from "./decisions";
 import type { BackupAccess } from "../auth";
 import { systemChecks } from "./system";
-import { JoinBackupModal, PairDeviceModal } from "./ui-join";
+import { JoinBackupModal, PairDeviceModal, pollUntil } from "./ui-join";
 import { createMirror } from "./mirror";
 import { normalizePathName } from "./names";
 import { deviceKey } from "./storage";
@@ -166,6 +166,8 @@ class EnableBackupModal extends Modal {
   private words: string[] = [];
   /** Dossier cloud accepté (« Je comprends le risque ») à l'activation. */
   private cloud = "";
+  /** Remplacer la sauvegarde existante du compte (choisi dans l'assistant « rejoindre »). */
+  private replace = false;
 
   constructor(private plugin: EActesPlugin, private done: () => void) {
     super(plugin.app);
@@ -210,9 +212,13 @@ class EnableBackupModal extends Modal {
       (e) => (e instanceof BackupApiError && e.code === "NO_VAULT" ? false : (e as Error))
     );
     if (exists instanceof Error) return void el.createEl("p", { text: `Service de sauvegarde injoignable (${exists.message}).` });
-    if (exists) {
+    if (exists && !this.replace) {
       this.close();
-      new JoinBackupModal(this.plugin, disk, this.cloud, this.done).open();
+      const replace = () => {
+        this.replace = true;
+        this.open();
+      };
+      new JoinBackupModal(this.plugin, disk, this.cloud, this.done, replace).open();
       return;
     }
     this.showRenames(renames(this.app.vault.getFiles().map((f) => f.path)));
@@ -261,8 +267,9 @@ class EnableBackupModal extends Modal {
       const api = new BackupApi(this.plugin.account.backupTransport());
       const key = await deviceKey(this.plugin.state.authDeviceId, true);
       if (!key) throw new Error("clé d'appareil impossible à créer");
-      const { mirror } = await createMirror(api, key, await this.plugin.account.backupGrantId(), this.entropy);
+      const { mirror, confirmation } = await createMirror(api, key, await this.plugin.account.backupGrantId(), this.entropy, this.replace);
       this.entropy = new Uint8Array(16);
+      if (confirmation && !(await this.waitSite(api, confirmation.id))) return;
       await this.saveActivation(mirror.vaultId);
       await api.deviceStatus(disk, osName(process.platform)).catch(() => undefined);
       await this.normalizeNames();
@@ -275,6 +282,20 @@ class EnableBackupModal extends Modal {
       new Notice(`Sauvegarde : création impossible (${(e as Error).message}).`, 10000);
       await this.plugin.log("error", "sauvegarde", `création du miroir impossible : ${(e as Error).message}`, e);
     }
+  }
+
+  /** Remplacement : exécuté seulement une fois confirmé sur le site (ce poste pourrait être compromis). */
+  private async waitSite(api: BackupApi, id: string): Promise<boolean> {
+    const el = this.contentEl;
+    el.empty();
+    el.createEl("p", { text: "Pour remplacer la sauvegarde, confirmez sur le site : e-actes.app, « Mon compte », bloc « La sauvegarde chiffrée ». Cette fenêtre attend votre confirmation (30 minutes)." });
+    const c = await pollUntil(() => api.confirmation(id), (x) => x.status !== "PENDING", 900, () => new Promise((r) => window.setTimeout(r, 2000)));
+    if (c?.status === "CONFIRMED") {
+      this.plugin.backup.forget();
+      return true;
+    }
+    el.createEl("p", { text: c ? "Remplacement refusé sur le site : la sauvegarde existante est inchangée." : "Pas de confirmation : la sauvegarde existante est inchangée. Recommencez quand vous voulez." });
+    return false;
   }
 
   private async saveActivation(vaultId: string): Promise<void> {

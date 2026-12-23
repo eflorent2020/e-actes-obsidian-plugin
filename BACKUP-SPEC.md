@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.13 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.14 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -403,6 +403,9 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /pairing/{id}:approve` | Appareil autorisé, après vérification du `tag` : en-tête, `tag_e` et enveloppe du nouvel appareil ; `GET /pairing/{id}` : le nouvel appareil suit l'état |
 | `POST /vault:replace` | Remplacer le miroir : nouveau `vaultId`, nouveau préfixe S3, nouveau trousseau ; les fichiers et objets de l'ancien sont retirés et leur effacement est programmé. Exige une **confirmation sur le site** (`202` en attente, puis effectif après confirmation ; sinon `CONFIRMATION_REQUIRED`) |
 | `DELETE /vault` | Supprimer le miroir ; même **confirmation sur le site** ; effacement du préfixe S3 programmé |
+| `GET /confirmations/{id}` | Suivre un remplacement ou une suppression en attente du site : `PENDING`, `CONFIRMED`, `CANCELLED`, `EXPIRED` (7 jours) ; une nouvelle demande annule la précédente |
+| `GET /quarantine` | La destruction massive en quarantaine, s'il y en a une (`204` sinon) : premier commit `n`, décision (`PENDING`, ou `RESTORE` demandé sur le site), et pour chaque entrée touchée son état précédent (métadonnées scellées avec leur révision, commit et époque d'alors, objet, supprimé) |
+| `POST /quarantine:restored` | Le poste a republié l'état précédent demandé sur le site : la quarantaine est close, ce qui reste en quarantaine devient orphelin (effacé après 30 jours) ; `409 RESTORE_NOT_ASKED` sinon |
 | `GET /changes?since={seq}&limit=1000` | Entrées modifiées après `seq` (`fileId`, `revision`, `commitN`, `seq`, `meta`, `objectId`, `deleted`, `encryptedSize`), les commits correspondants de la chaîne (`n`, `prevToken`, `token`, corps), le `seq` et la tête courants ; une page ne coupe jamais un commit |
 | `POST /objects:prepare` | Annonce `[{objectId, encryptedSize, sha256, epoch?}]` (identifiants aléatoires neufs) ; réserve le quota (`QUOTA_EXCEEDED`) ; renvoie les URL présignées `PUT`, liées à la taille et au SHA-256 annoncés. Un objet déjà annoncé par ce même envoi (reprise) n'est pas réservé deux fois. **Adoption** : un objet que la base ne connaît pas mais que S3 contient déjà, avec exactement cette taille et ce SHA-256 (appareil qui republie après une restauration de la base, ou plantage entre l'envoi et `complete`), est repris tel quel : `AVAILABLE` aussitôt, compté une fois, réponse `alreadyUploaded` sans URL. Un identifiant réutilisé pour autre chose est refusé (`OBJECT_ID_TAKEN`), jamais écrasé |
 | `POST /objects/{objectId}:complete` | L'API vérifie l'objet (`HeadObject`) ; `PENDING → AVAILABLE` ; réservation → stockage |
@@ -474,8 +477,11 @@ et un portable peut rester des semaines sans être ouvert. Deux versions sont di
 de l'API (`/backup/v1`), qui ne changerait que pour une refonte complète.
 
 Routes de la session du site (cookie), pour la page « Mon compte » (section 6.1) : `GET /api/account/backup`,
-`POST /api/account/backup/confirmations/{id}` (confirmer un remplacement, une suppression ou une quarantaine),
-`POST /api/account/backup/quarantine/{n}:restore` (rétablir l'état d'avant une destruction massive).
+`POST /api/account/backup/confirmations/{id}` (confirmer un remplacement ou une suppression),
+`POST /api/account/backup/confirmations/{id}:cancel` (refuser), `POST /api/account/backup/quarantine/{n}:confirm`
+(confirmer une destruction massive : ses contenus seront effacés après 30 jours) et
+`POST /api/account/backup/quarantine/{n}:restore` (rétablir l'état d'avant : le prochain poste connecté, qui seul
+détient la clé, republie les métadonnées et contenus précédents, puis appelle `quarantine:restored`).
 
 ## 6. Quota et consommation
 

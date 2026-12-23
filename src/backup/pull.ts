@@ -12,7 +12,7 @@
  *
  * Un fichier modifié ici et pas encore envoyé (`dirty`) n'est pas écrasé : laissé en conflit (fusion : phase 5).
  */
-import { BackupApi, ChangeCommit, ChangeEntry, uuidBytes, uuidOf } from "./api";
+import { BackupApi, ChangeCommit, ChangeEntry, QuarantineState, uuidBytes, uuidOf } from "./api";
 import { Bytes, MetaPlain, ParsedCommit, ProtocolError, commitToken, contentMac, decryptMeta, decryptObject, equal, parseCommitBody, sha256, toHex, unpackContent } from "./crypto";
 import type { FileRecord, LocalIndex, Synced } from "./local-index";
 import { OpenMirror, keysOf } from "./mirror";
@@ -237,6 +237,29 @@ export class Puller {
     }
     if (here === null || differs || rec.path !== m.path) await this.vault.write(m.path, await this.download(m), Number(m.mtime ?? 0));
     await this.index.put({ fileId: rec.fileId, path: m.path, synced: toSynced(m), dirty: false });
+  }
+
+  /**
+   * Rétablit l'état d'avant une destruction massive mise en quarantaine, demandé sur le site (BACKUP-SPEC.md §7.6) :
+   * chaque entrée touchée reprend ses métadonnées précédentes (vérifiées comme à la réception) et son contenu
+   * précédent (encore dans le stockage), sur le disque ; elle est marquée à envoyer, l'envoi la republie. Renvoie le
+   * nombre de fichiers rétablis.
+   */
+  async restoreQuarantine(q: QuarantineState): Promise<number> {
+    const vid = uuidBytes(this.mirror.vaultId);
+    let restored = 0;
+    for (const e of q.entries) {
+      const fid = uuidBytes(e.fileId);
+      const visible = { vaultId: vid, epoch: BigInt(e.prevEpoch), fileId: fid, revision: BigInt(e.prevRevision), commit: BigInt(e.prevCommitN), deleted: e.prevDeleted, objectId: e.prevObjectId };
+      const prev = await decryptMeta((await keysOf(this.mirror, e.prevEpoch)).meta, visible, e.prevMeta);
+      const rec = this.index.byId(e.fileId);
+      if (rec && rec.path !== prev.path) await this.vault.trash(rec.path);
+      if (prev.deleted) await this.vault.trash(prev.path);
+      else await this.vault.write(prev.path, await this.download(prev), Number(prev.mtime ?? 0));
+      await this.index.put({ fileId: e.fileId, path: prev.path, synced: rec?.synced ?? null, dirty: true });
+      restored++;
+    }
+    return restored;
   }
 
   /** Autorise une fois la prochaine suppression massive (confirmée par l'avocat). */

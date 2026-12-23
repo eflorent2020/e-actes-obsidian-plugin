@@ -19,6 +19,10 @@ export class FakeServer {
   headN = 0;
   headToken: string | null = null;
   seq = 0;
+  /** Quarantaine en cours (premier commit, décision) : posée par les tests, comme le ferait le serveur. */
+  quarantine: { n: number; decision: "PENDING" | "RESTORE" } | null = null;
+  /** Demandes de remplacement ou de suppression du miroir, en attente du site. */
+  confirmations = new Map<string, Json>();
 
   constructor(readonly grantId: string) {}
 
@@ -93,6 +97,8 @@ export class FakeServer {
     if (method === "GET" && path.startsWith("/changes?")) return this.changes(Number(new URLSearchParams(path.slice(9)).get("since")));
     const pairing = this.pairingRoute(method, path, body);
     if (pairing) return pairing;
+    const conf = /^\/confirmations\/([0-9a-f-]{36})$/.exec(path);
+    if (method === "GET" && conf) return this.confirmations.get(conf[1]) ?? (() => { throw [404, "CONFIRMATION_NOT_FOUND"]; })();
     const keyringDevice = /^\/keyring\/0\/devices\/([0-9a-f-]{36})$/.exec(path);
     if (method === "PUT" && keyringDevice) {
       if (keyringDevice[1] !== this.caller && !this.holds()) throw [403, "NOT_A_KEY_HOLDER"];
@@ -131,6 +137,23 @@ export class FakeServer {
         o.status = "AVAILABLE";
         return {};
       }
+      case "GET /quarantine": {
+        const q = this.quarantine;
+        if (!q) return {};
+        const entries = [...this.files.entries()].filter(([, f]) => f.commitN >= q.n && f.prevMeta).map(([fileId, f]) => ({ fileId, revision: f.revision, ...Object.fromEntries(Object.entries(f).filter(([k]) => k.startsWith("prev"))) }));
+        return { n: q.n, decision: q.decision, entries };
+      }
+      case "POST /quarantine:restored":
+        if (this.quarantine?.decision !== "RESTORE" || this.quarantine.n !== body.n) throw [409, "RESTORE_NOT_ASKED"];
+        this.quarantine = null;
+        return {};
+      case "POST /vault:replace":
+      case "DELETE /vault": {
+        const id = crypto.randomUUID();
+        const c = { id, kind: key === "DELETE /vault" ? "DELETE" : "REPLACE", status: "PENDING", expiresAt: "", body };
+        this.confirmations.set(id, c);
+        return c;
+      }
       case "POST /files:commit":
         return this.commit(body, headers);
       case "POST /objects:download":
@@ -151,7 +174,11 @@ export class FakeServer {
       if ((this.files.get(e.fileId)?.revision ?? 0) !== e.baseRevision) throw [409, "REVISION_CONFLICT", { conflicts: [] }];
       if (e.objectId && this.objects.get(e.objectId)?.status !== "AVAILABLE") throw [409, "OBJECT_NOT_AVAILABLE"];
     }
-    for (const e of body.entries) this.files.set(e.fileId, { ...e, revision: e.baseRevision + 1, commitN: body.n, seq: ++this.seq });
+    for (const e of body.entries) {
+      const old = this.files.get(e.fileId);
+      const prev = old ? { prevMeta: old.meta, prevObjectId: old.objectId ?? null, prevDeleted: !!old.deleted, prevRevision: old.revision, prevCommitN: old.commitN, prevEpoch: 0 } : {};
+      this.files.set(e.fileId, { ...e, ...prev, revision: e.baseRevision + 1, commitN: body.n, seq: ++this.seq });
+    }
     this.commits.push({ ...body, epoch: 0, lastSeq: this.seq, grantId: this.caller });
     this.headN = body.n;
     this.headToken = body.token;
@@ -228,4 +255,16 @@ export class MemoryVault {
       if (![...this.files.keys()].some((p) => p.startsWith(`${folder}/`))) this.removed.push(folder);
     },
   };
+}
+
+/** Ce que ferait le site quand l'avocat confirme une demande : remplacement (nouveau miroir vide) ou suppression. */
+export function confirmOnSite(server: FakeServer, id: string): void {
+  const c = server.confirmations.get(id) as Json;
+  c.status = "CONFIRMED";
+  Object.assign(server, { files: new Map(), commits: [], headN: 0, headToken: null, seq: 0, vault: null, keyring: null, devices: [] });
+  if (c.kind === "REPLACE") {
+    server.vault = { vaultId: c.body.vaultId, recoveryPub: c.body.recoveryPub, epoch: 0 };
+    server.keyring = c.body.keyring;
+    server.devices = [{ grantId: server.grantId, devicePub: c.body.device.devicePub, envDev: c.body.device.envDev }];
+  }
 }

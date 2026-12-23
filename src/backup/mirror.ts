@@ -3,7 +3,7 @@
  * récupération, trousseau de l'époque 0, enveloppes) et ouverture (enveloppe de l'appareil ouverte par sa clé non
  * exportable, trousseau vérifié AVANT toute utilisation). La clé maîtresse ne quitte jamais la mémoire.
  */
-import { BackupApi, KeyringInfo, uuidBytes } from "./api";
+import { BackupApi, Confirmation, KeyringInfo, uuidBytes } from "./api";
 import {
   Bytes,
   EpochKeys,
@@ -70,14 +70,21 @@ const uuid = (): string => {
  * Crée le miroir du compte depuis cet appareil. `entropy` : celle de la phrase de récupération, déjà montrée à
  * l'avocat et vérifiée (rien n'est créé s'il abandonne avant) ; elle n'est gardée nulle part. Renvoie aussi les mots.
  */
-export async function createMirror(api: BackupApi, device: DeviceKey, grantId: string, entropy: Bytes = randomBytes(16)): Promise<{ words: string[]; mirror: OpenMirror }> {
+export async function createMirror(
+  api: BackupApi,
+  device: DeviceKey,
+  grantId: string,
+  entropy: Bytes = randomBytes(16),
+  /** Remplacer le miroir existant : demande à confirmer sur le site, le nouveau miroir n'existe qu'ensuite. */
+  replace = false
+): Promise<{ words: string[]; mirror: OpenMirror; confirmation: Confirmation | null }> {
   const vaultId = uuid();
   const vid = uuidBytes(vaultId);
   const mk = randomBytes(32);
   const rec = await recoveryKeyPair(entropy, vid);
   const keys = await deriveEpochKeys(mk, vid, 0);
   const header = await keyringHeader(vid, 0, rec.publicKey, [{ deviceId: uuidBytes(grantId), publicKey: device.publicKey }]);
-  await api.createVault({
+  const v = {
     vaultId,
     recoveryPub: rec.publicKey,
     header,
@@ -85,8 +92,9 @@ export async function createMirror(api: BackupApi, device: DeviceKey, grantId: s
     envRec: await wrap(rec.publicKey, mk, recoveryContext(vid, 0)),
     devicePub: device.publicKey,
     envDev: await wrap(device.publicKey, mk, deviceContext(vid, 0, uuidBytes(grantId))),
-  });
-  return { words: await entropyToWords(entropy), mirror: { vaultId, epoch: 0, mk, keys, kCmp: await deriveCompareKey(mk, vid), contentKeys: new Map([[0, keys.content]]), mks: new Map([[0, mk]]) } };
+  };
+  const confirmation = replace ? await api.replaceVault(v) : (await api.createVault(v), null);
+  return { words: await entropyToWords(entropy), confirmation, mirror: { vaultId, epoch: 0, mk, keys, kCmp: await deriveCompareKey(mk, vid), contentKeys: new Map([[0, keys.content]]), mks: new Map([[0, mk]]) } };
 }
 
 /**
