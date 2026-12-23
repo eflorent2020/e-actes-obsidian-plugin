@@ -14,7 +14,7 @@ tags: []
 
 {{civilite}} {{prenom}} {{nom}}, {{ne_le}} {{date_naissance}} à {{naissance_ville}} ({{naissance_region}}), de nationalité {{nationalite}}, {{profession}}, demeurant {{domicile_adresse_ligne1}} à {{domicile_code_postal}} {{domicile_ville}}.
 
-Ayant pour avocat **Maître [Prénom NOM]**, avocat au Barreau de [ville], au cabinet duquel domicile est élu.
+Ayant pour avocat **Maître {{avocat}}**, avocat au Barreau de {{avocat_barreau}}, au cabinet duquel domicile est élu.
 
 **J'AI,**
 

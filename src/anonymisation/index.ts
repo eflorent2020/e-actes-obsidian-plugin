@@ -182,7 +182,7 @@ async function writeNote(app: App, path: string, content: string): Promise<strin
 function password(plugin: EActesPlugin): string | null {
   const pw = plugin.settings.anonymisationPassword;
   if (pw) return pw;
-  new Notice("Anonymisation : renseigner le mot de passe dans les réglages du plugin (section « Anonymisation »).");
+  new Notice("Anonymisation : mot de passe des copies pas encore créé ; redémarrez Obsidian puis réessayez.");
   return null;
 }
 

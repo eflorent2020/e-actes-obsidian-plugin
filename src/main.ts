@@ -1,3 +1,4 @@
+import { BackupController } from "./backup/controller";
 import { migrateMessageIdKey } from "./import";
 import { migrateRegistre } from "./facturation-emission";
 import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
@@ -17,6 +18,7 @@ import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
 import { Claudian } from "./claudian";
+import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { removeLegacyMcp } from "./vault-init/mcp-config";
@@ -45,10 +47,14 @@ export default class EActesPlugin extends Plugin {
   vaultInit = new VaultInit(this);
   /** Panneau du plugin Claudian, dépendance de e-actes.app (src/claudian.ts). */
   claudian = new Claudian(this);
+  /** Configuration initiale du cabinet par l'assistant (src/onboarding.ts). */
+  onboarding = new Onboarding(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
   /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
+  /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
+  backup = new BackupController(this);
   /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
   claudianMcp = new ClaudianMcp(this);
 
@@ -72,6 +78,8 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
+    this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);
 
@@ -82,6 +90,8 @@ export default class EActesPlugin extends Plugin {
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
       // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
       void this.account.keepAlive();
+      // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
+      window.setTimeout(() => void this.backup.rescan(), 10000);
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
       void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
       // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
@@ -89,6 +99,8 @@ export default class EActesPlugin extends Plugin {
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
       await timed("démarrage · dépendances", () => this.dependencies.ensure());
+      // configuration initiale non terminée : panneau de Claudian ouvert comme une note (src/onboarding.ts)
+      void this.onboarding.startup();
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
       closeRightDashboard(this.app, this.settings.sidebarDashboard);
@@ -118,9 +130,41 @@ export default class EActesPlugin extends Plugin {
     return this.sync.anomalies;
   }
 
+  /**
+   * data.json modifié hors du plugin (l'assistant, pendant la configuration initiale) : relu, puis restriction,
+   * AGENTS.md et réglages de Claudian mis à jour (src/onboarding.ts).
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    const wasPending = this.onboarding.pending;
+    const wasRestricted = this.onboarding.restricted;
+    try {
+      await this.store.reload();
+    } catch (e) {
+      await this.log("error", "réglages", "data.json modifié hors du plugin : relecture impossible", e);
+      return;
+    }
+    await this.log("info", "réglages", "data.json modifié hors du plugin : réglages relus");
+    this.sync.resetInterval();
+    this.scheduleSync();
+    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
+    this.backup.sharedSettingsChanged();
+  }
+
   async saveSettings(): Promise<void> {
     await this.store.save();
     this.sync.resetInterval();
+    this.backup.sharedSettingsChanged(); // réglages du cabinet partagés : envoyés s'ils ont changé
+  }
+
+  /** Réglages du cabinet reçus par la sauvegarde (src/shared-settings.ts), déjà repris : enregistrés et appliqués. */
+  async applySharedSettings(): Promise<void> {
+    const wasPending = this.onboarding.pending;
+    const wasRestricted = this.onboarding.restricted;
+    await this.store.save();
+    this.sync.resetInterval();
+    this.scheduleSync();
+    await this.vaultInit.applyClaudeRestriction(false);
+    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
   }
 
   /** Ajoute une ligne à journal.log (dossier du plugin). */

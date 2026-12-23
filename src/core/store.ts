@@ -1,6 +1,9 @@
 import { Notice, Plugin, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, LcmSettings, knownSettings, persistedSettings } from "../settings";
 import type { Journal } from "./journal";
+import { onboardingMissing } from "../onboarding-checklist";
+
+const hasKey = (o: unknown, k: string) => !!o && typeof o === "object" && k in o;
 
 /**
  * État mémorisé par le plugin lui-même (pas des réglages : jamais affiché dans l'onglet des réglages).
@@ -23,9 +26,65 @@ export interface PluginState {
   authDeviceId: string;
   /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
   claudeRules: string[];
+  /** Règles allow posées par le plugin dans .claude/settings.json pendant la configuration initiale, pour les retirer. */
+  claudeAllowRules: string[];
+  /**
+   * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le
+   * réglage). Tant qu'elle ne l'est pas, la restriction de Claudian au bac à sable est suspendue. Absent de data.json :
+   * calculé au chargement (terminée si tous les éléments de la liste sont renseignés).
+   */
+  onboardingDone: boolean;
+  /** Emplacement du panneau Claudian avant la configuration initiale (rétabli à la fin ; vide = non modifié). */
+  claudianPlacementBefore: string;
+  /** Réglages de Claudian demandés par l'assistant (data.json), appliqués par le plugin puis vidés (src/onboarding.ts). */
+  claudianReglages: Record<string, unknown>;
+  /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
+  remplirPresentation: boolean;
+  /** Sauvegarde activée sur ce coffre (src/backup/). */
+  backupEnabled: boolean;
+  /**
+   * Identité du coffre sauvegardé (`vaultId` du miroir, BACKUP-SPEC.md §7.1) : dans data.json, donc copiée avec le
+   * dossier du coffre ; vide tant que le coffre n'est relié à aucun miroir.
+   */
+  backupVaultId: string;
+  /** Date d'activation de la sauvegarde sur ce coffre (AAAA-MM-JJ) : rythme des rappels du chiffrement du disque. */
+  backupActivatedAt: string;
+  /** Dernier rappel du chiffrement du disque (AAAA-MM-JJ). */
+  backupDiskRemindedAt: string;
+  /** Dossier cloud accepté à l'activation (« Je comprends le risque ») ; un autre, détecté ensuite, met en pause. */
+  backupCloudAccepted: string;
+  /**
+   * Identifiant de l'emplacement du coffre à l'activation (`app.appId`) : un dossier de coffre copié garde data.json
+   * (et `backupVaultId`) mais pas cet identifiant : la copie est détectée (BACKUP-SPEC.md §7.1).
+   */
+  backupAppId: string;
+  /** Identité de facturation publiée sur le compte (src/billing-sync.ts) : empreinte et date du dernier envoi réussi. */
+  billingPublishedKey: string;
+  billingPublishedAt: string;
 }
 
-export const DEFAULT_STATE: PluginState = { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] };
+export const DEFAULT_STATE: PluginState = {
+  diagnosticSignature: "",
+  lastExportTemplate: "",
+  lastInvoiceTemplate: "",
+  vaultConfigApplied: [],
+  mailFoldersSignature: "",
+  authDeviceId: "",
+  claudeRules: [],
+  claudeAllowRules: [],
+  onboardingDone: false,
+  claudianPlacementBefore: "",
+  claudianReglages: {},
+  remplirPresentation: false,
+  backupEnabled: false,
+  backupVaultId: "",
+  backupActivatedAt: "",
+  backupDiskRemindedAt: "",
+  backupCloudAccepted: "",
+  backupAppId: "",
+  billingPublishedKey: "",
+  billingPublishedAt: "",
+};
 
 /** Contenu de data.json. */
 interface PluginData {
@@ -46,6 +105,8 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   const pick = (k: keyof PluginState) => (k in st ? st[k] : old[k]);
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const list = pick("vaultConfigApplied");
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const reglages = st.claudianReglages;
   return {
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
@@ -53,7 +114,20 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
     authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
-    claudeRules: Array.isArray(st.claudeRules) ? st.claudeRules.filter((x): x is string => typeof x === "string") : [],
+    claudeRules: strings(st.claudeRules),
+    claudeAllowRules: strings(st.claudeAllowRules),
+    onboardingDone: st.onboardingDone === true,
+    claudianPlacementBefore: str(st.claudianPlacementBefore),
+    claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
+    remplirPresentation: st.remplirPresentation === true,
+    backupEnabled: st.backupEnabled === true,
+    backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
+    backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
+    backupDiskRemindedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupDiskRemindedAt)) ? str(st.backupDiskRemindedAt) : "",
+    backupCloudAccepted: str(st.backupCloudAccepted),
+    backupAppId: str(st.backupAppId),
+    billingPublishedKey: str(st.billingPublishedKey),
+    billingPublishedAt: str(st.billingPublishedAt),
   };
 }
 
@@ -76,6 +150,23 @@ export const OBSOLETE_KEYS = [
   "backupBranch",
   "backupAuthorName",
   "backupAuthorEmail",
+  // identité du cabinet : dans la fiche de l'avocat par défaut (src/cabinet.ts), réglages retirés sans report
+  "cabinetRaisonSociale",
+  "cabinetAdresse",
+  "cabinetCodePostal",
+  "cabinetVille",
+  "cabinetSiret",
+  "cabinetTva",
+  "cabinetBarreau",
+  "cabinetIban",
+  "cabinetBic",
+  // mentions de la facture et message de relance : dans le modèle de facture (src/facturation-modele.ts)
+  "mentionsFacture",
+  "modeleRelance",
+  "delaiPaiementJours",
+  // calendrier exporté : valeurs fixes (CALENDAR_DEFAULTS, src/calendar-events.ts)
+  "icsAnonymize",
+  "hearingDurationMinutes",
 ];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
@@ -110,11 +201,27 @@ export class Store {
     this.notified = raw.notified ?? {};
     this.state = loadState(raw.state, raw.settings);
     migrateSettings(this.settings);
+    // coffre existant, d'avant la configuration initiale : terminée si tout est déjà renseigné
+    if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
-      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
+      await this.journal.log("info", "store", "data.json : réglages retirés (identifiants PISTE, ancien serveur MCP, clé d'API de l'OCR, sauvegarde git, identité du cabinet, désormais dans la fiche de l'avocat)");
     }
+  }
+
+  /**
+   * data.json modifié hors du plugin (par l'assistant pendant la configuration initiale) : relu, et les objets
+   * uniques `settings` / `state` mis à jour sur place (les autres modules en gardent la référence).
+   */
+  async reload(): Promise<void> {
+    const raw = ((await this.plugin.loadData()) ?? {}) as Partial<PluginData>;
+    const settings = knownSettings({ ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) });
+    migrateSettings(settings);
+    Object.assign(this.settings, settings);
+    Object.assign(this.state, loadState(raw.state, raw.settings));
+    if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
+    this.notified = raw.notified ?? this.notified;
   }
 
   /** Enregistre réglages (clés connues, sans les emplacements du coffre), rappels déjà affichés et état. */

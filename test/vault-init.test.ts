@@ -143,6 +143,26 @@ test("modèle d'acte de départ : assignation en divorce, variables intactes, sa
   assert.ok(paths.indexOf(it.seedOf) < paths.indexOf(it.path));
   assert.match(it.content, /^---\ntype: documentation\n/);
   assert.ok(it.content.includes("{{prenom}} {{nom}}") && it.content.includes("{{adverse_nom}}"), "variables des modèles d'actes conservées");
-  assert.ok(it.content.includes("Maître [Prénom NOM]"));
+  assert.ok(it.content.includes("Maître {{avocat}}**, avocat au Barreau de {{avocat_barreau}}"));
   assert.doesNotMatch(it.content, /rostaing|tayard/i);
+});
+
+test("fichiers de départ : contenu par chemin ; identique (CRLF compris) ou non", async () => {
+  const { starterFiles, isStarterContent } = await import("../src/vault-init");
+  const files = starterFiles({ ...DEFAULT_SETTINGS });
+  const sig = files.get("60 Documentation/Modèles/Courriels/Signature.md");
+  assert.ok(sig && files.get("60 Documentation/Modèles/Présentations/Standard.docx"));
+  const te = new TextEncoder();
+  assert.ok(isStarterContent(sig, sig!));
+  assert.ok(isStarterContent(sig, te.encode(new TextDecoder().decode(sig).replace(/\n/g, "\r\n"))), "fins de ligne Windows");
+  assert.ok(!isStarterContent(sig, te.encode("Maître Jeanne Martin")));
+  assert.ok(!isStarterContent(undefined, sig!));
+});
+
+test("contenu de départ (seedOf) : modèles et catalogues, pas les vues recréées à chaque démarrage", async () => {
+  const { seedPaths } = await import("../src/vault-init");
+  const seeds = seedPaths({ ...DEFAULT_SETTINGS });
+  assert.ok(seeds.has("60 Documentation/Modèles/Présentations/Standard.docx"));
+  assert.ok(seeds.has("60 Documentation/Modèles/Actes/ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md"));
+  assert.ok(![...seeds].some((p) => p.endsWith(".base")), "vues : pas du contenu de départ");
 });

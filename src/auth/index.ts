@@ -1,6 +1,7 @@
 import { Notice, Platform, requestUrl } from "obsidian";
+import { PublishResult, problemText, refusalOf } from "../billing-sync";
 import type EActesPlugin from "../main";
-import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId } from "./config";
+import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId, backupClientHeader } from "./config";
 import { DeviceCredentials } from "./credentials";
 import { startLoopback } from "./loopback";
 import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redirectUriFor } from "./pkce";
@@ -64,6 +65,7 @@ export class Account {
     if (this.wired?.env === env) return this.wired;
     const client = new TokenClient(env, obsidianHttp);
     const tokens = new ServiceTokens(await this.credentials(), client);
+    tokens.onWipe = () => void this.plugin.backup.remoteWipe();
     return (this.wired = { env, client, tokens, services: new ServiceClient(tokens, obsidianHttp) });
   }
 
@@ -78,11 +80,88 @@ export class Account {
   async fetch(service: ServiceId, path: string, req: Omit<ServiceRequest, "url">): Promise<HttpResponse> {
     const { services } = await this.wire();
     try {
-      return await services.fetch(RESOURCES[service], { ...req, url: `${this.endpoints.services[service]}${path}` });
+      // la sauvegarde et le compte sont servis par l'API, qui exige la version du plugin
+      const api = service === "backup" || service === "account";
+      const headers = api ? { ...(req.headers ?? {}), "X-Eactes-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
+      return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
       if (e instanceof AuthError && (e.code === "sign_in_required" || e.code === "signed_out")) this.changed();
       throw e;
     }
+  }
+
+  /**
+   * Transport JSON du service de sauvegarde (src/backup/api.ts) : jeton DPoP et en-tête de version du plugin par
+   * `fetch("backup", …)`.
+   */
+  backupTransport(): (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; text: string }> {
+    return async (method, path, body, headers) => {
+      const r = await this.fetch("backup", path, {
+        method,
+        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(headers ?? {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, text: r.text };
+    };
+  }
+
+  /**
+   * Où en est l'accès à la sauvegarde pour ce coffre :
+   * - `signed-out` : pas connecté ;
+   * - `not-included` : l'offre du compte ne l'inclut pas (rôle BACKUP_BETA absent des jetons) ;
+   * - `needs-consent` : l'offre l'inclut mais cet appareil a été autorisé avant (sans la sauvegarde) : une nouvelle
+   *   autorisation la lui ajoute (même appareil, renouvelé) ;
+   * - `ready` : un jeton de sauvegarde est obtenu.
+   */
+  async backupAccess(): Promise<BackupAccess> {
+    if (!this.available || !(await this.isSignedIn())) return "signed-out";
+    const { tokens } = await this.wire();
+    const ready = await tokens.get(RESOURCES.backup).then(
+      () => true,
+      (e) => {
+        if (e instanceof AuthError && e.code === "forbidden") return false;
+        throw e;
+      }
+    );
+    return backupAccessFrom(ready, ready ? null : await this.anyRoles(tokens));
+  }
+
+  /**
+   * Publie l'identité de facturation du compte (PUT /desktop/v1/billing). `needs-consent` : ce poste a été autorisé
+   * avant que le compte ne soit une ressource ; une nouvelle autorisation (« Se connecter ») la lui ajoute.
+   */
+  async publishBilling(body: unknown): Promise<PublishResult> {
+    if (!(await this.signedInHere())) return "signed-out";
+    try {
+      const r = await this.fetch("account", "/billing", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.status === 200 ? "done" : { error: problemText(r.status, r.text) };
+    } catch (e) {
+      return refusalOf(e instanceof AuthError ? e.code : null, (e as Error).message);
+    }
+  }
+
+  private async signedInHere(): Promise<boolean> {
+    return this.available && (await this.isSignedIn());
+  }
+
+  /** Rôles du compte, lus dans le jeton d'un autre service ; null si aucun n'est accessible. */
+  private async anyRoles(tokens: ServiceTokens): Promise<unknown> {
+    for (const r of [RESOURCES.ocr, RESOURCES.mcp]) {
+      const token = await tokens.get(r).then((t) => t.token, () => null);
+      if (token) return claimsOf(token).roles;
+    }
+    return null;
+  }
+
+  /**
+   * Identifiant de cet appareil côté compte (grant OAuth, claim `sid` du jeton de sauvegarde) : c'est le `deviceId` du
+   * protocole de sauvegarde (BACKUP-CRYPTO.md §8.1).
+   */
+  async backupGrantId(): Promise<string> {
+    const { token } = await (await this.wire()).tokens.get(RESOURCES.backup);
+    const { sid } = claimsOf(token);
+    if (typeof sid !== "string") throw new Error("jeton de sauvegarde sans identifiant d'appareil");
+    return sid;
   }
 
   /** Au démarrage : un rafraîchissement (jeton OCR) garde la connexion vivante ; échec signalé dans le journal. */
@@ -165,6 +244,26 @@ function hostName(): string {
   } catch {
     return "";
   }
+}
+
+export type BackupAccess = "signed-out" | "not-included" | "needs-consent" | "ready";
+
+/**
+ * Accès à la sauvegarde, connecté : jeton de sauvegarde obtenu → prête ; sinon, rôle BACKUP_BETA dans les jetons des
+ * autres services → autorisation à compléter sur ce poste ; sinon hors offre. (fonction pure, testée)
+ */
+export function backupAccessFrom(backupToken: boolean, roles: unknown): BackupAccess {
+  if (backupToken) return "ready";
+  return Array.isArray(roles) && roles.includes("BACKUP_BETA") ? "needs-consent" : "not-included";
+}
+
+/** Charge utile d'un jeton d'accès (lue sans vérification : le plugin ne s'en sert que pour lui-même). (pure, testée) */
+export function claimsOf(token: string): Record<string, unknown> {
+  const part = token.split(".")[1] ?? "";
+  const json = decodeURIComponent(
+    Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")
+  );
+  return JSON.parse(json) as Record<string, unknown>;
 }
 
 /** Erreur du point de jeton exigeant une nouvelle connexion ? */

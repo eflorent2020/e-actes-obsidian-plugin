@@ -33,7 +33,7 @@ test("sans agenda actif : tout à null", () => {
   });
 });
 
-const opts = { anonymize: false, hearingDurationMinutes: 60, vaultName: "Coffre" };
+const opts = { hearingDurationMinutes: 60, vaultName: "Coffre" };
 
 test("Outlook : audience à heure fixe, rappel la veille à la même heure", () => {
   const [ev] = buildOutlookEvents(
@@ -63,13 +63,6 @@ test("Outlook : échéance fatale = journée entière, importance haute, rappel 
   assert.match(ev.subject, /FATALE/);
 });
 
-test("Outlook : anonymisation (pas de nom de client, ni lieu, ni détail)", () => {
-  const [ev] = buildOutlookEvents([agendaItem({ date: "2026-12-10", statut: "à faire", titre: "Conclusions Dupont" })], { ...opts, anonymize: true }, TODAY);
-  assert.ok(!ev.subject.includes("Dupont"));
-  assert.ok(!ev.body.includes("Dupont"));
-  assert.equal(ev.location, "");
-});
-
 test("Outlook : éléments inactifs ou trop anciens exclus", () => {
   const evs = buildOutlookEvents(
     [agendaItem({ date: "2026-12-10", statut: "fait" }), agendaItem({ date: "2026-10-01", statut: "à faire" }), agendaItem({ date: null, statut: "à faire" })],
@@ -84,7 +77,7 @@ test("Outlook : éléments inactifs ou trop anciens exclus", () => {
 import { afterMinutes, calendarEvents } from "../src/calendar-events";
 import { buildIcs } from "../src/ics";
 
-const CAL = { anonymize: false, hearingDurationMinutes: 90, vaultName: "Coffre" };
+const CAL = { hearingDurationMinutes: 90, vaultName: "Coffre" };
 
 test("afterMinutes : fin d'audience, passage au lendemain", () => {
   assert.deepEqual(afterMinutes("2026-12-04", "09:30", 90), { date: "2026-12-04", time: "11:00" });
@@ -108,8 +101,6 @@ test("calendarEvents : actives et datées, 30 jours passés au plus ; journée e
   assert.deepEqual(evs.map((e) => e.level), ["high", "low", "normal"]);
   assert.deepEqual([evs[0].timed, evs[0].end], [false, { date: "2026-12-11", time: "" }]);
   assert.deepEqual([evs[2].timed, evs[2].start, evs[2].end, evs[2].location], [true, { date: "2026-12-04", time: "09:30" }, { date: "2026-12-04", time: "11:00" }, "JAF Lyon, 3"]);
-  const anon = calendarEvents([agendaItem({ date: "2026-12-10", statut: "à faire", nature: "CCLS" })], { ...CAL, anonymize: true }, TODAY)[0];
-  assert.deepEqual([anon.summary, anon.description, anon.location], ["[Échéance] 2026-014 - CCLS", [], ""]);
 });
 
 test("buildIcs : audience minutée, échéance journée entière avec priorité et alarmes", () => {

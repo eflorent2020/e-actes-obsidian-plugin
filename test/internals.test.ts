@@ -14,6 +14,7 @@ import {
   menuItemTitle,
   menuItems,
   menuSections,
+  obsidianSyncConnected,
   openSettingsTab,
   hasSettingsModal,
   pluginManager,
@@ -89,4 +90,14 @@ test("leafFile : fichier de n'importe quelle vue (note, Bases…) ; sans fichier
   assert.deepEqual(leafFile({ view: { file: { path: "20 Tableaux de bord/Agenda.base" } } } as unknown as WorkspaceLeaf), { path: "20 Tableaux de bord/Agenda.base" });
   assert.equal(leafFile({ view: { file: null } } as unknown as WorkspaceLeaf), undefined);
   assert.equal(leafFile({ view: {} } as unknown as WorkspaceLeaf), undefined);
+});
+
+test("Obsidian Sync : connecté seulement si activé ET coffre distant configuré", () => {
+  const sync = (enabled: boolean, instance?: object) => app({ internalPlugins: { plugins: { sync: { enabled, instance } } } });
+  assert.equal(obsidianSyncConnected(sync(true, { vaultId: null, getRemoteVaultId() { return null; } })), false, "activé par défaut, non configuré");
+  assert.equal(obsidianSyncConnected(sync(true, { getRemoteVaultId: () => "abc123" })), true);
+  assert.equal(obsidianSyncConnected(sync(true, { vaultId: "abc123" })), true);
+  assert.equal(obsidianSyncConnected(sync(false, { vaultId: "abc123" })), false, "désactivé");
+  assert.equal(obsidianSyncConnected(sync(true, {})), true, "API inconnue : prudence");
+  assert.equal(obsidianSyncConnected(app({})), false);
 });

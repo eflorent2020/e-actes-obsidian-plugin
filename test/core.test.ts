@@ -52,10 +52,10 @@ import { DEFAULT_SETTINGS, knownSettings } from "../src/settings";
 
 test("loadState : section state lue ; sinon reprise des clés rangées dans les réglages par une version antérieure", () => {
   const old = { casesFolder: "10 Dossiers", diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", vaultConfigApplied: ["showUnsupportedFiles"] };
-  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] });
-  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "la section state l'emporte, clé par clé");
+  assert.deepEqual(loadState(undefined, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "60 Documentation/Modèles/Présentations/standard.docx", lastInvoiceTemplate: "", vaultConfigApplied: ["showUnsupportedFiles"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {}, remplirPresentation: false, backupEnabled: false, backupVaultId: "", backupActivatedAt: "", backupDiskRemindedAt: "", backupCloudAccepted: "", backupAppId: "", billingPublishedKey: "", billingPublishedAt: "" });
+  assert.deepEqual(loadState({ lastExportTemplate: "b.docx", vaultConfigApplied: [] }, old), { diagnosticSignature: "1.15.1|", lastExportTemplate: "b.docx", lastInvoiceTemplate: "", vaultConfigApplied: [], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {}, remplirPresentation: false, backupEnabled: false, backupVaultId: "", backupActivatedAt: "", backupDiskRemindedAt: "", backupCloudAccepted: "", backupAppId: "", billingPublishedKey: "", billingPublishedAt: "" }, "la section state l'emporte, clé par clé");
   assert.deepEqual(loadState(null, null), DEFAULT_STATE);
-  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [] }, "valeurs invalides écartées");
+  assert.deepEqual(loadState({ lastExportTemplate: 3, vaultConfigApplied: ["a", 1] }, {}), { diagnosticSignature: "", lastExportTemplate: "", lastInvoiceTemplate: "", vaultConfigApplied: ["a"], mailFoldersSignature: "", authDeviceId: "", claudeRules: [], claudeAllowRules: [], onboardingDone: false, claudianPlacementBefore: "", claudianReglages: {}, remplirPresentation: false, backupEnabled: false, backupVaultId: "", backupActivatedAt: "", backupDiskRemindedAt: "", backupCloudAccepted: "", backupAppId: "", billingPublishedKey: "", billingPublishedAt: "" }, "valeurs invalides écartées");
 });
 
 test("réglages : l'état mémorisé n'en fait plus partie (retiré de data.json au prochain enregistrement)", () => {
@@ -77,4 +77,13 @@ test("loadState : identifiant d'appareil du compte gardé s'il est valide (32 he
   assert.equal(loadState({ authDeviceId: "0123456789abcdef0123456789abcdef" }, {}).authDeviceId, "0123456789abcdef0123456789abcdef");
   assert.equal(loadState({ authDeviceId: "ABC" }, {}).authDeviceId, "");
   assert.equal(loadState({ authDeviceId: 3 }, {}).authDeviceId, "");
+});
+
+test("loadState : sauvegarde activée et identité du coffre (vaultId), valeurs invalides écartées", () => {
+  const ok = loadState({ backupEnabled: true, backupVaultId: "0f8e5a9c-1b2d-4e3f-8a7b-6c5d4e3f2a1b" }, {});
+  assert.equal(ok.backupEnabled, true);
+  assert.equal(ok.backupVaultId, "0f8e5a9c-1b2d-4e3f-8a7b-6c5d4e3f2a1b");
+  const bad = loadState({ backupEnabled: "oui", backupVaultId: "pas-un-uuid" }, {});
+  assert.equal(bad.backupEnabled, false);
+  assert.equal(bad.backupVaultId, "");
 });

@@ -98,6 +98,7 @@ const TAGS = h("list", { default: [] });
  * partie adverse). Leur état civil et leur domicile n'existent que pour elles (`onlyWhen`). */
 const PARTIE: { key: string; values: string[] } = { key: "role", values: ["client", "adverse", "partie adverse"] };
 const IDENTITE_PERSONNE: FieldDef["requiredWhen"] = PARTIE;
+const AVOCAT: { key: string; values: string[] } = { key: "role", values: ["avocat"] };
 /** Enfants d'une partie (prénoms facultatifs `enfant_1_prenoms` … `enfant_5_prenoms` de sa fiche). */
 export const ENFANTS = [1, 2, 3, 4, 5] as const;
 
@@ -417,8 +418,16 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     // client professionnel (société, entrepreneur individuel) : identifiants de la facture électronique (facturx.ts) ;
     // facultatifs, vides pour un particulier
     siren: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // 9 chiffres
-    tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // FR + 11 caractères
+    tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client", "avocat"] } }), // FR + 11 caractères
     barreau: h("text"), // avocats
+    // avocat du cabinet : identité imprimée sur les factures quand sa fiche est celle de l'avocat par défaut
+    // (src/cabinet.ts ; raison sociale = cabinet, rue = adresse) ; facultatives, écrites vides sur une fiche d'avocat
+    code_postal: h("text", { onlyWhen: AVOCAT }),
+    ville: h("text", { onlyWhen: AVOCAT }),
+    siret: h("text", { onlyWhen: AVOCAT, pattern: /^\d{3} ?\d{3} ?\d{3} ?\d{5}$/, patternHint: "14 chiffres" }),
+    iban: h("text", { onlyWhen: AVOCAT }),
+    bic: h("text", { onlyWhen: AVOCAT }),
+    site_internet: h("text", { onlyWhen: AVOCAT }), // site du cabinet (configuration initiale : mentions légales)
     formule_politesse: h("text"), // avocats
     tags: TAGS,
   },
@@ -577,6 +586,10 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
    *  vers le catalogue des actes types ; l'acte type affiche ses modèles (vue liée « Modèles »). */
   documentation: {
     acte_type: h("link", { optional: true, from: "actes" }),
+    // modèle de facture du cabinet (60 Documentation/Modèles/Factures/Facture.md, src/facturation-modele.ts)
+    delai_paiement_jours: h("number", { optional: true }),
+    mentions_facture: h("text", { optional: true }),
+    message_relance: h("text", { optional: true }),
   },
   /** Catalogue des actions : une note par action dans le dossier du dossier `actionsFolder` (src/arborescence.ts) (repris de REDACTES ACTION). */
   action: {

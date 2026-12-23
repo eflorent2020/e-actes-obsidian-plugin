@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
@@ -207,8 +207,10 @@ export class NewPersonModal extends FormModal {
   private role: string;
   private folder: string;
 
-  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void) {
+  /** `name` : nom proposé (ex. l'avocat par défaut saisi dans les réglages, sans fiche encore). */
+  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void, name?: string) {
     super(plugin, onCreated);
+    if (name) this.values.name = name;
     this.folder = folder ?? "Clients";
     this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";
   }
@@ -343,5 +345,43 @@ export class NewCourtModal extends FormModal {
     }
     this.contentEl.empty();
     this.onOpen();
+  }
+}
+
+/** Nom de la fiche de l'avocat par défaut (réglage, sans [[ ]]). */
+export const defaultLawyerName = (s: LcmSettings): string => s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim();
+
+/** La fiche d'avocat de ce nom (40 Personnes/Avocats ; par défaut, celle de l'avocat par défaut), s'il y en a une. */
+export function avocatFile(app: App, s: LcmSettings, name = defaultLawyerName(s)): TFile | null {
+  if (!name) return null;
+  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
+  return app.vault.getMarkdownFiles().find((f) => f.path.startsWith(dir) && f.basename === name) ?? null;
+}
+
+/** Fiches de 40 Personnes/Avocats (noms), triées. */
+export function avocatNames(app: App, s: LcmSettings): string[] {
+  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
+  return app.vault
+    .getMarkdownFiles()
+    .filter((f) => f.path.startsWith(dir))
+    .map((f) => f.basename)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** Recherche dans les fiches d'avocats (champ de recherche « Avocat par défaut »). */
+export class AvocatSuggest extends AbstractInputSuggest<string> {
+  constructor(app: App, input: HTMLInputElement, private names: () => string[], private onPick: (name: string) => void) {
+    super(app, input);
+  }
+  getSuggestions(query: string): string[] {
+    const q = query.toLowerCase().trim();
+    return this.names().filter((n) => !q || n.toLowerCase().includes(q)).slice(0, 50);
+  }
+  renderSuggestion(name: string, el: HTMLElement): void {
+    el.setText(name);
+  }
+  selectSuggestion(name: string): void {
+    this.onPick(name);
+    this.close();
   }
 }

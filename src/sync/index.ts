@@ -58,8 +58,10 @@ export class SyncEngine {
   register(): void {
     const p = this.plugin;
     this.status = new StatusBar(p);
+    // un fichier reçu de la sauvegarde ne relance pas la synchronisation de l'agenda (elle le relira à son passage)
     const relevant = (path: string) =>
-      caseOfPath(path, p.settings) !== null || [p.settings.officeFolder, p.settings.peopleFolder, p.settings.courtsFolder].some((f) => inFolder(path, f));
+      !p.backup.received(path) &&
+      (caseOfPath(path, p.settings) !== null || [p.settings.officeFolder, p.settings.peopleFolder, p.settings.courtsFolder].some((f) => inFolder(path, f)));
     p.registerEvent(p.app.metadataCache.on("changed", (f) => relevant(f.path) && this.schedule("changed", [f.path])));
     p.registerEvent(p.app.vault.on("delete", (f) => relevant(f.path) && this.schedule("delete", [f.path])));
     // fichier déposé dans un dossier d'affaire (pièce, correspondance…) : nouvelle passe (contrôles)

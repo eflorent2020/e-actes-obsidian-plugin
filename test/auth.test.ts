@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { accessTokenHash, b64url, b64urlText, dpopProof, generateDpopKey, htuOf, jwkThumbprint, proofParts, publicJwkOf } from "../src/auth/jose";
 import { authorizeUrl, checkCallback, deviceHint, pkcePair, randomB64url, redirectUriFor } from "../src/auth/pkce";
-import { LOCAL, PRODUCTION } from "../src/auth/config";
+import { LOCAL, PRODUCTION, RESOURCES, backupClientHeader } from "../src/auth/config";
 import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
 import { newDeviceId, refreshSecretId } from "../src/auth/storage";
 import { HttpFn, HttpRequest, TokenClient, TokenError, Tokens, formBody, parseTokenResponse } from "../src/auth/token-client";
@@ -83,7 +83,8 @@ test("authorizeUrl : page de consentement, PKCE S256, dpop_jkt, les deux ressour
   assert.equal(q.get("code_challenge_method"), "S256");
   assert.equal(q.get("state"), "S");
   assert.equal(q.get("dpop_jkt"), "J");
-  assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app"]);
+  // sauvegarde comprise : hors offre, elle est autorisée et signalée, sans jeton tant que l'offre ne l'inclut pas
+  assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app", RESOURCES.backup, RESOURCES.account]);
   assert.equal(q.get("device_hint"), null, "pas de nom proposé sans deviceHint");
   const hinted = new URL(authorizeUrl(PRODUCTION, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", deviceHint: "Cabinet — PC" }));
   assert.equal(hinted.searchParams.get("device_hint"), "Cabinet — PC");
@@ -170,6 +171,25 @@ function fakeTokenServer() {
   };
   return { http, calls };
 }
+
+test("appareil retiré avec effacement : signalé par le point de jeton (eactes_wipe)", () => {
+  const e = (() => {
+    try {
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant", error_description: "revoked", eactes_wipe: true }), 0);
+    } catch (x) {
+      return x as TokenError;
+    }
+  })();
+  assert.ok(e?.mustSignIn && e.wipe);
+  const plain = (() => {
+    try {
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant" }), 0);
+    } catch (x) {
+      return x as TokenError;
+    }
+  })();
+  assert.equal(plain?.wipe, false);
+});
 
 test("parseTokenResponse : jetons, expiration, erreurs OAuth et réponses inattendues", () => {
   const ok = parseTokenResponse(200, JSON.stringify({ access_token: "a", token_type: "DPoP", expires_in: 300, refresh_token: "r", scope: "" }), 1000);
@@ -313,6 +333,13 @@ test("ServiceTokens : non connecté, invalid_grant (identifiants effacés), poin
   const revoked = new ServiceTokens(creds, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x"); }) as never });
   await assert.rejects(revoked.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && /reconnecter/.test(e.message));
   assert.equal(await creds.isSignedIn(), false, "clé et jeton effacés");
+  // retiré avec effacement : signalé une fois, quel que soit le service qui rafraîchit
+  const credsW = await signedIn();
+  const wiped = new ServiceTokens(credsW, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x", true); }) as never });
+  let signals = 0;
+  wiped.onWipe = () => signals++;
+  await assert.rejects(wiped.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && e.wipe);
+  assert.equal(signals, 1);
   const creds2 = await signedIn();
   const down = new ServiceTokens(creds2, { refresh: (async () => { throw new TokenError("network", 0, "ECONNREFUSED"); }) as never });
   await assert.rejects(down.get("ocr"), (e: AuthError) => e.code === "unavailable" && /ECONNREFUSED/.test(e.message));
@@ -378,4 +405,11 @@ test("ServiceClient : 401 → jeton neuf et un seul nouvel essai ; second 401 �
   await assert.rejects(new ServiceClient(tokens, scope.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" }), (e: AuthError) => e.code === "forbidden");
   const quota = fakeService([() => ({ status: 402 })]);
   assert.equal((await new ServiceClient(tokens, quota.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" })).status, 402);
+});
+
+test("sauvegarde : servie par l'API sous /backup/v1, en-tête de version du plugin", () => {
+  assert.equal(RESOURCES.backup, "https://api.e-actes.app/backup");
+  assert.equal(PRODUCTION.services.backup, "https://api.e-actes.app/backup/v1");
+  assert.equal(LOCAL.services.backup, "http://localhost:8085/api/backup/v1");
+  assert.equal(backupClientHeader("0.2.0"), "obsidian-plugin/0.2.0; formats=1-1");
 });

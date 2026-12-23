@@ -14,7 +14,7 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
 7. **En cas de doute sur le classement, demande.** Ne devine pas le dossier d'un élément de `00 A classer/`. Laisse-le dans `00 A classer/` et signale-le dans ta réponse.
 8. Respecte exactement le schéma des propriétés ci-dessous (dossier, procédure, acte, agenda, correspondance) : mêmes clés, mêmes formats, toutes les clés présentes même vides. Les tableaux de bord et le plugin en dépendent. Référence complète : `.obsidian/plugins/e-actes/src/schema.ts`.
 9. **Délais : ne jamais marquer une échéance comme `fait` ou `caduc`, ni modifier sa date, sans l'accord de l'utilisateur.** Ne jamais retirer `date_a_verifier: true` toi-même : seul l'utilisateur confirme une date calculée. Si tu repères un délai qui découle d'un document (signification, calendrier de procédure, convocation), propose de créer la note d'agenda.
-10. **Courriels : tu peux rédiger une note de courriel sortant, jamais l'envoyer.** La messagerie est choisie dans les réglages du plugin : « Microsoft Outlook local » ou « IMAP / SMTP ». Ne lance pas le script Outlook du plugin (`.obsidian/plugins/e-actes/scripts/windows/outlook-envoi.ps1`), n'automatise pas Outlook (ni les courriels, ni la synchronisation de l'agenda : c'est le plugin qui la fait), ne te connecte pas toi-même aux serveurs IMAP / SMTP (ni avec les identifiants des réglages, ni autrement), et ne mets jamais `envoye: true` à la main. C'est l'utilisateur qui prépare l'envoi depuis Obsidian et clique lui-même sur Envoyer.
+10. **Courriels : tu peux rédiger une note de courriel sortant, jamais l'envoyer.** La messagerie est choisie dans les réglages du plugin : « Outlook local » ou « IMAP / SMTP ». Ne lance pas le script Outlook du plugin (`.obsidian/plugins/e-actes/scripts/windows/outlook-envoi.ps1`), n'automatise pas Outlook (ni les courriels, ni la synchronisation de l'agenda : c'est le plugin qui la fait), ne te connecte pas toi-même aux serveurs IMAP / SMTP (ni avec les identifiants des réglages, ni autrement), et ne mets jamais `envoye: true` à la main. C'est l'utilisateur qui prépare l'envoi depuis Obsidian et clique lui-même sur Envoyer.
 
 ## Arborescence
 
@@ -255,7 +255,9 @@ Chaque date qui compte (délai de procédure, audience) a sa propre note dans `A
 
 **Une audience relève toujours d'une procédure** : `procedure` est obligatoire. Pas d'audience dans un dossier sans procédure ni au cabinet : crée d'abord la procédure (commande « Nouvelle procédure »). Une échéance peut, elle, être hors procédure (relance, prescription avant toute action).
 
-**Nommage :** `AAAA-MM-JJ Échéance - Libellé.md` et `AAAA-MM-JJ Audience - Objet.md` (date = date de l'échéance ou de l'audience).
+**Nommage :** `Échéance - Libellé.md` (la date est seulement dans la propriété `date` ; l'explorateur trie l'agenda par
+`date`, la plus récente en haut) et `AAAA-MM-JJ Audience - Objet.md` (date = date de l'audience). Les échéances
+anciennes gardent leur nom `AAAA-MM-JJ Échéance - Libellé.md`.
 Ex. `2026-12-01 Échéance - Conclusions n°2.md`, `2026-12-04 Audience - Mise en état.md`. Les notes passées restent en place : elles forment l'historique.
 
 **Échéance :**
@@ -300,7 +302,7 @@ Une note d'audience contient une section `## Préparation` (liste à cocher) et 
 
 **Renvoi d'une audience :** passer l'audience à `statut: renvoyée` avec `renvoi_au`, et créer la note de la nouvelle audience avec `renvoi_de`. Le plugin le fait avec la commande « Renvoyer l'audience ».
 
-**Export calendrier :** le plugin régénère `agenda.ics` (racine du coffre) (échéances et audiences actives, avec alarmes) à chaque modification. Avec la messagerie « Microsoft Outlook local », il synchronise aussi ces dates dans le calendrier Outlook « e-actes.app » (Outlook classique, quand il est ouvert ; commande « Synchroniser l'agenda avec Outlook ») ; rien de tel en mode IMAP. Pour changer une date dans Outlook, modifie la note d'agenda, jamais le rendez-vous : il serait écrasé à la synchronisation suivante.
+**Export calendrier :** le plugin régénère `agenda.ics` (racine du coffre) (échéances et audiences actives, avec alarmes) à chaque modification. Avec la messagerie « Outlook local », il synchronise aussi ces dates dans le calendrier Outlook « e-actes.app » (Outlook classique, quand il est ouvert ; commande « Synchroniser l'agenda avec Outlook ») ; rien de tel en mode IMAP. Pour changer une date dans Outlook, modifie la note d'agenda, jamais le rendez-vous : il serait écrasé à la synchronisation suivante.
 
 ## Correspondance
 
@@ -331,7 +333,7 @@ objet: Constitution pour Mme Dupont   # correspondance sortante : REFLET de la s
 
 ### Courriels sortants (envoi via Outlook ou SMTP)
 
-Avec la messagerie « Microsoft Outlook local ». Le message préparé est enregistré comme brouillon dans le dossier Outlook des courriels à envoyer (réglage, `A envoyer` par défaut) et y reste tant que l'utilisateur ne l'a pas envoyé. En mode IMAP / SMTP, clic droit sur la correspondance → « Envoyer le courriel… » : aperçu du message final, puis envoi par SMTP quand l'utilisateur clique lui-même sur Envoyer ; le plugin enregistre `original.eml` (message tel qu'envoyé), ajoute la signature `60 Documentation/Modèles/Courriels/Signature.md` (pas avec Outlook, qui met la sienne), pose `message_id` et dépose une copie dans le dossier IMAP des envoyés (réglage, `INBOX/envoyés` par défaut).
+Avec la messagerie « Outlook local ». Le message préparé est enregistré comme brouillon dans le dossier Outlook des courriels à envoyer (réglage, `A envoyer` par défaut) et y reste tant que l'utilisateur ne l'a pas envoyé. En mode IMAP / SMTP, clic droit sur la correspondance → « Envoyer le courriel… » : aperçu du message final, puis envoi par SMTP quand l'utilisateur clique lui-même sur Envoyer ; le plugin enregistre `original.eml` (message tel qu'envoyé), ajoute la signature `60 Documentation/Modèles/Courriels/Signature.md` (pas avec Outlook, qui met la sienne), pose `message_id` et dépose une copie dans le dossier IMAP des envoyés (réglage, `INBOX/envoyés` par défaut).
 
 Propriétés supplémentaires d'un courriel sortant :
 ```yaml
@@ -413,7 +415,7 @@ tags: []
 - **Calculés par le plugin, à ne pas modifier** : sur une facture émise `regle`, `reste_du`, `etat_paiement` (impayée | partielle | payée) ; sur `_Dossier.md` `facture_total_ht`, `regle_total`, `reste_du`. Pour corriger un état de paiement, corrige le règlement (ses imputations), jamais la facture.
 - **Avoir** : une facture émise ne se corrige que par un avoir (« Annuler par un avoir … » : total ou partiel ; brouillon `nature: avoir` avec `avoir_de` et des lignes en moins, émis comme une facture, même suite de numéros). Un avoir qui couvre tout le reste de la facture la fait passer `statut: annulée` ; un avoir partiel réduit son `reste_du`.
 - **Provisions** : une facture de provision (`nature: provision`) s'émet comme une autre ; la facture définitive les déduit (« Déduire des provisions … » sur le brouillon : lignes en moins et `provisions_deduites`).
-- **Exports** : commande « Exporter le livre des recettes et le journal des factures (CSV) » → `Facturation/Exports/` (racine du coffre ; un nouveau fichier à chaque export, jamais écrasé). Facture électronique : le PDF émis est une Factur-X (XML CII EN 16931 intégré) ; pour une facture émise avant (ou reprise), « Générer la Factur-X (copie) … » écrit `<nom> Factur-X.pdf` à côté, sans toucher au PDF émis. Ne modifie pas ces fichiers : refais l'export. Client professionnel : renseigne `siren` (9 chiffres) et `tva_intracommunautaire` sur sa fiche (vides pour un particulier).
+- **Exports** : commande « Exporter le livre des recettes et le journal des factures (CSV) » → `Facturation/Exports/` (racine du coffre ; un nouveau fichier à chaque export, jamais écrasé). Facture électronique : le PDF émis est une Factur-X (XML CII EN 16931 intégré) ; pour une facture émise avant (ou reprise), « Générer la Factur-X (copie) … » écrit `<nom> Factur-X.pdf` à côté, sans toucher au PDF émis. Ne modifie pas ces fichiers : refais l'export. Client professionnel : renseigne `siren` (9 chiffres) et `tva_intracommunautaire` sur sa fiche (vides pour un particulier). L'identité du cabinet imprimée sur les factures est dans la fiche de l'avocat par défaut (réglage « Avocat par défaut ») : `cabinet` (raison sociale), `adresse`, `code_postal`, `ville`, `siret` (14 chiffres), `barreau`, `tva_intracommunautaire`, `iban`, `bic`, `site_internet` ; propriétés facultatives d'une fiche d'avocat.
 - **Soldée sans règlement** (créance abandonnée) : « Solder sans règlement … » pose `soldee_le` et `motif_solde` ; reste dû 0, état « soldée ». N'invente jamais de règlement pour solder une facture.
 - **Relance** : « Relancer le client … » (facture émise avec un reste dû) prépare un courriel sortant au(x) client(s) avec la facture jointe et met à jour `derniere_relance` et `relances` ; l'utilisateur le relit et l'envoie (règle 10).
 

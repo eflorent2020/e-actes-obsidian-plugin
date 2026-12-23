@@ -1,6 +1,7 @@
 import { Notice, normalizePath } from "obsidian";
 import { AgendaItem, ensureFolder } from "../agenda";
 import { buildIcs } from "../ics";
+import { CALENDAR_DEFAULTS } from "../calendar-events";
 import type EActesPlugin from "../main";
 
 /** Chemin absolu (hors du coffre) : « C:\… », « /… » ou « \\serveur\… ». (fonction pure, testée) */
@@ -15,8 +16,7 @@ export class IcsExport {
   async run(items: AgendaItem[], manual: boolean): Promise<void> {
     const s = this.plugin.settings;
     const content = buildIcs(items, {
-      anonymize: s.icsAnonymize,
-      hearingDurationMinutes: s.hearingDurationMinutes,
+      ...CALENDAR_DEFAULTS,
       vaultName: this.plugin.app.vault.getName(),
     });
     const comparable = content.replace(/^DTSTAMP:.*$/gm, "");

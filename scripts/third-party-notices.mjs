@@ -38,8 +38,38 @@ export function buildNotices() {
     out.push(`## ${x.name} ${x.version}`, "");
     for (const f of files) out.push(`### ${f}`, "", "```text", fs.readFileSync(path.join(x.dir, f), "utf8").trim(), "```", "");
   }
+  out.push(...EMBEDDED);
   return out.join("\n");
 }
+
+/** Données tierces recopiées dans les sources (pas de paquet npm). */
+const MIT = [
+  "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated",
+  "documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the",
+  "rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit",
+  "persons to whom the Software is furnished to do so, subject to the following conditions:",
+  "",
+  "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the",
+  "Software.",
+  "",
+  "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE",
+  "WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR",
+  "COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR",
+  "OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+];
+const EMBEDDED = [
+  "## BIP-39 French wordlist",
+  "",
+  "Embedded in `src/backup/crypto/wordlist-fr.ts` (recovery phrase of the backup). Source:",
+  "https://github.com/bitcoin/bips/blob/master/bip-0039/french.txt — BIP-39, license MIT.",
+  "",
+  "```text",
+  "Copyright (c) 2013 Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe",
+  "",
+  ...MIT,
+  "```",
+  "",
+];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dest = path.join(root, process.argv[2] ?? "THIRD-PARTY-NOTICES.md");

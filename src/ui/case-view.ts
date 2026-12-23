@@ -10,8 +10,9 @@ import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, PIECES_DIR } from "../s
 /**
  * Affichage de « 10 Dossiers » dans l'explorateur :
  *  - tri Z→A (réglage « Dossiers en ordre alphabétique inversé ») ;
- *  - dans chaque dossier, Pièces/, Notes/ et Agenda/ toujours en ordre alphabétique inversé (les noms commencent par
- *    la date : le plus récent en haut) ; Correspondance/ par date d'envoi ou de réception, la plus récente en haut ;
+ *  - dans chaque dossier, Pièces/ et Notes/ toujours en ordre alphabétique inversé (les noms commencent par la date :
+ *    le plus récent en haut) ; Correspondance/ par date d'envoi ou de réception ; Agenda/ par propriété `date`
+ *    (la plus récente en haut) ;
  *  - dossier ouvert : celui du fichier actif ; si le fichier actif est hors des dossiers (tableau de bord…), le
  *    précédent reste ouvert tant qu'un onglet affiche encore un de ses fichiers. Un seul à la fois ;
  *  - « œil » (`showAllCases`) : ouvert = tous les dossiers, fermé = seulement le dossier ouvert. Il bascule seul :
@@ -111,12 +112,15 @@ export class CaseView implements UiFeature {
         if (file) this.expandCaseOf(file.path);
       })
     );
-    // date d'envoi / de réception modifiée : retri de Correspondance/
+    // date d'envoi / de réception modifiée : retri de Correspondance/ ; `date` d'une note d'agenda : retri d'Agenda/
     this.ctx.plugin.registerEvent(
       this.ctx.plugin.app.metadataCache.on("changed", (file) => {
-        if (file.name !== CORRESPONDANCE_FOLDER_NOTE || !this.wrapped || !this.ctx.active) return;
+        if (!this.wrapped || !this.ctx.active) return;
+        const fm = this.ctx.plugin.app.metadataCache.getFileCache(file)?.frontmatter;
+        const agenda = file.parent?.name === this.settings.agendaSubfolder || file.parent?.path === normalizePath(this.settings.officeFolder);
+        if (file.name !== CORRESPONDANCE_FOLDER_NOTE && !agenda) return;
         // retri seulement si la date a changé (pas à chaque enregistrement pendant la saisie)
-        const date = correspondanceDate(this.ctx.plugin.app.metadataCache.getFileCache(file)?.frontmatter);
+        const date = agenda ? sortableDate(fm?.date) : correspondanceDate(fm);
         if (this.sortedDates.get(file.path) === date) return;
         this.sortedDates.set(file.path, date);
         requestSort(this.wrapped.view);
@@ -151,6 +155,7 @@ export class CaseView implements UiFeature {
       if (!this.ctx.active) return items;
       const root = normalizePath(s.casesFolder);
       if (isDescendingSubfolder(path, root)) return this.sortSubfolder(path, items);
+      if (path === normalizePath(s.officeFolder)) return this.byAgendaDate(items); // agenda du cabinet
       if (path !== root) return items;
       return casesFolderItems(items, s.casesReverseSort, s.showAllCases ? undefined : this.currentCase);
     });
@@ -159,14 +164,29 @@ export class CaseView implements UiFeature {
     return view;
   }
 
-  /** Pièces/, Notes/, Agenda/ : ordre alphabétique inversé ; Correspondance/ : par date d'envoi ou de réception. */
+  /**
+   * Pièces/, Notes/ : ordre alphabétique inversé ; Correspondance/ : par date d'envoi ou de réception ; Agenda/ : par
+   * propriété `date` des échéances et audiences (les échéances n'ont plus la date dans leur nom), la plus récente en haut.
+   */
   private sortSubfolder<T extends ExplorerItem>(path: string, items: T[]): T[] {
+    if (path.endsWith(`/${this.settings.agendaSubfolder}`)) return this.byAgendaDate(items);
     if (!path.endsWith(`/${CORRESPONDANCE_DIR}`)) return reverseAlpha(items);
     const { app } = this.ctx.plugin;
     return byCorrespondanceDate(items, (it) => {
       const note = it.file?.path ? app.vault.getFileByPath(`${it.file.path}/${CORRESPONDANCE_FOLDER_NOTE}`) : null;
       const date = correspondanceDate(note ? app.metadataCache.getFileCache(note)?.frontmatter : undefined);
       if (note) this.sortedDates.set(note.path, date);
+      return date;
+    });
+  }
+
+  /** Notes d'agenda par propriété `date` (à défaut la date en tête du nom), la plus récente en haut. */
+  private byAgendaDate<T extends ExplorerItem>(items: T[]): T[] {
+    const { app } = this.ctx.plugin;
+    return byCorrespondanceDate(items, (it) => {
+      const f = it.file?.path ? app.vault.getFileByPath(it.file.path) : null;
+      const date = sortableDate(f ? app.metadataCache.getFileCache(f)?.frontmatter?.date : "");
+      if (f) this.sortedDates.set(f.path, date);
       return date;
     });
   }

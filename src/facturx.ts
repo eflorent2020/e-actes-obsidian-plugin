@@ -1,3 +1,4 @@
+import { invoiceTexts } from "./facturation-modele";
 import { Notice, TFile } from "obsidian";
 import type EActesPlugin from "./main";
 import { parseAmount, round2, tableRows } from "./facturation";
@@ -90,10 +91,10 @@ export function ciiLines(body: string): CiiLine[] {
 /** Données manquantes pour un XML exploitable. */
 export function ciiIssues(d: CiiData): string[] {
   const out: string[] = [];
-  if (!/^\d{9}$/.test(d.seller.siren)) out.push("SIREN du cabinet : réglage SIRET (14 chiffres) à renseigner.");
+  if (!/^\d{9}$/.test(d.seller.siren)) out.push("SIREN du cabinet : propriété siret de la fiche de l'avocat par défaut (14 chiffres) à renseigner.");
   if (!d.seller.tva && d.tauxTva > 0) out.push("n° de TVA du cabinet à renseigner.");
   const sa = splitAddress(d.seller.address);
-  if (!sa.postcode || !sa.city) out.push("code postal et ville du cabinet à renseigner (réglages, section Facturation).");
+  if (!sa.postcode || !sa.city) out.push("code postal et ville du cabinet à renseigner (fiche de l'avocat par défaut).");
   if (!d.buyer.name) out.push("client sans nom.");
   if (d.buyer.siren && !/^\d{9}$/.test(d.buyer.siren)) out.push(`SIREN du client « ${d.buyer.siren} » : 9 chiffres attendus (fiche du client).`);
   if (d.buyer.tva && !/^[A-Z]{2}[0-9A-Z]{2,13}$/.test(d.buyer.tva)) out.push(`n° de TVA du client « ${d.buyer.tva} » invalide (ex. FR12345678901).`);
@@ -177,7 +178,7 @@ export function ciiXml(d: CiiData): string {
 export const FACTURX_FILE = "factur-x.xml";
 const FX_NS = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
 
-/** Données de la facture électronique depuis l'identité du cabinet (réglages) et la fiche du premier client. */
+/** Données de la facture électronique depuis l'identité du cabinet (fiche de l'avocat par défaut) et la fiche du premier client. */
 export function ciiDataOf(
   inv: { numero: string; nature: string; date: string; echeance: string; body: string; tauxTva: number; totals: { ht: number; tva: number; debours: number; ttc: number }; origin: string; client: ClientInfo | undefined },
   cab: Cabinet,
@@ -305,12 +306,12 @@ export async function generateCii(plugin: EActesPlugin, invoice: TFile): Promise
       client: first ? clientInfo(plugin, first, invoice.path) : undefined,
     },
     cabinetOf(plugin),
-    { factures: s.mentionsFacture, tvaZero: s.mentionTvaZero }
+    { factures: invoiceTexts(app, s.invoiceModel).mentions, tvaZero: s.mentionTvaZero }
   );
   const issues = ciiIssues(data);
   if (issues.length) return void new Notice(`Factur-X impossible :\n- ${issues.join("\n- ")}`, 12000);
   const title = `${data.nature === "avoir" ? "Avoir" : "Facture"} n° ${data.numero}`;
-  const out = await embedFacturX(pdf, ciiXml(data), { title, author: s.cabinetRaisonSociale, producer: FACTURX_PRODUCER });
+  const out = await embedFacturX(pdf, ciiXml(data), { title, author: data.seller.name, producer: FACTURX_PRODUCER });
   const dir = pdfFile.parent?.path ?? "";
   let path = `${dir}/${pdfFile.basename} Factur-X.pdf`;
   for (let i = 2; app.vault.getAbstractFileByPath(path); i++) path = `${dir}/${pdfFile.basename} Factur-X (${i}).pdf`;

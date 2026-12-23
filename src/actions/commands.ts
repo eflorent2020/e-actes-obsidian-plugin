@@ -56,6 +56,7 @@ export function registerCommands(plugin: EActesPlugin): void {
   const commands: Command[] = [
     // dossiers, procédures, annuaire
     { id: "nouveau-dossier", name: "Nouveau dossier", callback: () => new NewCaseModal(p).open() },
+    { id: "configuration-initiale", name: "Configuration initiale…", callback: () => p.onboarding.openWizard() },
     { id: "nouvelle-procedure", name: "Nouvelle procédure", callback: () => new NewProcedureModal(p, activeCase(p)).open() },
     {
       id: "nouvelle-personne",

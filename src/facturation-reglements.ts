@@ -1,3 +1,4 @@
+import { invoiceTexts } from "./facturation-modele";
 import { Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import type { Anomaly } from "./checks";
@@ -389,7 +390,7 @@ export class NewPaymentModal extends Modal {
 
 /**
  * « Relancer le client » : courriel sortant (Correspondance/ du dossier) aux clients de la facture, message du réglage
- * « Message de relance », PDF de la facture joint (copie) ; `derniere_relance` et `relances` mis à jour sur la facture.
+ * message de relance (propriété message_relance du modèle de facture), PDF de la facture joint (copie) ; `derniere_relance` et `relances` mis à jour sur la facture.
  * Format de la note : celui de NewMailModal (mail.ts), GARDER ALIGNÉ. Le courriel est envoyé par l'utilisateur.
  */
 export async function remindInvoice(plugin: EActesPlugin, invoice: TFile): Promise<void> {
@@ -405,7 +406,7 @@ export async function remindInvoice(plugin: EActesPlugin, invoice: TFile): Promi
   const to = ([] as unknown[]).concat(fm.clients ?? []).map(str).filter(Boolean).map((c) => asLink(linkPath(c.startsWith("[[") ? c : asLink(c))));
   if (!to.length) return void new Notice("La facture n'a pas de client (`clients`) : relance impossible.");
   const objet = `${caseFolder.replace(/^\S+\s+/, "")} - Relance facture n° ${numero}`;
-  const message = reminderText(s.modeleRelance, { numero, date: str(fm.date), ttc, echeance: str(fm.date_echeance), reste });
+  const message = reminderText(invoiceTexts(app, s.invoiceModel).relance, { numero, date: str(fm.date), ttc, echeance: str(fm.date_echeance), reste });
   const firstName = linkPath(to[0]);
   const person = app.metadataCache.getFirstLinkpathDest(firstName, invoice.path);
   const email = person ? str(app.metadataCache.getFileCache(person)?.frontmatter?.email) : "";

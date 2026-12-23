@@ -17,6 +17,7 @@
 | `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
 | `npm run version-bump -- patch\|minor\|major\|beta\|current` | bumps the version in those files (used by the `release-start` workflow) |
 | `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
+| `npm run package-starter-vault` | builds the downloadable **starter vault** into `release/` (`e-actes-coffre-<v>.zip` and the stable name `e-actes-coffre.zip`): `.obsidian/` with e-actes, Templater and Claudian enabled, `LISEZ-MOI.txt`, third-party licences. Third-party plugins are pinned in `starter-vault.json` and **sha256-checked** (a changed upstream file fails the release). To bump one: change its `tag`, then `node scripts/package-starter-vault.mjs --print-hashes <id>` and copy the hashes. `--cache <dir>` reads `<dir>/<id>/` instead of downloading. Run by the release workflow after `package-release`. |
 | `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 

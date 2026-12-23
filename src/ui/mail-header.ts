@@ -1,7 +1,7 @@
 import { MarkdownView, TFile } from "obsidian";
 import { isFolderNote, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { openReply, replyTarget } from "../reply";
-import { canSendBySmtp, sendBySmtp } from "../smtp";
+import { canSendBySmtp, cannotSendHere, sendBySmtp, sendUnavailableHelp } from "../smtp";
 import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
 import type { UiContext, UiFeature } from "./feature";
 
@@ -55,6 +55,7 @@ export class MailHeader implements UiFeature {
     if (canSendBySmtp(p, file)) out.push({ id: "send", icon: "send", title: "Envoyer le courriel…", run: (f) => void sendBySmtp(p, f) });
     else if (localOutlookEnabled(p) && isOutgoingEmail(p.app, file) && !isSent(p.app, file))
       out.push({ id: "send", icon: "send", title: "Préparer l'envoi dans Outlook", run: (f) => void prepareInOutlook(p, f) });
+    else if (cannotSendHere(p, file)) out.push({ id: "send", icon: "send", title: "Envoyer le courriel…", run: () => sendUnavailableHelp(p) });
     if (replyTarget(p, file)) {
       out.push({ id: "reply", icon: "reply", title: "Répondre…", run: (f) => void openReply(p, f, false) });
       out.push({ id: "reply-all", icon: "reply-all", title: "Répondre à tous…", run: (f) => void openReply(p, f, true) });

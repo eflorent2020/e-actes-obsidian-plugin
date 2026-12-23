@@ -186,3 +186,44 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-input-full { width: 100%; }
 .lcm-input-medium { width: 16em; }
 .lcm-input-narrow { width: 5em; }
+
+/* Sauvegarde : les 12 mots de la phrase de récupération (src/backup/ui.ts) */
+.eactes-recovery-words {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--size-4-2) var(--size-4-4);
+  margin: var(--size-4-3) 0;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-medium);
+}
+
+/* Sauvegarde : code d'appairage affiché sur le poste déjà relié (src/backup/ui-join.ts) */
+.eactes-pairing-code {
+  font-family: var(--font-monospace);
+  letter-spacing: 0.15em;
+  text-align: center;
+  user-select: all;
+}
+
+/* Réglages : « Avocat par défaut », champ de recherche élargi (nom complet d'une fiche) */
+.lcm-default-lawyer .search-input-container { width: 26em; max-width: 100%; }
+.lcm-default-lawyer .search-input-container input { width: 100%; }
+.lcm-default-lawyer { flex-wrap: wrap; }
+.lcm-default-lawyer-status { flex-basis: 100%; padding-top: 6px; }
+
+/* Sauvegarde chiffrée (réglages) : actions courantes sur deux lignes, alignées à droite */
+.lcm-backup-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4em; }
+.lcm-backup-actions-line { display: flex; gap: 0.5em; justify-content: flex-end; }
+
+/* Échéances (« Échéance - … ») : icône horloge (Lucide « clock ») devant le nom, dans l'explorateur */
+body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-title-content::before {
+  content: "";
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
+}

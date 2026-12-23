@@ -42,31 +42,66 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
 }
 
 /**
- * Nouveau contenu de .claude/settings.json : règles `remove` (posées par le plugin auparavant) retirées, règles `add`
- * ajoutées, sans doublon ; tout le reste conservé. null si rien ne change. Lève une erreur si le fichier existant
- * n'est pas un objet JSON (il n'est pas écrasé). (fonction pure, testée)
+ * Règles `allow` posées pendant la configuration initiale (onboarding, src/onboarding.ts) : l'assistant lit les
+ * instructions cachées, modifie data.json du plugin et crée ou remplit la fiche de l'avocat par défaut
+ * (`<peopleFolder>/Avocats/`, identité du cabinet) sans demande de permission. Retirées quand elle est terminée.
+ * (fonction pure, testée)
  */
-export function mergeDenyRules(current: string | null, add: string[], remove: string[]): string | null {
+export function onboardingAllowRules(pluginDir: string, onboardingPath: string, peopleFolder: string): string[] {
+  const data = normalizePath(`${pluginDir}/data.json`);
+  const avocats = normalizePath(`${peopleFolder}/Avocats`);
+  return [`Read(./${normalizePath(onboardingPath)})`, `Read(./${data})`, `Edit(./${data})`, `Read(./${avocats}/**)`, `Write(./${avocats}/**)`, `Edit(./${avocats}/**)`];
+}
+
+/**
+ * Nouveau contenu de .claude/settings.json : dans la liste `permissions.<key>` (deny par défaut, ou allow), règles
+ * `remove` (posées par le plugin auparavant) retirées, règles `add` ajoutées, sans doublon ; tout le reste conservé.
+ * null si rien ne change. Lève une erreur si le fichier existant n'est pas un objet JSON (il n'est pas écrasé).
+ * (fonction pure, testée)
+ */
+export function mergeDenyRules(current: string | null, add: string[], remove: string[], key: "deny" | "allow" = "deny"): string | null {
   const d = current?.trim() ? JSON.parse(current) : {};
   if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error(`${CLAUDE_SETTINGS_PATH} n'est pas un objet JSON`);
   const permissions = d.permissions && typeof d.permissions === "object" ? d.permissions : {};
-  const before: string[] = Array.isArray(permissions.deny) ? permissions.deny : [];
+  const before: string[] = Array.isArray(permissions[key]) ? permissions[key] : [];
   const kept = before.filter((r) => !remove.includes(r) || add.includes(r));
-  const deny = [...kept, ...add.filter((r) => !kept.includes(r))];
-  if (JSON.stringify(deny) === JSON.stringify(before)) return null;
-  if (current === null && !deny.length) return null;
-  const next = { ...d, permissions: { ...permissions, deny } };
-  if (!deny.length) delete next.permissions.deny;
+  const rules = [...kept, ...add.filter((r) => !kept.includes(r))];
+  if (JSON.stringify(rules) === JSON.stringify(before)) return null;
+  if (current === null && !rules.length) return null;
+  const next = { ...d, permissions: { ...permissions, [key]: rules } };
+  if (!rules.length) delete next.permissions[key];
   if (!Object.keys(next.permissions).length) delete next.permissions;
   return JSON.stringify(next, null, 2) + "\n";
 }
 
-/** Pose ou retire les règles du plugin ; renvoie les règles désormais posées (à mémoriser dans l'état). */
-export async function ensureClaudePermissions(app: App, s: LcmSettings, previous: string[]): Promise<{ rules: string[]; changed: boolean }> {
-  const rules = s.claudianSandboxOnly ? sandboxDenyRules(s) : [];
+/** Règles posées par le plugin : refus (restriction au bac à sable) et autorisations (configuration initiale). */
+export interface ClaudeRules {
+  deny: string[];
+  allow: string[];
+}
+
+/** Refus puis autorisations du plugin fusionnés dans .claude/settings.json ; null si rien ne change. (fonction pure, testée) */
+export function mergeClaudeRules(current: string | null, rules: ClaudeRules, previous: ClaudeRules): string | null {
+  const afterDeny = mergeDenyRules(current, rules.deny, previous.deny, "deny");
+  return mergeDenyRules(afterDeny ?? current, rules.allow, previous.allow, "allow") ?? afterDeny;
+}
+
+/**
+ * Pose ou retire les règles du plugin ; renvoie les règles désormais posées (à mémoriser dans l'état).
+ * `restricted` : restriction effective (réglage actif ET configuration initiale terminée) ; `allow` : autorisations
+ * de la configuration initiale (vide une fois terminée).
+ */
+export async function ensureClaudePermissions(
+  app: App,
+  s: LcmSettings,
+  previous: ClaudeRules,
+  restricted: boolean,
+  allow: string[] = []
+): Promise<{ rules: ClaudeRules; changed: boolean }> {
+  const rules = { deny: restricted ? sandboxDenyRules(s) : [], allow };
   const a = app.vault.adapter;
   const current = (await a.exists(CLAUDE_SETTINGS_PATH)) ? await a.read(CLAUDE_SETTINGS_PATH) : null;
-  const next = mergeDenyRules(current, rules, previous);
+  const next = mergeClaudeRules(current, rules, previous);
   if (next !== null) {
     if (!(await a.exists(".claude"))) await a.mkdir(".claude");
     await a.write(CLAUDE_SETTINGS_PATH, next);
