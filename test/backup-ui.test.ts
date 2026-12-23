@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { accessView, blockingMessage, diskWarning, pickPositions, renames, riskMessages, statusText, wordMatches } from "../src/backup/ui";
 import { backupAccessFrom, claimsOf } from "../src/auth";
-import { changedPaths, osName, statusOf } from "../src/backup/decisions";
+import { changedPaths, osName, pushSucceeded, statusOf } from "../src/backup/decisions";
 import type { FileRecord } from "../src/backup/local-index";
 
 // Interface de la sauvegarde (phase 3c) : barre d'état, vérification de la phrase de récupération, rôles du jeton.
@@ -114,6 +114,12 @@ test("réception arrêtée : raison affichée, alerte pour un miroir reculé", a
   assert.equal(pullStop({ status: "done" }), null);
   assert.deepEqual(pullStop({ status: "rollback", detail: "tête 2 < 5" })?.alert, true);
   assert.deepEqual(pullStop({ status: "confirm", detail: "55 fichiers" }), { reason: "55 fichiers", alert: false, confirm: true });
+  // envoi abouti (ou rien à envoyer) ; une réception arrêtée ou un envoi refusé ne l'est pas
+  assert.ok(pushSucceeded({ status: "done", sent: 3, committed: 1 }));
+  assert.ok(pushSucceeded({ status: "nothing" }));
+  assert.ok(!pushSucceeded({ status: "done", applied: 2, conflicts: 0 }));
+  assert.ok(!pushSucceeded({ status: "quota", detail: "" }));
+  assert.ok(!pushSucceeded({ status: "rollback", detail: "" }));
   assert.match(pullStop({ status: "error", detail: "réseau" })?.reason ?? "", /réception impossible : réseau/);
 });
 

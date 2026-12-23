@@ -8,7 +8,7 @@
  */
 import { Notice, TAbstractFile, TFile, requestUrl } from "obsidian";
 import type EActesPlugin from "../main";
-import { BackupApi } from "./api";
+import { BackupApi, QuarantineState } from "./api";
 import { isSynced } from "./exclusions";
 import { LocalIndex } from "./local-index";
 import { DeviceKey, OpenMirror, headFingerprint, openMirror } from "./mirror";
@@ -19,7 +19,7 @@ import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey } from "./storage";
 import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
-import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, statusOf } from "./decisions";
+import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, pushSucceeded, statusOf } from "./decisions";
 import { vaultAppId } from "../core/obsidian-internals";
 
 /** Le résultat vient-il de la réception (arrêtée) plutôt que de l'envoi ? */
@@ -245,6 +245,34 @@ export class BackupController {
     }
   }
 
+  /**
+   * L'avocat a demandé sur le site l'état d'avant une destruction massive en quarantaine : ce poste le rétablit (il
+   * détient la clé), l'envoie, puis le signale au serveur. Un autre poste qui l'aurait fait avant : rien à faire.
+   */
+  private async restoreIfAsked(): Promise<void> {
+    const { api } = await this.open();
+    const q = await api.quarantine();
+    if (q?.decision !== "RESTORE" || this.running) return;
+    this.running = true;
+    try {
+      await this.restore(q);
+    } finally {
+      this.running = false;
+      this.changed();
+    }
+  }
+
+  private async restore(q: QuarantineState): Promise<void> {
+    const { api, puller, pusher } = await this.open();
+    if (!this.reportPull(await puller.pullAll())) return;
+    const n = await puller.restoreQuarantine(q);
+    const r = await pushWithPull(() => pusher.pushAll(), () => puller.pullAll());
+    if (!pushSucceeded(r)) return void (isPull(r) ? this.reportPull(r) : this.report(r));
+    await api.quarantineRestored(q.n);
+    await this.plugin.log("warn", "sauvegarde", `quarantaine : ${n} fichier(s) rétabli(s) dans leur état d'avant, à la demande du site`);
+    new Notice(`Sauvegarde : ${n} fichier(s) rétabli(s) dans leur état d'avant la suppression massive.`, 10000);
+  }
+
   /** Relevé léger de la tête (toutes les 10 minutes) : réception seulement si elle a avancé. */
   async poll(): Promise<void> {
     if (!this.active || this.running || this.paused) return;
@@ -252,6 +280,7 @@ export class BackupController {
       const { api, index } = await this.open();
       const h = await api.head();
       if (headMoved(h.headN, h.headToken, index.head)) await this.pull();
+      await this.restoreIfAsked();
     } catch (e) {
       this.block(e);
       this.changed();
@@ -297,6 +326,11 @@ export class BackupController {
     this.rollbackPending = false;
     this.blocked = null;
     await this.rescan();
+  }
+
+  /** Oublie le miroir ouvert (remplacé) : le prochain cycle ouvre le nouveau. */
+  forget(): void {
+    this.ready = null;
   }
 
   /** Empreinte courte de la tête vérifiée (à comparer avec celle du site et des autres postes). */

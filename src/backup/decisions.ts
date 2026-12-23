@@ -76,3 +76,6 @@ export function headMoved(headN: number, headToken: Uint8Array | null, known: { 
   const b = known?.token ?? new Uint8Array(0);
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
+
+/** Un envoi (éventuellement précédé d'une réception) a-t-il abouti ? (rien à envoyer compte comme abouti) */
+export const pushSucceeded = (r: { status: string; [field: string]: unknown }): boolean => !("applied" in r) && (r.status === "done" || r.status === "nothing");

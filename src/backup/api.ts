@@ -127,6 +127,32 @@ export interface Pairing {
   expiresAt: string;
 }
 
+/** Un nouveau miroir : identité, clé de secours, trousseau d'époque 0, clé et enveloppe de ce poste. */
+export interface NewVault {
+  vaultId: string;
+  recoveryPub: Bytes;
+  header: Bytes;
+  tag: Bytes;
+  envRec: Bytes;
+  devicePub: Bytes;
+  envDev: Bytes;
+}
+
+/** Remplacement ou suppression du miroir demandé par ce poste, en attente de confirmation sur le site. */
+export interface Confirmation {
+  id: string;
+  kind: "REPLACE" | "DELETE";
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
+  expiresAt: string;
+}
+
+/** Une quarantaine : l'état précédent de chaque entrée touchée (métadonnées scellées avec leur révision d'alors). */
+export interface QuarantineState {
+  n: number;
+  decision: "PENDING" | "RESTORE";
+  entries: { fileId: string; revision: number; prevRevision: number; prevCommitN: number; prevEpoch: number; prevMeta: Bytes; prevObjectId: Bytes | null; prevDeleted: boolean }[];
+}
+
 export class BackupApi {
   constructor(private transport: Transport) {}
 
@@ -150,13 +176,17 @@ export class BackupApi {
     return { ...BackupApi.head(j), vaultId: String(j.vaultId), recoveryPub: fromB64u(String(j.recoveryPub)), allowedFormat: Number(j.allowedFormat), usage: j.usage as Usage };
   }
 
-  async createVault(v: { vaultId: string; recoveryPub: Bytes; header: Bytes; tag: Bytes; envRec: Bytes; devicePub: Bytes; envDev: Bytes }): Promise<void> {
-    await this.call("PUT", "/vault", {
+  async createVault(v: NewVault): Promise<void> {
+    await this.call("PUT", "/vault", BackupApi.vaultBody(v));
+  }
+
+  private static vaultBody(v: NewVault) {
+    return {
       vaultId: v.vaultId,
       recoveryPub: b64u(v.recoveryPub),
       keyring: { header: b64u(v.header), tag: b64u(v.tag), envRec: b64u(v.envRec) },
       device: { devicePub: b64u(v.devicePub), envDev: b64u(v.envDev) },
-    });
+    };
   }
 
   async keyring(epoch?: number): Promise<KeyringInfo> {
@@ -262,6 +292,38 @@ export class BackupApi {
       headN: Number(j.headN),
       headToken: opt(j.headToken),
     };
+  }
+
+  /** Demande de remplacement du miroir : exécutée seulement après confirmation sur le site. */
+  async replaceVault(v: NewVault): Promise<Confirmation> {
+    return this.call<Confirmation>("POST", "/vault:replace", BackupApi.vaultBody(v));
+  }
+
+  /** Demande de suppression du miroir : exécutée seulement après confirmation sur le site. */
+  async deleteVault(): Promise<Confirmation> {
+    return this.call<Confirmation>("DELETE", "/vault");
+  }
+
+  async confirmation(id: string): Promise<Confirmation> {
+    return this.call<Confirmation>("GET", `/confirmations/${id}`);
+  }
+
+  /** La destruction massive en quarantaine, s'il y en a une (BACKUP-SPEC.md §7.6). */
+  async quarantine(): Promise<QuarantineState | null> {
+    const j = await this.call<Record<string, any>>("GET", "/quarantine");
+    if (j.n === undefined) return null;
+    return {
+      n: Number(j.n),
+      decision: j.decision,
+      entries: (j.entries as Record<string, any>[]).map((e) => ({
+        fileId: String(e.fileId), revision: Number(e.revision), prevRevision: Number(e.prevRevision), prevCommitN: Number(e.prevCommitN), prevEpoch: Number(e.prevEpoch),
+        prevMeta: fromB64u(e.prevMeta), prevObjectId: opt(e.prevObjectId), prevDeleted: !!e.prevDeleted,
+      })),
+    };
+  }
+
+  async quarantineRestored(n: number): Promise<void> {
+    await this.call("POST", "/quarantine:restored", { n });
   }
 
   async deviceStatus(diskEncryption: "ON" | "OFF" | "UNKNOWN", os: "windows" | "macos" | "linux" | null): Promise<void> {

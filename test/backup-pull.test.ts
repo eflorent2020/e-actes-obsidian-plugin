@@ -22,7 +22,7 @@ async function twoDevices() {
   const ib = await LocalIndex.open(new MemoryKeyValue(), mirror.keys.local);
   const push = new Pusher(api, mirror, ia, a.disk, server.put, grantId);
   const pull = new Puller(api, mirror, ib, b.writer, server.get);
-  return { api, server, mirror, a, b, ia, ib, push, pull, grantId };
+  return { api, server, mirror, a, b, ia, ib, push, pull, grantId, device };
 }
 
 test("réception : le second appareil retrouve les fichiers, puis renommage, modification, suppression", async () => {
@@ -243,4 +243,65 @@ test("retour en arrière du miroir : republier l'état de ce poste, ou accepter 
   assert.equal(td.decode(t.b.files.get("b.md")), "b1");
   const copy = [...t.b.files.keys()].find((p) => p.startsWith("b (conflit"));
   assert.equal(td.decode(t.b.files.get(copy!)), "b2 de B");
+});
+
+test("quarantaine rétablie à la demande du site : le poste republie l'état d'avant, les autres le reçoivent", async () => {
+  const t = await twoDevices();
+  const before = new Map<string, Uint8Array>();
+  for (let i = 0; i < 20; i++) {
+    t.a.files.set(`d/f${i}.md`, te.encode(`contenu ${i}`));
+    before.set(`d/f${i}.md`, t.a.files.get(`d/f${i}.md`)!);
+    await t.ia.markDirty(`d/f${i}.md`, newId);
+  }
+  await t.push.pushAll();
+  await t.pull.pullAll();
+  // un poste compromis efface 5 fichiers, en déplace un et en chiffre un autre (rançongiciel)
+  for (let i = 0; i < 5; i++) {
+    t.a.files.delete(`d/f${i}.md`);
+    await t.ia.markDirty(`d/f${i}.md`, newId);
+  }
+  t.a.files.set("ailleurs/f5.md", t.a.files.get("d/f5.md")!);
+  t.a.files.delete("d/f5.md");
+  await t.ia.rename("d/f5.md", "ailleurs/f5.md", newId);
+  t.a.files.set("d/f6.md", te.encode("chiffré !"));
+  await t.ia.markDirty("d/f6.md", newId);
+  t.push.allowMassDeletion = true;
+  assert.equal((await t.push.pushAll()).status, "done");
+  t.pull.allowMassDeletion = true;
+  assert.equal((await t.pull.pullAll()).status, "done");
+  assert.equal(t.b.files.size, 15);
+
+  // sur le site : « rétablir l'état d'avant » ; le poste B le fait
+  t.server.quarantine = { n: 2, decision: "RESTORE" };
+  const q = await t.api.quarantine();
+  assert.equal(q?.entries.length, 7);
+  assert.equal(await t.pull.restoreQuarantine(q!), 7);
+  const pushB = new Pusher(t.api, t.mirror, t.ib, t.b.disk, t.server.put, t.grantId);
+  const { pushWithPull } = await import("../src/backup/push");
+  assert.equal((await pushWithPull(() => pushB.pushAll(), () => t.pull.pullAll())).status, "done");
+  await t.api.quarantineRestored(q!.n);
+  assert.equal(await t.api.quarantine(), null);
+  assert.deepEqual([...t.b.files.keys()].sort(), [...before.keys()].sort());
+  for (const [p, d] of before) assert.deepEqual(t.b.files.get(p), d, p);
+
+  // le poste A reçoit l'état rétabli
+  const pullA = new Puller(t.api, t.mirror, t.ia, t.a.writer, t.server.get);
+  assert.equal((await pullA.pullAll()).status, "done");
+  assert.deepEqual([...t.a.files.keys()].sort(), [...before.keys()].sort());
+  for (const [p, d] of before) assert.deepEqual(t.a.files.get(p), d, p);
+});
+
+test("remplacer le miroir : rien ne change avant la confirmation sur le site", async () => {
+  const t = await twoDevices();
+  const { openMirror } = await import("../src/backup/mirror");
+  const { confirmOnSite } = await import("./backup-fake");
+  const old = t.mirror.vaultId;
+  const key = t.device;
+  const r = await createMirror(t.api, key, t.grantId, undefined, true);
+  assert.equal(r.confirmation?.status, "PENDING");
+  assert.equal((await t.api.vault()).vaultId, old);
+  confirmOnSite(t.server, r.confirmation!.id);
+  assert.equal((await t.api.confirmation(r.confirmation!.id)).status, "CONFIRMED");
+  assert.equal((await t.api.vault()).vaultId, r.mirror.vaultId);
+  assert.equal((await openMirror(t.api, key, t.grantId)).vaultId, r.mirror.vaultId);
 });

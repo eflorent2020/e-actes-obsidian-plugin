@@ -199,12 +199,19 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 - **Tests** : scénarios de concurrence de la spec (§10), attaques du serveur simulées (recombinaison, rejeu,
   troncature, substitution de clé, paramètres affaiblis) toutes refusées, quarantaine et rétablissement.
 
-- **Avancement** : 5a (plugin) faite : fusion champ par champ (`src/backup/merge.ts`, chaque ligne du tableau de la
-  spec) à la réception et après un `REVISION_CONFLICT` ; copies de conflit `<nom> (conflit <poste> <date>)` envoyées ;
-  confirmation des suppressions massives à l'envoi comme à la réception ; après un retour en arrière du miroir, choix
-  « republier l'état de ce poste » ou « accepter l'état de la sauvegarde », sans rien perdre ; chemins de plus de 240
-  caractères refusés ; empreinte de la tête affichée. Reste : 5b (API : quarantaine, tâche d'effacement, purge,
-  réconciliation, remplacer et supprimer le miroir avec confirmation) et 5c (site : pages de confirmation).
+- **Avancement** : phase 5 faite.
+  - 5a (plugin) : fusion champ par champ (`src/backup/merge.ts`, chaque ligne du tableau de la spec) à la réception
+    et après un `REVISION_CONFLICT` ; copies de conflit `<nom> (conflit <poste> <date>)` envoyées ; confirmation des
+    suppressions massives à l'envoi comme à la réception ; après un retour en arrière du miroir, choix « republier
+    l'état de ce poste » ou « accepter l'état de la sauvegarde », sans rien perdre ; chemins de plus de 240
+    caractères refusés ; empreinte de la tête affichée.
+  - 5b (API) : quarantaine des destructions massives (plus de 10 % ou plus de 200 entrées en une heure), contenus
+    gardés ; remplacer et supprimer le miroir seulement après confirmation sur le site ; file d'effacement
+    (`backup_gc`) et effacement après 30 jours ; tâche quotidienne de purge (marques de plus de 180 jours) et de
+    réconciliation avec le bucket.
+  - 5c (site et plugin) : bloc « La sauvegarde chiffrée » de la page du compte (demandes à confirmer ou refuser,
+    quarantaine à confirmer ou rétablir) ; le plugin rétablit une quarantaine demandée sur le site (relevé des 10
+    minutes) et propose « Remplacer la sauvegarde par ce coffre », effectif après confirmation sur le site.
 
 **Fin de phase** : la batterie de scénarios passe en CI ; bêta interne ouverte sur des coffres fictifs.
 
