@@ -102,14 +102,42 @@ export class Account {
   }
 
   /**
+   * Où en est l'accès à la sauvegarde pour ce coffre :
+   * - `signed-out` : pas connecté ;
+   * - `not-included` : l'offre du compte ne l'inclut pas (rôle BACKUP_BETA absent des jetons) ;
+   * - `needs-consent` : l'offre l'inclut mais cet appareil a été autorisé avant (sans la sauvegarde) : une nouvelle
+   *   autorisation la lui ajoute (même appareil, renouvelé) ;
+   * - `ready` : un jeton de sauvegarde est obtenu.
+   */
+  async backupAccess(): Promise<"signed-out" | "not-included" | "needs-consent" | "ready"> {
+    if (!this.available || !(await this.isSignedIn())) return "signed-out";
+    const { tokens } = await this.wire();
+    try {
+      await tokens.get(RESOURCES.backup);
+      return "ready";
+    } catch (e) {
+      if (!(e instanceof AuthError) || e.code !== "forbidden") throw e;
+    }
+    for (const r of [RESOURCES.ocr, RESOURCES.mcp]) {
+      try {
+        const roles = claimsOf((await tokens.get(r)).token).roles;
+        return Array.isArray(roles) && roles.includes("BACKUP_BETA") ? "needs-consent" : "not-included";
+      } catch {
+        // service suivant
+      }
+    }
+    return "not-included";
+  }
+
+  /**
    * Identifiant de cet appareil côté compte (grant OAuth, claim `sid` du jeton de sauvegarde) : c'est le `deviceId` du
    * protocole de sauvegarde (BACKUP-CRYPTO.md §8.1).
    */
   async backupGrantId(): Promise<string> {
     const { token } = await (await this.wire()).tokens.get(RESOURCES.backup);
-    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sid?: unknown };
-    if (typeof payload.sid !== "string") throw new Error("jeton de sauvegarde sans identifiant d'appareil");
-    return payload.sid;
+    const { sid } = claimsOf(token);
+    if (typeof sid !== "string") throw new Error("jeton de sauvegarde sans identifiant d'appareil");
+    return sid;
   }
 
   /** Au démarrage : un rafraîchissement (jeton OCR) garde la connexion vivante ; échec signalé dans le journal. */
@@ -192,6 +220,15 @@ function hostName(): string {
   } catch {
     return "";
   }
+}
+
+/** Charge utile d'un jeton d'accès (lue sans vérification : le plugin ne s'en sert que pour lui-même). (pure, testée) */
+export function claimsOf(token: string): Record<string, unknown> {
+  const part = token.split(".")[1] ?? "";
+  const json = decodeURIComponent(
+    Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join("")
+  );
+  return JSON.parse(json) as Record<string, unknown>;
 }
 
 /** Erreur du point de jeton exigeant une nouvelle connexion ? */

@@ -16,6 +16,7 @@ import { caseKey, freeName, normalizePathName } from "./names";
 import { PushOutcome, Pusher } from "./push";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey } from "./storage";
+import { statusText } from "./ui";
 
 const RESCAN_MS = 60 * 60_000;
 
@@ -31,6 +32,7 @@ export class BackupController {
   private lastPushAt: number | null = null;
   private blocked: string | null = null;
   private listeners = new Set<(s: BackupStatus) => void>();
+  private statusEl: HTMLElement | null = null;
 
   constructor(private plugin: EActesPlugin) {}
 
@@ -54,6 +56,11 @@ export class BackupController {
   private changed(): void {
     const s = this.status();
     for (const cb of this.listeners) cb(s);
+    if (this.statusEl) {
+      this.statusEl.setText(statusText(s));
+      this.statusEl.toggle(s.state !== "off");
+      this.statusEl.title = s.state === "blocked" ? s.reason : "";
+    }
   }
 
   /** Événements du coffre (toujours enregistrés ; sans effet tant que la sauvegarde est inactive). */
@@ -65,6 +72,9 @@ export class BackupController {
     this.plugin.registerEvent(vault.on("rename", (f, old) => void this.onRename(f, old)));
     this.plugin.registerInterval(window.setInterval(() => void this.rescan(), RESCAN_MS));
     this.plugin.addCommand({ id: "backup-now", name: "Sauvegarder maintenant", callback: () => void this.now() });
+    this.statusEl = this.plugin.addStatusBarItem();
+    this.statusEl.onClickEvent(() => void this.now());
+    this.changed();
   }
 
   private synced(path: string): boolean {

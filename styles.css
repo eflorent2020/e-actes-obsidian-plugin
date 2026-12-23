@@ -186,3 +186,13 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-input-full { width: 100%; }
 .lcm-input-medium { width: 16em; }
 .lcm-input-narrow { width: 5em; }
+
+/* Sauvegarde : les 12 mots de la phrase de récupération (src/backup/ui.ts) */
+.eactes-recovery-words {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--size-4-2) var(--size-4-4);
+  margin: var(--size-4-3) 0;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-medium);
+}

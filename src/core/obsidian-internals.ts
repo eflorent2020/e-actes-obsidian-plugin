@@ -194,3 +194,9 @@ export function hasLocalStorage(): boolean {
     return false;
   }
 }
+
+/** Plugin principal d'Obsidian activé (ex. « sync » : Obsidian Sync) ; API interne, false si elle manque. */
+export function internalPluginEnabled(app: App, id: string): boolean {
+  const ip = (app as unknown as { internalPlugins?: { plugins?: Record<string, { enabled?: boolean }> } }).internalPlugins;
+  return ip?.plugins?.[id]?.enabled === true;
+}

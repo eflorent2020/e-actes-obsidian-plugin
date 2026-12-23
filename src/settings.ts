@@ -1,3 +1,4 @@
+import { backupSection } from "./backup/ui";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
@@ -330,6 +331,8 @@ export class LcmSettingTab extends PluginSettingTab {
 
     // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
     this.accountSection(containerEl);
+    // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
+    backupSection(containerEl, this.plugin, () => this.display());
 
     new Setting(containerEl).setName("Dossiers").setHeading();
     new Setting(containerEl)
