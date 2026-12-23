@@ -159,6 +159,9 @@ export const OBSOLETE_KEYS = [
   // mentions de la facture et message de relance : dans le modèle de facture (src/facturation-modele.ts)
   "mentionsFacture",
   "modeleRelance",
+  // calendrier exporté : valeurs fixes (CALENDAR_DEFAULTS, src/calendar-events.ts)
+  "icsAnonymize",
+  "hearingDurationMinutes",
 ];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */

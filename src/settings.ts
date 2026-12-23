@@ -83,8 +83,6 @@ export interface LcmSettings extends Arborescence {
   checkIntervalMinutes: number;
   icsEnabled: boolean;
   icsPath: string;
-  icsAnonymize: boolean;
-  hearingDurationMinutes: number;
   alsaceMoselle: boolean;
   /** Moyen de messagerie utilisé par les commandes de courriel (envoi, vérification, import). */
   mailBackend: MailBackend;
@@ -181,8 +179,6 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   checkIntervalMinutes: 60,
   icsEnabled: true,
   icsPath: "agenda.ics", // racine du coffre
-  icsAnonymize: false,
-  hearingDurationMinutes: 60,
   alsaceMoselle: false,
   mailBackend: "outlook",
   imapHost: "",
@@ -371,24 +367,6 @@ export class LcmSettingTab extends PluginSettingTab {
       (v) => (s.icsPath = v),
       save
     );
-    new Setting(containerEl)
-      .setName("Anonymiser l'export du calendrier")
-      .setDesc("N'écrit que le numéro de dossier et la nature de l'échéance, sans noms ni détails. Recommandé si le fichier est stocké dans un cloud.")
-      .addToggle((t) =>
-        t.setValue(s.icsAnonymize).onChange(async (v) => {
-          s.icsAnonymize = v;
-          await save();
-        })
-      );
-    new Setting(containerEl).setName("Durée d'une audience (minutes)").addText((t) =>
-      t.setValue(String(s.hearingDurationMinutes)).onChange(async (v) => {
-        const n = parseInt(v, 10);
-        if (isFinite(n) && n > 0) {
-          s.hearingDurationMinutes = n;
-          await save();
-        }
-      })
-    );
 
     this.mailSettings(save);
 
@@ -572,7 +550,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
-        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export du calendrier » s'applique aussi."
+        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note."
       )
       .addToggle((t) =>
         t.setValue(s.outlookCalendarSync).onChange(async (v) => {

@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import type EActesPlugin from "./main";
 import type { AgendaItem } from "./agenda";
-import { CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
+import { CALENDAR_DEFAULTS, CalendarEvent, CalendarOptions, LocalTime, calendarEvents } from "./calendar-events";
 import { diffDays, todayISO } from "./dates";
 import { outlookAvailable, runScript } from "./mail";
 import { mailBackendOf } from "./settings";
@@ -87,7 +87,7 @@ export async function syncOutlookCalendar(plugin: EActesPlugin, manual: boolean)
     if (manual) new Notice("La synchronisation avec Outlook n'est disponible qu'avec Outlook classique sous Windows.");
     return;
   }
-  const events = buildOutlookEvents(plugin.items, { anonymize: s.icsAnonymize, hearingDurationMinutes: s.hearingDurationMinutes, vaultName: plugin.app.vault.getName() });
+  const events = buildOutlookEvents(plugin.items, { ...CALENDAR_DEFAULTS, vaultName: plugin.app.vault.getName() });
   const payload = { folderName: s.outlookCalendarName, launch: manual, events };
   const key = JSON.stringify(payload.events) + s.outlookCalendarName;
   if (!manual && key === lastSent) return; // rien n'a changé depuis la dernière synchronisation réussie

@@ -8,6 +8,9 @@ import { addDays, diffDays } from "./dates";
  * Logique pure, testée (test/agenda-sync.test.ts).
  */
 
+/** Calendrier exporté (fichier .ics, agenda Outlook) : valeurs fixes, plus des réglages. */
+export const CALENDAR_DEFAULTS = { anonymize: false, hearingDurationMinutes: 60 } as const;
+
 export interface CalendarOptions {
   /** Titre réduit au numéro de dossier et à la nature ; ni description ni lieu. */
   anonymize: boolean;
