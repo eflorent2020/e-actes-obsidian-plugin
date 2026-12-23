@@ -1,0 +1,46 @@
+/**
+ * Décisions du contrôleur de la sauvegarde, sans Obsidian (controller.ts les applique). Fonctions pures, testées.
+ */
+import type { DiskEncryption } from "./guards";
+import type { FileRecord } from "./local-index";
+
+export type BackupStatus = { state: "off" } | { state: "idle"; lastPushAt: number | null } | { state: "pending"; files: number } | { state: "sending" } | { state: "blocked"; reason: string };
+
+/** État affiché (barre d'état, réglages). */
+export function statusOf(s: { active: boolean; running: boolean; paused: string | null; blocked: string | null; waiting: number; lastPushAt: number | null }): BackupStatus {
+  if (!s.active) return { state: "off" };
+  if (s.running) return { state: "sending" };
+  const reason = s.paused ?? s.blocked;
+  if (reason) return { state: "blocked", reason };
+  return s.waiting ? { state: "pending", files: s.waiting } : { state: "idle", lastPushAt: s.lastPushAt };
+}
+
+export interface DiskFile {
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+/**
+ * Comparaison du coffre avec l'index (démarrage, rescan) : chemins à envoyer. Un fichier nouveau, déplacé, ou dont la
+ * taille ou la date diffère de l'état confirmé ; un fichier confirmé qui n'est plus sur le disque (suppression).
+ */
+export function changedPaths(onDisk: DiskFile[], records: FileRecord[]): string[] {
+  const byPath = new Map(records.map((r) => [r.path, r]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const f of onDisk) {
+    seen.add(f.path);
+    const s = byPath.get(f.path)?.synced;
+    const same = !!s && s.path === f.path && s.size === f.size && s.mtime === Math.trunc(f.mtime);
+    if (!same) out.push(f.path);
+  }
+  for (const r of records) if (!seen.has(r.path) && r.synced && !r.synced.deleted) out.push(r.path);
+  return out;
+}
+
+/** Système d'exploitation déclaré au serveur. */
+export const osName = (platform: string): "windows" | "macos" | "linux" => (platform === "win32" ? "windows" : platform === "darwin" ? "macos" : "linux");
+
+/** Le chiffrement du disque a changé depuis le dernier contrôle : à déclarer au serveur. */
+export const diskChanged = (now: DiskEncryption, before: DiskEncryption | null): boolean => now !== before;

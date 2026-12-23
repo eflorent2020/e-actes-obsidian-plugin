@@ -121,3 +121,48 @@ export function otherSync(obsidianSync: boolean, enabledPlugins: (id: string) =>
   const git = enabledPlugins("obsidian-git") || e.list(e.vaultPath).includes(".git");
   return { blocking, cloud: cloudFolder(e), git };
 }
+
+// ---------------------------------------------------------------- après l'activation
+
+/** Jours entiers entre deux dates AAAA-MM-JJ. */
+const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Rappel du chiffrement du disque (BACKUP-SPEC.md §7.7) : chaque jour pendant les 7 jours qui suivent l'activation,
+ * puis chaque semaine. `today`, `activatedAt`, `lastReminded` : AAAA-MM-JJ (vide = jamais).
+ */
+export function shouldRemindDisk(today: string, activatedAt: string, lastReminded: string): boolean {
+  if (!lastReminded) return true;
+  if (lastReminded >= today) return false;
+  return (activatedAt && days(activatedAt, today) < 7) || days(lastReminded, today) >= 7;
+}
+
+/**
+ * Une autre synchronisation détectée APRÈS l'activation (BACKUP-SPEC.md §7.10) met la sauvegarde en pause :
+ * toujours pour un service qui réplique le coffre ; pour un dossier cloud, sauf s'il est celui accepté à l'activation.
+ */
+export function syncPause(sync: OtherSync, acceptedCloud: string): string | null {
+  if (sync.blocking.length) return `ce coffre est aussi synchronisé par ${sync.blocking.join(", ")} : désactivez cette synchronisation`;
+  if (sync.cloud && sync.cloud !== acceptedCloud) return `le coffre est maintenant dans un dossier ${sync.cloud}`;
+  return null;
+}
+
+/** macOS, Linux : fichier « à la demande » (contenu absent du disque) = taille non nulle mais aucun bloc alloué. */
+export const placeholderStat = (s: { size: number; blocks?: number }): boolean => s.size > 0 && s.blocks === 0;
+
+/**
+ * Windows : script PowerShell qui liste les fichiers « à la demande » du coffre (attributs OFFLINE 0x1000 ou
+ * RECALL_ON_DATA_ACCESS 0x400000), sans les télécharger (lire les attributs ne rappelle pas le contenu).
+ */
+export const placeholderScript = (root: string): string =>
+  `Get-ChildItem -LiteralPath '${root.replace(/'/g, "''")}' -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { ($_.Attributes -band 0x401000) -ne 0 } | ForEach-Object { $_.FullName }`;
+
+/** Chemins relatifs au coffre des fichiers listés par placeholderScript. */
+export function parsePlaceholders(stdout: string, root: string): string[] {
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  return stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/\\/g, "/"))
+    .filter((l) => l.toLowerCase().startsWith(`${base}/`))
+    .map((l) => l.slice(base.length + 1));
+}

@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { pickPositions, statusText, wordMatches } from "../src/backup/ui";
-import { claimsOf } from "../src/auth";
+import { accessView, blockingMessage, diskWarning, pickPositions, renames, riskMessages, statusText, wordMatches } from "../src/backup/ui";
+import { backupAccessFrom, claimsOf } from "../src/auth";
+import { changedPaths, osName, statusOf } from "../src/backup/decisions";
+import type { FileRecord } from "../src/backup/local-index";
 
 // Interface de la sauvegarde (phase 3c) : barre d'état, vérification de la phrase de récupération, rôles du jeton.
 
@@ -38,4 +40,61 @@ test("jeton d'accès : charge utile lue (rôles, identifiant d'appareil), accent
   assert.equal(c.sid, "g-1");
   assert.deepEqual(c.roles, ["USER", "BACKUP_BETA"]);
   assert.equal(c.name, "Étude");
+});
+
+test("accès à la sauvegarde : prête, autorisation à compléter, hors offre ; texte et bouton des réglages", () => {
+  assert.equal(backupAccessFrom(true, null), "ready");
+  assert.equal(backupAccessFrom(false, ["USER", "CUSTOMER", "BACKUP_BETA"]), "needs-consent");
+  assert.equal(backupAccessFrom(false, ["USER", "CUSTOMER"]), "not-included");
+  assert.equal(backupAccessFrom(false, null), "not-included");
+  assert.equal(accessView("needs-consent").action, "consent");
+  assert.equal(accessView("ready").action, "activate");
+  assert.equal(accessView("not-included").action, null);
+  assert.match(accessView("signed-out").desc, /Connectez/);
+});
+
+test("état affiché : inactive, envoi, pause (garde-fou d'abord), en attente, à jour", () => {
+  const base = { active: true, running: false, paused: null, blocked: null, waiting: 0, lastPushAt: 5 };
+  assert.deepEqual(statusOf({ ...base, active: false }), { state: "off" });
+  assert.deepEqual(statusOf({ ...base, running: true, paused: "x" }), { state: "sending" });
+  assert.deepEqual(statusOf({ ...base, paused: "OneDrive", blocked: "réseau" }), { state: "blocked", reason: "OneDrive" });
+  assert.deepEqual(statusOf({ ...base, blocked: "réseau" }), { state: "blocked", reason: "réseau" });
+  assert.deepEqual(statusOf({ ...base, waiting: 3 }), { state: "pending", files: 3 });
+  assert.deepEqual(statusOf(base), { state: "idle", lastPushAt: 5 });
+  assert.equal(osName("win32"), "windows");
+  assert.equal(osName("darwin"), "macos");
+  assert.equal(osName("linux"), "linux");
+});
+
+test("comparaison du coffre avec l'index : nouveau, modifié, déplacé, supprimé ; inchangé laissé", () => {
+  const synced = (path: string, size: number, mtime: number) => ({ path, revision: 1, objectId: null, objectEpoch: 0, blobSha256: null, encryptedSize: 1, contentMac: null, size, mtime, deleted: false });
+  const records: FileRecord[] = [
+    { fileId: "1", path: "a.md", synced: synced("a.md", 10, 1000), dirty: false },
+    { fileId: "2", path: "b.md", synced: synced("b.md", 10, 1000), dirty: false },
+    { fileId: "3", path: "c.md", synced: synced("c.md", 10, 1000), dirty: false },
+    { fileId: "4", path: "parti.md", synced: synced("parti.md", 10, 1000), dirty: false },
+    { fileId: "5", path: "déjà-supprimé.md", synced: { ...synced("x", 0, 0), deleted: true }, dirty: false },
+    { fileId: "6", path: "renommé.md", synced: synced("ancien.md", 10, 1000), dirty: false },
+  ];
+  const disk = [
+    { path: "a.md", size: 10, mtime: 1000.7 },
+    { path: "b.md", size: 11, mtime: 1000 },
+    { path: "c.md", size: 10, mtime: 2000 },
+    { path: "nouveau.md", size: 1, mtime: 1 },
+    { path: "renommé.md", size: 10, mtime: 1000 },
+  ];
+  assert.deepEqual(changedPaths(disk, records).sort(), ["b.md", "c.md", "nouveau.md", "parti.md", "renommé.md"]);
+});
+
+test("assistant d'activation : refus, risques à accepter, bandeau du disque, noms à corriger", () => {
+  const none = { blocking: [], cloud: null, git: false };
+  assert.equal(blockingMessage(none), null);
+  assert.match(blockingMessage({ ...none, blocking: ["Obsidian Sync"] }) ?? "", /Obsidian Sync/);
+  assert.deepEqual(riskMessages("ON", none), []);
+  assert.equal(riskMessages("OFF", { ...none, cloud: "OneDrive" }).length, 2);
+  assert.match(riskMessages("UNKNOWN", none)[0], /pas pu être vérifié/);
+  assert.equal(diskWarning("ON"), null);
+  assert.equal(diskWarning(null), null);
+  assert.match(diskWarning("OFF") ?? "", /pas chiffré/);
+  assert.deepEqual(renames(["ok.md", "a:b.md", "Pie\u0300ce.pdf"]), [["a:b.md", "a-b.md"], ["Pie\u0300ce.pdf", "Pièce.pdf"]]);
 });

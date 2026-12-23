@@ -16,17 +16,28 @@ import { caseKey, freeName, normalizePathName } from "./names";
 import { PushOutcome, Pusher } from "./push";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey } from "./storage";
+import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
+import { BackupStatus, changedPaths, diskChanged, osName, statusOf } from "./decisions";
+import { isPlaceholder, systemChecks, windowsPlaceholders } from "./system";
 import { statusText } from "./ui";
 
 const RESCAN_MS = 60 * 60_000;
 
-export type BackupStatus = { state: "off" } | { state: "idle"; lastPushAt: number | null } | { state: "pending"; files: number } | { state: "sending" } | { state: "blocked"; reason: string };
+export type { BackupStatus } from "./decisions";
 
 export class BackupController {
   private pending = new Map<string, Pending>();
   private timer: number | null = null;
   private running = false;
-  private ready: { mirror: OpenMirror; index: LocalIndex; pusher: Pusher } | null = null;
+  private ready: { api: BackupApi; mirror: OpenMirror; index: LocalIndex; pusher: Pusher } | null = null;
+  /** Autre synchronisation apparue après l'activation : envoi en pause (BACKUP-SPEC.md §7.10). */
+  private paused: string | null = null;
+  /** Dossier cloud détecté au dernier contrôle (pour « Reprendre, je comprends le risque »). */
+  private cloud: string | null = null;
+  /** Chiffrement du disque au dernier contrôle. */
+  disk: DiskEncryption | null = null;
+  /** Fichiers « à la demande » (Windows), relevés au dernier contrôle. */
+  private placeholders: Set<string> | null = null;
   /** Chemins écrits par la synchronisation elle-même (réception, phase 4) : leurs événements sont ignorés. */
   readonly suppressed = new Set<string>();
   private lastPushAt: number | null = null;
@@ -46,11 +57,8 @@ export class BackupController {
   }
 
   status(): BackupStatus {
-    if (!this.active) return { state: "off" };
-    if (this.running) return { state: "sending" };
-    if (this.blocked) return { state: "blocked", reason: this.blocked };
     const waiting = this.pending.size + (this.ready?.index.dirty().length ?? 0);
-    return waiting ? { state: "pending", files: waiting } : { state: "idle", lastPushAt: this.lastPushAt };
+    return statusOf({ active: this.active, running: this.running, paused: this.paused, blocked: this.blocked, waiting, lastPushAt: this.lastPushAt });
   }
 
   private changed(): void {
@@ -97,12 +105,13 @@ export class BackupController {
       read: async (path: string) => {
         const adapter = this.plugin.app.vault.adapter;
         if (!(await adapter.exists(path))) return null;
+        if (this.placeholders?.has(path) || isPlaceholder(this.plugin.app, path)) return "placeholder" as const;
         const stat = await adapter.stat(path);
         return { data: new Uint8Array(await adapter.readBinary(path)), mtime: stat?.mtime ?? 0 };
       },
     };
     const pusher = new Pusher(api, mirror, index, files, putObject, grantId, (m) => void this.plugin.log("info", "sauvegarde", m));
-    return (this.ready = { mirror, index, pusher });
+    return (this.ready = { api, mirror, index, pusher });
   }
 
   private async onChange(f: TAbstractFile): Promise<void> {
@@ -113,17 +122,18 @@ export class BackupController {
   }
 
   private async onRename(f: TAbstractFile, oldPath: string): Promise<void> {
-    if (!this.active || !(f instanceof TFile) || this.suppressed.has(f.path)) return;
-    if (await this.normalize(f)) return;
-    try {
-      const { index } = await this.open();
-      if (this.synced(f.path)) await index.rename(oldPath, f.path, () => crypto.randomUUID());
-      else if (index.byPath(oldPath)) await index.markDirty(oldPath, () => crypto.randomUUID());
-      this.pending.set(f.path, touch(this.pending.get(f.path), Date.now()));
-      this.schedule();
-    } catch (e) {
-      this.block(e);
-    }
+    if (!this.active || !(f instanceof TFile) || this.suppressed.has(f.path) || (await this.normalize(f))) return;
+    await this.recordRename(f.path, oldPath).catch((e) => this.block(e));
+  }
+
+  /** Même fichier, nouveau chemin (ou sorti de la sauvegarde par une exclusion : envoyé comme supprimé). */
+  private async recordRename(path: string, oldPath: string): Promise<void> {
+    const { index } = await this.open();
+    const newId = () => crypto.randomUUID();
+    if (this.synced(path)) await index.rename(oldPath, path, newId);
+    else if (index.byPath(oldPath)) await index.markDirty(oldPath, newId);
+    this.pending.set(path, touch(this.pending.get(path), Date.now()));
+    this.schedule();
   }
 
   /** Nom non conforme : renommé (les liens suivent) ; l'événement de renommage relancera la sauvegarde. */
@@ -146,7 +156,7 @@ export class BackupController {
 
   /** Envoie les fichiers prêts (ou tous si `all`). */
   private async flush(all: boolean): Promise<void> {
-    if (!this.active || this.running) return;
+    if (!this.active || this.running || this.paused) return;
     const { ready } = due(this.pending, all ? Number.MAX_SAFE_INTEGER : Date.now());
     this.running = true;
     this.changed();
@@ -180,19 +190,62 @@ export class BackupController {
     void this.plugin.log("warn", "sauvegarde", `envoi impossible : ${this.blocked}`, e);
   }
 
+  /**
+   * Garde-fous après l'activation (démarrage, puis à chaque rescan horaire) : chiffrement du disque (déclaré au
+   * serveur, rappelé à l'avocat tant qu'il n'est pas activé), autre synchronisation (pause), fichiers « à la demande ».
+   */
+  async guard(): Promise<void> {
+    if (!this.active) return;
+    const { disk, sync } = await systemChecks(this.plugin.app);
+    await this.remindDisk(disk);
+    if (diskChanged(disk, this.disk)) await this.ready?.api.deviceStatus(disk, osName(process.platform)).catch(() => undefined);
+    this.disk = disk;
+    this.cloud = sync.cloud;
+    this.setPause(syncPause(sync, this.plugin.state.backupCloudAccepted));
+    this.placeholders = sync.cloud ? await windowsPlaceholders(this.plugin.app) : null;
+    this.changed();
+  }
+
+  /** Rappel du chiffrement du disque, au rythme de shouldRemindDisk. */
+  private async remindDisk(disk: DiskEncryption): Promise<void> {
+    const st = this.plugin.state;
+    const today = new Date().toLocaleDateString("sv");
+    if (disk === "ON" || !shouldRemindDisk(today, st.backupActivatedAt, st.backupDiskRemindedAt)) return;
+    new Notice("Sauvegarde : le disque de ce poste n'est pas chiffré (ou pas vérifiable). En cas de vol, vos dossiers et la sauvegarde sont lisibles : activez BitLocker, FileVault ou LUKS.", 15000);
+    st.backupDiskRemindedAt = today;
+    await this.plugin.saveSettings();
+  }
+
+  private setPause(pause: string | null): void {
+    if (pause && pause !== this.paused) {
+      new Notice(`Sauvegarde en pause : ${pause}.`, 15000);
+      void this.plugin.log("warn", "sauvegarde", `en pause : ${pause}`);
+    }
+    this.paused = pause;
+  }
+
+  /** Pause due à un dossier cloud : l'avocat accepte le risque (réglages) ; l'envoi reprend. */
+  async acceptCloud(): Promise<void> {
+    this.plugin.state.backupCloudAccepted = this.cloud ?? "";
+    await this.plugin.saveSettings();
+    this.paused = null;
+    await this.rescan();
+  }
+
+  /** La pause vient-elle d'un dossier cloud (que l'avocat peut accepter) plutôt que d'une autre synchronisation ? */
+  get pausedByCloud(): boolean {
+    return !!this.paused && !!this.cloud && this.paused.includes(this.cloud);
+  }
+
   /** Comparaison du coffre avec l'index (démarrage, toutes les heures) : ce qui a changé hors d'Obsidian part. */
   async rescan(): Promise<void> {
     if (!this.active || this.running) return;
     try {
+      await this.guard();
+      if (this.paused) return;
       const { index } = await this.open();
-      const onDisk = new Set<string>();
-      for (const f of this.plugin.app.vault.getFiles()) {
-        if (!this.synced(f.path)) continue;
-        onDisk.add(f.path);
-        const s = index.byPath(f.path)?.synced;
-        if (!s || s.path !== f.path || s.size !== f.stat.size || s.mtime !== Math.trunc(f.stat.mtime)) await index.markDirty(f.path, () => crypto.randomUUID());
-      }
-      for (const r of index.all()) if (!onDisk.has(r.path) && r.synced && !r.synced.deleted) await index.markDirty(r.path, () => crypto.randomUUID());
+      const onDisk = this.plugin.app.vault.getFiles().filter((f) => this.synced(f.path)).map((f) => ({ path: f.path, size: f.stat.size, mtime: f.stat.mtime }));
+      for (const path of changedPaths(onDisk, index.all())) await index.markDirty(path, () => crypto.randomUUID());
       await this.flush(true);
     } catch (e) {
       this.block(e);

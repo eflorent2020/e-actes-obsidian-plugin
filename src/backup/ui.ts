@@ -2,15 +2,16 @@
  * Interface de la sauvegarde (BACKUP-PLAN.md, phase 3c) : section des réglages, assistant d'activation (garde-fous,
  * noms à corriger, phrase de récupération montrée puis vérifiée AVANT de créer le miroir), barre d'état.
  */
-import { App, FileSystemAdapter, Modal, Notice, Platform, Setting } from "obsidian";
+import { App, Modal, Notice, Platform, Setting } from "obsidian";
 import type EActesPlugin from "../main";
-import { pluginManager, internalPluginEnabled } from "../core/obsidian-internals";
-import { runProcess } from "../core/process";
 import { BackupApi, BackupApiError } from "./api";
-import type { BackupStatus } from "./controller";
+import type { BackupStatus } from "./decisions";
 import { entropyToWords, randomBytes, wordIndex } from "./crypto";
 import { FRENCH_WORDS } from "./crypto/wordlist-fr";
-import { DiskEncryption, OtherSync, diskEncryption, otherSync } from "./guards";
+import type { DiskEncryption, OtherSync } from "./guards";
+import { osName } from "./decisions";
+import type { BackupAccess } from "../auth";
+import { systemChecks } from "./system";
 import { createMirror } from "./mirror";
 import { normalizePathName } from "./names";
 import { deviceKey } from "./storage";
@@ -52,26 +53,26 @@ export function wordMatches(typed: string, expected: string): boolean {
   }
 }
 
-const vaultPath = (app: App): string => (app.vault.adapter instanceof FileSystemAdapter ? app.vault.adapter.getBasePath() : "");
+/** Bandeau tant que le disque n'est pas chiffré ; null s'il l'est (ou pas encore contrôlé). (fonction pure, testée) */
+export function diskWarning(disk: DiskEncryption | null): string | null {
+  if (!disk || disk === "ON") return null;
+  return disk === "OFF"
+    ? "⚠ Le disque de ce poste n'est pas chiffré : en cas de vol, vos dossiers et la sauvegarde sont lisibles. Activez BitLocker (Windows), FileVault (macOS) ou LUKS (Linux)."
+    : "⚠ Le chiffrement du disque de ce poste n'a pas pu être vérifié.";
+}
 
-async function checks(app: App): Promise<{ disk: DiskEncryption; sync: OtherSync }> {
-  const path = vaultPath(app);
-  const run = async (cmd: string, args: string[]) => {
-    const r = await runProcess(cmd, args, { timeoutMs: 10000, stdout: true });
-    return r.code === 0 ? r.stdout ?? "" : null;
-  };
-  const fs = require("fs") as typeof import("fs");
-  const os = require("os") as typeof import("os");
-  const list = (dir: string) => {
-    try {
-      return fs.readdirSync(dir);
-    } catch {
-      return [];
-    }
-  };
-  const enabled = (id: string) => pluginManager(app)?.enabledPlugins?.has(id) === true;
-  const disk = path ? await diskEncryption(process.platform, path, run) : "UNKNOWN";
-  return { disk, sync: otherSync(internalPluginEnabled(app, "sync"), enabled, { vaultPath: path, home: os.homedir(), env: process.env, list }) };
+/** Ce que dit la section selon l'accès, et le bouton proposé. (fonction pure, testée) */
+export function accessView(access: BackupAccess): { desc: string; action: "consent" | "activate" | null } {
+  switch (access) {
+    case "signed-out":
+      return { desc: "Connectez d'abord ce coffre au compte e-actes.app (section ci-dessus).", action: null };
+    case "not-included":
+      return { desc: "La sauvegarde est en bêta fermée et n'est pas encore incluse dans votre offre. Écrivez-nous pour y participer.", action: null };
+    case "needs-consent":
+      return { desc: "Votre offre inclut la sauvegarde, mais ce poste a été autorisé avant : autorisez-la dans le navigateur (un clic), puis revenez ici.", action: "consent" };
+    default:
+      return { desc: "Non activée sur ce coffre.", action: "activate" };
+  }
 }
 
 /** Section « Sauvegarde » des réglages. */
@@ -82,41 +83,61 @@ export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, re
     text: "Tout le coffre, chiffré sur ce poste avant d'être envoyé : e-actes.app ne peut lire ni vos fichiers, ni leurs noms. Un autre poste du cabinet pourra ensuite le retrouver.",
   });
   const row = new Setting(containerEl).setName("État").setDesc("…");
-  const render = async () => {
+  const banner = containerEl.createDiv();
+  const render = async (): Promise<void> => {
     row.controlEl.empty();
+    banner.empty();
     if (!Platform.isDesktopApp) return void row.setDesc("Application de bureau seulement.");
-    const b = plugin.backup;
-    if (b.active) {
-      const s = b.status();
-      row.setDesc(s.state === "blocked" ? `En pause : ${s.reason}.` : statusText(s) || "Activée.");
-      row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(() => void render())));
-      row.addButton((x) =>
-        x.setButtonText("Désactiver sur ce poste").onClick(async () => {
-          plugin.state.backupEnabled = false;
-          await plugin.saveSettings();
-          redraw();
-        })
-      );
-      return;
-    }
-    let access: Awaited<ReturnType<typeof plugin.account.backupAccess>>;
-    try {
-      access = await plugin.account.backupAccess();
-    } catch (e) {
-      return void row.setDesc(`Compte injoignable (${(e as Error).message}).`);
-    }
-    if (access === "signed-out") return void row.setDesc("Connectez d'abord ce coffre au compte e-actes.app (section ci-dessus).");
-    if (access === "not-included") return void row.setDesc("La sauvegarde est en bêta fermée et n'est pas encore incluse dans votre offre. Écrivez-nous pour y participer.");
-    if (access === "needs-consent") {
-      row.setDesc("Votre offre inclut la sauvegarde, mais ce poste a été autorisé avant : autorisez-la dans le navigateur (un clic), puis revenez ici.");
-      row.addButton((x) => x.setButtonText("Autoriser la sauvegarde").setCta().onClick(() => void plugin.account.signIn().then(() => void render())));
-      return;
-    }
-    row.setDesc("Non activée sur ce coffre.");
-    row.addButton((x) => x.setButtonText("Activer la sauvegarde…").setCta().onClick(() => new EnableBackupModal(plugin, redraw).open()));
+    if (plugin.backup.active) return renderActive(plugin, row, banner, render, redraw);
+    await renderAccess(plugin, row, render, redraw);
   };
   void render();
 }
+
+function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, render: () => Promise<void>, redraw: () => void): void {
+  const b = plugin.backup;
+  const s = b.status();
+  row.setDesc(s.state === "blocked" ? `En pause : ${s.reason}.` : statusText(s) || "Activée.");
+  if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
+  const warning = diskWarning(b.disk);
+  if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
+  row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
+  row.addButton((x) =>
+    x.setButtonText("Désactiver sur ce poste").onClick(async () => {
+      plugin.state.backupEnabled = false;
+      await plugin.saveSettings();
+      redraw();
+    })
+  );
+}
+
+async function renderAccess(plugin: EActesPlugin, row: Setting, render: () => Promise<void>, redraw: () => void): Promise<void> {
+  const access = await plugin.account.backupAccess().catch((e: Error) => e);
+  if (access instanceof Error) return void row.setDesc(`Compte injoignable (${access.message}).`);
+  const view = accessView(access);
+  row.setDesc(view.desc);
+  if (view.action === "consent") row.addButton((x) => x.setButtonText("Autoriser la sauvegarde").setCta().onClick(() => void plugin.account.signIn().then(render)));
+  if (view.action === "activate") row.addButton((x) => x.setButtonText("Activer la sauvegarde…").setCta().onClick(() => new EnableBackupModal(plugin, redraw).open()));
+}
+
+/** Synchronisation concurrente : message de refus ; null s'il n'y en a pas. (fonction pure, testée) */
+export function blockingMessage(sync: OtherSync): string | null {
+  return sync.blocking.length
+    ? `Ce coffre est déjà synchronisé par ${sync.blocking.join(", ")}. Deux synchronisations du même coffre se renverraient sans fin leurs modifications : désactivez-la d'abord.`
+    : null;
+}
+
+/** Risques à accepter explicitement avant d'activer (disque, dossier cloud). (fonction pure, testée) */
+export function riskMessages(disk: DiskEncryption, sync: OtherSync): string[] {
+  const risks: string[] = [];
+  if (disk === "OFF") risks.push("Le disque de ce poste n'est pas chiffré : en cas de vol, toute personne qui le démarre lit vos dossiers et peut ouvrir la sauvegarde. Activez BitLocker (Windows), FileVault (macOS) ou LUKS (Linux).");
+  if (disk === "UNKNOWN") risks.push("Le chiffrement du disque de ce poste n'a pas pu être vérifié. En cas de vol d'un disque non chiffré, vos dossiers et la sauvegarde sont lisibles.");
+  if (sync.cloud) risks.push(`Le coffre est dans un dossier ${sync.cloud}. Deux synchronisations sur les mêmes fichiers peuvent créer des conflits ou propager des suppressions : mieux vaut le déplacer hors de ce dossier.`);
+  return risks;
+}
+
+/** Noms à corriger avant le premier envoi : [actuel, corrigé]. (fonction pure, testée) */
+export const renames = (paths: string[]): [string, string][] => paths.map((p): [string, string] => [p, normalizePathName(p)]).filter(([a, b]) => a !== b);
 
 /**
  * Activation : garde-fous (synchronisation concurrente refusée ; disque non chiffré ou dossier cloud : risque
@@ -126,6 +147,8 @@ export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, re
 class EnableBackupModal extends Modal {
   private entropy = randomBytes(16);
   private words: string[] = [];
+  /** Dossier cloud accepté (« Je comprends le risque ») à l'activation. */
+  private cloud = "";
 
   constructor(private plugin: EActesPlugin, private done: () => void) {
     super(plugin.app);
@@ -144,21 +167,11 @@ class EnableBackupModal extends Modal {
     const el = this.contentEl;
     el.empty();
     el.createEl("p", { text: "Vérifications du poste…" });
-    const { disk, sync } = await checks(this.app);
+    const { disk, sync } = await systemChecks(this.app);
     el.empty();
-    if (sync.blocking.length) {
-      el.createEl("p", { text: `Ce coffre est déjà synchronisé par ${sync.blocking.join(", ")}. Deux synchronisations du même coffre se renverraient sans fin leurs modifications : désactivez-la d'abord.` });
-      return;
-    }
-    const risks: string[] = [];
-    if (disk !== "ON") {
-      risks.push(
-        disk === "OFF"
-          ? "Le disque de ce poste n'est pas chiffré : en cas de vol, toute personne qui le démarre lit vos dossiers et peut ouvrir la sauvegarde. Activez BitLocker (Windows), FileVault (macOS) ou LUKS (Linux)."
-          : "Le chiffrement du disque de ce poste n'a pas pu être vérifié. En cas de vol d'un disque non chiffré, vos dossiers et la sauvegarde sont lisibles."
-      );
-    }
-    if (sync.cloud) risks.push(`Le coffre est dans un dossier ${sync.cloud}. Deux synchronisations sur les mêmes fichiers peuvent créer des conflits ou propager des suppressions : mieux vaut le déplacer hors de ce dossier.`);
+    const refused = blockingMessage(sync);
+    if (refused) return void el.createEl("p", { text: refused });
+    const risks = riskMessages(disk, sync);
     if (sync.git) el.createEl("p", { cls: "setting-item-description", text: "Le coffre est aussi un dépôt git : il est ignoré par la sauvegarde (.git/)." });
     for (const r of risks) el.createEl("p", { text: `⚠ ${r}` });
     let accepted = risks.length === 0;
@@ -166,6 +179,7 @@ class EnableBackupModal extends Modal {
     new Setting(el).addButton((b) =>
       b.setButtonText("Continuer").setCta().onClick(() => {
         if (!accepted) return void new Notice("Cochez « Je comprends le risque » pour continuer.");
+        this.cloud = sync.cloud ?? "";
         void this.stepMirror(disk);
       })
     );
@@ -174,23 +188,24 @@ class EnableBackupModal extends Modal {
   private async stepMirror(disk: DiskEncryption): Promise<void> {
     const el = this.contentEl;
     el.empty();
-    const api = new BackupApi(this.plugin.account.backupTransport());
-    try {
-      await api.head();
-      el.createEl("p", { text: "Ce compte a déjà une sauvegarde, faite depuis un autre poste. Rejoindre une sauvegarde existante (appairage, ou phrase de récupération) arrive avec la prochaine version." });
-      return;
-    } catch (e) {
-      if (!(e instanceof BackupApiError) || e.code !== "NO_VAULT") return void el.createEl("p", { text: `Service de sauvegarde injoignable (${(e as Error).message}).` });
-    }
-    const toRename = this.app.vault.getFiles().filter((f) => normalizePathName(f.path) !== f.path);
-    if (toRename.length) {
-      el.createEl("p", { text: `${toRename.length} nom(s) seront corrigés pour être reproductibles sur Windows, macOS et Linux (accents, caractères interdits sous Windows) ; les liens suivent :` });
-      const ul = el.createEl("ul");
-      for (const f of toRename.slice(0, 8)) ul.createEl("li", { text: `${f.path} → ${normalizePathName(f.path)}` });
-      if (toRename.length > 8) ul.createEl("li", { text: "…" });
-    }
+    const exists = await new BackupApi(this.plugin.account.backupTransport()).head().then(
+      () => true,
+      (e) => (e instanceof BackupApiError && e.code === "NO_VAULT" ? false : (e as Error))
+    );
+    if (exists instanceof Error) return void el.createEl("p", { text: `Service de sauvegarde injoignable (${exists.message}).` });
+    if (exists) return void el.createEl("p", { text: "Ce compte a déjà une sauvegarde, faite depuis un autre poste. Rejoindre une sauvegarde existante (appairage, ou phrase de récupération) arrive avec la prochaine version." });
+    this.showRenames(renames(this.app.vault.getFiles().map((f) => f.path)));
     this.words = await entropyToWords(this.entropy);
     this.stepWords(disk);
+  }
+
+  private showRenames(list: [string, string][]): void {
+    if (!list.length) return;
+    const el = this.contentEl;
+    el.createEl("p", { text: `${list.length} nom(s) seront corrigés pour être reproductibles sur Windows, macOS et Linux (accents, caractères interdits sous Windows) ; les liens suivent :` });
+    const ul = el.createEl("ul");
+    for (const [from, to] of list.slice(0, 8)) ul.createEl("li", { text: `${from} → ${to}` });
+    if (list.length > 8) ul.createEl("li", { text: "…" });
   }
 
   private stepWords(disk: DiskEncryption): void {
@@ -221,32 +236,38 @@ class EnableBackupModal extends Modal {
   }
 
   private async create(disk: DiskEncryption): Promise<void> {
-    const plugin = this.plugin;
     try {
-      const deviceId = plugin.state.authDeviceId;
-      const key = await deviceKey(deviceId, true);
+      const api = new BackupApi(this.plugin.account.backupTransport());
+      const key = await deviceKey(this.plugin.state.authDeviceId, true);
       if (!key) throw new Error("clé d'appareil impossible à créer");
-      const api = new BackupApi(plugin.account.backupTransport());
-      const grantId = await plugin.account.backupGrantId();
-      const { mirror } = await createMirror(api, key, grantId, this.entropy);
+      const { mirror } = await createMirror(api, key, await this.plugin.account.backupGrantId(), this.entropy);
       this.entropy = new Uint8Array(16);
-      plugin.state.backupVaultId = mirror.vaultId;
-      plugin.state.backupEnabled = true;
-      await plugin.saveSettings();
-      const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
-      await api.deviceStatus(disk, os).catch(() => undefined);
-      for (const f of this.app.vault.getFiles()) {
-        const wanted = normalizePathName(f.path);
-        if (wanted !== f.path && !this.app.vault.getAbstractFileByPath(wanted)) await this.app.fileManager.renameFile(f, wanted);
-      }
-      await plugin.log("info", "sauvegarde", "miroir créé ; premier envoi lancé");
+      await this.saveActivation(mirror.vaultId);
+      await api.deviceStatus(disk, osName(process.platform)).catch(() => undefined);
+      await this.normalizeNames();
+      await this.plugin.log("info", "sauvegarde", "miroir créé ; premier envoi lancé");
       new Notice("Sauvegarde activée : premier envoi en cours (Obsidian reste utilisable).", 8000);
       this.close();
       this.done();
-      void plugin.backup.rescan();
+      void this.plugin.backup.rescan();
     } catch (e) {
       new Notice(`Sauvegarde : création impossible (${(e as Error).message}).`, 10000);
-      await plugin.log("error", "sauvegarde", `création du miroir impossible : ${(e as Error).message}`, e);
+      await this.plugin.log("error", "sauvegarde", `création du miroir impossible : ${(e as Error).message}`, e);
+    }
+  }
+
+  private async saveActivation(vaultId: string): Promise<void> {
+    const st = this.plugin.state;
+    const today = new Date().toLocaleDateString("sv");
+    Object.assign(st, { backupVaultId: vaultId, backupEnabled: true, backupActivatedAt: today, backupDiskRemindedAt: today, backupCloudAccepted: this.cloud });
+    await this.plugin.saveSettings();
+  }
+
+  /** Première passe : noms corrigés (les liens suivent) ; un nom déjà pris est laissé (corrigé à son prochain enregistrement). */
+  private async normalizeNames(): Promise<void> {
+    for (const [from, to] of renames(this.app.vault.getFiles().map((f) => f.path))) {
+      const f = this.app.vault.getFileByPath(from);
+      if (f && !this.app.vault.getAbstractFileByPath(to)) await this.app.fileManager.renameFile(f, to);
     }
   }
 }

@@ -18,8 +18,11 @@ import type { FileRecord, LocalIndex, Synced } from "./local-index";
 import type { OpenMirror } from "./mirror";
 
 export interface VaultFiles {
-  /** Contenu et date de modification (ms) ; null si le fichier n'existe plus. */
-  read(path: string): Promise<{ data: Bytes; mtime: number } | null>;
+  /**
+   * Contenu et date de modification (ms) ; null si le fichier n'existe plus ; « placeholder » si son contenu n'est
+   * pas sur le disque (fichier « à la demande » d'un service cloud : ni lu, ce qui le téléchargerait, ni supprimé).
+   */
+  read(path: string): Promise<{ data: Bytes; mtime: number } | null | "placeholder">;
 }
 
 /** Envoi direct d'un objet vers S3 (URL présignée, en-têtes imposés) ; renvoie le statut HTTP. */
@@ -78,6 +81,11 @@ export class Pusher {
   private async planOne(record: FileRecord): Promise<Planned | null> {
     const base = record.synced;
     const file = await this.files.read(record.path);
+    if (file === "placeholder") {
+      await this.index.put({ ...record, dirty: false });
+      this.log(`sauvegarde : fichier « à la demande » laissé de côté (contenu absent du disque)`);
+      return null;
+    }
     if (!file) {
       if (!base || base.deleted) {
         await this.index.forget(record.fileId);

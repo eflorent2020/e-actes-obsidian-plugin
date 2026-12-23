@@ -109,24 +109,26 @@ export class Account {
    *   autorisation la lui ajoute (même appareil, renouvelé) ;
    * - `ready` : un jeton de sauvegarde est obtenu.
    */
-  async backupAccess(): Promise<"signed-out" | "not-included" | "needs-consent" | "ready"> {
+  async backupAccess(): Promise<BackupAccess> {
     if (!this.available || !(await this.isSignedIn())) return "signed-out";
     const { tokens } = await this.wire();
-    try {
-      await tokens.get(RESOURCES.backup);
-      return "ready";
-    } catch (e) {
-      if (!(e instanceof AuthError) || e.code !== "forbidden") throw e;
-    }
-    for (const r of [RESOURCES.ocr, RESOURCES.mcp]) {
-      try {
-        const roles = claimsOf((await tokens.get(r)).token).roles;
-        return Array.isArray(roles) && roles.includes("BACKUP_BETA") ? "needs-consent" : "not-included";
-      } catch {
-        // service suivant
+    const ready = await tokens.get(RESOURCES.backup).then(
+      () => true,
+      (e) => {
+        if (e instanceof AuthError && e.code === "forbidden") return false;
+        throw e;
       }
+    );
+    return backupAccessFrom(ready, ready ? null : await this.anyRoles(tokens));
+  }
+
+  /** Rôles du compte, lus dans le jeton d'un autre service ; null si aucun n'est accessible. */
+  private async anyRoles(tokens: ServiceTokens): Promise<unknown> {
+    for (const r of [RESOURCES.ocr, RESOURCES.mcp]) {
+      const token = await tokens.get(r).then((t) => t.token, () => null);
+      if (token) return claimsOf(token).roles;
     }
-    return "not-included";
+    return null;
   }
 
   /**
@@ -220,6 +222,17 @@ function hostName(): string {
   } catch {
     return "";
   }
+}
+
+export type BackupAccess = "signed-out" | "not-included" | "needs-consent" | "ready";
+
+/**
+ * Accès à la sauvegarde, connecté : jeton de sauvegarde obtenu → prête ; sinon, rôle BACKUP_BETA dans les jetons des
+ * autres services → autorisation à compléter sur ce poste ; sinon hors offre. (fonction pure, testée)
+ */
+export function backupAccessFrom(backupToken: boolean, roles: unknown): BackupAccess {
+  if (backupToken) return "ready";
+  return Array.isArray(roles) && roles.includes("BACKUP_BETA") ? "needs-consent" : "not-included";
 }
 
 /** Charge utile d'un jeton d'accès (lue sans vérification : le plugin ne s'en sert que pour lui-même). (pure, testée) */
