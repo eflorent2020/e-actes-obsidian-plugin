@@ -267,6 +267,16 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 **Fin de phase** : un compte de bêta voit sur le site l'état exact de sa sauvegarde et reçoit les alertes.
 
+- **Avancement** : phase 7 faite, sauf l'offre.
+  - API et site (e-actes.app #46) : `GET /api/account/backup` complet (coffre, espace, postes et leur état, empreintes,
+    courbe sur 90 jours, journal, appairages en cours), bloc « La sauvegarde chiffrée » et lien « Appareil perdu ou
+    volé ? » ; alertes par courriel (quota 80 % et 100 %, poste en retard, quarantaine, miroir remplacé, retour en
+    arrière, suppression massive) ; lien de suppression du compte valable 30 minutes.
+  - Plugin : retour en arrière et suppression massive confirmée signalés au compte (`POST /events`), libellé
+    d'affichage du coffre dans les réglages.
+  - **Reste, décision attendue** : quotas tirés de l'abonnement et changement d'offre (grille de volumes et de prix à
+    fixer) ; d'ici là, le quota est réglé par l'administration (`PUT /admin/users/{id}/backup-quota`).
+
 ## Phase 8 — Durcissement et lancement
 
 **Objectif** : ouvrir aux cabinets en confiance.
