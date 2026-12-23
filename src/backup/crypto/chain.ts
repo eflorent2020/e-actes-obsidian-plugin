@@ -8,8 +8,8 @@
  *
  * L'API ne recalcule pas le jeton (elle n'a pas la clé) mais vérifie que le corps cite exactement les entrées envoyées.
  */
-import { Bytes, ProtocolError, compareBytes, equal, expectLength, toBigUint } from "./bytes";
-import { NONE, bool, enc, u64 } from "./enc";
+import { Bytes, ProtocolError, compareBytes, equal, expectLength, readUint64be, toBigUint } from "./bytes";
+import { NONE, bool, decodeEnc, enc, u64 } from "./enc";
 import { hmac, sha256 } from "./primitives";
 
 export interface ChainEntry {
@@ -47,6 +47,43 @@ export async function commitBody(c: CommitInput): Promise<Bytes> {
   });
   const fields = await Promise.all(sorted.map(entryFields));
   return enc("commit", c.vaultId, u64(c.epoch), u64(c.n), c.prevToken, c.deviceId, u64(sorted.length), ...fields.flat());
+}
+
+/** Une entrée telle que le corps d'un commit la cite. */
+export interface CitedEntry {
+  fileId: Bytes;
+  revision: bigint;
+  deleted: boolean;
+  /** null si supprimée. */
+  objectId: Bytes | null;
+  metaSha256: Bytes;
+}
+
+export interface ParsedCommit {
+  vaultId: Bytes;
+  epoch: bigint;
+  n: bigint;
+  prevToken: Bytes;
+  deviceId: Bytes;
+  entries: CitedEntry[];
+}
+
+/**
+ * Relit le corps canonique d'un commit reçu (le corps entier est authentifié par le jeton : ce qu'il cite fait foi).
+ * Refus s'il est mal formé.
+ */
+export function parseCommitBody(body: Bytes): ParsedCommit {
+  const f = decodeEnc("commit", body);
+  if (f.length < 6) throw new ProtocolError("BAD_COMMIT_BODY");
+  const count = Number(readUint64be(f[5]));
+  if (f.length !== 6 + 5 * count || f.some((x, i) => i === 1 || i === 2 || i === 5 ? x.length !== 8 : false)) throw new ProtocolError("BAD_COMMIT_BODY");
+  const entries: CitedEntry[] = [];
+  for (let i = 6; i < f.length; i += 5) {
+    if (f[i].length !== 16 || f[i + 1].length !== 8 || f[i + 2].length !== 1 || f[i + 4].length !== 32) throw new ProtocolError("BAD_COMMIT_BODY");
+    const deleted = f[i + 2][0] === 1;
+    entries.push({ fileId: f[i], revision: readUint64be(f[i + 1]), deleted, objectId: deleted ? null : f[i + 3], metaSha256: f[i + 4] });
+  }
+  return { vaultId: f[0], epoch: readUint64be(f[1]), n: readUint64be(f[2]), prevToken: f[3], deviceId: f[4], entries };
 }
 
 export const commitToken = async (kChain: Bytes, body: Bytes): Promise<Bytes> => hmac(kChain, body);

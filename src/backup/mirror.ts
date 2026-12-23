@@ -41,6 +41,21 @@ export interface OpenMirror {
   kCmp: Bytes;
   /** Clés de contenu des époques précédentes (objets pas encore rechiffrés). */
   contentKeys: Map<number, Bytes>;
+  /** Clé maîtresse de chaque époque connue (chaîne et métadonnées d'un commit d'une époque précédente). */
+  mks: Map<number, Bytes>;
+}
+
+const keyCache = new WeakMap<OpenMirror, Map<number, Promise<EpochKeys>>>();
+
+/** Clés d'une époque du miroir (dérivées une fois). */
+export function keysOf(m: OpenMirror, epoch: number): Promise<EpochKeys> {
+  const mk = m.mks.get(epoch);
+  if (!mk) return Promise.reject(new ProtocolError("UNKNOWN_EPOCH", String(epoch)));
+  let cache = keyCache.get(m);
+  if (!cache) keyCache.set(m, (cache = new Map()));
+  let k = cache.get(epoch);
+  if (!k) cache.set(epoch, (k = deriveEpochKeys(mk, uuidBytes(m.vaultId), epoch)));
+  return k;
 }
 
 const uuid = (): string => {
@@ -71,7 +86,7 @@ export async function createMirror(api: BackupApi, device: DeviceKey, grantId: s
     devicePub: device.publicKey,
     envDev: await wrap(device.publicKey, mk, deviceContext(vid, 0, uuidBytes(grantId))),
   });
-  return { words: await entropyToWords(entropy), mirror: { vaultId, epoch: 0, mk, keys, kCmp: await deriveCompareKey(mk, vid), contentKeys: new Map([[0, keys.content]]) } };
+  return { words: await entropyToWords(entropy), mirror: { vaultId, epoch: 0, mk, keys, kCmp: await deriveCompareKey(mk, vid), contentKeys: new Map([[0, keys.content]]), mks: new Map([[0, mk]]) } };
 }
 
 /**
@@ -95,6 +110,7 @@ export async function openMirror(api: BackupApi, device: DeviceKey, grantId: str
   const keys = await deriveEpochKeys(mk, vid, k.epoch);
   await checkKeyring(k, vid, v.recoveryPub, keys, device, grantId);
   const contentKeys = new Map([[k.epoch, keys.content]]);
+  const mks = new Map([[k.epoch, mk]]);
   let current = { epoch: k.epoch, mk, ring: keys.ring, prevKey: k.prevKey };
   while (current.epoch > 0) {
     if (!current.prevKey) throw new ProtocolError("NO_PREVIOUS_KEY");
@@ -102,10 +118,11 @@ export async function openMirror(api: BackupApi, device: DeviceKey, grantId: str
     const e = current.epoch - 1;
     const prevKeys = await deriveEpochKeys(prev, vid, e);
     contentKeys.set(e, prevKeys.content);
+    mks.set(e, prev);
     const older = e > 0 ? (await api.keyring(e)).prevKey : null;
     current = { epoch: e, mk: prev, ring: prevKeys.ring, prevKey: older };
   }
-  return { vaultId: v.vaultId, epoch: k.epoch, mk, keys, kCmp: await deriveCompareKey(current.mk, vid), contentKeys };
+  return { vaultId: v.vaultId, epoch: k.epoch, mk, keys, kCmp: await deriveCompareKey(current.mk, vid), contentKeys, mks };
 }
 
 /** Empreinte courte de la tête (affichée pour comparer avec le site) : 8 premiers caractères hexadécimaux du SHA-256. */

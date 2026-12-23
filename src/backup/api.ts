@@ -86,6 +86,35 @@ export interface Conflict {
   deleted: boolean;
 }
 
+export interface ChangeEntry {
+  fileId: string;
+  revision: number;
+  commitN: number;
+  seq: number;
+  meta: Bytes;
+  objectId: Bytes | null;
+  deleted: boolean;
+  encryptedSize: number | null;
+}
+
+export interface ChangeCommit {
+  n: number;
+  epoch: number;
+  prevToken: Bytes;
+  token: Bytes;
+  body: Bytes;
+  grantId: string;
+}
+
+export interface ChangesPage {
+  entries: ChangeEntry[];
+  commits: ChangeCommit[];
+  seq: number;
+  more: boolean;
+  headN: number;
+  headToken: Bytes | null;
+}
+
 export class BackupApi {
   constructor(private transport: Transport) {}
 
@@ -165,6 +194,24 @@ export class BackupApi {
       },
       BackupApi.writing(vaultId, epoch)
     );
+  }
+
+  /** Une page du journal après `since` (par commits entiers). */
+  async changes(since: number, limit = 1000): Promise<ChangesPage> {
+    const j = await this.call<Record<string, any>>("GET", `/changes?since=${since}&limit=${limit}`);
+    return {
+      entries: (j.entries as Record<string, any>[]).map((e) => ({
+        fileId: String(e.fileId), revision: Number(e.revision), commitN: Number(e.commitN), seq: Number(e.seq), meta: fromB64u(e.meta),
+        objectId: opt(e.objectId), deleted: !!e.deleted, encryptedSize: e.encryptedSize == null ? null : Number(e.encryptedSize),
+      })),
+      commits: (j.commits as Record<string, any>[]).map((c) => ({
+        n: Number(c.n), epoch: Number(c.epoch), prevToken: opt(c.prevToken) ?? new Uint8Array(0), token: fromB64u(c.token), body: fromB64u(c.body), grantId: String(c.grantId),
+      })),
+      seq: Number(j.seq),
+      more: !!j.more,
+      headN: Number(j.headN),
+      headToken: opt(j.headToken),
+    };
   }
 
   async deviceStatus(diskEncryption: "ON" | "OFF" | "UNKNOWN", os: "windows" | "macos" | "linux" | null): Promise<void> {

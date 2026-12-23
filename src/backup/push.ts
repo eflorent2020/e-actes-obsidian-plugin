@@ -39,6 +39,17 @@ interface Planned {
 
 const MAX_CONTENTS = 500;
 
+/**
+ * Envoie ; si un autre appareil a écrit d'abord (409 HEAD_MOVED), reçoit ses commits puis envoie à nouveau. Une
+ * réception arrêtée (miroir reculé ou altéré) arrête tout.
+ */
+export async function pushWithPull<P extends { status: string }>(push: () => Promise<PushOutcome>, pull: () => Promise<P>): Promise<PushOutcome | P> {
+  const first = await push();
+  if (first.status !== "head-moved") return first;
+  const received = await pull();
+  return received.status === "done" ? push() : received;
+}
+
 export class Pusher {
   constructor(
     private api: BackupApi,

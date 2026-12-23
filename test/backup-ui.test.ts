@@ -98,3 +98,20 @@ test("assistant d'activation : refus, risques à accepter, bandeau du disque, no
   assert.match(diskWarning("OFF") ?? "", /pas chiffré/);
   assert.deepEqual(renames(["ok.md", "a:b.md", "Pie\u0300ce.pdf"]), [["a:b.md", "a-b.md"], ["Pie\u0300ce.pdf", "Pièce.pdf"]]);
 });
+
+test("relevé de la tête : réception seulement si elle a avancé ou changé de jeton", async () => {
+  const { headMoved } = await import("../src/backup/decisions");
+  const t = Uint8Array.from([1, 2, 3]);
+  assert.equal(headMoved(0, null, null), false);
+  assert.equal(headMoved(1, t, null), true);
+  assert.equal(headMoved(3, t, { n: 3, token: Uint8Array.from([1, 2, 3]) }), false);
+  assert.equal(headMoved(4, t, { n: 3, token: t }), true);
+  assert.equal(headMoved(3, Uint8Array.from([9, 2, 3]), { n: 3, token: t }), true);
+});
+
+test("réception arrêtée : raison affichée, alerte pour un miroir reculé", async () => {
+  const { pullStop } = await import("../src/backup/decisions");
+  assert.equal(pullStop({ status: "done" }), null);
+  assert.deepEqual(pullStop({ status: "rollback", detail: "tête 2 < 5" })?.alert, true);
+  assert.match(pullStop({ status: "error", detail: "réseau" })?.reason ?? "", /réception impossible : réseau/);
+});

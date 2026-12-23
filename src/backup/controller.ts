@@ -13,15 +13,23 @@ import { isSynced } from "./exclusions";
 import { LocalIndex } from "./local-index";
 import { OpenMirror, openMirror } from "./mirror";
 import { caseKey, freeName, normalizePathName } from "./names";
-import { PushOutcome, Pusher } from "./push";
+import { PushOutcome, Pusher, pushWithPull } from "./push";
+import { PullOutcome, Puller } from "./pull";
+import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey } from "./storage";
 import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
-import { BackupStatus, changedPaths, diskChanged, osName, statusOf } from "./decisions";
+import { BackupStatus, changedPaths, diskChanged, osName, pullStop, statusOf } from "./decisions";
+
+/** Le résultat vient-il de la réception (arrêtée) plutôt que de l'envoi ? */
+const isPull = (r: PushOutcome | PullOutcome): r is PullOutcome => r.status === "rollback" || (r.status === "done" && "applied" in r);
 import { isPlaceholder, systemChecks, windowsPlaceholders } from "./system";
 import { statusText } from "./ui";
 
 const RESCAN_MS = 60 * 60_000;
+const POLL_MS = 10 * 60_000;
+/** Durée pendant laquelle les événements d'un fichier reçu sont ignorés (cache des métadonnées compris). */
+const RECEIVED_MS = 10_000;
 
 export type { BackupStatus } from "./decisions";
 
@@ -29,7 +37,7 @@ export class BackupController {
   private pending = new Map<string, Pending>();
   private timer: number | null = null;
   private running = false;
-  private ready: { api: BackupApi; mirror: OpenMirror; index: LocalIndex; pusher: Pusher } | null = null;
+  private ready: { api: BackupApi; mirror: OpenMirror; index: LocalIndex; pusher: Pusher; puller: Puller } | null = null;
   /** Autre synchronisation apparue après l'activation : envoi en pause (BACKUP-SPEC.md §7.10). */
   private paused: string | null = null;
   /** Dossier cloud détecté au dernier contrôle (pour « Reprendre, je comprends le risque »). */
@@ -79,6 +87,7 @@ export class BackupController {
     this.plugin.registerEvent(vault.on("delete", (f) => void this.onChange(f)));
     this.plugin.registerEvent(vault.on("rename", (f, old) => void this.onRename(f, old)));
     this.plugin.registerInterval(window.setInterval(() => void this.rescan(), RESCAN_MS));
+    this.plugin.registerInterval(window.setInterval(() => void this.poll(), POLL_MS));
     this.plugin.addCommand({ id: "backup-now", name: "Sauvegarder maintenant", callback: () => void this.now() });
     this.statusEl = this.plugin.addStatusBarItem();
     this.statusEl.onClickEvent(() => void this.now());
@@ -110,8 +119,10 @@ export class BackupController {
         return { data: new Uint8Array(await adapter.readBinary(path)), mtime: stat?.mtime ?? 0 };
       },
     };
-    const pusher = new Pusher(api, mirror, index, files, putObject, grantId, (m) => void this.plugin.log("info", "sauvegarde", m));
-    return (this.ready = { api, mirror, index, pusher });
+    const log = (m: string) => void this.plugin.log("info", "sauvegarde", m);
+    const pusher = new Pusher(api, mirror, index, files, putObject, grantId, log);
+    const puller = new Puller(api, mirror, index, obsidianWriter(this.plugin, (p) => this.receiving(p)), getObject, log);
+    return (this.ready = { api, mirror, index, pusher, puller });
   }
 
   private async onChange(f: TAbstractFile): Promise<void> {
@@ -161,18 +172,76 @@ export class BackupController {
     this.running = true;
     this.changed();
     try {
-      const { index, pusher } = await this.open();
-      for (const path of ready) {
-        this.pending.delete(path);
-        await index.markDirty(path, () => crypto.randomUUID());
-      }
-      this.report(await pusher.pushAll());
+      await this.sendReady(ready);
     } catch (e) {
       this.block(e);
     } finally {
       this.running = false;
       this.schedule();
     }
+  }
+
+  /** Marque les fichiers prêts, puis envoie (en recevant d'abord si un autre appareil a écrit). */
+  private async sendReady(ready: string[]): Promise<void> {
+    const { index, pusher, puller } = await this.open();
+    for (const path of ready) {
+      this.pending.delete(path);
+      await index.markDirty(path, () => crypto.randomUUID());
+    }
+    const r = await pushWithPull(() => pusher.pushAll(), () => puller.pullAll());
+    if (isPull(r)) this.reportPull(r);
+    else this.report(r);
+  }
+
+  /** Réception : compte rendu ; false si elle est arrêtée (miroir reculé ou altéré : rien n'a été appliqué). */
+  private reportPull(r: PullOutcome): boolean {
+    const stop = pullStop(r);
+    if (!stop) {
+      if (r.status === "done" && r.applied) void this.plugin.log("info", "sauvegarde", `réception : ${r.applied} fichier(s) appliqué(s), ${r.conflicts} en conflit`);
+      return true;
+    }
+    this.blocked = stop.reason;
+    void this.plugin.log("error", "sauvegarde", stop.reason);
+    if (stop.alert) new Notice(`Sauvegarde : ${stop.reason}.`, 0);
+    return false;
+  }
+
+  /** Reçoit ce que les autres appareils ont écrit. */
+  async pull(): Promise<void> {
+    if (!this.active || this.running || this.paused) return;
+    this.running = true;
+    this.changed();
+    try {
+      this.reportPull(await (await this.open()).puller.pullAll());
+    } catch (e) {
+      this.block(e);
+    } finally {
+      this.running = false;
+      this.changed();
+    }
+  }
+
+  /** Relevé léger de la tête (toutes les 10 minutes) : réception seulement si elle a avancé. */
+  async poll(): Promise<void> {
+    if (!this.active || this.running || this.paused) return;
+    try {
+      const { api, index } = await this.open();
+      const h = await api.head();
+      if (headMoved(h.headN, h.headToken, index.head)) await this.pull();
+    } catch (e) {
+      this.block(e);
+      this.changed();
+    }
+  }
+
+  /** Fichiers que la réception vient d'écrire : leurs événements ne sont pas des modifications de ce poste. */
+  received(path: string): boolean {
+    return this.suppressed.has(path);
+  }
+
+  private receiving(path: string): void {
+    this.suppressed.add(path);
+    window.setTimeout(() => this.suppressed.delete(path), RECEIVED_MS);
   }
 
   private report(r: PushOutcome): void {
@@ -240,17 +309,20 @@ export class BackupController {
   /** Comparaison du coffre avec l'index (démarrage, toutes les heures) : ce qui a changé hors d'Obsidian part. */
   async rescan(): Promise<void> {
     if (!this.active || this.running) return;
-    try {
-      await this.guard();
-      if (this.paused) return;
-      const { index } = await this.open();
-      const onDisk = this.plugin.app.vault.getFiles().filter((f) => this.synced(f.path)).map((f) => ({ path: f.path, size: f.stat.size, mtime: f.stat.mtime }));
-      for (const path of changedPaths(onDisk, index.all())) await index.markDirty(path, () => crypto.randomUUID());
-      await this.flush(true);
-    } catch (e) {
+    await this.rescanOnce().catch((e) => {
       this.block(e);
       this.changed();
-    }
+    });
+  }
+
+  /** Garde-fous, réception, puis tout ce qui diffère entre le coffre et l'index part. */
+  private async rescanOnce(): Promise<void> {
+    await this.guard();
+    const { index, puller } = await this.open();
+    if (this.paused || !this.reportPull(await puller.pullAll())) return;
+    const onDisk = this.plugin.app.vault.getFiles().filter((f) => this.synced(f.path)).map((f) => ({ path: f.path, size: f.stat.size, mtime: f.stat.mtime }));
+    for (const path of changedPaths(onDisk, index.all())) await index.markDirty(path, () => crypto.randomUUID());
+    await this.flush(true);
   }
 
   /** « Sauvegarder maintenant » : tout ce qui attend part sans délai. */
