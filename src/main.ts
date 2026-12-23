@@ -78,6 +78,7 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);

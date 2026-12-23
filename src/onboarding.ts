@@ -19,15 +19,54 @@ import { onboardingAllowRules } from "./vault-init/claude-permissions";
  * (main.ts), le plugin relit le fichier (Store.reload) puis `afterExternalChange` applique les conséquences. Quand
  * l'assistant écrit `state.onboardingDone: true`, la restriction est rétablie, les instructions supprimées et le
  * panneau replacé à son emplacement d'avant. Le réglage « Configuration initiale terminée » fait de même (ou relance
- * la configuration).
+ * la configuration). Fermer le panneau de Claudian ouvert pour la configuration la termine aussi (`watchPanel`) :
+ * la restriction ne reste pas suspendue parce que l'assistant n'a pas écrit `onboardingDone`.
  */
+
+/**
+ * Panneau de l'assistant fermé pendant la configuration : la terminer ? Seulement si la surveillance est armée (panneau
+ * ouvert par le plugin, hors déplacement du panneau par le plugin lui-même). (fonction pure, testée)
+ */
+export const endsOnboarding = (armed: boolean, pending: boolean, panelPresent: boolean): boolean => armed && pending && !panelPresent;
+
 /** Instructions de la configuration initiale, avec le chemin de data.json du plugin. (fonction pure, testée) */
 export function onboardingInstructions(pluginDir: string): string {
   return onboardingTemplate.split("{{dataPath}}").join(normalizePath(`${pluginDir}/data.json`));
 }
 
 export class Onboarding {
+  /** Surveillance de la fermeture du panneau : armée une fois le panneau ouvert par le plugin. */
+  private armed = false;
+
   constructor(private plugin: EActesPlugin) {}
+
+  /** À l'enregistrement du plugin : fermeture du panneau de Claudian pendant la configuration → configuration terminée. */
+  watchPanel(): void {
+    this.plugin.registerEvent(
+      this.plugin.app.workspace.on("layout-change", () => {
+        if (!endsOnboarding(this.armed, this.pending, this.plugin.claudian.present)) return;
+        this.armed = false;
+        void this.finishOnPanelClose();
+      })
+    );
+  }
+
+  private async finishOnPanelClose(): Promise<void> {
+    const p = this.plugin;
+    p.state.onboardingDone = true;
+    await p.saveSettings();
+    await p.log("info", "onboarding", "panneau de l'assistant fermé : configuration initiale terminée");
+    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → e-actes.app → Claudian, « Configuration initiale terminée ».", 15000);
+    await this.changed();
+  }
+
+  /** Panneau ouvert pour la configuration ; la surveillance est armée s'il est bien là. */
+  private async openForOnboarding(): Promise<void> {
+    this.armed = false; // le déplacement du panneau (claudianToMain) le ferme puis le rouvre
+    await this.claudianToMain();
+    await this.plugin.claudian.openPanel();
+    this.armed = this.plugin.claudian.present;
+  }
 
   get pending(): boolean {
     return !this.plugin.state.onboardingDone;
@@ -74,8 +113,7 @@ export class Onboarding {
   private async openAtStartup(): Promise<void> {
     await this.applyClaudianReglages();
     if (!this.pending) return;
-    await this.claudianToMain();
-    await this.plugin.claudian.openPanel();
+    await this.openForOnboarding();
     const missing = onboardingMissing(this.plugin.settings).length;
     new Notice(`e-actes.app : configuration du cabinet à terminer${missing ? ` (${missing} élément(s))` : ""}. Écrivez « bonjour » à l'assistant pour commencer.`, 15000);
   }
@@ -89,10 +127,10 @@ export class Onboarding {
   /** Configuration terminée ou relancée (assistant, réglage) : permissions, AGENTS.md, instructions, panneau. */
   async changed(): Promise<void> {
     const p = this.plugin;
+    this.armed = false;
     await p.vaultInit.applyClaudeRestriction(false);
     if (this.pending) {
-      await this.claudianToMain();
-      await p.claudian.openPanel();
+      await this.openForOnboarding();
       new Notice("Configuration du cabinet relancée : l'assistant n'est plus restreint au bac à sable pendant la configuration.", 10000);
       return;
     }

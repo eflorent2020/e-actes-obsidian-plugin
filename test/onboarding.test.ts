@@ -5,7 +5,7 @@ import { loadState } from "../src/core/store";
 import { ONBOARDING_ITEMS, ONBOARDING_PATH, claudianReglagesValides, onboardingMissing } from "../src/onboarding-checklist";
 import { mergeClaudeRules, mergeDenyRules, onboardingAllowRules } from "../src/vault-init/claude-permissions";
 import { editorContent } from "../src/vault-init/agents";
-import { onboardingInstructions } from "../src/onboarding";
+import { endsOnboarding, onboardingInstructions } from "../src/onboarding";
 
 const complete = {
   ...DEFAULT_SETTINGS,
@@ -81,4 +81,11 @@ test("configuration initiale : instructions avec le chemin de data.json, sans va
   assert.doesNotMatch(t, /\{\{/);
   for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte e-actes.app", "Connecter Claudian"]) assert.ok(t.includes(k), k);
   assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
+});
+
+test("configuration initiale : terminée quand le panneau de l'assistant ouvert pour elle est fermé", () => {
+  assert.equal(endsOnboarding(true, true, false), true, "panneau fermé pendant la configuration");
+  assert.equal(endsOnboarding(true, true, true), false, "panneau toujours là");
+  assert.equal(endsOnboarding(false, true, false), false, "surveillance non armée (déplacement du panneau, démarrage)");
+  assert.equal(endsOnboarding(true, false, false), false, "configuration déjà terminée");
 });

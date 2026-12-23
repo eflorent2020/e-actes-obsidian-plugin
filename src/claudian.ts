@@ -96,6 +96,11 @@ export class Claudian {
     if (leaf) await this.app.workspace.revealLeaf(leaf);
   }
 
+  /** Panneau présent dans l'espace de travail (affiché ou non). */
+  get present(): boolean {
+    return !!this.leaf;
+  }
+
   /** Panneau affiché : présent, et son volet latéral déplié s'il est dans un volet. */
   get panelOpen(): boolean {
     const leaf = this.leaf;
