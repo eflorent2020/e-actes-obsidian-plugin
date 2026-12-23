@@ -5,6 +5,8 @@
  *
  *   npm run e2e:backup          (Docker requis ; la pile est arrêtée et effacée à la fin)
  *   E2E_KEEP=1 npm run e2e:backup   garde la pile pour l'examiner
+ *   E2E_ENTRY=load npm run e2e:backup   mesure de charge (test/e2e/load.e2e.ts)
+ *   E2E_NO_PULL=1 …                 essaie l'image de l'API construite localement (docker build -t …:develop)
  */
 import esbuild from "esbuild";
 import { execFileSync, spawnSync } from "child_process";
@@ -13,6 +15,8 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
+/** Scénario lancé : `backup` (fonctionnel, par défaut) ou `load` (mesure de charge, E2E_ENTRY=load). */
+const entry = process.env.E2E_ENTRY ?? "backup";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "scripts/e2e-backup");
 const compose = (...args) => execFileSync("docker", ["compose", "-f", path.join(dir, "compose.yml"), ...args], { stdio: ["ignore", "pipe", "inherit"] }).toString();
@@ -33,7 +37,7 @@ async function waitFor(what, test, tries = 120) {
 
 let code = 1;
 try {
-  compose("pull", "-q", "api");
+  if (!process.env.E2E_NO_PULL) compose("pull", "-q", "api"); // E2E_NO_PULL=1 : image construite localement
   compose("up", "-d");
   await waitFor("Garage", () => /HEALTHY NODES/.test(garage("status")));
   const node = garage("status").split("\n").find((l) => l.includes("NO ROLE ASSIGNED"))?.trim().split(/\s+/)[0];
@@ -49,17 +53,17 @@ try {
 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-backup-"));
   await esbuild.build({
-    entryPoints: [path.join(root, "test/e2e/backup.e2e.ts")],
+    entryPoints: [path.join(root, `test/e2e/${entry}.e2e.ts`)],
     bundle: true,
     platform: "node",
     format: "cjs",
     target: "node22",
-    outfile: path.join(out, "backup.e2e.js"),
+    outfile: path.join(out, `${entry}.e2e.js`),
     alias: { obsidian: path.join(root, "test/obsidian-stub.ts") },
     loader: { ".base": "text", ".md": "text" },
     logLevel: "error",
   });
-  const r = spawnSync(process.execPath, [path.join(out, "backup.e2e.js")], { stdio: "inherit", env: { ...process.env, E2E_COMPOSE: path.join(dir, "compose.yml") } });
+  const r = spawnSync(process.execPath, [path.join(out, `${entry}.e2e.js`)], { stdio: "inherit", env: { ...process.env, E2E_COMPOSE: path.join(dir, "compose.yml") } });
   code = r.status ?? 1;
 } catch (e) {
   console.error(`essai de bout en bout : ${e.message}`);

@@ -251,6 +251,24 @@ src/
                        403 insufficient_scope → AuthError ; testés), index.ts = Account (connexion par le navigateur
                        du système, état, déconnexion, fetch(service, chemin) pour les services, rafraîchissement au
                        démarrage ; réglages et commandes)
+  backup/              sauvegarde chiffrée et synchronisation (BACKUP-SPEC.md, BACKUP-CRYPTO.md, BACKUP-PLAN.md) ;
+                       chiffrement de bout en bout, le serveur ne voit ni noms, ni chemins, ni contenus.
+                       crypto/ (primitives, enc(), CBOR strict, HKDF par époque, ECIES, trousseau, objets, métadonnées,
+                       chaîne des commits, phrase BIP-39 française, appairage ; vecteurs partagés avec l'API) ;
+                       api.ts (client /backup/v1, transport injecté) ; mirror.ts (création, ouverture, trousseau
+                       vérifié avant usage) ; join.ts (phrase de récupération, appairage) ; rotation.ts (rotation après
+                       révocation, lot de rechiffrement) ; local-index.ts (index local chiffré, relu sous les clés des
+                       époques précédentes) ; push.ts (Pusher : plan, envois en parallèle, confirmation par lot,
+                       commit chaîné, suppressions massives) ; pull.ts (Puller : journal vérifié — chaîne, citations,
+                       recul —, application ordonnée, fusion des conflits, retour en arrière, quarantaine) ;
+                       merge.ts (fusion champ par champ, nom des copies de conflit) ; compare.ts, decisions.ts,
+                       guards.ts, exclusions.ts, names.ts, schedule.ts (fonctions pures, testées) ; controller.ts
+                       (BackupController : événements du coffre, cycle d'envoi, relevé des 10 minutes, rotation,
+                       rechiffrement, révocation) ; storage.ts (clé d'appareil non exportable et index dans
+                       IndexedDB) ; obsidian-io.ts, system.ts, ui.ts, ui-join.ts (réglages, assistants, postes reliés).
+                       Tests : test/backup-*.test.ts contre un faux serveur (test/backup-fake.ts) ; essais réels
+                       contre l'API, Postgres et Garage : `npm run e2e:backup` (scénario, en CI) et
+                       `E2E_ENTRY=load npm run e2e:backup` (mesure de charge)
   claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
                        (.claudian/claudian-settings.json, sinon PATH), serveur « e-actes » déclaré dans la portée
                        LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par

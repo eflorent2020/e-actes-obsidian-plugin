@@ -230,6 +230,11 @@ export class BackupApi {
     return this.call("POST", `/objects/${toHex(objectId)}:complete`);
   }
 
+  /** Confirme plusieurs envois d'un coup (500 au plus) : une transaction, vérifications du stockage en parallèle. */
+  async completeAll(objectIds: Bytes[]): Promise<Usage> {
+    return this.call<Usage>("POST", "/objects:complete", { objectIds: objectIds.map(b64u) });
+  }
+
   async download(objectIds: Bytes[]): Promise<{ objectId: Bytes; url: string; encryptedSize: number; epoch: number }[]> {
     const j = await this.call<{ downloads: { objectId: string; url: string; encryptedSize: number; epoch: number }[] }>("POST", "/objects:download", { objectIds: objectIds.map(b64u) });
     return j.downloads.map((d) => ({ ...d, objectId: fromB64u(d.objectId) }));

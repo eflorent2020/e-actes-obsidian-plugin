@@ -300,6 +300,13 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
   - Documentation : section « Sauvegarde chiffrée » de `GUIDE_UTILISATEUR.md` (activer, ajouter un poste, conflits,
     suppression massive, poste perdu ou volé, messages et que faire, remplacer) ; `openapi.yaml` à jour à chaque lot.
   - Plugin : restauration annoncée par le service (`restoredAt`) → « Republier l'état de ce poste (recommandé) ».
+  - Charge (mesurée en local contre l'API, Postgres et Garage, `E2E_ENTRY=load npm run e2e:backup`) : coffre de
+    50 040 fichiers et 1,1 Go — envoi initial 181 s (276 fichiers/s), poste neuf reconstitué 133 s (375 fichiers/s),
+    rechiffrement complet 668 s (au rythme de production, 50 fichiers par relevé : 7 jours, sous l'échéance de
+    30 jours), base de 84 Mo pour 202 commits. La mesure a fait passer l'envoi de 60 à 276 fichiers/s : envois en
+    parallèle (4) et confirmation par lot côté API (e-actes.app #48), adoption cherchée dans S3 seulement pour un
+    objet annoncé `known`. Ces chiffres mesurent le code ; le réseau, le stockage et les coûts de l'hébergeur retenu
+    (coffre de 20 Gio) se mesurent chez lui.
   - **Reste, actions de production (décision de l'équipe)** : mesure de charge et de coûts chez l'hébergeur retenu
     (coffre de 50 000 fichiers et 20 Gio), réplication du bucket de production, supervision, bucket et clés de la
     sauvegarde de la base, bêta cabinets puis ouverture (retrait de `BACKUP_BETA`) en release coordonnée ; offre et

@@ -133,3 +133,31 @@ test("sauvegarde : un fichier « à la demande » n'est ni lu ni pris pour une s
   assert.equal(index.dirty().length, 0);
   assert.equal(index.byPath("Pièces/scan.pdf")?.synced?.deleted, false);
 });
+
+test("envois en parallèle : jamais plus que la limite, tous faits, la première erreur renvoyée après les autres", async () => {
+  const { inParallel } = await import("../src/backup/push");
+  let running = 0;
+  let peak = 0;
+  const done: number[] = [];
+  await inParallel([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3, async (n) => {
+    running++;
+    peak = Math.max(peak, running);
+    await new Promise((r) => setTimeout(r, 5 + (n % 3)));
+    done.push(n);
+    running--;
+  });
+  assert.equal(peak, 3);
+  assert.deepEqual(done.sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  let finished = 0;
+  await assert.rejects(
+    inParallel([1, 2, 3, 4], 2, async (n) => {
+      await new Promise((r) => setTimeout(r, n));
+      if (n === 1) throw new Error("refusé");
+      finished++;
+    }),
+    /refusé/
+  );
+  assert.equal(running, 0);
+  assert.ok(finished >= 1);
+  await inParallel([], 4, async () => assert.fail("rien à faire"));
+});
