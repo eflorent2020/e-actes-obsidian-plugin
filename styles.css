@@ -196,3 +196,11 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
   font-family: var(--font-monospace);
   font-size: var(--font-ui-medium);
 }
+
+/* Sauvegarde : code d'appairage affiché sur le poste déjà relié (src/backup/ui-join.ts) */
+.eactes-pairing-code {
+  font-family: var(--font-monospace);
+  letter-spacing: 0.15em;
+  text-align: center;
+  user-select: all;
+}

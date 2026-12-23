@@ -4,12 +4,18 @@
 import type { DiskEncryption } from "./guards";
 import type { FileRecord } from "./local-index";
 
-export type BackupStatus = { state: "off" } | { state: "idle"; lastPushAt: number | null } | { state: "pending"; files: number } | { state: "sending" } | { state: "blocked"; reason: string };
+export type BackupStatus =
+  | { state: "off" }
+  | { state: "idle"; lastPushAt: number | null }
+  | { state: "pending"; files: number }
+  | { state: "sending" }
+  | { state: "receiving"; done: number; total: number }
+  | { state: "blocked"; reason: string };
 
 /** État affiché (barre d'état, réglages). */
-export function statusOf(s: { active: boolean; running: boolean; paused: string | null; blocked: string | null; waiting: number; lastPushAt: number | null }): BackupStatus {
+export function statusOf(s: { active: boolean; running: boolean; paused: string | null; blocked: string | null; waiting: number; lastPushAt: number | null; progress?: { done: number; total: number } | null }): BackupStatus {
   if (!s.active) return { state: "off" };
-  if (s.running) return { state: "sending" };
+  if (s.running) return s.progress ? { state: "receiving", ...s.progress } : { state: "sending" };
   const reason = s.paused ?? s.blocked;
   if (reason) return { state: "blocked", reason };
   return s.waiting ? { state: "pending", files: s.waiting } : { state: "idle", lastPushAt: s.lastPushAt };
@@ -51,6 +57,12 @@ export function pullStop(r: { status: string; detail?: string }): { reason: stri
   if (r.status === "rollback") return { reason: `état de la sauvegarde plus ancien que prévu : synchronisation arrêtée (${r.detail})`, alert: true };
   return { reason: `réception impossible : ${r.detail}`, alert: false };
 }
+
+/**
+ * Ce dossier est-il une copie d'un coffre sauvegardé (même `backupVaultId`, autre emplacement) ? Un identifiant
+ * d'emplacement absent (version d'Obsidian sans `appId`, ou activé avant cette vérification) ne conclut à rien.
+ */
+export const isCopiedVault = (stored: string, current: string): boolean => !!stored && !!current && stored !== current;
 
 /** La tête du serveur diffère-t-elle de la tête vérifiée (avancée, ou autre jeton) ? */
 export function headMoved(headN: number, headToken: Uint8Array | null, known: { n: number; token: Uint8Array | null } | null): boolean {

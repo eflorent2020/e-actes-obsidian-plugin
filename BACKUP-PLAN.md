@@ -168,9 +168,14 @@ reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la
   métadonnées et révisions vérifiées, journal incomplet ou miroir reculé refusés sans rien appliquer ; renommages,
   contenus, suppressions vers la corbeille, dossiers vidés retirés ; modification locale non envoyée jamais écrasée ;
   fichier inconnu différent gardé, la version reçue enregistrée à côté), relevé de la tête toutes les 10 minutes,
-  réception avant l'envoi et après un `HEAD_MOVED`, fichiers reçus ignorés par l'OCR automatique et l'agenda. Reste :
-  4c (rejoindre : appairage et phrase de récupération, décision à la connexion, reconstitution d'un poste neuf) et 4d
-  (bout en bout en CI).
+  réception avant l'envoi et après un `HEAD_MOVED`, fichiers reçus ignorés par l'OCR automatique et l'agenda ; 4c
+  faite : rejoindre (`src/backup/join.ts` : phrase de récupération, avec refus d'une phrase d'un autre coffre ;
+  appairage des deux côtés, code jamais envoyé au serveur, code faux refusé ; trousseau vérifié avant d'être étendu),
+  comparaison du coffre local avec le miroir (`compare.ts`) et choix « rejoindre et fusionner » ou « ne pas
+  synchroniser », place disque vérifiée, reconstitution (notes d'abord, puis du plus petit au plus gros, avancement dans
+  la barre d'état, reprise après coupure), « Appairer un nouveau poste » sur un poste relié, dossier de coffre copié
+  détecté (`app.appId`). « Remplacer le miroir » (confirmation sur le site) vient avec la phase 5. Reste : 4d (bout en
+  bout en CI).
 
 **Fin de phase** : deux appareils de test restent identiques pendant une semaine d'usage ; un poste neuf reconstitue
 le coffre d'exemple ; aucune réaction du plugin (OCR, agenda) déclenchée par un fichier reçu.
