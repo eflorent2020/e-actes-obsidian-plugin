@@ -18,6 +18,7 @@ import { ActeFolderClick } from "./acte-folder-click";
 import { InboxClick } from "./inbox-click";
 import { UnsentMailHighlight } from "./unsent-mail";
 import { PieceLabels } from "./piece-labels";
+import { EcheanceIcons } from "./echeance-icons";
 import { AttachmentsPreview } from "./attachments-preview";
 import { MailPreview } from "./mail-preview";
 import { PersonPickerButtons } from "./person-picker-buttons";
@@ -86,6 +87,7 @@ export class UiControl implements UiContext {
       new PieceHeader(this),
       new UnsentMailHighlight(this),
       new PieceLabels(this),
+      new EcheanceIcons(this),
       new AttachmentsPreview(this),
       new MailPreview(this),
       new PersonPickerButtons(this),

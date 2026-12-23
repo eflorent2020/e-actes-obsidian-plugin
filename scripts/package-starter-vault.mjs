@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+/**
+ * Coffre de départ à télécharger (workflow release, après package-release.mjs) : release/e-actes-coffre-<v>.zip
+ * (et release/e-actes-coffre.zip, nom stable pour le lien « dernière release » du site).
+ *
+ *   e-actes-coffre/
+ *     .obsidian/community-plugins.json   e-actes, Templater, Claudian activés
+ *     .obsidian/plugins/e-actes/         main.js, manifest.json, styles.css (tout juste construits)
+ *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
+ *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
+ *     THIRD-PARTY-NOTICES.md             licences des plugins tiers (texte complet, lien vers le code source exact)
+ *
+ * Rien d'autre : au premier démarrage, le plugin crée la structure du coffre (src/vault-init) et lance la
+ * configuration initiale. Aucun réglage, aucun secret (pas de data.json).
+ *
+ * Options :
+ *   --cache <dossier>       fichiers tiers lus dans <dossier>/<id>/ (sinon téléchargés), toujours vérifiés
+ *   --print-hashes <id>     télécharge le tag de starter-vault.json pour ce plugin et affiche les empreintes
+ * Outil requis : zip.
+ */
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = path.join(root, "release");
+const config = JSON.parse(fs.readFileSync(path.join(root, "starter-vault.json"), "utf8"));
+const OWN_FILES = ["main.js", "manifest.json", "styles.css"];
+const VAULT = "e-actes-coffre";
+
+const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+const arg = (name) => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+
+/** Contenu d'un fichier d'une release GitHub (ou du cache local). */
+async function fetchFile(url, cached) {
+  if (cached && fs.existsSync(cached)) return fs.readFileSync(cached);
+  const r = await fetch(url, { redirect: "follow" });
+  if (!r.ok) throw new Error(`${url} : HTTP ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+const assetUrl = (p, name) => `https://github.com/${p.repo}/releases/download/${p.tag}/${name}`;
+const licenseUrl = (p) => `https://raw.githubusercontent.com/${p.repo}/${p.tag}/${p.license.path}`;
+
+/** Fichier vérifié : l'empreinte doit être celle de starter-vault.json. */
+async function verified(url, expected, cached) {
+  const data = await fetchFile(url, cached);
+  const got = sha256(data);
+  if (got !== expected) throw new Error(`empreinte inattendue pour ${url}\n  attendue ${expected}\n  obtenue  ${got}`);
+  return data;
+}
+
+async function printHashes(id) {
+  const p = config.plugins.find((x) => x.id === id);
+  if (!p) throw new Error(`plugin inconnu dans starter-vault.json : ${id}`);
+  for (const name of OWN_FILES) console.log(`${name}  ${sha256(await fetchFile(assetUrl(p, name)))}`);
+  console.log(`${p.license.path}  ${sha256(await fetchFile(licenseUrl(p)))}`);
+}
+
+function readme(version) {
+  return `e-actes.app — coffre de départ (version ${version})
+=========================================================
+
+1. Installez Obsidian : https://obsidian.md (gratuit).
+2. Décompressez ce dossier à un emplacement QUI N'EST PAS synchronisé par OneDrive, Dropbox, iCloud ou Google Drive
+   (la sauvegarde chiffrée d'e-actes.app s'en charge). Par exemple :
+     Windows : C:\\e-actes\\Cabinet        macOS : ~/e-actes/Cabinet        Linux : ~/e-actes/Cabinet
+   Attention : sous Windows, le dossier « Documents » est souvent synchronisé par OneDrive.
+3. Dans Obsidian : « Ouvrir un dossier comme coffre », choisissez ce dossier, puis cliquez sur
+   « Faire confiance à l'auteur et activer les plugins ».
+
+e-actes.app crée alors l'arborescence du cabinet et lance la configuration initiale.
+Déjà une sauvegarde e-actes.app (nouveau poste, poste remplacé) ? Répondez « restauration » à la première question.
+
+Plugins inclus : e-actes.app ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
+Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
+L'assistant Claudian demande aussi Claude Code (https://claude.com/claude-code), à installer à part.
+`;
+}
+
+function notices(licenses) {
+  const parts = config.plugins.map((p, i) =>
+    [
+      `## ${p.name} ${p.tag} (${p.spdx})`,
+      "",
+      `Plugin Obsidian \`${p.id}\`, inclus sans modification (fichiers de la release GitHub ${p.tag}).`,
+      `Code source correspondant : https://github.com/${p.repo}/tree/${p.tag}`,
+      "",
+      "```",
+      licenses[i].toString("utf8").trimEnd(),
+      "```",
+    ].join("\n")
+  );
+  return `# Composants tiers du coffre de départ e-actes.app\n\nLes licences d'e-actes.app et de ses propres composants sont dans .obsidian/plugins/e-actes/.\n\n${parts.join("\n\n")}\n`;
+}
+
+async function build() {
+  const version = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")).version;
+  for (const f of OWN_FILES) if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} manquant : lancer npm run build`);
+  const cache = arg("--cache");
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "e-actes-coffre-"));
+  try {
+    const vault = path.join(stage, VAULT);
+    const plugins = path.join(vault, ".obsidian", "plugins");
+    // e-actes : fichiers construits, licence et notices (comme le zip d'installation)
+    const own = path.join(plugins, "e-actes");
+    fs.mkdirSync(own, { recursive: true });
+    for (const f of [...OWN_FILES, "LICENSE"]) fs.copyFileSync(path.join(root, f), path.join(own, f));
+    const ownNotices = path.join(root, "THIRD-PARTY-NOTICES.md");
+    if (fs.existsSync(ownNotices)) fs.copyFileSync(ownNotices, path.join(own, "THIRD-PARTY-NOTICES.md"));
+    // plugins tiers : versions fixées, empreintes vérifiées
+    const licenses = [];
+    for (const p of config.plugins) {
+      const dir = path.join(plugins, p.id);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [name, hash] of Object.entries(p.files)) {
+        fs.writeFileSync(path.join(dir, name), await verified(assetUrl(p, name), hash, cache && path.join(cache, p.id, name)));
+      }
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
+      if (manifest.id !== p.id || manifest.version !== p.tag) throw new Error(`${p.id} : manifeste ${manifest.id} ${manifest.version}, attendu ${p.id} ${p.tag}`);
+      licenses.push(await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE")));
+    }
+    fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["e-actes", ...config.plugins.map((p) => p.id)], null, 2) + "\n");
+    fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version));
+    fs.writeFileSync(path.join(vault, "THIRD-PARTY-NOTICES.md"), notices(licenses));
+
+    fs.mkdirSync(out, { recursive: true });
+    const zip = path.join(out, `${VAULT}-${version}.zip`);
+    fs.rmSync(zip, { force: true });
+    execFileSync("zip", ["-qr", zip, VAULT], { cwd: stage, stdio: ["ignore", "ignore", "inherit"] });
+    fs.copyFileSync(zip, path.join(out, `${VAULT}.zip`));
+    check(zip);
+    console.log(path.relative(root, zip));
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+/** Contenu du zip : les fichiers attendus, rien de plus (pas de data.json). */
+function check(zip) {
+  const listed = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((l) => l && !l.endsWith("/"));
+  const expected = [
+    `${VAULT}/.obsidian/community-plugins.json`,
+    `${VAULT}/LISEZ-MOI.txt`,
+    `${VAULT}/THIRD-PARTY-NOTICES.md`,
+    ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/e-actes/${f}`),
+    ...config.plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
+  ];
+  const missing = expected.filter((e) => !listed.includes(e));
+  if (missing.length) throw new Error(`zip incomplet : ${missing.join(", ")}`);
+  const forbidden = listed.filter((l) => /(^|\/)data\.json$/.test(l));
+  if (forbidden.length) throw new Error(`le zip ne doit contenir aucun réglage : ${forbidden.join(", ")}`);
+}
+
+const id = arg("--print-hashes");
+await (id ? printHashes(id) : build()).catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

@@ -2,7 +2,7 @@
  * Interface de la sauvegarde (BACKUP-PLAN.md, phase 3c) : section des réglages, assistant d'activation (garde-fous,
  * noms à corriger, phrase de récupération montrée puis vérifiée AVANT de créer le miroir), barre d'état.
  */
-import { App, Modal, Notice, Platform, Setting } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, Platform, Setting } from "obsidian";
 import type EActesPlugin from "../main";
 import { vaultAppId } from "../core/obsidian-internals";
 import { BackupApi, BackupApiError } from "./api";
@@ -79,8 +79,11 @@ export function accessView(access: BackupAccess): { desc: string; action: "conse
   }
 }
 
-/** Section « Sauvegarde » des réglages. */
-export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, redraw: () => void): void {
+/**
+ * Section « Sauvegarde » des réglages ; redessinée quand la connexion au compte change (connexion, déconnexion,
+ * autorisation). Rend la fonction qui arrête cette écoute (à la fermeture des réglages).
+ */
+export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, redraw: () => void): () => void {
   new Setting(containerEl).setName("Sauvegarde chiffrée").setHeading();
   containerEl.createEl("p", {
     cls: "setting-item-description",
@@ -88,14 +91,24 @@ export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, re
   });
   const row = new Setting(containerEl).setName("État").setDesc("…");
   const banner = containerEl.createDiv();
+  // un rendu plus récent l'emporte : l'état du compte arrive après une requête, deux rendus peuvent se croiser
+  let seq = 0;
   const render = async (): Promise<void> => {
+    const n = ++seq;
+    if (!Platform.isDesktopApp) return void row.setDesc("Application de bureau seulement.");
+    if (plugin.backup.active) {
+      row.controlEl.empty();
+      banner.empty();
+      return renderActive(plugin, row, banner, render, redraw);
+    }
+    const access = await plugin.account.backupAccess().catch((e: Error) => e);
+    if (n !== seq) return;
     row.controlEl.empty();
     banner.empty();
-    if (!Platform.isDesktopApp) return void row.setDesc("Application de bureau seulement.");
-    if (plugin.backup.active) return renderActive(plugin, row, banner, render, redraw);
-    await renderAccess(plugin, row, render, redraw);
+    renderAccess(plugin, access, row, render, redraw);
   };
   void render();
+  return plugin.account.onChange(() => void render());
 }
 
 function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, render: () => Promise<void>, redraw: () => void): void {
@@ -106,17 +119,19 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   decisionButtons(plugin, row, render);
   const warning = diskWarning(b.disk);
   if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
-  row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
-  row.addButton((x) => x.setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open()));
-  row.addButton((x) => x.setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open()));
+  // actions courantes sur deux lignes (le texte d'état garde la largeur)
+  const actions = row.controlEl.createDiv({ cls: "lcm-backup-actions" });
+  const line1 = actions.createDiv({ cls: "lcm-backup-actions-line" });
+  const line2 = actions.createDiv({ cls: "lcm-backup-actions-line" });
+  new ButtonComponent(line1).setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render));
+  new ButtonComponent(line1).setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open());
+  new ButtonComponent(line2).setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open());
+  new ButtonComponent(line2).setButtonText("Désactiver sur ce poste").onClick(async () => {
+    plugin.state.backupEnabled = false;
+    await plugin.saveSettings();
+    redraw();
+  });
   labelSetting(plugin, banner);
-  row.addButton((x) =>
-    x.setButtonText("Désactiver sur ce poste").onClick(async () => {
-      plugin.state.backupEnabled = false;
-      await plugin.saveSettings();
-      redraw();
-    })
-  );
 }
 
 /** Libellé du coffre sur le site (en clair : le nom du coffre, lui, reste chiffré). */
@@ -149,8 +164,7 @@ function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promi
   if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
 }
 
-async function renderAccess(plugin: EActesPlugin, row: Setting, render: () => Promise<void>, redraw: () => void): Promise<void> {
-  const access = await plugin.account.backupAccess().catch((e: Error) => e);
+function renderAccess(plugin: EActesPlugin, access: BackupAccess | Error, row: Setting, render: () => Promise<void>, redraw: () => void): void {
   if (access instanceof Error) return void row.setDesc(`Compte injoignable (${access.message}).`);
   const view = accessView(access);
   row.setDesc(view.desc);
@@ -182,7 +196,7 @@ export const renames = (paths: string[]): [string, string][] => paths.map((p): [
  * accepté explicitement), noms à corriger, phrase de récupération montrée, imprimée et vérifiée, puis création du
  * miroir et premier envoi.
  */
-class EnableBackupModal extends Modal {
+export class EnableBackupModal extends Modal {
   private entropy = randomBytes(16);
   private words: string[] = [];
   /** Dossier cloud accepté (« Je comprends le risque ») à l'activation. */

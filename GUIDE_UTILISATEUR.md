@@ -2,6 +2,39 @@
 
 Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 
+## Installation : le coffre de départ
+
+Le plus simple : téléchargez le **coffre de départ** `e-actes-coffre.zip` (dernière release, lien sur e-actes.app).
+Il contient e-actes.app, Templater et Claudian, déjà présents et activés.
+
+1. Installez Obsidian (https://obsidian.md).
+2. Décompressez le dossier à un emplacement **non synchronisé** par OneDrive, Dropbox, iCloud ou Google Drive, par
+   exemple `C:\e-actes\Cabinet` (sous Windows, « Documents » est souvent synchronisé par OneDrive).
+3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
+
+La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
+ensuite à jour depuis Obsidian. L'assistant Claudian demande aussi Claude Code, à installer à part.
+
+## Configuration initiale
+
+Au premier démarrage, une fenêtre **Configuration du cabinet** s'ouvre (plus tard : Ctrl+P → « Configuration
+initiale… ») ; chaque étape peut être passée :
+
+1. **Coffre neuf ou restauration** d'une sauvegarde e-actes.app (nouveau poste, poste remplacé).
+2. **Compte e-actes.app** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
+   sauvegarde…** (appairage ou phrase de récupération), puis la reconstitution ; les réglages du cabinet reviennent.
+3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
+4. **Identité du cabinet** (coffre neuf) : saisissez le SIREN ou le SIRET puis **Rechercher** : raison sociale,
+   adresse, SIRET et n° de TVA sont repris de l'annuaire des entreprises (données publiques ; seul le numéro est
+   envoyé) ; complétez barreau, téléphone, courriel, site, IBAN. Le modèle Word `Standard.docx` et la signature des
+   courriels sont remplis avec cette identité.
+5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
+   (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
+
+Puis **Ouvrir mon premier dossier**. Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
+crée au hasard et le garde pour vous (il revient avec la sauvegarde). L'assistant Claudian peut aussi mener cette
+configuration en conversation (bouton « Ouvrir Claudian » de la première étape), s'il est installé.
+
 ## Structure du coffre (dossiers système)
 
 L'arborescence est installée au premier lancement:
@@ -240,13 +273,14 @@ modifier la skill.
 
 ## Templater (plugin requis)
 
-e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), destiné à la
-**génération automatique d'actes à partir de modèles** (`Documentation/Modèles/Actes/`). 
+e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), **obligatoire** :
+il sert aux **modèles d'actes** (`Documentation/Modèles/Actes/`, ex. l'assignation en divorce).
 
 - **Claudian ou Templater non installé ou désactivé** : au démarrage, une fenêtre propose d'ouvrir sa page dans la
   boutique d'Obsidian (pour l'installer et l'activer) ou de l'activer s'il est déjà installé ; « Plus tard » : notice
   persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
-- **Rien n'est bloqué** : le reste de e-actes.app fonctionne quand même (agenda, rappels, contrôles…).
+- Sans Templater, les modèles d'actes ne sont pas pris en charge ; le reste de e-actes.app (agenda, rappels,
+  contrôles…) n'est pas bloqué en attendant son installation.
 
 
 ## Modèles d'actes (assistant « baguette »)
@@ -284,6 +318,9 @@ Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimoni
 `numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
 ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
 
+**Avocat du cabinet :** `{{avocat}}` (« Prénom NOM », sans « Maître ») et `{{avocat_barreau}}` viennent de la fiche
+liée par `avocat_charge` du dossier, à défaut de celle de l'avocat par défaut (réglages).
+
 **Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
 (propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
 l'acte, à défaut de celle du dossier. Le contrôle signale un dossier ou une procédure dont l'avocat adverse lié n'a
@@ -305,8 +342,8 @@ dans l'acte), et l'**acte type** du catalogue auquel il se rattache (facultatif,
 ci-dessous). La note est créée (`type: documentation`, `tags: []`) dans le dossier des modèles, avec sa section
 « Actes liés » (voir ci-dessous), et ouverte :
 écrivez le texte du document dans son corps, avec les variables des fiches client et partie adverse (tableau ci-dessus).
-Le frontmatter du modèle n'est pas copié dans l'acte. Le rendu est fait directement par le plugin ; Templater
-servira aux modèles avancés (prévu).
+Le frontmatter du modèle n'est pas copié dans l'acte. Les variables `{{…}}` sont remplies par e-actes.app ;
+Templater (obligatoire, voir « Templater ») sert aux modèles d'actes.
 
 **Lien acte ↔ modèle (facultatif) :** de la même façon que les matières et leurs actes types, un acte cite son
 modèle (propriété `modele`) et un modèle affiche ses actes : section **« Actes liés »** en bas de la note du modèle,
@@ -326,7 +363,10 @@ Le **modèle d'acte** (ci-dessus) donne le **texte** ; le **modèle de présenta
 document Word ou PDF : papier à en-tête du cabinet (complet en première page, allégé ensuite), pied de page,
 « Page X sur Y », marges, polices et styles. Ce sont des fichiers Word **`.docx` ou `.dotx`** rangés dans
 **`60 Documentation/Modèles/Présentations/`**. Un coffre neuf y reçoit **`Standard.docx`** : en-tête et pied de page
-génériques (`[Nom du cabinet]`, `[Adresse du cabinet]`…) à remplacer dans Word par ceux du cabinet.
+génériques (`[Nom du cabinet]`, `[Adresse du cabinet]`…). La configuration initiale les remplit avec l'identité
+du cabinet (fiche de l'avocat par défaut : nom, barreau, adresse, téléphone, courriel, site, SIREN) ; un modèle déjà
+personnalisé n'est pas modifié. Le n° de toque et le logo s'ajoutent dans Word. La signature des courriels
+(`Modèles/Courriels/Signature.md`) est remplie de la même façon (nom, cabinet, barreau, adresse, téléphone, courriel, site).
 
 - **Ajouter une présentation** : préparez un document dans Word (en-tête, pied de page, styles **Titre**,
   **Titre 1**, **Titre 2**…, listes, tableaux) avec un court texte d'exemple, puis enregistrez-le dans ce dossier.
@@ -437,13 +477,14 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   Mêmes choix par Ctrl+P → « Agenda : afficher … ».
 - Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
   (ils réapparaissent quand le plugin est en pause).
-- Rappels par défaut : **échéance** la veille et le jour même (`[1, 0]`), **audience** la veille (`[1]`).
+- Rappels par défaut : **échéance** le jour même (`[0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
   e-actes.app → Rappels.
 - **Rattacher des éléments à une échéance** : clic droit sur la note d'échéance (ou Ctrl+P) →
   « Ajouter une correspondance… » / « Ajouter une pièce… ». Un sélecteur liste les correspondances / pièces du
   dossier ; l'élément choisi est lié (propriété `echeance` sur sa note) et apparaît dans la section
-  « Correspondance » / « Pièces » de l'échéance (vue recalculée en direct, comme pour un acte).
+  « Correspondance » / « Pièces » de l'échéance (vue recalculée en direct, comme pour un acte), ajoutée à la note au
+  premier rattachement : une nouvelle échéance n'a que ses propriétés, sans section Notes, Correspondance ni Pièces.
 
 ### Échéances en retard
 
@@ -463,6 +504,8 @@ Une échéance en retard est signalée à plusieurs endroits :
 
 Elle reste en retard tant que son `statut` n'a pas changé. Pour la sortir des retards, ouvre la note et mets :
 `fait` (avec `fait_le`) ou `caduc`. (Pour reporter une échéance, crée une nouvelle note d'échéance à la nouvelle date.)
+Plus simple : clic droit sur l'échéance dans l'explorateur → **« Fait »** (statut `fait`, `fait_le` = aujourd'hui) ;
+l'horloge devant son nom devient une coche.
 
 ### Vue « En alerte »
 
@@ -473,7 +516,7 @@ moins sont déjà dans « 7 prochains jours ».
 - Le plugin calcule le début d'alerte : `debut_alerte` = `date` moins le plus grand nombre de `rappels`.
   Exemple : échéance au 2027-03-01 avec `rappels: [30, 7, 1]` → `debut_alerte: 2027-01-30`. Elle apparaît dans
   « En alerte » du 2027-01-30 au 2027-02-21, puis passe dans « 7 prochains jours ».
-- Avec les rappels par défaut (`[1, 0]`, `[1]`), l'alerte commence la veille : la vue reste **vide**. Pour
+- Avec les rappels par défaut (`[0]`, `[1]`), l'alerte commence au plus tôt la veille : la vue reste **vide**. Pour
   être prévenu tôt d'une date importante (délai d'appel, prescription), mets un grand rappel dans sa note,
   par ex. `rappels: [30, 7, 1, 0]`.
 - `debut_alerte` est recalculé par le plugin : ne le modifie pas, change `rappels`.
@@ -515,7 +558,7 @@ Paramètres → e-actes.app → **Courriels → Messagerie** :
 
 | Choix | Pour qui | Ce qui change |
 |---|---|---|
-| **Microsoft Outlook local** | Windows avec Outlook classique (pas le « nouvel Outlook ») | Envoi préparé dans Outlook, import, synchronisation de l'agenda dans Outlook |
+| **Outlook local** | Windows avec Outlook classique (pas le « nouvel Outlook ») | Envoi préparé dans Outlook, import, synchronisation de l'agenda dans Outlook |
 | **IMAP / SMTP** | Toute autre messagerie (OVH, Gandi, Infomaniak, Gmail…), Mac, Linux | Import depuis le serveur, envoi par SMTP depuis Obsidian ; pas d'agenda Outlook (l'export `agenda.ics` reste disponible) |
 
 En **IMAP**, renseigne les informations que te donne ton hébergeur (souvent page « configurer un logiciel de
@@ -605,6 +648,10 @@ replier / déplier (replié d'office au-delà de 4 fichiers). Rien n'est écrit 
 message d'origine `original.eml` / `.msg` et fichiers techniques), y compris dans le sous-dossier d'une correspondance → **« Ajouter comme pièce au dossier… »** :
 description (reprise du nom du fichier) et « Notre pièce » / « Pièce adverse ». Le fichier est **copié** dans
 `Pièces/` sans numéro, comme au classement d'un courriel ; l'original reste dans la correspondance.
+
+De même, clic droit sur un fichier d'un acte (`Actes/` du dossier ou `Procédures/<procédure>/Actes/`, hors notes et
+fichiers techniques) → **« Ajouter comme pièce au dossier… »** : par exemple l'acte signifié, produit ensuite comme
+pièce. La partie proposée est celle de l'acte ; le fichier est copié, l'original reste dans l'acte.
 3. Clic droit sur la note → **« Préparer l'envoi dans Outlook »** : le message s'ouvre, avec ta signature et les
    fichiers du dossier en pièces jointes, et est enregistré dans **A envoyer**. Relis-le et clique sur **Envoyer**.
 4. Le plugin détecte l'envoi : la note passe à `envoye: true`, avec la date ; la copie du message envoyé est
@@ -673,9 +720,8 @@ dans `15 Bac à sable`.
 - **Pièces non numérisées** : avant de copier, « Anonymiser » vérifie que toutes les pièces du dossier ont une date de numérisation (`numerise_a`). Sinon, une fenêtre les liste et propose « Numériser les pièces… » (puis relancer « Anonymiser »), « Anonymiser quand même » (le texte de ces pièces ne sera pas dans la copie) ou « Annuler ».
 - **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
-  dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
-  sable) », `1234` par défaut). Ne pas la modifier ni la supprimer. Changer le mot de passe rend illisibles les
-  copies faites avec l'ancien.
+  dictionnaire de dé-anonymisation, **chiffré** avec un mot de passe que le plugin crée au hasard et garde pour vous
+  (jamais affiché ; il revient avec la sauvegarde sur vos autres postes). Ne pas modifier ni supprimer cette note.
 - **Dé-anonymiser** : clic droit sur la copie (ou sur une de ses notes, ou un sous-dossier) → « Dé-anonymiser … ».
   Les notes retournent dans le dossier de `10 Dossiers` qui porte le **numéro de la copie** (ex. `2025-022`), même
   si le dossier a été renommé depuis. Une fenêtre liste les notes et attend la confirmation avant toute écriture :
@@ -711,10 +757,14 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 - La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
   ensuite, se reconnecter.
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
-- **Avocat par défaut** (au-dessus de l'état) : choisi parmi les fiches de `40 Personnes/Avocats` ; sans fiche à ce
-  nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie. Une fois choisi, l'**identité de
-  facturation** du compte (raison sociale, adresse, SIREN tiré du SIRET, SIRET, TVA) est envoyée au compte : prise dans
-  les réglages « Facturation », complétée par la fiche de l'avocat ; le site s'en sert pour préremplir la facturation.
+- **Avocat par défaut** (au-dessus de l'état) : champ de recherche parmi les fiches de `40 Personnes/Avocats` ; sans
+  fiche à ce nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie, sinon « Ouvrir la
+  fiche ». **Sa fiche porte l'identité du cabinet** : propriétés `cabinet` (raison sociale ; à défaut, le nom de
+  l'avocat), `adresse` (numéro et rue), `code_postal`, `ville`, `siret`, `barreau`, `tva_intracommunautaire`
+  (obligatoire pour facturer avec TVA), `iban` et `bic` (facultatifs). Elle est imprimée sur les factures et reprise
+  dans la Factur-X. Une fois l'avocat choisi, l'**identité de facturation** du compte (raison sociale, adresse, SIREN
+  tiré du SIRET, SIRET, TVA) est envoyée au compte ; le site s'en sert pour préremplir la facturation. Un SIRET dont
+  la clé de contrôle est fausse est signalé avant l'envoi.
   Hors connexion, ou si l'envoi est refusé, la raison s'affiche et le bouton **Publier** relance l'envoi. Un poste
   connecté avant cette fonction doit être autorisé à nouveau une fois (« Se déconnecter » puis « Se connecter »).
 - Le lien **Mon compte sur le site**, à côté de l'état (« Connecté »), ouvre la page « Mon compte » dans le navigateur
@@ -757,6 +807,19 @@ l'assistant propose de la **rejoindre** :
 Si le coffre du nouveau poste n'est pas vide, une comparaison s'affiche (fichiers identiques, différents, seulement
 d'un côté) ; rejoindre **fusionne**, rien n'est écrasé. Puis le coffre est reconstitué, les notes d'abord.
 
+### Retrouver un coffre sur un poste neuf
+
+Créez un coffre vide, installez le plugin : la configuration initiale demande d'abord si le coffre est **nouveau** ou
+s'il faut **retrouver un coffre sauvegardé**. Pour une restauration, elle vous guide : connexion au compte, puis
+**Activer la sauvegarde…** → rejoindre (appairage ou phrase de récupération), reconstitution, puis seulement le choix
+de ce qui manque encore. Les **réglages du cabinet** reviennent avec la sauvegarde : avocat par défaut, rappels,
+honoraires, serveurs, identifiant et mot de passe de la messagerie, mot de passe (caché) des copies anonymisées, OCR. Restent
+propres à chaque poste : le choix de la messagerie (Outlook seulement sous Windows), les chemins locaux et l'affichage.
+
+Les fichiers que le plugin pose dans un coffre neuf (modèles, vues, catalogues) et qui n'ont pas été modifiés sont
+**remplacés** par ceux de la sauvegarde, sans copie « (reçu) » ; un modèle ou une fiche de catalogue de départ que
+vous aviez supprimé (absent de la sauvegarde) est mis à la corbeille au lieu de revenir sur tous les postes.
+
 ### Au quotidien
 
 - Les modifications partent quelques secondes après l'enregistrement ; les autres postes les reçoivent au plus tard
@@ -769,6 +832,8 @@ d'un côté) ; rejoindre **fusionne**, rien n'est écrasé. Puis le coffre est r
   vous cliquiez **Confirmer la suppression** dans les réglages.
 - **Empreinte de la sauvegarde** (réglages) : huit caractères, les mêmes sur tous vos postes et sur la page « Mon
   compte » du site. Une empreinte différente qui persiste mérite un signalement au support.
+- **Réglages du cabinet** : changés sur un poste, ils arrivent sur les autres avec la sauvegarde (même liste que
+  ci-dessus) ; les réglages propres au poste ne bougent pas.
 - **Libellé sur le site** (facultatif) : le nom affiché sur la page « Mon compte » ; il est visible d'e-actes.app,
   n'y mettez pas de nom de client.
 

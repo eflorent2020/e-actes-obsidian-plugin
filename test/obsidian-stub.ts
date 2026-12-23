@@ -25,6 +25,7 @@ export class Plugin {}
 export class PluginSettingTab {}
 export class Modal {}
 export class Setting {}
+export class ButtonComponent {}
 export class Notice {}
 export class Menu {}
 export class MenuItem {}

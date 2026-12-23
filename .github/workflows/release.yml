@@ -1,7 +1,8 @@
 # Gitflow : publication. Quand une pull request release/X.Y.Z ou hotfix/X.Y.Z est fusionnée dans main :
 #  1. contrôle (version de la branche = manifest.json = package.json = versions.json), build complet et tests ;
 #  2. release GitHub X.Y.Z (tag sans « v », exigé par Obsidian ; pré-version si X.Y.Z-beta.N) avec main.js,
-#     manifest.json, styles.css (boutique d'Obsidian, BRAT) et le zip d'installation (scripts/package-release.mjs) ;
+#     manifest.json, styles.css (boutique d'Obsidian, BRAT), le zip d'installation (scripts/package-release.mjs) et
+#     le coffre de départ e-actes-coffre.zip (scripts/package-starter-vault.mjs, plugins tiers de starter-vault.json) ;
 #  3. suppression de la branche fusionnée, CI lancée sur main (les vérifications exigées de la pull request de
 #     report, qu'une pull request ouverte avec GITHUB_TOKEN ne déclenche pas) et pull request de report main → develop.
 name: release
@@ -43,6 +44,8 @@ jobs:
       - run: npm run build
       - name: Fichiers de la release
         run: node scripts/package-release.mjs
+      - name: Coffre de départ (plugins tiers de starter-vault.json, empreintes vérifiées)
+        run: node scripts/package-starter-vault.mjs
       - name: Release ${{ steps.v.outputs.version }}
         env:
           VERSION: ${{ steps.v.outputs.version }}

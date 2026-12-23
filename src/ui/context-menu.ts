@@ -1,6 +1,7 @@
 import { Menu } from "obsidian";
 import { inFolder } from "../agenda";
 import { normalizePath } from "obsidian";
+import { DOSSIER_SUBFOLDERS, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS } from "../schema";
 import type { UiContext, UiFeature } from "./feature";
 import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections } from "../core/obsidian-internals";
 
@@ -91,18 +92,36 @@ export const KEPT_NATIVE = new Set([
 /** Libellé normalisé : minuscules, espaces réduites, apostrophe typographique → droite. */
 const norm = (title: string) => title.trim().replace(/\s+/g, " ").replace(/[’ʼ]/g, "'").toLowerCase();
 
-/** Entrée « Supprimer » native d'Obsidian (FR / EN), hors section du plugin. (fonction pure, testée) */
+/**
+ * Entrée « Supprimer » native d'Obsidian (FR / EN), hors section du plugin : « Supprimer » / « Delete » sur un dossier,
+ * « Supprimer le fichier » / « Delete file » sur un fichier (Obsidian 1.16). (fonction pure, testée)
+ */
 export function isNativeDelete(title: string): boolean {
-  return /^(supprimer|delete)$/i.test(title.trim());
+  return /^(supprimer( le fichier)?|delete( file)?)$/i.test(title.trim().replace(/\s+/g, " "));
 }
 
 /**
- * L'entrée native « Supprimer » est-elle gardée pour ce chemin ? Oui à l'intérieur de « 10 Dossiers » et de
- * « 00 A classer » (courriels importés, téléchargements à trier) ; non sur ces dossiers système eux-mêmes ni ailleurs.
- * (fonction pure, testée)
+ * L'entrée native « Supprimer » est-elle gardée pour ce chemin ? Oui à l'intérieur de « 10 Dossiers », de
+ * « 00 A classer » (courriels importés, téléchargements à trier) et de l'agenda du cabinet (échéances et audiences hors
+ * dossier) ; non sur ces dossiers système eux-mêmes, ni sur les sous-dossiers de structure d'un dossier d'affaire
+ * (Agenda/, Actes/, Pièces/…, Procédures/<procédure>/Actes/), ni ailleurs. Leur contenu (échéances, actes, pièces…)
+ * garde « Supprimer ». (fonction pure, testée)
  */
-export function keepsNativeDelete(path: string, folders: { casesFolder: string; inboxFolder: string }): boolean {
-  return [folders.casesFolder, folders.inboxFolder].some((f) => path !== normalizePath(f) && inFolder(path, f));
+export function keepsNativeDelete(path: string, folders: { casesFolder: string; inboxFolder: string; officeFolder: string; agendaSubfolder: string }): boolean {
+  if (isCaseStructureFolder(path, folders.casesFolder, folders.agendaSubfolder)) return false;
+  return [folders.casesFolder, folders.inboxFolder, folders.officeFolder].some((f) => path !== normalizePath(f) && inFolder(path, f));
+}
+
+/** Sous-dossier de structure d'un dossier d'affaire : « <affaire>/Agenda », « <affaire>/Procédures/<p>/Actes »… (fonction pure, testée) */
+export function isCaseStructureFolder(path: string, casesFolder: string, agendaSubfolder: string): boolean {
+  const root = normalizePath(casesFolder);
+  if (!path.startsWith(root + "/")) return false;
+  const [, ...rest] = path.slice(root.length + 1).split("/");
+  const rel = rest.join("/");
+  if (!rel) return false;
+  const structure = DOSSIER_SUBFOLDERS.map((d) => d.replace("{agenda}", agendaSubfolder));
+  if (structure.includes(rel)) return true;
+  return rest.length === 3 && rest[0] === PROCEDURES_DIR && PROCEDURE_SUBFOLDERS.includes(rest[2]);
 }
 
 /**

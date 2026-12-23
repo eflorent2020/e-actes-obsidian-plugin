@@ -1,5 +1,5 @@
-import { AbstractInputSuggest, App, Notice, SuggestModal, TFile } from "obsidian";
-import type { ActionType } from "./agenda";
+import { AbstractInputSuggest, App, Notice, SuggestModal, TFile, normalizePath } from "obsidian";
+import { type ActionType, sanitizeFileName } from "./agenda";
 import { appLocale } from "./locale";
 import type EActesPlugin from "./main";
 
@@ -53,7 +53,7 @@ export class ActionSuggest extends AbstractInputSuggest<ActionType> {
 
 /** Fenêtre de choix d'une action (code + libellé). Entrée sans choix : le texte saisi est accepté comme code libre. */
 export class ActionPickerModal extends SuggestModal<ActionType> {
-  constructor(app: App, private actions: ActionType[], private onPick: (value: string) => void) {
+  constructor(app: App, private actions: ActionType[], private onPick: (value: string, action: ActionType) => void) {
     super(app);
     this.setPlaceholder("Action (code ou libellé)…");
     this.setInstructions([
@@ -72,17 +72,39 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
     renderAction(a, el);
   }
   onChooseSuggestion(a: ActionType): void {
-    this.onPick(actionLink(a));
+    this.onPick(actionLink(a), a);
   }
 }
 
-/** Choisit l'action d'une échéance et l'écrit dans son frontmatter (déclenché par l'utilisateur). */
+/** Nom d'une échéance d'après son action : « Échéance - <libellé> » (le code à défaut de libellé). (fonction pure, testée) */
+export function echeanceNameForAction(a: ActionType): string {
+  return sanitizeFileName(`Échéance - ${a.libelle.trim() || a.code.trim()}`);
+}
+
+/**
+ * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note « Échéance - <libellé de l'action> »
+ * (suffixe « (2) »… si le nom est pris ; liens mis à jour par Obsidian). Déclenché par l'utilisateur.
+ */
 export async function pickAction(plugin: EActesPlugin, file: TFile): Promise<void> {
   const actions = await plugin.loadActions();
   if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
-  new ActionPickerModal(plugin.app, actions, (value) => {
-    void plugin.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-      fm.action = value;
-    });
-  }).open();
+  new ActionPickerModal(plugin.app, actions, (value, action) => void applyAction(plugin, file, value, action)).open();
+}
+
+async function applyAction(plugin: EActesPlugin, file: TFile, value: string, action: ActionType): Promise<void> {
+  const { app } = plugin;
+  await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+    fm.action = value;
+  });
+  const base = echeanceNameForAction(action);
+  if (file.basename === base || !file.parent) return;
+  // déjà nommée d'après cette action (suffixe compris) : rien à faire
+  let path = normalizePath(`${file.parent.path}/${base}.md`);
+  for (let i = 2; path !== file.path && app.vault.getAbstractFileByPath(path); i++) path = normalizePath(`${file.parent.path}/${base} (${i}).md`);
+  if (path === file.path) return;
+  try {
+    await app.fileManager.renameFile(file, path);
+  } catch (e) {
+    new Notice(`Action enregistrée, note non renommée : ${(e as Error).message}`);
+  }
 }

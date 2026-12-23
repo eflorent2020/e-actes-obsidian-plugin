@@ -3,7 +3,7 @@
  * synchronisations, fichiers « à la demande ». Application de bureau seulement (Node, programmes du système).
  */
 import { App, FileSystemAdapter } from "obsidian";
-import { internalPluginEnabled, pluginManager } from "../core/obsidian-internals";
+import { obsidianSyncConnected, pluginManager } from "../core/obsidian-internals";
 import { runProcess } from "../core/process";
 import { DiskEncryption, OtherSync, diskEncryption, otherSync, parsePlaceholders, placeholderScript, placeholderStat } from "./guards";
 
@@ -28,7 +28,7 @@ export async function systemChecks(app: App): Promise<{ disk: DiskEncryption; sy
   };
   const enabled = (id: string) => pluginManager(app)?.enabledPlugins?.has(id) === true;
   const disk = path ? await diskEncryption(process.platform, path, run) : "UNKNOWN";
-  return { disk, sync: otherSync(internalPluginEnabled(app, "sync"), enabled, { vaultPath: path, home: os.homedir(), env: process.env, list }) };
+  return { disk, sync: otherSync(obsidianSyncConnected(app), enabled, { vaultPath: path, home: os.homedir(), env: process.env, list }) };
 }
 
 /**

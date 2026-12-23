@@ -1,34 +1,26 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { billingBody, billingKey, problemText, publishMessage, refusalOf } from "../src/billing-sync";
+import { cabinetFromFiche } from "../src/cabinet";
+import { billingBody, billingKey, luhn, problemText, publishMessage, refusalOf } from "../src/billing-sync";
 
-// Identité de facturation publiée sur le compte : réglages « Facturation » d'abord, fiche de l'avocat ensuite.
+// Identité de facturation publiée sur le compte : fiche de l'avocat par défaut (src/cabinet.ts).
 
-const cabinet = { cabinetRaisonSociale: "SCP Florent", cabinetAdresse: "18 rue de la Loi", cabinetCodePostal: "75007", cabinetVille: "Paris", cabinetSiret: "732 829 320 00074", cabinetTva: "FR44732829320" };
-const empty = { cabinetRaisonSociale: "", cabinetAdresse: "", cabinetCodePostal: "", cabinetVille: "", cabinetSiret: "", cabinetTva: "" };
+const cabinet = cabinetFromFiche({ cabinet: "SCP Florent", adresse: "18 rue de la Loi", code_postal: "75007", ville: "Paris", siret: "732 829 320 00074", tva_intracommunautaire: "FR44732829320" });
+const empty = cabinetFromFiche({});
 
-test("réglages complets : corps prêt, SIREN tiré du SIRET, adresse sur deux lignes", () => {
-  const { body, missing } = billingBody(cabinet, {});
+test("fiche complète : corps prêt, SIREN tiré du SIRET, adresse sur deux lignes", () => {
+  const { body, missing } = billingBody(cabinet);
   assert.deepEqual(missing, []);
   assert.deepEqual(body, { company: "SCP Florent", address: "18 rue de la Loi\n75007 Paris", siren: "732829320", siret: "73282932000074", vatNumber: "FR44732829320" });
 });
 
-test("la fiche de l'avocat complète ce que les réglages n'ont pas", () => {
-  const fiche = { civilite: "Maître", prenom: "Jeanne", nom: "Martin", cabinet: "", adresse: "3 quai Saint-Antoine 69002 Lyon" };
-  const { body } = billingBody({ ...empty, cabinetSiret: "73282932000074" }, fiche);
-  assert.equal(body?.company, "Maître Jeanne Martin");
-  assert.equal(body?.address, "3 quai Saint-Antoine 69002 Lyon");
-  assert.equal(body?.vatNumber, null);
-  assert.equal(billingBody({ ...empty, cabinetSiret: "73282932000074" }, { ...fiche, cabinet: "Cabinet Martin" }).body?.company, "Cabinet Martin");
-});
-
 test("ce qui manque est dit ; empreinte stable", () => {
-  const { body, missing } = billingBody(empty, {});
+  const { body, missing } = billingBody(empty);
   assert.equal(body, null);
   assert.equal(missing.length, 3);
-  assert.match(missing[2], /SIRET/);
-  assert.equal(billingBody({ ...cabinet, cabinetSiret: "732829320" }, {}).body?.siret, null); // SIREN seul : pas de SIRET
-  const a = billingBody(cabinet, {}).body!;
+  assert.match(missing[2], /siret/);
+  assert.equal(billingBody({ ...cabinet, siret: "732829320" }).body?.siret, null); // SIREN seul : pas de SIRET
+  const a = billingBody(cabinet).body!;
   assert.equal(billingKey(a), billingKey({ ...a }));
   assert.notEqual(billingKey(a), billingKey({ ...a, vatNumber: null }));
 });
@@ -46,4 +38,16 @@ test("refus du compte et messages affichés", () => {
   assert.match(publishMessage("needs-consent").text, /autorisé à nouveau/);
   assert.match(publishMessage("signed-out").text, /pas connecté/);
   assert.deepEqual(publishMessage({ error: "SIREN invalide" }), { text: "Non publiée : SIREN invalide.", retry: true });
+});
+
+test("SIRET mal saisi : refusé avant l'envoi, la propriété à corriger nommée", () => {
+  assert.ok(luhn("529672735"));
+  assert.ok(luhn("73282932000074"));
+  assert.ok(!luhn("123456789"));
+  assert.ok(!luhn(""));
+  const bad = billingBody({ ...cabinet, siret: "12345678910123" });
+  assert.equal(bad.body, null);
+  assert.match(bad.missing[0], /SIREN 123456789 n'est pas valide/);
+  assert.match(billingBody({ ...cabinet, siret: "73282932000075" }).missing[0], /73282932000075 n'est pas valide/);
+  assert.deepEqual(billingBody({ ...cabinet, siret: "529672735" }).missing, []);
 });

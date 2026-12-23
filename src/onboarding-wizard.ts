@@ -1,0 +1,403 @@
+import { Modal, Notice, Platform, Setting, TFile, requestUrl } from "obsidian";
+import type EActesPlugin from "./main";
+import { avocatFile, avocatNames, createPerson } from "./annuaire";
+import { EnableBackupModal } from "./backup/ui";
+import { executeCommand } from "./core/obsidian-internals";
+import { CLAUDIAN_DEP, isEnabled } from "./dependencies";
+import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
+
+/**
+ * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : il ne dépend pas de Claudian.
+ *
+ *   1. coffre neuf ou restauration d'une sauvegarde ;
+ *   2. connexion au compte e-actes.app ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
+ *      fiches, modèles et réglages du cabinet reviennent (src/shared-settings.ts) ;
+ *   3. avocat par défaut : choisi parmi les fiches, ou créé ;
+ *   4. identité du cabinet dans sa fiche (coffre neuf) : recherche par SIREN / SIRET dans l'annuaire des entreprises
+ *      (données publiques, seul le numéro est envoyé), complétée à la main ; Standard.docx et la signature des
+ *      courriels sont remplis ensuite ;
+ *   5. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
+ *   6. fin : configuration terminée, premier dossier proposé ; Claudian présenté comme facultatif.
+ *
+ * Le mot de passe des copies anonymisées n'est jamais demandé : il est tiré au hasard (src/onboarding-data.ts,
+ * Onboarding.ensureAnonymisationPassword) et revient avec les réglages du cabinet à la restauration.
+ * Chaque étape peut être passée (« Plus tard ») ; l'assistant se rouvre par la commande « Configuration initiale… ».
+ */
+
+type Mode = "neuf" | "restauration";
+
+/** Propriétés de la fiche de l'avocat saisies à l'étape « identité du cabinet ». */
+const IDENTITE: [key: string, label: string, hint?: string][] = [
+  ["cabinet", "Raison sociale", "À défaut, le nom de l'avocat"],
+  ["adresse", "Adresse", "Numéro et rue"],
+  ["code_postal", "Code postal"],
+  ["ville", "Ville"],
+  ["siret", "SIRET", "14 chiffres"],
+  ["barreau", "Barreau", "Ex. Lyon"],
+  ["telephone", "Téléphone"],
+  ["email", "Courriel"],
+  ["site_internet", "Site internet"],
+  ["tva_intracommunautaire", "N° de TVA intracommunautaire", "Obligatoire pour facturer avec TVA"],
+  ["iban", "IBAN", "Facultatif : imprimé sur les factures"],
+  ["bic", "BIC", "Facultatif"],
+];
+
+export class OnboardingWizard extends Modal {
+  private mode: Mode = "neuf";
+  /** Étape affichée (rouverte au même endroit après la jonction de la sauvegarde). */
+  private step: () => void | Promise<void> = () => this.stepStart();
+  /** Propriétés de la fiche en cours de saisie. */
+  private fiche: Record<string, string> = {};
+
+  constructor(private plugin: EActesPlugin) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText("Configuration du cabinet");
+    this.modalEl.addClass("lcm-onboarding-wizard");
+    void this.step();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  /** Affiche une étape (et la retient pour une réouverture). */
+  private go(step: () => void | Promise<void>): void {
+    this.step = step;
+    this.contentEl.empty();
+    void step();
+  }
+
+  private intro(n: number, title: string, text?: string): HTMLElement {
+    const el = this.contentEl;
+    el.createEl("p", { cls: "lcm-muted", text: `Étape ${n} sur 5` });
+    el.createEl("h3", { text: title });
+    if (text) el.createEl("p", { text });
+    return el;
+  }
+
+  // ---------------------------------------------------------------- 1. neuf ou restauration
+
+  private stepStart(): void {
+    const el = this.intro(1, "Bienvenue dans e-actes.app", "Quelques minutes pour préparer le cabinet. Chaque étape peut être faite plus tard (Ctrl+P → « Configuration initiale… »).");
+    new Setting(el)
+      .setName("Ce coffre est nouveau")
+      .setDesc("Premier poste du cabinet, ou nouveau départ.")
+      .addButton((b) => b.setButtonText("Coffre neuf").setCta().onClick(() => ((this.mode = "neuf"), this.go(() => this.stepAccount()))));
+    new Setting(el)
+      .setName("Retrouver un coffre sauvegardé")
+      .setDesc("Nouvel ordinateur, poste remplacé, réinstallation : la sauvegarde e-actes.app ramène dossiers, fiches, modèles et réglages.")
+      .addButton((b) => b.setButtonText("Restaurer").onClick(() => ((this.mode = "restauration"), this.go(() => this.stepAccount()))));
+    if (isEnabled(this.app, CLAUDIAN_DEP.id))
+      new Setting(el)
+        .setName("Avec l'assistant Claudian")
+        .setDesc("Facultatif : la même configuration, en conversation (il peut lire le site du cabinet pour remplir son identité).")
+        .addButton((b) =>
+          b.setButtonText("Ouvrir Claudian").onClick(() => {
+            this.close();
+            void this.plugin.onboarding.openClaudianForOnboarding();
+          })
+        );
+    new Setting(el).addButton((b) => b.setButtonText("Plus tard").onClick(() => this.close()));
+  }
+
+  // ---------------------------------------------------------------- 2. compte (et sauvegarde)
+
+  private async stepAccount(): Promise<void> {
+    const p = this.plugin;
+    const restore = this.mode === "restauration";
+    const el = this.intro(
+      2,
+      "Compte e-actes.app",
+      restore
+        ? "La restauration passe par votre compte : connectez ce poste, puis rejoignez la sauvegarde."
+        : "Le compte donne la reconnaissance de texte des pièces, les outils juridiques de l'assistant et la sauvegarde chiffrée."
+    );
+    const status = el.createEl("p", { text: "Vérification…" });
+    const signedIn = await p.account.isSignedIn();
+    status.setText(signedIn ? "✅ Ce poste est connecté au compte." : "Ce poste n'est pas encore connecté.");
+    if (!signedIn) {
+      new Setting(el)
+        .setName("Se connecter")
+        .setDesc("La page d'autorisation s'ouvre dans votre navigateur : connectez-vous, acceptez, puis revenez ici.")
+        .addButton((b) =>
+          b.setButtonText("Se connecter").setCta().onClick(async () => {
+            b.setDisabled(true);
+            await p.account.signIn();
+            this.go(() => this.stepAccount());
+          })
+        );
+    }
+    if (restore && signedIn) {
+      el.createEl("p", { text: p.backup.active ? "✅ La sauvegarde est rejointe : la réception se poursuit (barre d'état)." : "Rejoignez la sauvegarde : par appairage avec un poste déjà relié (le plus simple), ou avec la phrase de récupération (12 mots)." });
+      if (!p.backup.active)
+        new Setting(el).addButton((b) =>
+          b.setButtonText("Rejoindre la sauvegarde…").setCta().onClick(() => {
+            this.close();
+            new EnableBackupModal(p, () => this.open()).open();
+          })
+        );
+    }
+    const next = restore ? () => this.stepRestored() : () => this.stepAvocat();
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepStart())))
+      .addButton((b) => b.setButtonText(signedIn ? "Continuer" : "Plus tard").setCta().onClick(() => this.go(next)));
+  }
+
+  /** Restauration : attendre que les fiches et les réglages soient revenus. */
+  private stepRestored(): void {
+    const p = this.plugin;
+    const el = this.intro(2, "Reconstitution du coffre", "Les notes arrivent d'abord, puis les pièces ; l'avancement est dans la barre d'état. Les réglages du cabinet (avocat par défaut, messagerie…) reviennent avec la sauvegarde.");
+    const n = avocatNames(p.app, p.settings).length;
+    el.createEl("p", { text: n ? `✅ ${n} fiche(s) d'avocat reçue(s).` : "Aucune fiche d'avocat reçue pour l'instant : patientez, puis « Actualiser »." });
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Actualiser").onClick(() => this.go(() => this.stepRestored())))
+      .addButton((b) => b.setButtonText("Continuer").setCta().onClick(() => this.go(() => this.stepAvocat())));
+  }
+
+  // ---------------------------------------------------------------- 3. avocat par défaut
+
+  private stepAvocat(): void {
+    const p = this.plugin;
+    const s = p.settings;
+    const names = avocatNames(p.app, s);
+    const el = this.intro(3, "Avocat par défaut", "L'avocat qui suit les nouveaux dossiers. Sa fiche porte l'identité du cabinet (factures, modèles, signature).");
+    let chosen = names.includes(s.avocatParDefaut) ? s.avocatParDefaut : "";
+    if (names.length) {
+      new Setting(el).setName("Choisir une fiche existante").addDropdown((d) => {
+        d.addOption("", "—");
+        for (const n of names) d.addOption(n, n);
+        d.setValue(chosen).onChange((v) => (chosen = v));
+      });
+    }
+    let prenom = "";
+    let nom = "";
+    if (this.mode === "neuf" || !names.length) {
+      el.createEl("p", { cls: "setting-item-description", text: names.length ? "Ou créer une nouvelle fiche :" : "Créer la fiche de l'avocat :" });
+      new Setting(el).setName("Prénom").addText((t) => t.onChange((v) => (prenom = v)));
+      new Setting(el).setName("Nom").addText((t) => t.onChange((v) => (nom = v)));
+    }
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAccount())))
+      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepMail())))
+      .addButton((b) =>
+        b.setButtonText("Continuer").setCta().onClick(async () => {
+          try {
+            if (prenom.trim() && nom.trim()) {
+              const f = await createPerson(p, { name: `${prenom.trim()} ${nom.trim()}`, role: "avocat", values: { civilite: "Maître", prenom: prenom.trim(), nom: nom.trim() } });
+              chosen = f.basename;
+            }
+            if (!chosen) return void new Notice("Choisissez une fiche, ou indiquez le prénom et le nom.");
+            s.avocatParDefaut = chosen;
+            await p.saveSettings();
+            const fm = this.ficheFm();
+            this.fiche = Object.fromEntries(IDENTITE.map(([k]) => [k, String(fm[k] ?? "")]));
+            this.fiche.prenom = String(fm.prenom ?? prenom);
+            this.fiche.nom = String(fm.nom ?? nom);
+            // restauration : l'identité est déjà dans la fiche revenue
+            this.go(() => (this.mode === "restauration" && this.fiche.siret ? this.stepMail() : this.stepIdentite()));
+          } catch (e) {
+            new Notice((e as Error).message);
+          }
+        })
+      );
+  }
+
+  private ficheFile(): TFile | null {
+    return avocatFile(this.plugin.app, this.plugin.settings);
+  }
+
+  private ficheFm(): Record<string, unknown> {
+    const f = this.ficheFile();
+    return (f && this.plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {};
+  }
+
+  // ---------------------------------------------------------------- 4. identité du cabinet
+
+  private stepIdentite(): void {
+    const el = this.intro(4, "Identité du cabinet", "Imprimée sur les factures, l'en-tête des documents Word et la signature des courriels.");
+    let numero = this.fiche.siret;
+    const fields = new Map<string, (v: string) => void>();
+    new Setting(el)
+      .setName("SIREN ou SIRET")
+      .setDesc("Remplit la raison sociale, l'adresse, le SIRET et le n° de TVA depuis l'annuaire des entreprises (données publiques ; seul ce numéro est envoyé).")
+      .addText((t) => t.setPlaceholder("9 ou 14 chiffres").setValue(numero).onChange((v) => (numero = v)))
+      .addButton((b) =>
+        b.setButtonText("Rechercher").onClick(async () => {
+          const siren = sirenOf(numero);
+          if (!siren) return void new Notice("Indiquez un SIREN (9 chiffres) ou un SIRET (14 chiffres).");
+          b.setDisabled(true);
+          try {
+            const r = await requestUrl({ url: entrepriseUrl(siren), throw: false });
+            const found = r.status === 200 ? parseEntreprise(r.json, siren) : null;
+            if (!found) return void new Notice("Aucune entreprise trouvée pour ce numéro : complétez à la main.");
+            for (const [k, v] of Object.entries(found)) if (v && !this.fiche[k]) fields.get(k)?.(v);
+            new Notice("Identité reprise de l'annuaire des entreprises : vérifiez-la.");
+          } catch (e) {
+            new Notice(`Annuaire des entreprises injoignable (${(e as Error).message}) : complétez à la main.`);
+          } finally {
+            b.setDisabled(false);
+          }
+        })
+      );
+    for (const [key, label, hint] of IDENTITE) {
+      new Setting(el).setName(label).addText((t) => {
+        t.setPlaceholder(hint ?? "").setValue(this.fiche[key] ?? "").onChange((v) => (this.fiche[key] = v));
+        fields.set(key, (v) => {
+          this.fiche[key] = v;
+          t.setValue(v);
+        });
+      });
+    }
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAvocat())))
+      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepMail())))
+      .addButton((b) => b.setButtonText("Enregistrer").setCta().onClick(() => void this.saveIdentite()));
+  }
+
+  private async saveIdentite(): Promise<void> {
+    const p = this.plugin;
+    const f = this.ficheFile();
+    if (!f) return void new Notice("Fiche de l'avocat introuvable : revenez à l'étape précédente.");
+    if (!this.fiche.tva_intracommunautaire && sirenOf(this.fiche.siret)) this.fiche.tva_intracommunautaire = tvaFromSiren(this.fiche.siret);
+    const written: Record<string, unknown> = {};
+    await p.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
+      for (const [key] of IDENTITE) {
+        const v = (this.fiche[key] ?? "").trim();
+        if (v) fm[key] = v; // code postal, SIRET : chaînes (zéros de tête gardés)
+      }
+      Object.assign(written, fm);
+    });
+    await p.onboarding.fillCabinetTemplates(written);
+    await p.log("info", "onboarding", `identité du cabinet enregistrée dans ${f.path}`);
+    this.go(() => this.stepMail());
+  }
+
+  // ---------------------------------------------------------------- 5. messagerie
+
+  private stepMail(): void {
+    const p = this.plugin;
+    const s = p.settings;
+    const el = this.intro(5, "Messagerie", "Pour envoyer les courriels depuis les dossiers et importer ceux que vous recevez.");
+    const restored = s.mailBackend === "imap" && !!s.smtpHost && !!s.mailPassword;
+    if (restored) el.createEl("p", { text: `✅ Messagerie revenue avec les réglages du cabinet : ${s.mailUser} (${s.smtpHost}).` });
+    const choose = new Setting(el).setName("Votre messagerie");
+    if (Platform.isWin)
+      choose.addButton((b) =>
+        b.setButtonText("Outlook sur ce poste").onClick(async () => {
+          s.mailBackend = "outlook";
+          await p.saveSettings();
+          this.go(() => this.stepEnd());
+        })
+      );
+    choose.addButton((b) => b.setButtonText(restored ? "Garder" : "Autre messagerie (IMAP / SMTP)").setCta().onClick(() => (restored ? void this.useImap() : this.go(() => this.stepImap()))));
+    if (restored) choose.addButton((b) => b.setButtonText("Modifier").onClick(() => this.go(() => this.stepImap())));
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAvocat())))
+      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepEnd())));
+  }
+
+  private async useImap(): Promise<void> {
+    this.plugin.settings.mailBackend = "imap";
+    await this.plugin.saveSettings();
+    this.go(() => this.stepEnd());
+  }
+
+  private stepImap(): void {
+    const s = this.plugin.settings;
+    const el = this.intro(5, "Messagerie IMAP / SMTP");
+    const v = { email: s.mailUser, password: s.mailPassword, preset: presetForEmail(s.mailUser), imapHost: s.imapHost, smtpHost: s.smtpHost };
+    let provider: { setValue: (x: string) => unknown } | null = null;
+    const hosts = el.createDiv();
+    const renderHosts = () => {
+      hosts.empty();
+      const pr = MAIL_PRESETS[v.preset];
+      if (pr?.note) hosts.createEl("p", { cls: "mod-warning", text: pr.note });
+      if (pr) return void hosts.createEl("p", { cls: "setting-item-description", text: `Serveurs : ${pr.imapHost} (réception), ${pr.smtpHost} (envoi).` });
+      new Setting(hosts).setName("Serveur de réception (IMAP)").addText((t) => t.setPlaceholder("imap.exemple.fr").setValue(v.imapHost).onChange((x) => (v.imapHost = x.trim())));
+      new Setting(hosts).setName("Serveur d'envoi (SMTP)").addText((t) => t.setPlaceholder("smtp.exemple.fr").setValue(v.smtpHost).onChange((x) => (v.smtpHost = x.trim())));
+      hosts.createEl("p", { cls: "setting-item-description", text: "Ports et sécurité : 993 (TLS) et 465 (TLS) ; à changer si besoin dans les réglages, section Messagerie." });
+    };
+    new Setting(el).setName("Adresse de courriel").addText((t) =>
+      t.setValue(v.email).onChange((x) => {
+        v.email = x.trim();
+        const guess = presetForEmail(v.email);
+        if (guess && guess !== v.preset) {
+          v.preset = guess;
+          provider?.setValue(guess);
+          renderHosts();
+        }
+      })
+    );
+    new Setting(el).setName("Mot de passe").addText((t) => {
+      t.inputEl.type = "password";
+      t.setValue(v.password).onChange((x) => (v.password = x));
+    });
+    new Setting(el).setName("Fournisseur").addDropdown((d) => {
+      d.addOption("", "Autre (serveurs à indiquer)");
+      for (const [k, pr] of Object.entries(MAIL_PRESETS)) d.addOption(k, pr.label);
+      d.setValue(v.preset).onChange((x) => {
+        v.preset = x;
+        renderHosts();
+      });
+      provider = d;
+    });
+    el.appendChild(hosts);
+    renderHosts();
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())))
+      .addButton((b) =>
+        b.setButtonText("Enregistrer").setCta().onClick(async () => {
+          const pr = MAIL_PRESETS[v.preset];
+          const imapHost = pr?.imapHost ?? v.imapHost;
+          const smtpHost = pr?.smtpHost ?? v.smtpHost;
+          if (!v.email || !v.password || !imapHost || !smtpHost) return void new Notice("Adresse, mot de passe et serveurs sont nécessaires.");
+          Object.assign(s, {
+            mailBackend: "imap",
+            mailUser: v.email,
+            mailPassword: v.password,
+            imapHost,
+            smtpHost,
+            ...(pr ? { imapPort: pr.imapPort, imapSecurity: pr.imapSecurity, smtpPort: pr.smtpPort, smtpSecurity: pr.smtpSecurity } : {}),
+            mailFrom: s.mailFrom || mailFromOf(this.fiche.prenom ?? "", this.fiche.nom ?? "", v.email),
+          });
+          await this.plugin.saveSettings();
+          this.go(() => this.stepEnd());
+        })
+      );
+  }
+
+  // ---------------------------------------------------------------- fin
+
+  private stepEnd(): void {
+    const p = this.plugin;
+    const el = this.contentEl;
+    el.createEl("h3", { text: "Le cabinet est prêt" });
+    const s = p.settings;
+    const ul = el.createEl("ul");
+    ul.createEl("li", { text: s.avocatParDefaut ? `Avocat par défaut : ${s.avocatParDefaut}` : "Avocat par défaut : à choisir (réglages)" });
+    ul.createEl("li", { text: s.mailBackend === "outlook" ? "Messagerie : Outlook sur ce poste" : s.smtpHost ? `Messagerie : ${s.mailUser}` : "Messagerie : à configurer (réglages)" });
+    ul.createEl("li", { text: "Copies anonymisées : protégées par un mot de passe créé pour vous." });
+    el.createEl("p", { cls: "setting-item-description", text: "L'assistant Claudian (facultatif) aide à rédiger et à rechercher ; il demande Claude Code, à installer à part." });
+    void this.finish();
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Fermer").onClick(() => this.close()))
+      .addButton((b) =>
+        b.setButtonText("Ouvrir mon premier dossier").setCta().onClick(() => {
+          this.close();
+          executeCommand(p.app, `${p.manifest.id}:nouveau-dossier`);
+        })
+      );
+  }
+
+  /** Configuration terminée : restriction de Claudian rétablie, instructions retirées (Onboarding.changed). */
+  private async finish(): Promise<void> {
+    const p = this.plugin;
+    if (p.state.onboardingDone) return;
+    p.state.onboardingDone = true;
+    await p.saveSettings();
+    await p.onboarding.changed();
+  }
+}

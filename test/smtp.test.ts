@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { addressOf, newMessageId, senderOf, signatureText, withSignature, smtpConnection, smtpError, smtpSettingsProblem } from "../src/smtp";
+import { addressOf, newMessageId, senderOf, signatureText, withSignature, smtpConnection, smtpError, smtpSettingsProblem, sendUnavailableReason } from "../src/smtp";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 test("addressOf : adresse seule de « Nom <adresse> »", () => {
@@ -53,4 +53,9 @@ test("signatureText : sans propriétés ni commentaires", () => {
 test("withSignature : paragraphe à part, rien si vide", () => {
   assert.equal(withSignature("Bonjour,\n\nCordialement\n", "Me X"), "Bonjour,\n\nCordialement\n\nMe X");
   assert.equal(withSignature("Bonjour", ""), "Bonjour");
+});
+
+test("envoi impossible sur ce poste : Outlook local hors Windows → IMAP / SMTP conseillé ; mobile → bureau", () => {
+  assert.match(sendUnavailableReason("outlook", true, false), /ne fonctionne que sous Windows.*IMAP \/ SMTP/);
+  assert.match(sendUnavailableReason("imap", false, false), /application de bureau/);
 });

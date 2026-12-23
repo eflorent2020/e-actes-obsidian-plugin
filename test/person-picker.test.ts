@@ -157,10 +157,10 @@ test("matiere : prise dans le catalogue des matières (code ou nom de la note) ;
 
 test("propriétés numériques du schéma : type « nombre » dans Obsidian, seulement celles qui ne l'ont pas", () => {
   assert.deepEqual(numberProperties(), [
-    "duree", "facture_total_ht", "montant", "montant_debours", "montant_forfait", "montant_ht", "montant_ttc", "montant_tva",
+    "delai_paiement_jours", "duree", "facture_total_ht", "montant", "montant_debours", "montant_forfait", "montant_ht", "montant_ttc", "montant_tva",
     "non_facture_h", "non_facture_ht", "numero", "regle", "regle_total", "relances", "reste_du", "taux_horaire", "taux_tva",
   ]);
   const current: Record<string, string> = { duree: "number", numero: "text" };
-  assert.deepEqual(numberTypesToSet((k) => current[k]).slice(0, 3), ["facture_total_ht", "montant", "montant_debours"]);
+  assert.deepEqual(numberTypesToSet((k) => current[k]).slice(0, 3), ["delai_paiement_jours", "facture_total_ht", "montant"]);
   assert.ok(numberTypesToSet((k) => current[k]).includes("numero") && !numberTypesToSet((k) => current[k]).includes("duree"));
 });

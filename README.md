@@ -17,6 +17,8 @@ reminders, calendar) up to date.
 
 Requires the **Claudian** and **Templater** plugins.
 
+**Installation (French): https://www.e-actes.app/demarrer**
+
 ## Your data stays yours
 
 > **No telemetry. No ads. No cloud for your case files.** An e-actes.app account is only needed for OCR and the

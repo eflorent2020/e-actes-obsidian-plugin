@@ -100,8 +100,17 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
 
 import { isNativeDelete, keepsNativeDelete } from "../src/ui/context-menu";
 
-test("clic droit : « Supprimer » natif gardé dans 10 Dossiers et 00 A classer, pas sur ces dossiers eux-mêmes", () => {
-  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer" };
+test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, 00 A classer et l'agenda du cabinet, pas sur ces dossiers eux-mêmes", () => {
+  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer", officeFolder: "30 Agenda Cabinet", agendaSubfolder: "Agenda" };
+  assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Agenda", f), "sous-dossier de structure");
+  assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Pièces", f));
+  assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Facturation/Factures", f));
+  assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Procédures/Appel/Actes", f));
+  assert.ok(keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Procédures/Appel", f), "une procédure se supprime");
+  assert.ok(keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Pièces/2026-01-02 Contrat", f));
+  assert.ok(keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Agenda/Échéance - A faire.md", f), "échéance d'un dossier");
+  assert.ok(keepsNativeDelete("30 Agenda Cabinet/Échéance - Déclaration TVA.md", f), "échéance du cabinet");
+  assert.ok(!keepsNativeDelete("30 Agenda Cabinet", f), "dossier système");
   assert.ok(keepsNativeDelete("00 A classer/2026-12-09 Courriel de X/2026-12-09 Courriel de X.md", f));
   assert.ok(keepsNativeDelete("00 A classer/scan.pdf", f));
   assert.ok(keepsNativeDelete("10 Dossiers/2026-014 Dupont c. Dupont", f));
@@ -111,6 +120,8 @@ test("clic droit : « Supprimer » natif gardé dans 10 Dossiers et 00 A classer
   assert.ok(!keepsNativeDelete("40 Personnes/Clients/Jean Dupont.md", f));
 
   assert.ok(isNativeDelete("Supprimer") && isNativeDelete("supprimer ") && isNativeDelete("Delete"));
+  assert.ok(isNativeDelete("Supprimer le fichier") && isNativeDelete("Delete file"), "entrée native sur un fichier");
+  assert.ok(!shouldHide("Supprimer le fichier", "danger", true));
   assert.ok(!isNativeDelete("Supprimer la matière …") && !isNativeDelete("Renommer"));
   assert.ok(!shouldHide("Supprimer", "danger", true));
   assert.ok(!shouldHide("Delete", "danger", true));
@@ -232,4 +243,14 @@ test("dossier d'affaire : Pièces, Notes, Correspondance, Agenda en ordre invers
   assert.ok(!isDescendingSubfolder(`${root}/2026-014 A c. B/Pièces/2018-01-25 Livret`, root));
   assert.ok(!isDescendingSubfolder(`${root}/2026-014 A c. B`, root));
   assert.ok(!isDescendingSubfolder("70 Archives/Dossiers/2026/2026-014 A c. B/Pièces", root));
+});
+
+import { doneEcheancesCss } from "../src/ui/echeance-icons";
+
+test("échéances faites : une règle de coche par chemin (guillemets échappés) ; aucune → pas de feuille", () => {
+  assert.equal(doneEcheancesCss([]), "");
+  const css = doneEcheancesCss(["10 Dossiers/X/Agenda/Échéance - A faire.md", 'a/"b".md']);
+  assert.match(css, /\[data-path="10 Dossiers\/X\/Agenda\/Échéance - A faire\.md"\]/);
+  assert.match(css, /\[data-path="a\/\\"b\\"\.md"\]/);
+  assert.match(css, /mask-image/);
 });

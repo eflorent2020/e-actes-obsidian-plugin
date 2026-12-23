@@ -16,7 +16,6 @@ import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { ActionSuggest } from "./action-picker";
-import { CORRESPONDANCE_DE_L_ECHEANCE, PIECES_DE_L_ECHEANCE, linkedViewSection } from "./vues-liees";
 import type { ActionType } from "./agenda";
 
 const defaultProc = (plugin: EActesPlugin, caseFolder: string | null): string | null =>
@@ -235,7 +234,9 @@ export class EcheanceModal extends Modal {
       "fait_le:",
     ];
     if (computed) fm.push("date_a_verifier: true");
-    // pas de titre : le nom de la note (« <date> Échéance - <libellé> ») suffit ; on garde la section Notes
+    // note sobre : pas de titre (le nom « Échéance - <libellé> » suffit ; la date est dans les propriétés, l'explorateur
+    // trie Agenda/ par `date` : src/ui/case-view.ts), ni section Notes ; les vues
+    // Correspondance / Pièces sont ajoutées quand on en rattache une (src/actions/agenda-actions.ts)
     fm.push("---", "");
     if (computed && this.result) {
       fm.push(
@@ -245,10 +246,8 @@ export class EcheanceModal extends Modal {
         ""
       );
     }
-    fm.push("## Notes", "");
-    fm.push(linkedViewSection(CORRESPONDANCE_DE_L_ECHEANCE), linkedViewSection(PIECES_DE_L_ECHEANCE));
 
-    const base = sanitizeFileName(`${date} Échéance - ${this.libelle}`);
+    const base = sanitizeFileName(`Échéance - ${this.libelle}`);
     const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.caseFolder), base, fm.join("\n"));
     this.close();
     await openFile(this.app, file);

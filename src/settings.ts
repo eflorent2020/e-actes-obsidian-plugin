@@ -1,8 +1,9 @@
 import { backupSection } from "./backup/ui";
 import { billingBody, billingKey, publishMessage } from "./billing-sync";
-import { NewPersonModal } from "./annuaire";
+import { cabinetFromFiche } from "./cabinet";
+import { AvocatSuggest, NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
-import { AbstractInputSuggest, App, ButtonComponent, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
+import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
@@ -16,7 +17,7 @@ import { STATUS_LABELS } from "./claudian-mcp";
 /** Moyen d'envoi et de réception des courriels : Outlook classique piloté sous Windows, ou serveur IMAP/SMTP. */
 export type MailBackend = "outlook" | "imap";
 export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
-  { value: "outlook", label: "Microsoft Outlook local" },
+  { value: "outlook", label: "Outlook local" },
   { value: "imap", label: "IMAP / SMTP" },
 ];
 
@@ -82,8 +83,6 @@ export interface LcmSettings extends Arborescence {
   checkIntervalMinutes: number;
   icsEnabled: boolean;
   icsPath: string;
-  icsAnonymize: boolean;
-  hearingDurationMinutes: number;
   alsaceMoselle: boolean;
   /** Moyen de messagerie utilisé par les commandes de courriel (envoi, vérification, import). */
   mailBackend: MailBackend;
@@ -116,28 +115,9 @@ export interface LcmSettings extends Arborescence {
   avocatParDefaut: string;
   /** Valeurs proposées pour `mode_honoraires` des dossiers, une par ligne. */
   modesHonoraires: string;
-  /** Facturation (src/facturation-emission.ts) : identité du cabinet portée par chaque facture émise. */
-  cabinetRaisonSociale: string;
-  /** Adresse du cabinet : rue, sur une ou plusieurs lignes (sans code postal ni ville). */
-  cabinetAdresse: string;
-  cabinetCodePostal: string;
-  cabinetVille: string;
-  /** SIRET (14 chiffres) ; ses 9 premiers chiffres (SIREN) identifient le cabinet dans la facture électronique. */
-  cabinetSiret: string;
-  /** N° de TVA intracommunautaire (obligatoire pour émettre une facture avec TVA). */
-  cabinetTva: string;
-  cabinetBarreau: string;
-  /** Coordonnées bancaires imprimées sur la facture (facultatif). */
-  cabinetIban: string;
-  cabinetBic: string;
+  /** Facturation (src/facturation-emission.ts). L'identité du cabinet est dans la fiche de l'avocat par défaut (src/cabinet.ts). */
   /** Dernier n° de facture émis hors du coffre (REDACTES pendant la transition, AAAA-NNNN) : la numérotation continue après. */
   dernierNumeroExterne: string;
-  /** Délai de paiement : date_echeance = date d'émission + N jours. */
-  delaiPaiementJours: number;
-  /** Mentions de bas de facture (conditions de paiement, pénalités de retard…). */
-  mentionsFacture: string;
-  /** Message du courriel de relance d'une facture impayée ; variables {numero} {date} {ttc} {echeance} {reste}. */
-  modeleRelance: string;
   /** Mention ajoutée quand le taux de TVA de la facture est 0 (franchise, exonération). */
   mentionTvaZero: string;
   /** Plugin en pause (voir ui/index.ts ; ignoré si UI_CONTROL_ENABLED = false). */
@@ -183,22 +163,23 @@ export interface LcmSettings extends Arborescence {
   assistantMcp: boolean;
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
   claudianCaseNotes: boolean;
-  /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
+  /**
+   * Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json : tiré au
+   * hasard et jamais affiché (Onboarding.ensureAnonymisationPassword), partagé entre les postes par la sauvegarde.
+   */
   anonymisationPassword: string;
 }
 
 export const DEFAULT_SETTINGS: LcmSettings = {
   ...ARBORESCENCE,
   sofficePath: "",
-  rappelsFatale: [1, 0],
-  rappelsImportante: [1, 0],
-  rappelsInterne: [1, 0],
+  rappelsFatale: [0],
+  rappelsImportante: [0],
+  rappelsInterne: [0],
   rappelsAudience: [1],
   checkIntervalMinutes: 60,
   icsEnabled: true,
   icsPath: "agenda.ics", // racine du coffre
-  icsAnonymize: false,
-  hearingDurationMinutes: 60,
   alsaceMoselle: false,
   mailBackend: "outlook",
   imapHost: "",
@@ -219,24 +200,9 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   sentFolder: "INBOX/envoyés",
   avocatParDefaut: "",
   modesHonoraires: "Horaire\nForfait\nAide Juridictionnelle",
-  cabinetRaisonSociale: "",
-  cabinetAdresse: "",
-  cabinetCodePostal: "",
-  cabinetVille: "",
-  cabinetSiret: "",
-  cabinetTva: "",
-  cabinetBarreau: "",
-  cabinetIban: "",
-  cabinetBic: "",
-  delaiPaiementJours: 30,
   dernierNumeroExterne: "",
-  // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : C. com., art. L. 441-10 (pénalités) et
-  // D. 441-5 (indemnité forfaitaire de 40 €) ; CGI, art. 293 B (franchise en base de TVA)
-  mentionsFacture:
-    "Pas d'escompte pour paiement anticipé. En cas de retard de paiement, pénalités au taux d'intérêt appliqué par la Banque centrale européenne à son opération de refinancement la plus récente, majoré de 10 points, et, pour un client professionnel, indemnité forfaitaire pour frais de recouvrement de 40 € (C. com., art. L. 441-10 et D. 441-5).",
+  // texte par défaut À FAIRE VÉRIFIER par le cabinet (expert-comptable) : CGI, art. 293 B (franchise en base de TVA)
   mentionTvaZero: "TVA non applicable, art. 293 B du CGI.",
-  modeleRelance:
-    "Sauf erreur de notre part, notre facture n° {numero} du {date}, d'un montant de {ttc} TTC, échue le {echeance}, reste impayée à hauteur de {reste}.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les meilleurs délais. Vous la trouverez en pièce jointe. Si votre règlement a été effectué entre-temps, nous vous prions de ne pas tenir compte de ce message.",
   paused: false,
   hideNavButtons: false,
   hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
@@ -254,7 +220,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
-  anonymisationPassword: "1234",
+  anonymisationPassword: "",
 };
 
 /** Lignes non vides d'un réglage « une valeur par ligne », sans doublon. (fonction pure, testée) */
@@ -288,43 +254,39 @@ export function parseNumberList(s: string): number[] {
     .sort((a, b) => b - a);
 }
 
-/** La fiche d'avocat de ce nom (40 Personnes/Avocats), s'il y en a une. */
-function avocatFile(app: App, s: LcmSettings, name: string): TFile | null {
-  if (!name) return null;
-  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
-  return app.vault.getMarkdownFiles().find((f) => f.path.startsWith(dir) && f.basename === name) ?? null;
+/** Fenêtre de confirmation du changement : « Annuler » ou « Changer ». */
+function confirmLawyerChange(app: App, text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const m = new Modal(app);
+    let ok = false;
+    m.titleEl.setText("Avocat par défaut");
+    m.contentEl.createEl("p", { text });
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => m.close()))
+      .addButton((b) =>
+        b
+          .setButtonText("Changer")
+          .setWarning()
+          .onClick(() => {
+            ok = true;
+            m.close();
+          })
+      );
+    m.onClose = () => resolve(ok);
+    m.open();
+  });
 }
 
-/** Fiches de 40 Personnes/Avocats (noms), triées. */
-function avocatNames(app: App, s: LcmSettings): string[] {
-  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
-  return app.vault
-    .getMarkdownFiles()
-    .filter((f) => f.path.startsWith(dir))
-    .map((f) => f.basename)
-    .sort((a, b) => a.localeCompare(b));
-}
-
-/** Recherche dans les fiches d'avocats (champ « Avocat par défaut »). */
-class AvocatSuggest extends AbstractInputSuggest<string> {
-  constructor(app: App, input: HTMLInputElement, private names: () => string[], private onPick: (name: string) => void) {
-    super(app, input);
-  }
-  getSuggestions(query: string): string[] {
-    const q = query.toLowerCase().trim();
-    return this.names().filter((n) => !q || n.toLowerCase().includes(q)).slice(0, 50);
-  }
-  renderSuggestion(name: string, el: HTMLElement): void {
-    el.setText(name);
-  }
-  selectSuggestion(name: string): void {
-    this.onPick(name);
-    this.close();
-  }
+/** Question posée avant de changer l'avocat par défaut (sa fiche porte l'identité du cabinet). (fonction pure, testée) */
+export function lawyerChangeText(current: string, next: string, nextHasFiche: boolean): string {
+  const effect = "Sa fiche porte l'identité du cabinet : factures et facturation du compte.";
+  if (!next) return `Retirer « ${current} » comme avocat par défaut ? ${effect} Sans avocat par défaut, les factures ne peuvent plus être émises.`;
+  return `Remplacer « ${current} » par « ${next} » comme avocat par défaut ? ${effect}${nextHasFiche ? "" : ` Il n'y a pas encore de fiche « ${next} » : il faudra la créer.`}`;
 }
 
 export class LcmSettingTab extends PluginSettingTab {
   private offAccount?: () => void;
+  private offBackup?: () => void;
   constructor(app: App, private plugin: EActesPlugin) {
     super(app, plugin);
   }
@@ -341,19 +303,8 @@ export class LcmSettingTab extends PluginSettingTab {
     // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
     this.accountSection(containerEl, save);
     // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
-    backupSection(containerEl, this.plugin, () => this.display());
-
-    new Setting(containerEl).setName("Dossiers").setHeading();
-    new Setting(containerEl)
-      .setName("Modes d'honoraires")
-      .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 4;
-        t.setValue(s.modesHonoraires).onChange(async (v) => {
-          s.modesHonoraires = v;
-          await save();
-        });
-      });
+    this.offBackup?.();
+    this.offBackup = backupSection(containerEl, this.plugin, () => this.display());
 
     this.facturationSettings(save);
 
@@ -405,24 +356,6 @@ export class LcmSettingTab extends PluginSettingTab {
       s.icsPath,
       (v) => (s.icsPath = v),
       save
-    );
-    new Setting(containerEl)
-      .setName("Anonymiser l'export du calendrier")
-      .setDesc("N'écrit que le numéro de dossier et la nature de l'échéance, sans noms ni détails. Recommandé si le fichier est stocké dans un cloud.")
-      .addToggle((t) =>
-        t.setValue(s.icsAnonymize).onChange(async (v) => {
-          s.icsAnonymize = v;
-          await save();
-        })
-      );
-    new Setting(containerEl).setName("Durée d'une audience (minutes)").addText((t) =>
-      t.setValue(String(s.hearingDurationMinutes)).onChange(async (v) => {
-        const n = parseInt(v, 10);
-        if (isFinite(n) && n > 0) {
-          s.hearingDurationMinutes = n;
-          await save();
-        }
-      })
     );
 
     this.mailSettings(save);
@@ -531,14 +464,7 @@ export class LcmSettingTab extends PluginSettingTab {
     };
     void renderMcp();
 
-    new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
-    this.secret(
-      "Mot de passe du dictionnaire",
-      `Chiffre le dictionnaire de dé-anonymisation (« _Anonymisation.md ») des copies anonymisées de « ${s.sandboxFolder} ». Le même mot de passe est demandé pour dé-anonymiser : le changer rend illisibles les copies déjà faites avec l'ancien. ⚠ ne pas partager.`,
-      s.anonymisationPassword,
-      (v) => (s.anonymisationPassword = v),
-      save
-    );
+    // mot de passe des copies anonymisées : tiré au hasard, jamais affiché (Onboarding.ensureAnonymisationPassword)
 
     this.plugin.ui.settingsSection(containerEl, save); // pause + masquage du clic droit (si actif dans le code)
   }
@@ -607,7 +533,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Synchroniser l'agenda avec Outlook")
       .setDesc(
-        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note. Le réglage « Anonymiser l'export du calendrier » s'applique aussi."
+        "Échéances et audiences actives copiées dans un calendrier Outlook dédié (Outlook classique, Windows), mises à jour à chaque changement quand Outlook est ouvert. Un seul rappel Outlook par rendez-vous : le prochain rappel de la note."
       )
       .addToggle((t) =>
         t.setValue(s.outlookCalendarSync).onChange(async (v) => {
@@ -807,19 +733,29 @@ export class LcmSettingTab extends PluginSettingTab {
   }
 
   /**
-   * « Avocat par défaut » (avocat_charge des nouveaux dossiers), choisi parmi les fiches de 40 Personnes/Avocats, ou
-   * fiche à créer. Une fois choisi, l'identité de facturation du compte est publiée (src/billing-sync.ts) : à
-   * défaut (hors connexion, refus), le bouton « Publier » relance l'envoi.
+   * « Avocat par défaut » (avocat_charge des nouveaux dossiers) : champ de recherche parmi les fiches de
+   * 40 Personnes/Avocats, ou fiche à créer. Sa fiche porte l'identité du cabinet (factures, src/cabinet.ts) ; une
+   * fois choisi, l'identité de facturation du compte est publiée (src/billing-sync.ts) : à défaut (hors connexion,
+   * refus, fiche incomplète), le bouton « Publier » relance l'envoi.
    */
   private defaultLawyer(containerEl: HTMLElement, save: () => Promise<void>): void {
     const s = this.plugin.settings;
     const row = new Setting(containerEl).setName("Avocat par défaut");
-    const status = row.descEl.createDiv();
+    row.settingEl.addClass("lcm-default-lawyer");
+    // texte et état sur une ligne à part, sous le nom et le champ (pleine largeur)
+    const status = row.settingEl.createDiv({ cls: "setting-item-description lcm-default-lawyer-status" });
     const show = (text: string, publish: boolean) => {
       status.empty();
-      status.appendText("Avocat du cabinet en charge des nouveaux dossiers ; son cabinet sert d'identité de facturation du compte. ");
-      const name = s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim();
-      if (name && !avocatFile(this.app, s, name)) {
+      status.appendText("Avocat du cabinet en charge des nouveaux dossiers. Sa fiche porte l'identité du cabinet : factures et facturation du compte. ");
+      const name = defaultLawyerName(s);
+      const file = avocatFile(this.app, s);
+      if (file) {
+        status.createEl("a", { text: "Ouvrir la fiche", href: "#" }).addEventListener("click", (ev) => {
+          ev.preventDefault();
+          void this.app.workspace.getLeaf(true).openFile(file);
+        });
+        status.appendText(". ");
+      } else if (name) {
         status.appendText(`Pas de fiche « ${name} » : `);
         status.createEl("a", { text: "créer la fiche", href: "#" }).addEventListener("click", (ev) => {
           ev.preventDefault();
@@ -831,11 +767,21 @@ export class LcmSettingTab extends PluginSettingTab {
       publishButton.buttonEl.toggle(publish);
     };
     let publishButton!: ButtonComponent;
-    row.addText((t) => {
-      t.setPlaceholder("Rechercher un avocat…").setValue(s.avocatParDefaut);
+    row.addSearch((t) => {
+      t.setPlaceholder("Rechercher une fiche d'avocat…").setValue(defaultLawyerName(s));
+      // un changement (autre fiche, effacement) se confirme ; pendant la question, le champ perd le focus : ignoré
+      let asking = false;
       const pick = async (v: string) => {
-        if (v.trim() === s.avocatParDefaut) return;
-        s.avocatParDefaut = v.trim();
+        const current = defaultLawyerName(s);
+        const next = v.trim();
+        if (asking || next === current) return;
+        if (current) {
+          asking = true;
+          const ok = await confirmLawyerChange(this.app, lawyerChangeText(current, next, !!next && !!avocatFile(this.app, s, next)));
+          asking = false;
+          if (!ok) return void t.setValue(current);
+        }
+        s.avocatParDefaut = next;
         await save();
         await this.publishBilling(show);
       };
@@ -843,8 +789,9 @@ export class LcmSettingTab extends PluginSettingTab {
         t.setValue(n);
         void pick(n);
       });
-      // à la sortie du champ, pas à chaque frappe
+      // à la sortie du champ (pas à chaque frappe), ou effacé par la croix du champ
       t.inputEl.addEventListener("blur", () => void pick(t.getValue()));
+      t.clearButtonEl.addEventListener("click", () => void pick(""));
     });
     row.addButton((b) => {
       publishButton = b;
@@ -856,11 +803,10 @@ export class LcmSettingTab extends PluginSettingTab {
 
   /** Publie l'identité de facturation ; `show(texte, bouton Publier affiché)`. */
   private async publishBilling(show: (text: string, publish: boolean) => void): Promise<void> {
-    const s = this.plugin.settings;
-    const file = avocatFile(this.app, s, s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim());
-    const fiche = (file && this.app.metadataCache.getFileCache(file)?.frontmatter) || {};
-    const { body, missing } = billingBody(s, fiche);
-    if (!body) return show(`Non publiée : à compléter, ${missing.join(", ")}.`, true);
+    const file = avocatFile(this.app, this.plugin.settings);
+    if (!file) return show("Non publiée : choisissez la fiche de l'avocat par défaut.", true);
+    const { body, missing } = billingBody(cabinetFromFiche(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}));
+    if (!body) return show(`Non publiée : à compléter ou corriger dans la fiche, ${missing.join(", ")}.`, true);
     show("Publication sur le compte…", false);
     const r = await this.plugin.account.publishBilling(body);
     if (r === "done") {
@@ -879,52 +825,25 @@ export class LcmSettingTab extends PluginSettingTab {
   hide(): void {
     this.offAccount?.();
     this.offAccount = undefined;
+    this.offBackup?.();
+    this.offBackup = undefined;
   }
 
-  /** Facturation : identité du cabinet, délai et mentions imprimés sur les factures (src/facturation-emission.ts). */
+  /** Facturation : numérotation, délai et mentions imprimés sur les factures (src/facturation-emission.ts). */
   private facturationSettings(save: () => Promise<void>): void {
     const s = this.plugin.settings;
     new Setting(this.containerEl)
       .setName("Facturation")
       .setHeading()
-      .setDesc("Identité du cabinet imprimée sur chaque facture émise et reprise dans la facture électronique (Factur-X). Raison sociale, adresse, code postal, ville et SIRET sont exigés pour émettre ; le n° de TVA aussi pour une facture avec TVA.");
-    this.text("Raison sociale", "Nom du cabinet ou de l'avocat, tel qu'il doit figurer sur la facture.", s.cabinetRaisonSociale, (v) => (s.cabinetRaisonSociale = v), save);
-    new Setting(this.containerEl)
-      .setName("Adresse")
-      .setDesc("Numéro et rue (complément sur une 2e ligne) ; code postal et ville dans les champs suivants.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 3;
-        t.setValue(s.cabinetAdresse).onChange(async (v) => {
-          s.cabinetAdresse = v.trim();
-          await save();
-        });
-      });
-    this.text("Code postal", "Ex. 69003.", s.cabinetCodePostal, (v) => (s.cabinetCodePostal = v.trim()), save);
-    this.text("Ville", "Ex. Lyon.", s.cabinetVille, (v) => (s.cabinetVille = v.trim()), save);
-    this.text("SIRET", "14 chiffres (les 9 premiers, le SIREN, identifient le cabinet dans la facture électronique).", s.cabinetSiret, (v) => (s.cabinetSiret = v.replace(/\s+/g, "")), save);
-    this.text("N° de TVA intracommunautaire", "Ex. FR12345678901.", s.cabinetTva, (v) => (s.cabinetTva = v), save);
-    this.text("Barreau", "Ex. Lyon.", s.cabinetBarreau, (v) => (s.cabinetBarreau = v), save);
-    this.text("IBAN", "Imprimé sur la facture pour le règlement par virement (facultatif).", s.cabinetIban, (v) => (s.cabinetIban = v), save);
-    this.text("BIC", "Facultatif.", s.cabinetBic, (v) => (s.cabinetBic = v), save);
+      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Le délai de paiement, les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés delai_paiement_jours, mentions_facture et message_relance.");
     this.text("Dernier n° émis hors du coffre", "Ex. 2026-0439 : dernière facture émise par un autre logiciel (REDACTES) pendant la transition. La numérotation du coffre continue après ce numéro (et après toutes les factures du coffre).", s.dernierNumeroExterne, (v) => (s.dernierNumeroExterne = v), save);
-    this.num("Délai de paiement (jours)", "Date d'échéance = date d'émission + ce délai, sauf date d'échéance plus tardive saisie dans le brouillon.", s.delaiPaiementJours, (n) => (s.delaiPaiementJours = n), save);
     new Setting(this.containerEl)
-      .setName("Mentions de la facture")
-      .setDesc("Conditions de paiement, pénalités de retard, indemnité forfaitaire… Texte par défaut à faire vérifier par votre expert-comptable.")
+      .setName("Modes d'honoraires")
+      .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
       .addTextArea((t) => {
-        t.inputEl.rows = 5;
-        t.setValue(s.mentionsFacture).onChange(async (v) => {
-          s.mentionsFacture = v.trim();
-          await save();
-        });
-      });
-    new Setting(this.containerEl)
-      .setName("Message de relance")
-      .setDesc("Courriel de « Relancer le client » (facture impayée), placé entre la formule d'appel et la formule finale. Variables : {numero} {date} {ttc} {echeance} {reste}.")
-      .addTextArea((t) => {
-        t.inputEl.rows = 5;
-        t.setValue(s.modeleRelance).onChange(async (v) => {
-          s.modeleRelance = v.trim();
+        t.inputEl.rows = 4;
+        t.setValue(s.modesHonoraires).onChange(async (v) => {
+          s.modesHonoraires = v;
           await save();
         });
       });
@@ -941,21 +860,6 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
         })
       );
-  }
-
-  /** Champ masqué (clé d'API, secret) : pas d'autocomplétion, espaces de début et de fin retirées. */
-  private secret(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {
-    new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(desc)
-      .addText((t) => {
-        t.inputEl.type = "password";
-        t.inputEl.autocomplete = "off";
-        t.setValue(value).onChange(async (v) => {
-          set(v.trim());
-          await save();
-        });
-      });
   }
 
   private list(name: string, value: number[], set: (v: number[]) => void, save: () => Promise<void>): void {

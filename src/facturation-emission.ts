@@ -1,6 +1,8 @@
 import { FACTURX_PRODUCER, ciiDataOf, ciiIssues, ciiXml, embedFacturX } from "./facturx";
 import { Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
+import { type Cabinet, cabinetFromFiche } from "./cabinet";
+import { avocatFile } from "./annuaire";
 import { ARBORESCENCE } from "./arborescence";
 import type { Anomaly } from "./checks";
 import { caseLink, caseOfPath, ensureFolder, inFolder, sanitizeFileName } from "./agenda";
@@ -11,14 +13,14 @@ import { TemplateChoice, TemplatePickerModal, listTemplates } from "./export/tem
 import { INVOICE_BODY, InvoiceTotals, TimeRow, caseClients, draftFolderName, ensureTimeNote, invoiceTotals, parseAmount, round2, tableRows, timeRowOf, timeRows } from "./facturation";
 import { FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, TEMPS_NOTE, asLink, renderFrontmatter, stripFrontmatter, toDatetime } from "./schema";
 import { STATUT_FACTURE } from "./vocabulaire";
-import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, readInvoiceModel } from "./facturation-modele";
+import { BUILTIN_INVOICE_MODEL, INVOICE_VARIABLES, fillInvoiceModel, invoiceTexts, readInvoiceModel } from "./facturation-modele";
 
 /**
  * Facturation, étape 2 (TODO) : émission d'une facture, registre, empreinte, « Facturer le temps non facturé ».
  *
  * Émettre (commande, bouton de l'en-tête de _Facture.md, clic droit dans le dossier de la facture) :
  *  1. contrôles bloquants (emissionIssues) : brouillon, objet, au moins une ligne, clients avec une fiche et une adresse,
- *     identité du cabinet dans les réglages, date ≥ dernière facture émise ;
+ *     identité du cabinet (fiche de l'avocat par défaut), date ≥ dernière facture émise ;
  *  2. choix du modèle Word du cabinet (comme l'export d'un acte), confirmation (numéro, montants) ;
  *  3. numéro : suivant du REGISTRE (20 Tableaux de bord/Facturation/Registre des factures.md) et des factures déjà émises
  *     (reprises REDACTES comprises), AAAA-NNNN, une seule série pour le cabinet, remise à 1 chaque année ; une ligne du
@@ -151,18 +153,7 @@ export function registreIssues(rows: RegistreRow[]): string[] {
   return out;
 }
 
-export interface Cabinet {
-  raisonSociale: string;
-  /** Lignes de rue (sans le code postal ni la ville). */
-  adresse: string;
-  codePostal: string;
-  ville: string;
-  siret: string;
-  tva: string;
-  barreau: string;
-  iban: string;
-  bic: string;
-}
+export type { Cabinet } from "./cabinet";
 
 export interface ClientInfo {
   /** Nom de la fiche (texte du lien). */
@@ -214,14 +205,14 @@ export function emissionIssues(i: EmissionInput): string[] {
   }
   if (!isFinite(i.tauxTva) || i.tauxTva < 0) out.push("taux de TVA invalide.");
   const missing = [
-    ["raison sociale", i.cabinet.raisonSociale],
+    ["raison sociale (cabinet)", i.cabinet.raisonSociale],
     ["adresse", i.cabinet.adresse],
-    ["code postal", i.cabinet.codePostal],
+    ["code_postal", i.cabinet.codePostal],
     ["ville", i.cabinet.ville],
-    ["SIRET", i.cabinet.siret],
-    ...(i.tauxTva > 0 ? [["n° de TVA intracommunautaire", i.cabinet.tva]] : []),
+    ["SIRET (siret)", i.cabinet.siret],
+    ...(i.tauxTva > 0 ? [["n° de TVA intracommunautaire (tva_intracommunautaire)", i.cabinet.tva]] : []),
   ].filter(([, v]) => !v.trim());
-  if (missing.length) out.push(`réglages du plugin, section Facturation : ${missing.map(([k]) => k).join(", ")} à renseigner.`);
+  if (missing.length) out.push(`fiche de l'avocat par défaut (réglages, « Compte e-actes.app ») : ${missing.map(([k]) => k).join(", ")} à renseigner.`);
   if (i.lastDate && i.date < i.lastDate) out.push(`date d'émission ${i.date} antérieure à la dernière facture émise (${i.lastDate}) : les factures sont numérotées dans l'ordre chronologique.`);
   return out;
 }
@@ -456,9 +447,10 @@ function allInvoices(plugin: EActesPlugin): { file: TFile; fm: Record<string, un
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const isImported = (fm: Record<string, unknown>): boolean => ([] as unknown[]).concat(fm.origine_redactes ?? []).some((o) => /^FACTURE\//.test(str(o)));
 
+/** Identité du cabinet : fiche de l'avocat par défaut (src/cabinet.ts). */
 export function cabinetOf(plugin: EActesPlugin): Cabinet {
-  const s = plugin.settings;
-  return { raisonSociale: s.cabinetRaisonSociale, adresse: s.cabinetAdresse, codePostal: s.cabinetCodePostal, ville: s.cabinetVille, siret: s.cabinetSiret, tva: s.cabinetTva, barreau: s.cabinetBarreau, iban: s.cabinetIban, bic: s.cabinetBic };
+  const f = avocatFile(plugin.app, plugin.settings);
+  return cabinetFromFiche((f && plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {});
 }
 
 /** Client d'une facture : fiche, nom imprimé, adresse. */
@@ -546,7 +538,7 @@ async function planEmission(plugin: EActesPlugin, file: TFile): Promise<Plan> {
   const orphan = rows.find((r) => !emittedNumbers.has(r.numero) && r.dossier === dossier && r.ttc !== null && Math.abs(r.ttc - totals.montant_ttc) < 0.005);
   const numero = orphan?.numero ?? nextInvoiceNumber(today.slice(0, 4), [...rows.map((r) => r.numero), ...invoices.map((x) => str(x.fm.numero_facture)), plugin.settings.dernierNumeroExterne]);
   const wanted = str(fm.date_echeance).slice(0, 10);
-  const echeance = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted > today ? wanted : addDays(today, plugin.settings.delaiPaiementJours);
+  const echeance = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted > today ? wanted : addDays(today, invoiceTexts(plugin.app, plugin.settings.invoiceModel).delaiPaiementJours);
   // avoir : facture d'origine émise, avoirs déjà émis sur elle
   let origin: Plan["origin"] = null;
   const target = linkPath(str(fm.avoir_de));
@@ -678,6 +670,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
     const finalDir = emittedFolder(plugin, draftDir.parent?.path ?? "", numero, input.objet, draftDir.path);
     const finalName = finalDir.slice(finalDir.lastIndexOf("/") + 1);
     // propriétés figées : celles du brouillon + numéro, dates, montants recalculés
+    const texts = invoiceTexts(app, plugin.settings.invoiceModel); // mentions du modèle de facture du cabinet
     const frozen: Record<string, unknown> = { ...plan.fm, numero_facture: numero, date: input.date, date_echeance: plan.echeance, ...input.totals };
     // 1. Word puis PDF, en mémoire
     const markdown = invoiceDocument({
@@ -692,7 +685,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
       tauxTva: input.tauxTva,
       totals: input.totals,
       cabinet: input.cabinet,
-      mentions: plugin.settings.mentionsFacture,
+      mentions: texts.mentions,
       mentionTvaZero: plugin.settings.mentionTvaZero,
       reference: plan.origin ? `Avoir sur la facture n° ${plan.origin.numero} du ${frDate(plan.origin.date)}` : undefined,
       provisions: plan.provisions,
@@ -703,7 +696,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
     const fx = ciiDataOf(
       { numero, nature: input.nature, date: input.date, echeance: plan.echeance, body: plan.content, tauxTva: input.tauxTva, totals: { ht: input.totals.montant_ht, tva: input.totals.montant_tva, debours: input.totals.montant_debours, ttc: input.totals.montant_ttc }, origin: plan.origin?.numero ?? "", client: input.clients[0] },
       input.cabinet,
-      { factures: plugin.settings.mentionsFacture, tvaZero: plugin.settings.mentionTvaZero }
+      { factures: texts.mentions, tvaZero: plugin.settings.mentionTvaZero }
     );
     const fxIssues = ciiIssues(fx);
     let facturx = "";

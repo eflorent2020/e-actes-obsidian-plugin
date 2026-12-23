@@ -78,6 +78,7 @@ export default class EActesPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
+    this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);
@@ -146,11 +147,24 @@ export default class EActesPlugin extends Plugin {
     this.sync.resetInterval();
     this.scheduleSync();
     await this.onboarding.afterExternalChange(wasPending, wasRestricted);
+    this.backup.sharedSettingsChanged();
   }
 
   async saveSettings(): Promise<void> {
     await this.store.save();
     this.sync.resetInterval();
+    this.backup.sharedSettingsChanged(); // réglages du cabinet partagés : envoyés s'ils ont changé
+  }
+
+  /** Réglages du cabinet reçus par la sauvegarde (src/shared-settings.ts), déjà repris : enregistrés et appliqués. */
+  async applySharedSettings(): Promise<void> {
+    const wasPending = this.onboarding.pending;
+    const wasRestricted = this.onboarding.restricted;
+    await this.store.save();
+    this.sync.resetInterval();
+    this.scheduleSync();
+    await this.vaultInit.applyClaudeRestriction(false);
+    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
   }
 
   /** Ajoute une ligne à journal.log (dossier du plugin). */

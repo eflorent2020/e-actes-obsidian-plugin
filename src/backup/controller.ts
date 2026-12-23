@@ -15,7 +15,7 @@ import { DeviceKey, OpenMirror, headFingerprint, keysOf, openMirror } from "./mi
 import { reencryptBatch, rotateMirror } from "./rotation";
 import { caseKey, freeName, normalizePathName } from "./names";
 import { PushOutcome, Pusher, pushWithPull } from "./push";
-import { PullOutcome, Puller } from "./pull";
+import { PullOutcome, Puller, type VaultWriter } from "./pull";
 import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey, forgetDevice } from "./storage";
@@ -27,6 +27,8 @@ import { vaultAppId } from "../core/obsidian-internals";
 const isPull = (r: PushOutcome | PullOutcome): r is PullOutcome => r.status === "rollback" || (r.status === "done" && "applied" in r);
 import { isPlaceholder, systemChecks, windowsPlaceholders } from "./system";
 import { statusText } from "./ui";
+import { isStarterContent, seedPaths, starterFiles } from "../vault-init";
+import { SHARED_SETTINGS_PATH, mergeSharedSettings, sharedSettingsJson } from "../shared-settings";
 
 const RESCAN_MS = 60 * 60_000;
 const POLL_MS = 10 * 60_000;
@@ -149,6 +151,8 @@ export class BackupController {
     const index = await LocalIndex.open(new IndexedDbKeyValue(deviceId), mirror.keys.local, older);
     const files = {
       read: async (path: string) => {
+        // réglages du cabinet partagés : entrée virtuelle, copie filtrée de data.json (src/shared-settings.ts)
+        if (path === SHARED_SETTINGS_PATH) return { data: this.sharedBytes(), mtime: Date.now() };
         const adapter = this.plugin.app.vault.adapter;
         if (!(await adapter.exists(path))) return null;
         if (this.placeholders?.has(path) || isPlaceholder(this.plugin.app, path)) return "placeholder" as const;
@@ -162,7 +166,8 @@ export class BackupController {
       this.progress = done < total ? { done, total } : null;
       this.changed();
     };
-    const puller = new Puller(api, mirror, index, obsidianWriter(this.plugin, (p) => this.receiving(p)), getObject, log, onProgress);
+    // fichiers de départ du plugin encore intacts (coffre neuf qui rejoint la sauvegarde) : remplacés par la version reçue
+    const puller = new Puller(api, mirror, index, this.writer(), getObject, log, onProgress, undefined, (p, d) => this.isStarter(p, d));
     return (this.ready = { api, mirror, index, pusher, puller });
   }
 
@@ -406,6 +411,56 @@ export class BackupController {
     await this.rescan();
   }
 
+  /** Copie filtrée des réglages du cabinet (contenu de l'entrée virtuelle SHARED_SETTINGS_PATH). */
+  private sharedBytes(): Uint8Array {
+    return new TextEncoder().encode(sharedSettingsJson(this.plugin.settings));
+  }
+
+  /**
+   * Écritures de la réception : celles du coffre (obsidian-io.ts), sauf l'entrée virtuelle des réglages du cabinet,
+   * reprise réglage par réglage dans data.json (aucun fichier écrit, jamais renommée ni supprimée).
+   */
+  private writer(): VaultWriter {
+    const vault = obsidianWriter(this.plugin, (p) => this.receiving(p));
+    const isShared = (p: string) => p === SHARED_SETTINGS_PATH;
+    return {
+      read: (p) => (isShared(p) ? Promise.resolve(this.sharedBytes()) : vault.read(p)),
+      write: async (p, data, mtime) => {
+        if (!isShared(p)) return vault.write(p, data, mtime);
+        const changed = mergeSharedSettings(this.plugin.settings, new TextDecoder().decode(data));
+        if (!changed.length) return;
+        await this.plugin.applySharedSettings();
+        await this.plugin.log("info", "sauvegarde", `réglages du cabinet reçus : ${changed.join(", ")}`);
+      },
+      rename: (from, to) => (isShared(from) || isShared(to) ? Promise.resolve() : vault.rename(from, to)),
+      trash: (p) => (isShared(p) ? Promise.resolve() : vault.trash(p)),
+      removeIfEmpty: (f) => vault.removeIfEmpty(f),
+    };
+  }
+
+  /** Réglages enregistrés sur ce poste : l'entrée virtuelle part au prochain envoi (rien si elle n'a pas changé). */
+  sharedSettingsChanged(): void {
+    if (!this.active) return;
+    this.pending.set(SHARED_SETTINGS_PATH, touch(this.pending.get(SHARED_SETTINGS_PATH), Date.now()));
+    this.schedule();
+  }
+
+  /** Fichiers de départ du plugin (calculés une fois). */
+  private starters: Map<string, Uint8Array> | null = null;
+
+  /** Fichier de départ du plugin resté intact à ce chemin : la version de la sauvegarde peut le remplacer. */
+  isStarter(path: string, data: Uint8Array): boolean {
+    // réglages du cabinet partagés : ceux de la sauvegarde l'emportent à la jonction (src/shared-settings.ts)
+    if (path === SHARED_SETTINGS_PATH) return true;
+    this.starters ??= starterFiles(this.plugin.settings);
+    return isStarterContent(this.starters.get(path), data);
+  }
+
+  /** Contenu de départ (modèles, catalogues) resté intact à ce chemin : jamais recréé par le plugin une fois supprimé. */
+  isIntactSeed(path: string, data: Uint8Array): boolean {
+    return seedPaths(this.plugin.settings).has(path) && this.isStarter(path, data);
+  }
+
   /** Oublie le miroir ouvert (remplacé) : le prochain cycle ouvre le nouveau. */
   forget(): void {
     this.ready = null;
@@ -507,6 +562,9 @@ export class BackupController {
     const { index, puller } = await this.open();
     if (this.paused || !this.reportPull(await puller.pullAll())) return;
     const onDisk = this.plugin.app.vault.getFiles().filter((f) => this.synced(f.path)).map((f) => ({ path: f.path, size: f.stat.size, mtime: f.stat.mtime }));
+    // entrée virtuelle des réglages du cabinet : toujours présente (jamais envoyée comme supprimée) ; taille comparée
+    const shared = index.byPath(SHARED_SETTINGS_PATH)?.synced;
+    onDisk.push({ path: SHARED_SETTINGS_PATH, size: this.sharedBytes().length, mtime: shared?.mtime ?? 0 });
     for (const path of changedPaths(onDisk, index.all())) await index.markDirty(path, () => crypto.randomUUID());
     await this.flush(true);
   }

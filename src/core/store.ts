@@ -38,6 +38,8 @@ export interface PluginState {
   claudianPlacementBefore: string;
   /** Réglages de Claudian demandés par l'assistant (data.json), appliqués par le plugin puis vidés (src/onboarding.ts). */
   claudianReglages: Record<string, unknown>;
+  /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
+  remplirPresentation: boolean;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -73,6 +75,7 @@ export const DEFAULT_STATE: PluginState = {
   onboardingDone: false,
   claudianPlacementBefore: "",
   claudianReglages: {},
+  remplirPresentation: false,
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -116,6 +119,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     onboardingDone: st.onboardingDone === true,
     claudianPlacementBefore: str(st.claudianPlacementBefore),
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
+    remplirPresentation: st.remplirPresentation === true,
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
@@ -146,6 +150,23 @@ export const OBSOLETE_KEYS = [
   "backupBranch",
   "backupAuthorName",
   "backupAuthorEmail",
+  // identité du cabinet : dans la fiche de l'avocat par défaut (src/cabinet.ts), réglages retirés sans report
+  "cabinetRaisonSociale",
+  "cabinetAdresse",
+  "cabinetCodePostal",
+  "cabinetVille",
+  "cabinetSiret",
+  "cabinetTva",
+  "cabinetBarreau",
+  "cabinetIban",
+  "cabinetBic",
+  // mentions de la facture et message de relance : dans le modèle de facture (src/facturation-modele.ts)
+  "mentionsFacture",
+  "modeleRelance",
+  "delaiPaiementJours",
+  // calendrier exporté : valeurs fixes (CALENDAR_DEFAULTS, src/calendar-events.ts)
+  "icsAnonymize",
+  "hearingDurationMinutes",
 ];
 
 /** data.json contient-il encore des clés retirées (section `settings` ou `state`) ? (fonction pure, testée) */
@@ -185,7 +206,7 @@ export class Store {
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
-      await this.journal.log("info", "store", "data.json : identifiants PISTE, réglages de l'ancien serveur MCP, clé d'API de l'OCR et réglages de la sauvegarde git retirés");
+      await this.journal.log("info", "store", "data.json : réglages retirés (identifiants PISTE, ancien serveur MCP, clé d'API de l'OCR, sauvegarde git, identité du cabinet, désormais dans la fiche de l'avocat)");
     }
   }
 

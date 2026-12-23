@@ -3,7 +3,7 @@ import { caseOfPath, collectItems, inFolder, isActive } from "../agenda";
 import { EcheanceModal } from "../modals";
 import { importMails, mailImportAvailable } from "../import";
 import { mailBackendOf } from "../settings";
-import { AddAsPieceModal, correspondanceFileCase, resolveBundle, resolveBundles, startClassement } from "../classer";
+import { AddAsPieceModal, acteFileCase, acteFilePartie, correspondanceFileCase, resolveBundle, resolveBundles, startClassement } from "../classer";
 import { AttachPiecesModal, NewMailModal, canAttachPieces, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
@@ -20,7 +20,7 @@ import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-acti
 import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
 import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
-import { canSendBySmtp, sendBySmtp } from "../smtp";
+import { canSendBySmtp, cannotSendHere, sendBySmtp, sendUnavailableHelp } from "../smtp";
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
@@ -88,6 +88,7 @@ function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   if (canSendBySmtp(plugin, note)) out.push(entry("Envoyer le courriel…", "send", () => void sendBySmtp(plugin, note)));
   else if (localOutlookEnabled(plugin) && isOutgoingEmail(app, note) && !isSent(app, note))
     out.push(entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, note)));
+  else if (cannotSendHere(plugin, note)) out.push(entry("Envoyer le courriel…", "send", () => sendUnavailableHelp(plugin)));
   if (canAttachPieces(plugin, note)) out.push(entry("Ajouter une pièce jointe…", "paperclip", () => new AttachPiecesModal(plugin, note).open()));
   const reply = replyTarget(plugin, note);
   if (reply) {
@@ -104,13 +105,20 @@ function correspondanceFileEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   return [entry("Ajouter comme pièce au dossier…", "file-plus", () => new AddAsPieceModal(plugin, file, caseFolder).open())];
 }
 
+/** Fichier (hors note) d'un acte, du dossier ou d'une procédure : le copier comme pièce du dossier. */
+function acteFileEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  const caseFolder = acteFileCase(plugin, file);
+  if (!caseFolder || !(file instanceof TFile)) return [];
+  return [entry("Ajouter comme pièce au dossier…", "file-plus", () => new AddAsPieceModal(plugin, file, caseFolder, "l'acte", acteFilePartie(plugin, file)).open())];
+}
+
 /** Note d'agenda : fait / tenue, renvoi, action, éléments liés, confirmation de la date. */
 function agendaEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const it = file instanceof TFile ? collectItems(plugin.app, s).find((i) => i.file.path === file.path) ?? null : null;
   if (!it) return [];
   const out: MenuEntry[] = [];
   if (isActive(it)) {
-    out.push(entry(it.kind === "echeance" ? "Marquer l'échéance comme faite" : "Marquer l'audience comme tenue", "check-circle", () => void markDone(plugin, it)));
+    out.push(entry(it.kind === "echeance" ? "Fait" : "Marquer l'audience comme tenue", "check-circle", () => void markDone(plugin, it)));
     if (it.kind === "audience") out.push(entry("Renvoyer l'audience…", "calendar-plus", () => renvoi(plugin, it)));
   }
   if (it.kind === "echeance") out.push(entry("Choisir l'action…", "list-checks", () => void pickAction(plugin, it.file)));
@@ -217,6 +225,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   inboxEntries,
   outgoingMailEntries,
   correspondanceFileEntries,
+  acteFileEntries,
   agendaEntries,
   officeEntries,
   catalogueEntries,

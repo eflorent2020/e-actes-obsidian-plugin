@@ -201,6 +201,21 @@ export function internalPluginEnabled(app: App, id: string): boolean {
   return ip?.plugins?.[id]?.enabled === true;
 }
 
+/**
+ * Obsidian Sync connecté à un coffre distant : plugin principal « sync » activé ET coffre distant configuré
+ * (`getRemoteVaultId()` / `vaultId` de l'instance, null tant que Sync n'est pas configuré — Obsidian 1.16). Le plugin
+ * est activé par défaut, même sans abonnement : « activé » seul ne veut pas dire « synchronise ». Instance sans ces
+ * éléments (API changée) : activé = connecté, par prudence.
+ */
+export function obsidianSyncConnected(app: App): boolean {
+  if (!internalPluginEnabled(app, "sync")) return false;
+  type SyncInstance = { getRemoteVaultId?: () => unknown; vaultId?: unknown };
+  const inst = (app as unknown as { internalPlugins?: { plugins?: Record<string, { instance?: SyncInstance }> } }).internalPlugins?.plugins?.sync?.instance;
+  if (!inst) return true;
+  if (typeof inst.getRemoteVaultId === "function") return !!inst.getRemoteVaultId();
+  return "vaultId" in inst ? !!inst.vaultId : true;
+}
+
 /** Identifiant de l'emplacement du coffre (`app.appId`, propre au dossier, pas copié avec lui) ; "" si absent. */
 export function vaultAppId(app: App): string {
   const id = (app as unknown as { appId?: unknown }).appId;

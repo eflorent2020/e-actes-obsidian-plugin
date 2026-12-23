@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { avocatAdverseValues, familleValues, frontmatterBlock, identityValues, resolvePlaceholders, templateBody, withPrefix, withTemplateBody } from "../src/modeles";
+import { avocatAdverseValues, avocatChargeValues, familleValues, frontmatterBlock, identityValues, resolvePlaceholders, templateBody, withPrefix, withTemplateBody } from "../src/modeles";
 import { ACTES_DU_MODELE, MODELES_LIES, linkedViewSection, stripLinkedView } from "../src/vues-liees";
 import { SCHEMA, renderFrontmatter, requiredKeys } from "../src/schema";
 
@@ -263,4 +263,9 @@ test("avocatAdverseValues : « Prénom NOM » et barreau de la fiche ; fiche abs
   const r = resolvePlaceholders("Maître {{avocat_adverse}} du barreau de {{avocat_adverse_barreau}}", avocatAdverseValues({ prenom: "Paul", nom: "MARTIN" }));
   assert.equal(r.text, "Maître Paul MARTIN du barreau de {{avocat_adverse_barreau}}");
   assert.deepEqual(r.unresolved, ["avocat_adverse_barreau"]);
+});
+
+test("avocatChargeValues : avocat du cabinet « Prénom NOM » et barreau ; fiche absente → vides", () => {
+  assert.deepEqual(avocatChargeValues({ civilite: "Maître", prenom: "Anne", nom: "DURAND", barreau: "Lyon" }), { avocat: "Anne DURAND", avocat_barreau: "Lyon" });
+  assert.deepEqual(avocatChargeValues(undefined), { avocat: "", avocat_barreau: "" });
 });
