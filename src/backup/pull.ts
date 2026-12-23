@@ -12,11 +12,12 @@
  *
  * Un fichier modifié ici et pas encore envoyé (`dirty`) n'est pas écrasé : laissé en conflit (fusion : phase 5).
  */
-import { BackupApi, ChangeCommit, ChangeEntry, uuidBytes } from "./api";
+import { BackupApi, ChangeCommit, ChangeEntry, uuidBytes, uuidOf } from "./api";
 import { Bytes, MetaPlain, ParsedCommit, ProtocolError, commitToken, contentMac, decryptMeta, decryptObject, equal, parseCommitBody, sha256, toHex, unpackContent } from "./crypto";
 import type { FileRecord, LocalIndex, Synced } from "./local-index";
 import { OpenMirror, keysOf } from "./mirror";
 import { freeName } from "./names";
+import { conflictName, massDeletion, resolve } from "./merge";
 
 /** Écritures dans le coffre (Obsidian en production, mémoire en test). */
 export interface VaultWriter {
@@ -33,7 +34,12 @@ export interface VaultWriter {
 /** Téléchargement d'un objet par son URL présignée. */
 export type GetObject = (url: string) => Promise<Bytes>;
 
-export type PullOutcome = { status: "done"; applied: number; conflicts: number } | { status: "rollback"; detail: string } | { status: "error"; detail: string };
+export type PullOutcome =
+  | { status: "done"; applied: number; conflicts: number }
+  | { status: "rollback"; detail: string }
+  /** Suppression massive à confirmer avant de l'appliquer (BACKUP-SPEC.md §7.6). */
+  | { status: "confirm"; detail: string; deletions: number }
+  | { status: "error"; detail: string };
 
 interface Verified {
   entry: ChangeEntry;
@@ -76,14 +82,16 @@ export class Puller {
     private getObject: GetObject,
     private log: (msg: string) => void = () => undefined,
     /** Avancement (fichiers appliqués / à appliquer dans la page) : reconstitution d'un poste neuf. */
-    private progress: (done: number, total: number) => void = () => undefined
+    private progress: (done: number, total: number) => void = () => undefined,
+    /** Nom de ce poste, dans le nom des copies de conflit. */
+    private deviceLabel = "ce poste"
   ) {}
 
   /**
    * État actuel du miroir, vérifié comme pour une réception mais sans rien appliquer : chemin → métadonnées des fichiers
    * présents (comparaison à la connexion, BACKUP-SPEC.md §7.3 ; place disque d'une reconstitution).
    */
-  async remoteState(): Promise<Map<string, MetaPlain>> {
+  async remoteState(): Promise<{ files: Map<string, MetaPlain>; head: { n: number; token: Bytes | null; seq: number } }> {
     const out = new Map<string, MetaPlain>();
     let head: { n: number; token: Bytes | null; seq: number } = { n: 0, token: null, seq: 0 };
     for (;;) {
@@ -95,7 +103,7 @@ export class Puller {
       }
       if (!page.more) {
         if (page.headN !== last.n) throw new ProtocolError("INCOMPLETE_JOURNAL", "journal incomplet");
-        return out;
+        return { files: out, head: { n: last.n, token: last.token, seq: page.seq } };
       }
       head = { n: last.n, token: last.token, seq: page.seq };
     }
@@ -122,6 +130,10 @@ export class Puller {
       }
     } catch (e) {
       if (e instanceof ProtocolError && e.code === "ROLLBACK") return { status: "rollback", detail: e.message };
+      if (e instanceof ProtocolError && e.code === "MASS_DELETE") {
+        const n = Number(e.message.split(" : ")[1]);
+        return { status: "confirm", detail: `${n} fichier(s) supprimé(s) sur un autre appareil : à confirmer avant de les supprimer ici`, deletions: n };
+      }
       return { status: "error", detail: (e as Error).message };
     }
   }
@@ -169,21 +181,116 @@ export class Puller {
     for (const v of verified) {
       const local = this.index.byId(v.entry.fileId);
       if ((local?.synced?.revision ?? 0) >= v.entry.revision) continue; // déjà là (nos propres envois)
-      if (local?.dirty) {
-        conflicts++;
-        this.log(`sauvegarde : « ${local.path} » modifié ici et sur un autre appareil, laissé tel quel (conflit)`);
-        continue;
-      }
       todo.push(v);
     }
+    this.checkMassDeletion(todo);
     await this.prepareDownloads(todo.filter((v) => !v.meta.deleted && !this.isRenameOnly(v)).map((v) => v.meta.objectId as Bytes));
     const emptied = new Set<string>();
     for (const v of [...todo].sort((a, b) => applyOrder(a, b, this.isRenameOnly(a), this.isRenameOnly(b)))) {
-      await this.applyOne(v, emptied);
+      const local = this.index.byId(v.entry.fileId);
+      if (local?.dirty && local.synced) {
+        const note = await this.mergeOne(v, local, emptied);
+        if (note) {
+          conflicts++;
+          this.log(`sauvegarde : « ${v.meta.path} » : ${note}`);
+        }
+      } else await this.applyOne(v, emptied);
       this.progress(++applied, todo.length);
     }
     for (const folder of [...emptied].sort((a, b) => b.length - a.length)) if (folder) await this.vault.removeIfEmpty(folder);
     return { applied, conflicts };
+  }
+
+  /**
+   * Reprendre après un retour en arrière du miroir (BACKUP-SPEC.md §7.6), sur choix explicite de l'avocat ; rien n'est
+   * perdu dans les deux cas :
+   * - `republish` : l'état de ce poste l'emporte ; tout ce qui diffère du miroir (fichiers modifiés, ajoutés, ou absents
+   *   d'ici) repart dans de nouveaux commits, chaînés sur la tête actuelle du miroir ;
+   * - `accept` : l'état du miroir l'emporte ; un fichier d'ici différent est gardé à côté (copie de conflit, envoyée),
+   *   un fichier seulement ici est envoyé.
+   */
+  async rebase(mode: "republish" | "accept"): Promise<void> {
+    const { files, head } = await this.remoteState();
+    const byId = new Map([...files.values()].map((m) => [uuidOf(m.fileId), m]));
+    for (const rec of this.index.all()) {
+      const m = byId.get(rec.fileId);
+      byId.delete(rec.fileId);
+      if (mode === "republish" || !m) await this.index.put({ ...rec, synced: m ? toSynced(m) : null, dirty: true });
+      else await this.acceptRemote(rec, m);
+    }
+    for (const [fileId, m] of byId) {
+      // dans le miroir, inconnu ici : republier le supprime (absent d'ici) ; accepter le télécharge
+      if (mode === "republish") await this.index.put({ fileId, path: m.path, synced: toSynced(m), dirty: true });
+      else await this.acceptRemote({ fileId, path: m.path, synced: null, dirty: false }, m);
+    }
+    await this.index.setHead({ vaultId: this.mirror.vaultId, n: head.n, token: head.token, seq: head.seq });
+  }
+
+  /** L'état du miroir pour ce fichier ; la version d'ici, si elle diffère, est gardée à côté. */
+  private async acceptRemote(rec: FileRecord, m: MetaPlain): Promise<void> {
+    const here = await this.vault.read(rec.path);
+    const differs = here !== null && !equal(await contentMac(this.mirror.kCmp, here), m.contentMac as Bytes);
+    if (differs) {
+      const copy = await this.freePath(conflictName(rec.path, this.deviceLabel, new Date().toLocaleDateString("sv")));
+      await this.vault.rename(rec.path, copy);
+      await this.index.put({ fileId: crypto.randomUUID(), path: copy, synced: null, dirty: true });
+    }
+    if (here === null || differs || rec.path !== m.path) await this.vault.write(m.path, await this.download(m), Number(m.mtime ?? 0));
+    await this.index.put({ fileId: rec.fileId, path: m.path, synced: toSynced(m), dirty: false });
+  }
+
+  /** Autorise une fois la prochaine suppression massive (confirmée par l'avocat). */
+  allowMassDeletion = false;
+
+  private checkMassDeletion(todo: Verified[]): void {
+    const deletions = todo.filter((v) => v.meta.deleted && this.index.byId(v.entry.fileId)?.synced && !this.index.byId(v.entry.fileId)?.synced?.deleted).length;
+    const total = this.index.all().filter((r) => r.synced && !r.synced.deleted).length;
+    if (!massDeletion(deletions, total)) return;
+    if (this.allowMassDeletion) {
+      this.allowMassDeletion = false;
+      return;
+    }
+    throw new ProtocolError("MASS_DELETE", String(deletions));
+  }
+
+  /**
+   * Fichier modifié ici et sur un autre appareil : fusion champ par champ (merge.ts). Renvoie ce qui est signalé à
+   * l'avocat, ou null si la fusion est sans histoire.
+   */
+  private async mergeOne(v: Verified, local: FileRecord, emptied: Set<string>): Promise<string | null> {
+    const m = v.meta;
+    const base = local.synced as Synced;
+    const data = await this.vault.read(local.path);
+    const here = { path: local.path, mac: data ? await contentMac(this.mirror.kCmp, data) : null, deleted: data === null };
+    const r = resolve({ path: base.path, mac: base.contentMac, deleted: base.deleted }, here, { path: m.path, mac: m.contentMac, deleted: m.deleted });
+    const remote = { ...toSynced(m), encryptedSize: v.entry.encryptedSize };
+    switch (r.kind) {
+      case "remote":
+        await this.applyOne(v, emptied);
+        return null;
+      case "keep-local":
+        await this.index.put({ ...local, synced: remote, dirty: true });
+        return r.note;
+      case "restore-remote":
+        await this.vault.write(m.path, await this.download(m), Number(m.mtime ?? 0));
+        await this.index.put({ fileId: local.fileId, path: m.path, synced: remote, dirty: false });
+        return r.note;
+      case "conflict-copy": {
+        const copy = await this.freePath(conflictName(m.path, this.deviceLabel, new Date().toLocaleDateString("sv")));
+        await this.vault.rename(local.path, copy);
+        await this.index.forget(local.fileId);
+        await this.index.put({ fileId: crypto.randomUUID(), path: copy, synced: null, dirty: true });
+        await this.vault.write(m.path, await this.download(m), Number(m.mtime ?? 0));
+        await this.index.put({ fileId: local.fileId, path: m.path, synced: remote, dirty: false });
+        return r.note;
+      }
+      default:
+        if (local.path !== r.path) await this.vault.rename(local.path, r.path);
+        if (r.content === "remote") await this.vault.write(r.path, await this.download(m), Number(m.mtime ?? 0));
+        if (local.path !== r.path) emptied.add(parentOf(local.path));
+        await this.index.put({ fileId: local.fileId, path: r.path, synced: remote, dirty: r.send });
+        return r.note;
+    }
   }
 
   private isRenameOnly(v: Verified): boolean {

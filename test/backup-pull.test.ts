@@ -61,7 +61,7 @@ test("réception : le second appareil retrouve les fichiers, puis renommage, mod
   assert.equal(t.ib.byPath("10 Dossiers/Dupont/Pièces/01 Assignation.pdf")?.fileId, t.ia.byPath("10 Dossiers/Dupont/Pièces/01 Assignation.pdf")?.fileId);
 });
 
-test("réception : une modification locale non envoyée n'est pas écrasée ; un fichier inconnu différent non plus", async () => {
+test("réception : une modification locale non envoyée n'est jamais écrasée (copie de conflit) ; un fichier inconnu différent non plus", async () => {
   const t = await twoDevices();
   t.a.files.set("a.md", te.encode("v1"));
   t.a.files.set("b.md", te.encode("serveur"));
@@ -79,8 +79,13 @@ test("réception : une modification locale non envoyée n'est pas écrasée ; un
   t.a.files.set("a.md", te.encode("v2 de A"));
   await t.ia.markDirty("a.md", newId);
   await t.push.pushAll();
-  assert.deepEqual(await t.pull.pullAll(), { status: "done", applied: 0, conflicts: 1 });
-  assert.equal(td.decode(t.b.files.get("a.md")), "v2 de B");
+  // contenu changé des deux côtés : version de A au chemin, celle de B gardée à côté (à envoyer), rien d'écrasé
+  assert.deepEqual(await t.pull.pullAll(), { status: "done", applied: 1, conflicts: 1 });
+  assert.equal(td.decode(t.b.files.get("a.md")), "v2 de A");
+  const copy = [...t.b.files.keys()].find((p) => p.startsWith("a (conflit ce poste "));
+  assert.ok(copy, [...t.b.files.keys()].join(", "));
+  assert.equal(td.decode(t.b.files.get(copy!)), "v2 de B");
+  assert.equal(t.ib.byPath(copy!)?.dirty, true);
 });
 
 test("réception : miroir reculé, commit forgé, métadonnée substituée : refusés, rien n'est appliqué", async () => {
@@ -144,4 +149,98 @@ test("deux appareils écrivent : le second reçoit d'abord le commit du premier,
   t.server.headToken = b64u(crypto.getRandomValues(new Uint8Array(32)));
   assert.equal((await pushWithPull(() => pushB.pushAll(), () => t.pull.pullAll())).status, "rollback");
   assert.equal(t.ib.dirty().length, 1);
+});
+
+test("fusion à la réception : déplacé ici, modifié ailleurs ; supprimé ailleurs, modifié ici ; puis envoi sans conflit", async () => {
+  const t = await twoDevices();
+  const pushB = new Pusher(t.api, t.mirror, t.ib, t.b.disk, t.server.put, t.grantId);
+  t.a.files.set("x.md", te.encode("x1"));
+  t.a.files.set("y.md", te.encode("y1"));
+  for (const p of ["x.md", "y.md"]) await t.ia.markDirty(p, newId);
+  await t.push.pushAll();
+  await t.pull.pullAll();
+  // B déplace x.md et modifie y.md ; A modifie x.md et supprime y.md
+  t.b.files.set("dossier/x.md", t.b.files.get("x.md")!);
+  t.b.files.delete("x.md");
+  await t.ib.rename("x.md", "dossier/x.md", newId);
+  t.b.files.set("y.md", te.encode("y2 de B"));
+  await t.ib.markDirty("y.md", newId);
+  t.a.files.set("x.md", te.encode("x2 de A"));
+  await t.ia.markDirty("x.md", newId);
+  t.a.files.delete("y.md");
+  await t.ia.markDirty("y.md", newId);
+  await t.push.pushAll();
+
+  const { pushWithPull } = await import("../src/backup/push");
+  const r = await pushWithPull(() => pushB.pushAll(), () => t.pull.pullAll());
+  assert.equal(r.status, "done", JSON.stringify(r));
+  // x : nouveau contenu de A au nouvel emplacement de B ; y : la modification de B l'emporte sur la suppression de A
+  assert.equal(td.decode(t.b.files.get("dossier/x.md")), "x2 de A");
+  assert.ok(!t.b.files.has("x.md"));
+  assert.equal(td.decode(t.b.files.get("y.md")), "y2 de B");
+  // A reçoit : les deux postes sont identiques
+  await t.pull.pullAll().then(() => undefined);
+  const pullA = new Puller(t.api, t.mirror, t.ia, t.a.writer, t.server.get);
+  assert.equal((await pullA.pullAll()).status, "done");
+  assert.deepEqual([...t.a.files.keys()].sort(), [...t.b.files.keys()].sort());
+  for (const [p, d] of t.b.files) assert.deepEqual(t.a.files.get(p), d, p);
+});
+
+test("suppression massive : à confirmer avant de l'envoyer comme avant de l'appliquer", async () => {
+  const t = await twoDevices();
+  for (let i = 0; i < 60; i++) {
+    t.a.files.set(`f${i}.md`, te.encode(`f${i}`));
+    await t.ia.markDirty(`f${i}.md`, newId);
+  }
+  await t.push.pushAll();
+  assert.equal((await t.pull.pullAll()).status, "done");
+  for (let i = 0; i < 55; i++) {
+    t.a.files.delete(`f${i}.md`);
+    await t.ia.markDirty(`f${i}.md`, newId);
+  }
+  const pushed = await t.push.pushAll();
+  assert.equal(pushed.status, "confirm");
+  t.push.allowMassDeletion = true;
+  assert.equal((await t.push.pushAll()).status, "done");
+  const received = await t.pull.pullAll();
+  assert.equal(received.status, "confirm");
+  assert.equal((received as { deletions: number }).deletions, 55);
+  assert.equal(t.b.files.size, 60);
+  t.pull.allowMassDeletion = true;
+  assert.equal((await t.pull.pullAll()).status, "done");
+  assert.equal(t.b.files.size, 5);
+});
+
+test("retour en arrière du miroir : republier l'état de ce poste, ou accepter celui du miroir, sans rien perdre", async () => {
+  const t = await twoDevices();
+  t.a.files.set("a.md", te.encode("a1"));
+  t.a.files.set("b.md", te.encode("b1"));
+  for (const p of ["a.md", "b.md"]) await t.ia.markDirty(p, newId);
+  await t.push.pushAll();
+  await t.pull.pullAll();
+  // le miroir « recule » : base restaurée, les commits récents perdus ; B avait modifié a.md entre-temps
+  const snapshot = { files: new Map(t.server.files), commits: [...t.server.commits], headN: t.server.headN, headToken: t.server.headToken, seq: t.server.seq };
+  const pushB = new Pusher(t.api, t.mirror, t.ib, t.b.disk, t.server.put, t.grantId);
+  t.b.files.set("a.md", te.encode("a2 de B"));
+  await t.ib.markDirty("a.md", newId);
+  await pushB.pushAll();
+  Object.assign(t.server, { files: snapshot.files, commits: snapshot.commits, headN: snapshot.headN, headToken: snapshot.headToken, seq: snapshot.seq });
+  t.server.files = new Map([...snapshot.files].map(([k, v]) => [k, { ...v }]));
+  assert.equal((await t.pull.pullAll()).status, "rollback");
+
+  // republier : l'état de B repart vers le miroir, puis A le reçoit
+  await t.pull.rebase("republish");
+  const { pushWithPull } = await import("../src/backup/push");
+  assert.equal((await pushWithPull(() => pushB.pushAll(), () => t.pull.pullAll())).status, "done");
+  const pullA = new Puller(t.api, t.mirror, t.ia, t.a.writer, t.server.get);
+  assert.equal((await pullA.pullAll()).status, "done");
+  assert.equal(td.decode(t.a.files.get("a.md")), "a2 de B");
+
+  // accepter : sur un autre « recul », la version de B est gardée à côté et l'état du miroir revient
+  t.b.files.set("b.md", te.encode("b2 de B"));
+  await t.ib.markDirty("b.md", newId);
+  await t.pull.rebase("accept");
+  assert.equal(td.decode(t.b.files.get("b.md")), "b1");
+  const copy = [...t.b.files.keys()].find((p) => p.startsWith("b (conflit"));
+  assert.equal(td.decode(t.b.files.get(copy!)), "b2 de B");
 });

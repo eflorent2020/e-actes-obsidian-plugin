@@ -113,6 +113,7 @@ test("réception arrêtée : raison affichée, alerte pour un miroir reculé", a
   const { pullStop } = await import("../src/backup/decisions");
   assert.equal(pullStop({ status: "done" }), null);
   assert.deepEqual(pullStop({ status: "rollback", detail: "tête 2 < 5" })?.alert, true);
+  assert.deepEqual(pullStop({ status: "confirm", detail: "55 fichiers" }), { reason: "55 fichiers", alert: false, confirm: true });
   assert.match(pullStop({ status: "error", detail: "réseau" })?.reason ?? "", /réception impossible : réseau/);
 });
 

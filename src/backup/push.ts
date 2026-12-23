@@ -15,6 +15,8 @@ import { Announce, BackupApi, BackupApiError, CommitEntryOut, uuidBytes } from "
 import { ChainEntry, MetaPlain, commitBody, commitToken, contentMac, encryptMeta, encryptObject, equal, packContent, randomBytes, sha256 } from "./crypto";
 import type { Bytes } from "./crypto";
 import type { FileRecord, LocalIndex, Synced } from "./local-index";
+import { massDeletion } from "./merge";
+import { MAX_PATH } from "./names";
 import type { OpenMirror } from "./mirror";
 
 export interface VaultFiles {
@@ -28,7 +30,7 @@ export interface VaultFiles {
 /** Envoi direct d'un objet vers S3 (URL présignée, en-têtes imposés) ; renvoie le statut HTTP. */
 export type PutObject = (url: string, headers: Record<string, string[]>, body: Bytes) => Promise<number>;
 
-export type PushOutcome = { status: "done"; sent: number; committed: number } | { status: "nothing" } | { status: "head-moved" | "conflict" | "quota" | "error"; detail: string };
+export type PushOutcome = { status: "done"; sent: number; committed: number } | { status: "nothing" } | { status: "head-moved" | "conflict" | "quota" | "error" | "confirm"; detail: string };
 
 /** Ce qu'une entrée du lot va écrire. */
 interface Planned {
@@ -45,7 +47,8 @@ const MAX_CONTENTS = 500;
  */
 export async function pushWithPull<P extends { status: string }>(push: () => Promise<PushOutcome>, pull: () => Promise<P>): Promise<PushOutcome | P> {
   const first = await push();
-  if (first.status !== "head-moved") return first;
+  // un autre appareil a écrit (tête dépassée) ou modifié ces fichiers (révision dépassée) : réception et fusion d'abord
+  if (first.status !== "head-moved" && first.status !== "conflict") return first;
   const received = await pull();
   return received.status === "done" ? push() : received;
 }
@@ -62,17 +65,33 @@ export class Pusher {
   ) {}
 
   /** Envoie tout ce qui est `dirty`, par lots d'au plus 500 nouveaux contenus. */
+  /** Autorise une fois le prochain envoi d'une suppression massive (confirmée par l'avocat). */
+  allowMassDeletion = false;
+
   async pushAll(): Promise<PushOutcome> {
     let sent = 0;
     let committed = 0;
     for (;;) {
       const batch = await this.plan(this.index.dirty());
       if (!batch.length) return sent || committed ? { status: "done", sent, committed } : { status: "nothing" };
+      const stop = this.massDeletionStop(batch);
+      if (stop) return stop;
       const r = await this.pushBatch(batch);
       if (r.status !== "done") return r;
       sent += r.sent;
       committed += r.committed;
     }
+  }
+
+  private massDeletionStop(batch: Planned[]): PushOutcome | null {
+    const deletions = batch.filter((p) => p.next.deleted && p.record.synced && !p.record.synced.deleted).length;
+    const total = this.index.all().filter((r) => r.synced && !r.synced.deleted).length;
+    if (!massDeletion(deletions, total)) return null;
+    if (this.allowMassDeletion) {
+      this.allowMassDeletion = false;
+      return null;
+    }
+    return { status: "confirm", detail: `${deletions} fichier(s) supprimé(s) ici : à confirmer avant d'envoyer la suppression` };
   }
 
   /** Lit les fichiers et décide, pour chacun, de ce qui part (au plus 500 nouveaux contenus). */
@@ -91,6 +110,12 @@ export class Pusher {
 
   private async planOne(record: FileRecord): Promise<Planned | null> {
     const base = record.synced;
+    if (record.path.length > MAX_PATH) {
+      // chemin trop long pour Windows : refusé (PATH_REFUSED), à raccourcir sur le poste ; rien n'est perdu
+      await this.index.put({ ...record, dirty: false });
+      this.log(`sauvegarde : chemin trop long (${record.path.length} caractères, au plus ${MAX_PATH}) : à raccourcir pour être sauvegardé`);
+      return null;
+    }
     const file = await this.files.read(record.path);
     if (file === "placeholder") {
       await this.index.put({ ...record, dirty: false });

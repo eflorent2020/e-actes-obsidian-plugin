@@ -141,7 +141,7 @@ export class JoinBackupModal extends Modal {
     const el = this.contentEl;
     el.empty();
     el.createEl("p", { text: "Lecture de la sauvegarde…" });
-    const remote = await new Puller(this.api, mirror, await LocalIndex.open(new MemoryKeyValue(), mirror.keys.local), null as never, async () => new Uint8Array(0)).remoteState();
+    const { files: remote } = await new Puller(this.api, mirror, await LocalIndex.open(new MemoryKeyValue(), mirror.keys.local), null as never, async () => new Uint8Array(0)).remoteState();
     const needed = [...remote.values()].reduce((n, m) => n + Number(m.size ?? 0), 0);
     el.empty();
     if (!enoughSpace(needed, freeSpace(vaultPath(this.app)))) {

@@ -199,6 +199,13 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 - **Tests** : scénarios de concurrence de la spec (§10), attaques du serveur simulées (recombinaison, rejeu,
   troncature, substitution de clé, paramètres affaiblis) toutes refusées, quarantaine et rétablissement.
 
+- **Avancement** : 5a (plugin) faite : fusion champ par champ (`src/backup/merge.ts`, chaque ligne du tableau de la
+  spec) à la réception et après un `REVISION_CONFLICT` ; copies de conflit `<nom> (conflit <poste> <date>)` envoyées ;
+  confirmation des suppressions massives à l'envoi comme à la réception ; après un retour en arrière du miroir, choix
+  « republier l'état de ce poste » ou « accepter l'état de la sauvegarde », sans rien perdre ; chemins de plus de 240
+  caractères refusés ; empreinte de la tête affichée. Reste : 5b (API : quarantaine, tâche d'effacement, purge,
+  réconciliation, remplacer et supprimer le miroir avec confirmation) et 5c (site : pages de confirmation).
+
 **Fin de phase** : la batterie de scénarios passe en CI ; bêta interne ouverte sur des coffres fictifs.
 
 ## Phase 6 — Appareils et révocation
