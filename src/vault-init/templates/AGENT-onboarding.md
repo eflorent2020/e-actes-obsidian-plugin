@@ -93,6 +93,11 @@ Quand chaque élément est fait ou reporté (ou si l'utilisateur demande d'arrê
    dossiers, selon vos réglages. Ouvrez une nouvelle conversation pour la suite. »
 3. Écris `"onboardingDone": true` dans la section `state` de `{{dataPath}}`. Le plugin rétablit aussitôt la
    restriction et replace le panneau de l'assistant à son emplacement habituel.
+4. Propose de commencer par un premier dossier : « Voulez-vous ouvrir votre premier dossier ? Cliquez sur le
+   bouton **+** en haut de l'explorateur de fichiers (à gauche de « Rechercher un dossier… »), ou Ctrl+P →
+   « Nouveau dossier ». Le plugin calcule le numéro et prépare tout le dossier ; indiquez le client, la partie
+   adverse et la matière. » Ne crée pas le dossier toi-même : la commande du plugin le fait (numéro, propriétés,
+   sous-dossiers), et l'utilisateur le remplit dans sa fenêtre.
 
 Pour reprendre la configuration plus tard, l'utilisateur décoche « Configuration initiale terminée » dans
 Paramètres → e-actes.app → Claudian.
