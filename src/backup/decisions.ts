@@ -51,11 +51,15 @@ export const osName = (platform: string): "windows" | "macos" | "linux" => (plat
 /** Le chiffrement du disque a changé depuis le dernier contrôle : à déclarer au serveur. */
 export const diskChanged = (now: DiskEncryption, before: DiskEncryption | null): boolean => now !== before;
 
-/** Réception arrêtée : la raison affichée (null si elle s'est bien passée) ; un recul du miroir est une alerte. */
-export function pullStop(r: { status: string; detail?: string }): { reason: string; alert: boolean } | null {
+/**
+ * Réception arrêtée : la raison affichée (null si elle s'est bien passée) ; un recul du miroir est une alerte (choix
+ * de l'avocat attendu), une suppression massive une confirmation.
+ */
+export function pullStop(r: { status: string; detail?: string }): { reason: string; alert: boolean; confirm: boolean } | null {
   if (r.status === "done") return null;
-  if (r.status === "rollback") return { reason: `état de la sauvegarde plus ancien que prévu : synchronisation arrêtée (${r.detail})`, alert: true };
-  return { reason: `réception impossible : ${r.detail}`, alert: false };
+  if (r.status === "rollback") return { reason: `état de la sauvegarde plus ancien que prévu : synchronisation arrêtée (${r.detail})`, alert: true, confirm: false };
+  if (r.status === "confirm") return { reason: r.detail ?? "suppression massive à confirmer", alert: false, confirm: true };
+  return { reason: `réception impossible : ${r.detail}`, alert: false, confirm: false };
 }
 
 /**

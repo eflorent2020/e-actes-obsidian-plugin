@@ -102,7 +102,8 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   const b = plugin.backup;
   const s = b.status();
   row.setDesc(s.state === "blocked" ? `En pause : ${s.reason}.` : statusText(s) || "Activée.");
-  if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
+  void b.headPrint().then((print) => banner.createEl("p", { cls: "setting-item-description", text: `Empreinte de la sauvegarde : ${print} (la même doit s'afficher sur le site et sur vos autres postes).` }));
+  decisionButtons(plugin, row, render);
   const warning = diskWarning(b.disk);
   if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
   row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
@@ -114,6 +115,17 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
       redraw();
     })
   );
+}
+
+/** Décisions attendues de l'avocat : suppression massive, retour en arrière du miroir, dossier cloud. */
+function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promise<void>): void {
+  const b = plugin.backup;
+  if (b.confirmPending) row.addButton((x) => x.setButtonText("Confirmer la suppression").setWarning().onClick(() => void b.confirmMassDeletion().then(render)));
+  if (b.rollbackPending) {
+    row.addButton((x) => x.setButtonText("Republier l'état de ce poste").setCta().onClick(() => void b.resolveRollback("republish").then(render)));
+    row.addButton((x) => x.setButtonText("Accepter l'état de la sauvegarde").onClick(() => void b.resolveRollback("accept").then(render)));
+  }
+  if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
 }
 
 async function renderAccess(plugin: EActesPlugin, row: Setting, render: () => Promise<void>, redraw: () => void): Promise<void> {

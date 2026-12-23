@@ -97,7 +97,7 @@ test("appairage : code affiché sur l'appareil autorisé, saisi sur le nouveau ;
 test("comparaison à la connexion : même contenu, différent, seulement ici, seulement dans la sauvegarde", async () => {
   const t = await accountWithFiles();
   const ib = await LocalIndex.open(new MemoryKeyValue(), t.mirror.keys.local);
-  const remote = await new Puller(t.api, t.mirror, ib, new MemoryVault().writer, t.server.get).remoteState();
+  const { files: remote } = await new Puller(t.api, t.mirror, ib, new MemoryVault().writer, t.server.get).remoteState();
   assert.deepEqual([...remote.keys()].sort(), [...t.a.files.keys()].sort());
   const local = new Map([
     ["10 Dossiers/Dupont/Notes.md", await contentMac(t.mirror.kCmp, te.encode("# Notes Dupont\n"))],

@@ -11,7 +11,7 @@ import type EActesPlugin from "../main";
 import { BackupApi } from "./api";
 import { isSynced } from "./exclusions";
 import { LocalIndex } from "./local-index";
-import { OpenMirror, openMirror } from "./mirror";
+import { DeviceKey, OpenMirror, headFingerprint, openMirror } from "./mirror";
 import { caseKey, freeName, normalizePathName } from "./names";
 import { PushOutcome, Pusher, pushWithPull } from "./push";
 import { PullOutcome, Puller } from "./pull";
@@ -53,6 +53,10 @@ export class BackupController {
   private blocked: string | null = null;
   private listeners = new Set<(s: BackupStatus) => void>();
   private statusEl: HTMLElement | null = null;
+  /** Suppression massive en attente de confirmation (côté envoi ou réception). */
+  confirmPending: "push" | "pull" | null = null;
+  /** Retour en arrière du miroir détecté : choix de l'avocat attendu (republier, accepter). */
+  rollbackPending = false;
   /** Avancement d'une réception (reconstitution d'un poste neuf). */
   private progress: { done: number; total: number } | null = null;
 
@@ -106,11 +110,7 @@ export class BackupController {
   private async open(): Promise<NonNullable<BackupController["ready"]>> {
     if (this.ready) return this.ready;
     const deviceId = this.plugin.state.authDeviceId;
-    const key = deviceId ? await deviceKey(deviceId, false) : null;
-    if (!key) throw new Error("clé d'appareil absente : appairez cet appareil");
-    if (isCopiedVault(this.plugin.state.backupAppId, vaultAppId(this.plugin.app))) {
-      throw new Error("ce dossier est une copie d'un coffre sauvegardé : désactivez puis réactivez la sauvegarde sur ce coffre pour le relier comme un nouvel appareil");
-    }
+    const key = await this.deviceKeyOrStop(deviceId);
     const api = new BackupApi(this.plugin.account.backupTransport());
     const grantId = await this.plugin.account.backupGrantId();
     const mirror = await openMirror(api, key, grantId);
@@ -133,6 +133,16 @@ export class BackupController {
     };
     const puller = new Puller(api, mirror, index, obsidianWriter(this.plugin, (p) => this.receiving(p)), getObject, log, onProgress);
     return (this.ready = { api, mirror, index, pusher, puller });
+  }
+
+  /** Clé de ce poste ; arrêt si elle manque ou si ce dossier est la copie d'un coffre sauvegardé. */
+  private async deviceKeyOrStop(deviceId: string): Promise<DeviceKey> {
+    const key = deviceId ? await deviceKey(deviceId, false) : null;
+    if (!key) throw new Error("clé d'appareil absente : appairez cet appareil");
+    if (isCopiedVault(this.plugin.state.backupAppId, vaultAppId(this.plugin.app))) {
+      throw new Error("ce dossier est une copie d'un coffre sauvegardé : désactivez puis réactivez la sauvegarde sur ce coffre pour le relier comme un nouvel appareil");
+    }
+    return key;
   }
 
   private async onChange(f: TAbstractFile): Promise<void> {
@@ -206,14 +216,18 @@ export class BackupController {
   /** Réception : compte rendu ; false si elle est arrêtée (miroir reculé ou altéré : rien n'a été appliqué). */
   private reportPull(r: PullOutcome): boolean {
     const stop = pullStop(r);
-    if (!stop) {
-      if (r.status === "done" && r.applied) void this.plugin.log("info", "sauvegarde", `réception : ${r.applied} fichier(s) appliqué(s), ${r.conflicts} en conflit`);
-      return true;
-    }
+    if (!stop) return this.received_(r);
+    this.confirmPending = stop.confirm ? "pull" : this.confirmPending;
+    this.rollbackPending ||= stop.alert;
     this.blocked = stop.reason;
     void this.plugin.log("error", "sauvegarde", stop.reason);
     if (stop.alert) new Notice(`Sauvegarde : ${stop.reason}.`, 0);
     return false;
+  }
+
+  private received_(r: PullOutcome): true {
+    if (r.status === "done" && r.applied) void this.plugin.log("info", "sauvegarde", `réception : ${r.applied} fichier(s) appliqué(s), ${r.conflicts} en conflit`);
+    return true;
   }
 
   /** Reçoit ce que les autres appareils ont écrit. */
@@ -265,7 +279,33 @@ export class BackupController {
     window.setTimeout(() => this.suppressed.delete(path), RECEIVED_MS);
   }
 
+  /** L'avocat confirme la suppression massive en attente : elle est appliquée ou envoyée, une fois. */
+  async confirmMassDeletion(): Promise<void> {
+    const { pusher, puller } = await this.open();
+    if (this.confirmPending === "push") pusher.allowMassDeletion = true;
+    if (this.confirmPending === "pull") puller.allowMassDeletion = true;
+    this.confirmPending = null;
+    this.blocked = null;
+    await this.rescan();
+  }
+
+  /** Après un retour en arrière du miroir : republier l'état de ce poste, ou accepter celui du miroir (rien n'est perdu). */
+  async resolveRollback(mode: "republish" | "accept"): Promise<void> {
+    const { puller } = await this.open();
+    await puller.rebase(mode);
+    await this.plugin.log("warn", "sauvegarde", `retour en arrière du miroir : ${mode === "republish" ? "état de ce poste republié" : "état du miroir accepté"}`);
+    this.rollbackPending = false;
+    this.blocked = null;
+    await this.rescan();
+  }
+
+  /** Empreinte courte de la tête vérifiée (à comparer avec celle du site et des autres postes). */
+  async headPrint(): Promise<string> {
+    return headFingerprint(this.ready?.index.head?.token ?? null);
+  }
+
   private report(r: PushOutcome): void {
+    if (r.status === "confirm") this.confirmPending = "push";
     if (r.status === "done" || r.status === "nothing") {
       this.blocked = null;
       if (r.status === "done") this.lastPushAt = Date.now();
