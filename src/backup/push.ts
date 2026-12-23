@@ -53,6 +53,30 @@ export async function pushWithPull<P extends { status: string }>(push: () => Pro
   return received.status === "done" ? push() : received;
 }
 
+/** Envois simultanés vers le stockage (assez pour masquer la latence, sans saturer la connexion d'un cabinet). */
+const UPLOADS_IN_PARALLEL = 4;
+
+/**
+ * Applique `fn` à chaque élément, au plus `limit` à la fois ; la première erreur est renvoyée une fois les tâches en
+ * cours terminées (aucune n'est abandonnée en route). (fonction testée)
+ */
+export async function inParallel<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  let failure: unknown = null;
+  const worker = async () => {
+    while (next < items.length && failure === null) {
+      const item = items[next++];
+      try {
+        await fn(item);
+      } catch (e) {
+        failure ??= e;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  if (failure !== null) throw failure;
+}
+
 export class Pusher {
   constructor(
     private api: BackupApi,
@@ -164,14 +188,14 @@ export class Pusher {
     const announce: Announce[] = withContent.map((p) => ({ objectId: p.next.objectId as Bytes, encryptedSize: (p.blob as Bytes).length, sha256: p.next.blobSha256 as Bytes }));
     const { uploads } = await this.api.prepare(this.mirror.vaultId, this.mirror.epoch, announce);
     let sent = 0;
-    for (const [i, u] of uploads.entries()) {
-      if (!u.alreadyUploaded && u.url) {
-        const status = await this.putObject(u.url, u.headers, withContent[i].blob as Bytes);
-        if (status < 200 || status >= 300) throw new Error(`envoi vers le stockage refusé (HTTP ${status})`);
-        sent++;
-      }
-      await this.api.complete(u.objectId);
-    }
+    // quelques envois en parallèle vers le stockage, puis une seule confirmation pour tout le lot
+    await inParallel([...uploads.entries()], UPLOADS_IN_PARALLEL, async ([i, u]) => {
+      if (u.alreadyUploaded || !u.url) return;
+      const status = await this.putObject(u.url, u.headers, withContent[i].blob as Bytes);
+      if (status < 200 || status >= 300) throw new Error(`envoi vers le stockage refusé (HTTP ${status})`);
+      sent++;
+    });
+    await this.api.completeAll(uploads.map((u) => u.objectId));
     return sent;
   }
 

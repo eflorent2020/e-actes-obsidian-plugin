@@ -223,6 +223,15 @@ export class FakeServer {
         this.confirmations.set(id, c);
         return c;
       }
+      case "POST /objects:complete": {
+        for (const id of body.objectIds as string[]) {
+          const o = this.objects.get(id);
+          if (!o) throw [404, "UNKNOWN_OBJECT"];
+          if (!this.s3.has(id)) throw [409, "OBJECT_NOT_UPLOADED"];
+        }
+        for (const id of body.objectIds as string[]) (this.objects.get(id) as { status: string }).status = "AVAILABLE";
+        return {};
+      }
       case "POST /files:commit":
         return this.commit(body, headers);
       case "POST /objects:download":
