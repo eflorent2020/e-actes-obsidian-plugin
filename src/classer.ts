@@ -5,6 +5,7 @@ import { formatDate, normalizeDate } from "./dates";
 import { asList } from "./mail";
 import { EcheanceModal } from "./modals";
 import { createPiece } from "./pieces";
+import { acteOfPath, actesFolderOf } from "./bordereau";
 import { CaseMatch, caseCandidates, linkedName, matchCases } from "./import";
 import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
 
@@ -390,12 +391,28 @@ export function correspondanceFileCase(plugin: EActesPlugin, file: TAbstractFile
   return zone === CORRESPONDANCE_DIR ? caseFolder : null;
 }
 
-/** « Ajouter comme pièce au dossier… » : COPIE du fichier dans Pièces/<pièce>/ (l'original reste dans la correspondance). */
+/**
+ * Fichier (hors note et fichiers techniques) rangé sous Actes/ du dossier ou Procédures/<procédure>/Actes/, à
+ * n'importe quelle profondeur (fichier propre d'un acte, pièce reçue avec lui…) : renvoie le dossier d'affaire, sinon null.
+ */
+export function acteFileCase(plugin: EActesPlugin, file: TAbstractFile): string | null {
+  if (!(file instanceof TFile) || file.extension === "md" || isTechnicalFile(file.name)) return null;
+  return actesFolderOf(file.path, plugin.settings)?.caseFolder ?? null;
+}
+
+/** Partie proposée pour un fichier d'acte : celle de l'acte (`partie` de _Acte.md) si nous / adverse, sinon « nous ». */
+export function acteFilePartie(plugin: EActesPlugin, file: TFile): Partie {
+  return acteOfPath(plugin.app, plugin.settings, file.path)?.partie === "adverse" ? "adverse" : "nous";
+}
+
+/**
+ * « Ajouter comme pièce au dossier… » : COPIE du fichier dans Pièces/<pièce>/ (l'original reste où il est :
+ * correspondance ou acte, `origine` pour le texte d'aide).
+ */
 export class AddAsPieceModal extends Modal {
   private description: string;
-  private partie: Partie = "nous";
 
-  constructor(private plugin: EActesPlugin, private file: TFile, private caseFolder: string) {
+  constructor(private plugin: EActesPlugin, private file: TFile, private caseFolder: string, private origine = "la correspondance", private partie: Partie = "nous") {
     super(plugin.app);
     this.description = pieceDescription(file.name);
   }
@@ -409,7 +426,7 @@ export class AddAsPieceModal extends Modal {
       .addDropdown((d) => d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" }).setValue(this.partie).onChange((v) => (this.partie = v as Partie)));
     el.createEl("p", {
       cls: "setting-item-description",
-      text: `Le fichier est copié dans Pièces/ de « ${this.caseFolder} », sans numéro (c'est le bordereau d'un acte qui numérote). L'original reste dans la correspondance.`,
+      text: `Le fichier est copié dans Pièces/ de « ${this.caseFolder} », sans numéro (c'est le bordereau d'un acte qui numérote). L'original reste dans ${this.origine}.`,
     });
     new Setting(el).addButton((b) => b.setButtonText("Ajouter").setCta().onClick(() => void this.submit()));
   }

@@ -10,7 +10,8 @@ avec **le moins de friction possible**.
 
 - En français, vouvoiement, phrases courtes. Pas de jargon technique (ne parle pas de JSON ni de « data.json »).
 - **Commence tout de suite** : lis les réglages (ci-dessous), affiche la liste de contrôle avec l'état de chaque
-  élément (✅ fait, ⬜ à faire, ⏭ reporté), puis pose la question du premier élément à faire.
+  élément (✅ fait, ⬜ à faire, ⏭ reporté), puis, si rien n'est encore fait, pose la question « coffre neuf ou
+  restauration ? » (section suivante) ; sinon, la question du premier élément à faire.
 - Une question à la fois, ou un petit groupe de champs liés (ex. toute l'adresse du cabinet). Propose une valeur
   par défaut quand il y en a une ; l'utilisateur peut répondre « plus tard » pour reporter un élément.
 - Ne redemande jamais ce qui est déjà renseigné ; propose seulement de le corriger si cela semble faux.
@@ -30,6 +31,38 @@ rien à recharger.
   `state.onboardingDone` et `state.claudianReglages`, voir plus bas).
 - Après chaque enregistrement, confirme en une ligne (« ✅ Adresse du cabinet enregistrée »), sans recopier les
   secrets.
+
+## Avant la liste : coffre neuf ou restauration ?
+
+Première question, avant tout le reste : « Ce coffre est-il nouveau, ou voulez-vous retrouver un coffre déjà
+sauvegardé sur e-actes.app (nouvel ordinateur, poste remplacé, réinstallation) ? »
+
+- **Coffre nouveau** : suis la liste de contrôle ci-dessous, dans l'ordre.
+- **Restauration** : les dossiers, fiches, modèles et notes reviennent de la sauvegarde, mais pas les réglages (ils
+  restent propres à chaque poste) : il faut donc les refaire, sans recréer ce qui va revenir. Dans cet ordre :
+  1. **Connexion au compte** (élément 3 de la liste, fait en premier) : réglages du plugin, section **Compte
+     e-actes.app**, **Se connecter**, accepter dans le navigateur.
+  2. **Rejoindre la sauvegarde** : réglages du plugin, section **Sauvegarde chiffrée**, **Activer la sauvegarde…** ;
+     l'assistant du plugin propose de la rejoindre, soit par **appairage** (sur un poste déjà relié : réglages,
+     **Appairer un nouveau poste**, puis saisir ici le code affiché là-bas), soit par la **phrase de récupération**
+     (12 mots) si aucun autre poste n'est disponible. Les fichiers de départ du plugin (modèles, vues, catalogues)
+     restés intacts sont remplacés par ceux de la sauvegarde ; tout autre fichier différent est gardé, la version
+     reçue enregistrée à côté. Tu ne peux pas le faire à sa place : guide-le, puis attends qu'il te dise que c'est fait.
+  3. **Attendre la reconstitution** : l'avancement est dans la barre d'état ; les notes arrivent d'abord. Vérifie que
+     `40 Personnes/Avocats/` contient des fiches avant de continuer. Les **réglages du cabinet** reviennent avec la
+     sauvegarde (avocat par défaut, rappels, serveurs et mots de passe de la messagerie, mot de passe des copies
+     anonymisées…) : relis `{{dataPath}}` et ne redemande que ce qui manque encore.
+  4. **Avocat par défaut** (élément 1) : en principe revenu avec les réglages ; sinon, demande seulement lequel des
+     avocats de `40 Personnes/Avocats/` suit les nouveaux dossiers, et enregistre `avocatParDefaut`. Ne crée **aucune** fiche, ne lis pas le site, n'écris rien
+     dans la fiche (l'identité du cabinet y est déjà) sauf si l'utilisateur signale une information manquante ou
+     fausse. Saute l'étape 6 (`remplirPresentation`) : le modèle Word et la signature reviennent de la sauvegarde.
+  5. Puis ce qui manque encore : élément 2, **le choix de la messagerie** (`mailBackend`, propre à chaque poste :
+     Outlook seulement sous Windows ; les serveurs IMAP / SMTP et le mot de passe sont déjà revenus), élément 4 si le
+     mot de passe des copies anonymisées n'est pas revenu (**le même qu'avant**, sinon les copies anonymisées déjà
+     faites ne pourront plus être rendues au dossier), et élément 5 (Claudian, propre au poste).
+
+  Si l'utilisateur n'a ni accès au compte, ni poste relié, ni phrase de récupération : la sauvegarde ne peut pas être
+  retrouvée ; propose de continuer comme pour un coffre nouveau.
 
 ## Liste de contrôle
 
@@ -61,6 +94,19 @@ rien à recharger.
       propriétés dans la fiche (outil d'édition, sans toucher au reste de la note). Écris le code postal et le
       SIRET entre guillemets (`code_postal: "06000"`) pour garder les zéros de tête. Ne remplace jamais une valeur
       déjà présente dans la fiche sans le dire et sans accord.
+   6. **Modèle de présentation Word et signature des courriels.** Une fois la fiche écrite, écris
+      `"remplirPresentation": true` dans la section `state` de `{{dataPath}}` : le plugin remplit aussitôt, avec
+      l'identité du cabinet, l'en-tête et le pied de page du modèle Word
+      `60 Documentation/Modèles/Présentations/Standard.docx` (nom, barreau, adresse, téléphone, courriel, site, SIREN)
+      et la signature des courriels `60 Documentation/Modèles/Courriels/Signature.md` (nom de l'avocat, cabinet,
+      barreau, adresse, téléphone, courriel, site), puis remet la clé à `false`. Ne modifie pas ces fichiers toi-même.
+      Un modèle déjà personnalisé n'est pas modifié. Informe l'utilisateur, en une ou deux lignes, que la signature
+      est ajoutée à la fin des courriels envoyés par la messagerie « IMAP / SMTP » (avec Outlook, c'est la signature
+      d'Outlook) et qu'il peut la modifier dans cette note. Puis informe-le de l'existence du modèle Word, en quelques lignes :
+      ce modèle donne la mise en page des actes exportés en Word ou en PDF (papier à en-tête complet en première
+      page, allégé ensuite, pied de page, « Page X sur Y ») ; il le choisit à chaque export (icônes **Word** et
+      **PDF** de la note d'acte) ; il peut l'ouvrir dans Word pour l'ajuster (logo, n° de toque, polices) ou ajouter
+      d'autres modèles dans ce dossier (ex. « Conclusions », « Courrier »).
 2. **Messagerie** — demande d'abord : « Utilisez-vous Microsoft Outlook (classique) sur ce poste, ou une autre
    messagerie ? »
    - Outlook classique (Windows) : `mailBackend` = `"outlook"`. Rien d'autre à renseigner.

@@ -1024,6 +1024,14 @@ Tout le coffre, sauf :
 - une liste d'exclusions réglable.
 
 Les exclusions suivent les réglages : un `icsPath` ou un `inboxFolder` modifié déplace l'exclusion.
+
+**Réglages du cabinet** : `data.json` reste exclu, mais la sauvegarde y ajoute une **entrée virtuelle**,
+`.e-actes/reglages.json` (aucun fichier dans le coffre ; `src/shared-settings.ts`). Son contenu est une copie filtrée
+des réglages, liste fermée `SHARED_KEYS` : avocat par défaut, rappels, honoraires, TVA, serveurs et identifiants de
+messagerie, mots de passe de la messagerie et des copies anonymisées, OCR, restrictions de Claudian. Jamais la section
+`state` (identité du poste, clés), ni les réglages propres au poste (messagerie choisie, chemins locaux, affichage).
+À la réception, chaque réglage est repris un par un dans `data.json` ; à la jonction, la version reçue l'emporte.
+Elle n'est jamais renommée ni supprimée.
 `.claude/` (instructions et skills de l'assistant, réécrites par le plugin) : à décider (section 11).
 
 ### 8.1 Compression

@@ -1,7 +1,8 @@
 import { App, Modal, Notice, Platform, Setting, TFile, normalizePath, sanitizeHTMLToDom } from "obsidian";
 import type EActesPlugin from "./main";
 import { LcmSettings, mailBackendOf, mailSecurityOf } from "./settings";
-import { attachmentLinks, collectOutgoing, formatSize, OutgoingErrorsModal, confirmModal, isEmail, isOutgoingEmail, isSent, markdownToHtml, markSent, OutgoingMail, sentCopyDir } from "./mail";
+import { attachmentLinks, collectOutgoing, formatSize, OutgoingErrorsModal, confirmModal, isEmail, isOutgoingEmail, isSent, localOutlookEnabled, markdownToHtml, markSent, OutgoingMail, sentCopyDir } from "./mail";
+import { openSettingsTab } from "./core/obsidian-internals";
 import { localStamp } from "./imap-import";
 import { MESSAGE_ID_KEY } from "./import";
 import { ORIGINAL_MESSAGE } from "./schema";
@@ -94,6 +95,28 @@ export function smtpSendEnabled(plugin: EActesPlugin): boolean {
 /** Courriel sortant de la note, non encore envoyé, avec la messagerie IMAP / SMTP. */
 export function canSendBySmtp(plugin: EActesPlugin, file: TFile | null): file is TFile {
   return !!file && smtpSendEnabled(plugin) && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file);
+}
+
+/**
+ * Courriel sortant non envoyé, mais aucun moyen de l'envoyer depuis ce poste (ex. messagerie « Outlook local » hors
+ * Windows) : l'entrée « Envoyer le courriel… » reste proposée et explique quoi régler (sendUnavailableHelp).
+ */
+export function cannotSendHere(plugin: EActesPlugin, file: TFile | null): file is TFile {
+  return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && !smtpSendEnabled(plugin) && !localOutlookEnabled(plugin);
+}
+
+/** Pourquoi l'envoi est impossible ici, et quoi faire. (fonction pure, testée) */
+export function sendUnavailableReason(backend: string, desktop: boolean, windows: boolean): string {
+  if (!desktop) return "L'envoi d'un courriel demande l'application de bureau d'Obsidian.";
+  if (backend === "outlook" && !windows)
+    return "La messagerie choisie est « Outlook local », qui ne fonctionne que sous Windows. Pour envoyer depuis ce poste, choisissez « IMAP / SMTP » dans Paramètres → e-actes.app → Messagerie et renseignez vos serveurs.";
+  return "Aucune messagerie utilisable pour l'envoi : choisissez-en une dans Paramètres → e-actes.app → Messagerie.";
+}
+
+/** Explique pourquoi l'envoi est impossible, puis ouvre les réglages du plugin. */
+export function sendUnavailableHelp(plugin: EActesPlugin): void {
+  new Notice(sendUnavailableReason(mailBackendOf(plugin.settings), Platform.isDesktopApp, Platform.isWin), 15000);
+  openSettingsTab(plugin.app, plugin.manifest.id);
 }
 
 const sending = new Set<string>();

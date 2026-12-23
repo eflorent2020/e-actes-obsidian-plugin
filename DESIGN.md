@@ -131,9 +131,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   avertissements sont retirés, la fenêtre fermée et la reprise journalisée. **Le plugin n'est jamais bloqué** : agenda,
   rappels, synchronisation et contrôles fonctionnent sans les dépendances ; en pause, aucune vérification au démarrage.
   `src/claudian.ts` : bouton robot = ouverture / fermeture du panneau, jamais de désactivation (réactivation via le
-  gestionnaire si besoin). `src/templater.ts` : identifiant et vérifications ; génération d'actes à partir de modèles :
-  premier pas en place (assistant « baguette », voir « Modèles d'actes »), rendu direct par le plugin ; Templater
-  réservé aux modèles avancés (prévu).
+  gestionnaire si besoin). `src/templater.ts` : identifiant et vérifications. **Templater est obligatoire** : il sert
+  aux modèles d'actes (ex. l'assignation, voir « Modèles d'actes ») ; les variables `{{…}}` des fiches y sont
+  résolues par le plugin (assistant « baguette »).
 - **Modèles d'actes** (`src/modeles.ts` ; outil `ui/acte-header.ts`) : outil « baguette » (wand-2) dans l'en-tête
   de `_Acte.md`, à côté d'« Éditer » (commande « Appliquer un modèle à l'acte ») : choix d'une note du dossier du
   dossier `modelesFolder` (`60 Documentation/Modèles/Actes/`), confirmation, puis **remplacement du corps** de
@@ -147,8 +147,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   (`identityValues` : civilité, prénom, nom, `ne_le` accord né/née, date de naissance en toutes lettres selon la
   langue (`formatDateLong`), ville et région de naissance — département sinon pays, nationalité, profession,
   domicile) résolues depuis les fiches client (`client`) et partie adverse (`partie_adverse`, préfixe `adverse_`)
-  liées par `_Dossier.md` ; une variable sans valeur reste en place (notice). Rendu direct
-  (fonctions pures testées), sans passer par Templater pour l'instant. Création : clic droit sur le dossier des
+  liées par `_Dossier.md` ; une variable sans valeur reste en place (notice). Variables résolues par le plugin
+  (fonctions pures testées) ; Templater, obligatoire, sert aux modèles. Création : clic droit sur le dossier des
   modèles → « Nouveau modèle d'acte … » ou commande « Nouveau modèle d'acte » (`NewModeleModal` : nom + nature,
   note `type: documentation` ouverte, avec sa section « Actes liés »).
 - **Export des actes en Word / PDF** (`src/export/`) : icônes Word et PDF de
@@ -191,7 +191,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 | **Modèle d'acte** | Note Markdown dont le corps remplace celui d'un `_Acte.md` (baguette), variables `{{prenom}}`… | `60 Documentation/Modèles/Actes/` (`modelesFolder`, src/arborescence.ts) | `src/modeles.ts`, `ui/acte-header.ts` |
 | **Modèle Word** (présentation) | Fichier `.docx` / `.dotx` du cabinet : papier à en-tête, pied de page, styles ; son corps est remplacé à l'export | `60 Documentation/Modèles/Présentations/` (`presentationsFolder`, src/arborescence.ts) ; `Standard.docx` anonyme livré avec un dossier neuf (src/vault-init/templates/) | `src/export/` (`docx-fill.ts`, `template-reader.ts`) |
 | **Gabarit** (corps de note) | Texte de départ des notes créées par le plugin (`DOSSIER_BODY`, `ACTE_BODY`…) ; anciens gabarits retirés des vieilles notes | dans le code | `src/gabarits.ts`, `src/pieces.ts`, `src/dossier.ts`… |
-| **Templater** | Plugin tiers (dépendance), réservé aux modèles avancés (prévu) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
+| **Templater** | Plugin tiers, **obligatoire** : modèles d'actes (ex. assignation) | plugin Obsidian | `src/templater.ts`, `src/dependencies.ts` |
 
 Les **modèles du coffre** (`src/vault-init/templates/*.base`, `*.md`) sont encore autre chose : le contenu par défaut
 des dossiers système, créé par « Initialiser la structure du coffre ».

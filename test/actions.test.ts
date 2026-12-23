@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { actionFromFrontmatter, uniqueActions } from "../src/agenda";
-import { filterActions } from "../src/action-picker";
+import { echeanceNameForAction, filterActions } from "../src/action-picker";
 import { catalogueFileName } from "../src/catalogues";
 
 const notes: [Record<string, unknown> | undefined, string][] = [
@@ -39,4 +39,10 @@ test("catalogue des actions : nom de fichier d'une nouvelle action", () => {
   assert.equal(catalogueFileName("FIN. "), "FIN"); // pas de point ni d'espace final (Windows)
   assert.equal(catalogueFileName("///"), "---");
   assert.equal(catalogueFileName(" . "), "element");
+});
+
+test("échéance renommée d'après son action : libellé, sinon code ; caractères interdits retirés", () => {
+  assert.equal(echeanceNameForAction({ code: "CONCL", libelle: "Conclusions", agenda: true }), "Échéance - Conclusions");
+  assert.equal(echeanceNameForAction({ code: "RELANCE", libelle: " ", agenda: false }), "Échéance - RELANCE");
+  assert.ok(!/[\\/:]/.test(echeanceNameForAction({ code: "X", libelle: "Appel / opposition : délai", agenda: true })));
 });

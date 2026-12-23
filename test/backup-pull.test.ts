@@ -305,3 +305,21 @@ test("remplacer le miroir : rien ne change avant la confirmation sur le site", a
   assert.equal((await t.api.vault()).vaultId, r.mirror.vaultId);
   assert.equal((await openMirror(t.api, key, t.grantId)).vaultId, r.mirror.vaultId);
 });
+
+test("réception : un fichier de départ du plugin resté intact est remplacé par la version reçue (coffre neuf qui rejoint)", async () => {
+  const t = await twoDevices();
+  t.a.files.set("60 Documentation/Modèles/Courriels/Signature.md", te.encode("signature du cabinet"));
+  t.a.files.set("autre.md", te.encode("serveur"));
+  for (const p of t.a.files.keys()) await t.ia.markDirty(p, newId);
+  await t.push.pushAll();
+  // B : coffre neuf, fichiers de départ posés par le plugin ; « autre.md » local n'est pas un fichier de départ
+  t.b.files.set("60 Documentation/Modèles/Courriels/Signature.md", te.encode("Maître Prénom NOM"));
+  t.b.files.set("autre.md", te.encode("local"));
+  const starter = (p: string, d: Uint8Array) => p.endsWith("Signature.md") && td.decode(d) === "Maître Prénom NOM";
+  const pull = new Puller(t.api, t.mirror, t.ib, t.b.writer, t.server.get, undefined, undefined, undefined, starter);
+  await pull.pullAll();
+  assert.equal(td.decode(t.b.files.get("60 Documentation/Modèles/Courriels/Signature.md")), "signature du cabinet");
+  assert.ok(![...t.b.files.keys()].some((k) => k.includes("Signature (reçu)")), "pas de copie à côté");
+  assert.equal(td.decode(t.b.files.get("autre.md")), "local");
+  assert.equal(td.decode(t.b.files.get("autre (reçu).md")), "serveur");
+});

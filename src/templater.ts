@@ -2,13 +2,11 @@ import { App } from "obsidian";
 import { TEMPLATER_DEP, isEnabled, isInstalled, storeUri } from "./dependencies";
 
 /**
- * Dépendance au plugin Templater (modèles d'actes).
+ * Dépendance OBLIGATOIRE au plugin Templater : modèles d'actes du coffre (`60 Documentation/Modèles/Actes/`, ex.
+ * l'assignation).
  *
  * La vérification de la dépendance au démarrage (installation / activation, fenêtre de confirmation,
- * surveillance) est dans src/dependencies.ts, avec Claudian ; le reste de e-actes.app fonctionne sans Templater.
- *
- * Usage prévu : génération automatique d'actes à partir des modèles du coffre
- * (`60 Documentation/Modèles/Actes/`).
+ * surveillance) est dans src/dependencies.ts, avec Claudian ; en attendant, le reste de e-actes.app n'est pas bloqué.
  */
 
 /** Identifiant de Templater dans la boutique d'Obsidian. */

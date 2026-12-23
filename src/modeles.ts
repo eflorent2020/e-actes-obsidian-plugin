@@ -26,8 +26,8 @@ import { ACTES_DU_MODELE, linkedViewSection, stripLinkedView, withLinkedView } f
  * vue liée posée à la création du modèle et par « Mettre à jour les vues liées », updateModeleViews) ; cette section
  * est retirée du corps appliqué à l'acte (templateBody). Le modèle peut aussi citer son acte type (propriété
  * facultative `acte_type`, choisie à la création dans le catalogue 60 Documentation/Actes) : l'acte type affiche
- * ses modèles (MODELES_LIES, catalogue des actes types). Rendu direct par le plugin (fonctions pures testées) ;
- * Templater (dépendance, src/templater.ts) est réservé aux modèles avancés (prévu).
+ * ses modèles (MODELES_LIES, catalogue des actes types). Variables résolues par le plugin (fonctions pures testées) ;
+ * Templater (dépendance obligatoire, src/templater.ts) sert aux modèles d'actes.
  */
 
 // ---------------------------------------------------------------- logique pure (testée)
@@ -140,6 +140,15 @@ export function avocatAdverseValues(fm: Record<string, unknown> | null | undefin
   };
 }
 
+/**
+ * Variables de l'avocat du cabinet en charge depuis sa fiche : `avocat` (« Prénom NOM », sans « Maître »),
+ * `avocat_barreau` (propriété `barreau`). Vides si pas de fiche. (fonction pure, testée)
+ */
+export function avocatChargeValues(fm: Record<string, unknown> | null | undefined): Record<string, string> {
+  const v = avocatAdverseValues(fm);
+  return { avocat: v.avocat_adverse, avocat_barreau: v.avocat_adverse_barreau };
+}
+
 /** Préfixe les clés d'un jeu de valeurs (ex. « adverse_ » pour la partie adverse). (fonction pure, testée) */
 export function withPrefix(values: Record<string, string>, prefix: string): Record<string, string> {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [prefix + k, v]));
@@ -197,6 +206,19 @@ export function avocatValues(app: App, s: LcmSettings, caseFolder: string, procF
   }
   const d = dossierFrontmatter(app, s, caseFolder);
   return avocatAdverseValues(d ? linkedFicheFm(app, d.note, d.fm.avocat_adverse) : null);
+}
+
+/**
+ * Variables de l'avocat du cabinet : fiche liée par `avocat_charge` de `_Dossier.md`, sinon fiche de l'avocat par
+ * défaut (réglage) ; vides si aucune.
+ */
+export function avocatCabinetValues(app: App, s: LcmSettings, caseFolder: string): Record<string, string> {
+  const d = dossierFrontmatter(app, s, caseFolder);
+  const fiche = d ? linkedFicheFm(app, d.note, d.fm.avocat_charge) : null;
+  if (fiche) return avocatChargeValues(fiche);
+  const name = s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim();
+  const f = name ? app.metadataCache.getFirstLinkpathDest(name, "") : null;
+  return avocatChargeValues(f ? app.metadataCache.getFileCache(f)?.frontmatter ?? null : null);
 }
 
 /** La note elle-même si c'est le `_Acte.md` d'un acte (type « acte »), sinon null. */
@@ -323,6 +345,13 @@ class ConfirmApplyModal extends Modal {
       cls: adverse ? undefined : "mod-warning",
       text: adverse ? `Partie adverse (fiche du dossier) : ${adverse}${naissance("adverse_")}` : "Partie adverse : pas de fiche liée (propriété « partie_adverse » du dossier).",
     });
+    const nous = this.values.avocat;
+    el.createEl("p", {
+      cls: nous && this.values.avocat_barreau ? undefined : "mod-warning",
+      text: !nous
+        ? "Avocat du cabinet : pas de fiche (propriété « avocat_charge » du dossier ou réglage « Avocat par défaut »)."
+        : `Avocat du cabinet : Maître ${nous}${this.values.avocat_barreau ? `, barreau de ${this.values.avocat_barreau}` : " — barreau non renseigné sur sa fiche (propriété « barreau »)."}`,
+    });
     const avocat = this.values.avocat_adverse;
     const barreau = this.values.avocat_adverse_barreau;
     el.createEl("p", {
@@ -361,7 +390,7 @@ export function openActeWizard(plugin: EActesPlugin, acte: TFile): void {
   }
   const ref = acteOfPath(plugin.app, s, acte.path);
   const values = ref
-    ? { ...clientValues(plugin.app, s, ref.caseFolder), ...adverseValues(plugin.app, s, ref.caseFolder), ...avocatValues(plugin.app, s, ref.caseFolder, ref.procFolder) }
+    ? { ...clientValues(plugin.app, s, ref.caseFolder), ...adverseValues(plugin.app, s, ref.caseFolder), ...avocatValues(plugin.app, s, ref.caseFolder, ref.procFolder), ...avocatCabinetValues(plugin.app, s, ref.caseFolder) }
     : {};
   new ModelePickerModal(plugin.app, modeles, normalizePath(s.modelesFolder), (modele) => {
     new ConfirmApplyModal(plugin, acte, ref?.acteName ?? acte.basename, modele, values).open();

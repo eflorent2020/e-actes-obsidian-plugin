@@ -2,7 +2,7 @@
  * Interface de la sauvegarde (BACKUP-PLAN.md, phase 3c) : section des réglages, assistant d'activation (garde-fous,
  * noms à corriger, phrase de récupération montrée puis vérifiée AVANT de créer le miroir), barre d'état.
  */
-import { App, Modal, Notice, Platform, Setting } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, Platform, Setting } from "obsidian";
 import type EActesPlugin from "../main";
 import { vaultAppId } from "../core/obsidian-internals";
 import { BackupApi, BackupApiError } from "./api";
@@ -119,17 +119,19 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   decisionButtons(plugin, row, render);
   const warning = diskWarning(b.disk);
   if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
-  row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
-  row.addButton((x) => x.setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open()));
-  row.addButton((x) => x.setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open()));
+  // actions courantes sur deux lignes (le texte d'état garde la largeur)
+  const actions = row.controlEl.createDiv({ cls: "lcm-backup-actions" });
+  const line1 = actions.createDiv({ cls: "lcm-backup-actions-line" });
+  const line2 = actions.createDiv({ cls: "lcm-backup-actions-line" });
+  new ButtonComponent(line1).setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render));
+  new ButtonComponent(line1).setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open());
+  new ButtonComponent(line2).setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open());
+  new ButtonComponent(line2).setButtonText("Désactiver sur ce poste").onClick(async () => {
+    plugin.state.backupEnabled = false;
+    await plugin.saveSettings();
+    redraw();
+  });
   labelSetting(plugin, banner);
-  row.addButton((x) =>
-    x.setButtonText("Désactiver sur ce poste").onClick(async () => {
-      plugin.state.backupEnabled = false;
-      await plugin.saveSettings();
-      redraw();
-    })
-  );
 }
 
 /** Libellé du coffre sur le site (en clair : le nom du coffre, lui, reste chiffré). */

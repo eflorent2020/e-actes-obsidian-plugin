@@ -16,7 +16,8 @@
     "package-release": "node scripts/package-release.mjs",
     "notices": "node scripts/third-party-notices.mjs",
     "backup-vectors": "node scripts/backup-vectors.mjs",
-    "e2e:backup": "node scripts/e2e-backup.mjs"
+    "e2e:backup": "node scripts/e2e-backup.mjs",
+    "package-starter-vault": "node scripts/package-starter-vault.mjs"
   },
   "license": "GPL-3.0-only",
   "devDependencies": {

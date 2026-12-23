@@ -2,7 +2,8 @@ import type { UiContext, UiFeature } from "./feature";
 
 /**
  * Retouches de l'explorateur faites par CSS (styles.css + feuille générée) :
- *  - classes sur <body> : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué ;
+ *  - classes sur <body> : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué,
+ *    icône horloge devant les échéances ;
  *  - fichiers masqués : CLAUDE.md, AGENTS.md et le réglage « Fichiers masqués dans l'explorateur ».
  * Inactif (pause) : tout est retiré.
  */
@@ -11,6 +12,9 @@ import type { UiContext, UiFeature } from "./feature";
 export const HIDE_NAV_BUTTONS_CLASS = "lcm-hide-nav-buttons";
 /** Masque le bouton « Tout développer / Tout réduire » (toujours, hors pause). */
 export const HIDE_EXPAND_ALL_CLASS = "lcm-hide-expand-all";
+
+/** Icône horloge devant le nom des échéances (« Échéance - … ») dans l'explorateur (hors pause ; styles.css). */
+export const ECHEANCE_ICON_CLASS = "lcm-echeance-icon";
 
 /** Toujours masqués dans l'explorateur (instructions des assistants ; CLAUDE.md = renvoi vers AGENTS.md), en plus du réglage. */
 export const ALWAYS_HIDDEN = ["CLAUDE.md", "AGENTS.md"];
@@ -40,6 +44,7 @@ export class ExplorerCss implements UiFeature {
     const on = this.ctx.active;
     document.body.toggleClass(HIDE_NAV_BUTTONS_CLASS, on && this.ctx.plugin.settings.hideNavButtons);
     document.body.toggleClass(HIDE_EXPAND_ALL_CLASS, on);
+    document.body.toggleClass(ECHEANCE_ICON_CLASS, on);
     const paths = [...new Set([...ALWAYS_HIDDEN, ...parseHiddenPaths(this.ctx.plugin.settings.hiddenFiles)])];
     const css = on ? hiddenPathsCss(paths) : "";
     if (!css) {
@@ -54,6 +59,7 @@ export class ExplorerCss implements UiFeature {
   dispose(): void {
     document.body.removeClass(HIDE_NAV_BUTTONS_CLASS);
     document.body.removeClass(HIDE_EXPAND_ALL_CLASS);
+    document.body.removeClass(ECHEANCE_ICON_CLASS);
     this.hiddenStyle?.remove();
     this.hiddenStyle = null;
   }

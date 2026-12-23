@@ -3,6 +3,9 @@ import type EActesPlugin from "./main";
 import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
 import { ONBOARDING_PATH, claudianReglagesValides, onboardingMissing } from "./onboarding-checklist";
 import { onboardingAllowRules } from "./vault-init/claude-permissions";
+import { avocatFile } from "./annuaire";
+import { fillPresentationDocx, fillSignatureNote, identiteFromFiche } from "./presentation-identite";
+import { STANDARD_PRESENTATION } from "./vault-init";
 
 /**
  * Configuration initiale du cabinet (onboarding), menée par l'assistant Claudian.
@@ -112,6 +115,7 @@ export class Onboarding {
 
   private async openAtStartup(): Promise<void> {
     await this.applyClaudianReglages();
+    await this.applyPresentation();
     if (!this.pending) return;
     await this.openForOnboarding();
     const missing = onboardingMissing(this.plugin.settings).length;
@@ -121,6 +125,7 @@ export class Onboarding {
   /** data.json relu après une modification extérieure : `wasPending` / `wasRestricted` = état d'avant la relecture. */
   async afterExternalChange(wasPending: boolean, wasRestricted: boolean): Promise<void> {
     await this.applyClaudianReglages();
+    await this.applyPresentation();
     if (wasPending !== this.pending || wasRestricted !== this.restricted) await this.changed();
   }
 
@@ -171,5 +176,53 @@ export class Onboarding {
     p.state.claudianReglages = {};
     await p.saveSettings();
     await p.log("info", "onboarding", `réglages de Claudian appliqués : ${Object.keys(values).join(", ") || "aucun"}${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}`);
+  }
+
+  /**
+   * Modèle de présentation Standard.docx et signature des courriels (Modèles/Courriels/Signature.md) remplis avec
+   * l'identité du cabinet (fiche de l'avocat par défaut), demandé par l'assistant (state.remplirPresentation) :
+   * appliqué puis la demande vidée. Un modèle déjà personnalisé n'est pas modifié. Jamais d'exception.
+   */
+  private async applyPresentation(): Promise<void> {
+    const p = this.plugin;
+    if (!p.state.remplirPresentation) return;
+    p.state.remplirPresentation = false;
+    await p.saveSettings();
+    const path = normalizePath(`${p.settings.presentationsFolder}/${STANDARD_PRESENTATION}`);
+    try {
+      const fiche = avocatFile(p.app, p.settings);
+      const fm = fiche ? p.app.metadataCache.getFileCache(fiche)?.frontmatter : null;
+      if (!fm) return void (await p.log("warn", "onboarding", `${path} non rempli : pas de fiche de l'avocat par défaut`));
+      await this.fillSignature(fm);
+      const file = p.app.vault.getFileByPath(path);
+      if (!file) return void (await p.log("warn", "onboarding", `${path} absent : modèle de présentation non rempli`));
+      const out = await fillPresentationDocx(await p.app.vault.readBinary(file), identiteFromFiche(fm));
+      if (!out) return void (await p.log("info", "onboarding", `${path} déjà personnalisé : non modifié`));
+      await p.app.vault.modifyBinary(file, out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer);
+      await p.log("info", "onboarding", `${path} rempli avec l'identité du cabinet (${fiche?.basename})`);
+      new Notice(`Modèle de présentation « ${STANDARD_PRESENTATION} » rempli avec l'identité du cabinet.`, 8000);
+    } catch (e) {
+      await p.log("error", "onboarding", `${path} : remplissage de l'identité du cabinet`, e);
+    }
+  }
+
+  /** Signature des courriels remplie depuis la fiche, si elle est encore générique. Jamais d'exception. */
+  private async fillSignature(fm: Record<string, unknown>): Promise<void> {
+    const p = this.plugin;
+    const path = normalizePath(p.settings.mailSignature);
+    try {
+      const file = p.app.vault.getFileByPath(path);
+      if (!file) return void (await p.log("warn", "onboarding", `${path} absent : signature non remplie`));
+      let filled = false;
+      await p.app.vault.process(file, (text) => {
+        const out = fillSignatureNote(text, fm);
+        filled = out !== null;
+        return out ?? text;
+      });
+      await p.log("info", "onboarding", filled ? `${path} rempli avec l'identité du cabinet` : `${path} déjà personnalisé : non modifié`);
+      if (filled) new Notice("Signature des courriels remplie avec l'identité du cabinet.", 8000);
+    } catch (e) {
+      await p.log("error", "onboarding", `${path} : remplissage de la signature`, e);
+    }
   }
 }

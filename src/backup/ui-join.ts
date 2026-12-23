@@ -167,11 +167,12 @@ export class JoinBackupModal extends Modal {
       el.createEl("p", { text: `Place insuffisante sur ce disque : la sauvegarde occupe ${(needed / 1e9).toFixed(1)} Go (plus 10 %). Libérez de la place, puis recommencez.` });
       return;
     }
-    const local = await this.localMacs(mirror);
+    this.orphanSeeds = [];
+    const local = await this.localMacs(mirror, new Set(remote.keys()));
     if (local.size) {
       const c = compare(local, new Map([...remote].map(([p, m]) => [p, m.contentMac])));
       el.createEl("p", { text: describe(c) });
-      el.createEl("p", { text: "Rejoindre fusionne : rien n'est écrasé ; une version différente de la sauvegarde est enregistrée à côté de la vôtre, « (reçu) »." });
+      el.createEl("p", { text: "Rejoindre fusionne : rien de ce que vous avez écrit n'est écrasé ; une version différente de la sauvegarde est enregistrée à côté de la vôtre, « (reçu) ». Les fichiers de départ du plugin restés intacts (modèles, vues, catalogues) sont remplacés par ceux de la sauvegarde, ou retirés s'ils n'y sont plus." });
       new Setting(el)
         .addButton((b) => b.setButtonText("Ne pas synchroniser").onClick(() => this.close()))
         .addButton((b) => b.setButtonText("Rejoindre et fusionner").setCta().onClick(() => void this.activate(mirror)));
@@ -181,11 +182,25 @@ export class JoinBackupModal extends Modal {
     new Setting(el).addButton((b) => b.setButtonText("Reconstituer le coffre").setCta().onClick(() => void this.activate(mirror)));
   }
 
-  private async localMacs(mirror: OpenMirror): Promise<Map<string, Uint8Array>> {
+  /** Contenu de départ intact absent de la sauvegarde (relevé par localMacs) : mis à la corbeille à l'activation. */
+  private orphanSeeds: string[] = [];
+
+  /**
+   * Empreintes des fichiers d'ici. Un fichier de départ du plugin resté intact, que la sauvegarde contient aussi, est
+   * laissé de côté : la version de la sauvegarde le remplacera (src/backup/pull.ts, isStarter).
+   */
+  private async localMacs(mirror: OpenMirror, remotePaths: Set<string>): Promise<Map<string, Uint8Array>> {
     const out = new Map<string, Uint8Array>();
     for (const f of this.app.vault.getFiles()) {
       if (!this.plugin.backup.isSyncedPath(f.path)) continue;
-      out.set(f.path, await contentMac(mirror.kCmp, new Uint8Array(await this.app.vault.readBinary(f))));
+      const data = new Uint8Array(await this.app.vault.readBinary(f));
+      if (remotePaths.has(f.path) && this.plugin.backup.isStarter(f.path, data)) continue;
+      // contenu de départ intact absent de la sauvegarde : supprimé sur les autres postes, retiré ici (pas renvoyé)
+      if (!remotePaths.has(f.path) && this.plugin.backup.isIntactSeed(f.path, data)) {
+        this.orphanSeeds.push(f.path);
+        continue;
+      }
+      out.set(f.path, await contentMac(mirror.kCmp, data));
     }
     return out;
   }
@@ -196,6 +211,11 @@ export class JoinBackupModal extends Modal {
     Object.assign(st, { backupVaultId: mirror.vaultId, backupEnabled: true, backupActivatedAt: today, backupDiskRemindedAt: today, backupCloudAccepted: this.cloud, backupAppId: vaultAppId(this.app) });
     await this.plugin.saveSettings();
     await this.api.deviceStatus(this.disk, process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux").catch(() => undefined);
+    for (const path of this.orphanSeeds) {
+      const f = this.app.vault.getFileByPath(path);
+      if (f) await this.app.fileManager.trashFile(f).catch(() => undefined);
+    }
+    if (this.orphanSeeds.length) await this.plugin.log("info", "sauvegarde", `jonction : ${this.orphanSeeds.length} fichier(s) de départ absent(s) de la sauvegarde mis à la corbeille (${this.orphanSeeds.join(", ")})`);
     await this.plugin.log("info", "sauvegarde", "poste relié à la sauvegarde ; reconstitution lancée");
     new Notice("Sauvegarde rejointe : réception en cours (Obsidian reste utilisable ; l'avancement est dans la barre d'état).", 10000);
     this.close();

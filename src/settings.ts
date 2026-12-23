@@ -170,9 +170,9 @@ export interface LcmSettings extends Arborescence {
 export const DEFAULT_SETTINGS: LcmSettings = {
   ...ARBORESCENCE,
   sofficePath: "",
-  rappelsFatale: [1, 0],
-  rappelsImportante: [1, 0],
-  rappelsInterne: [1, 0],
+  rappelsFatale: [0],
+  rappelsImportante: [0],
+  rappelsInterne: [0],
   rappelsAudience: [1],
   checkIntervalMinutes: 60,
   icsEnabled: true,

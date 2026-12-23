@@ -256,6 +256,32 @@ export function ensurePropertyTypes(app: App): { changed: string[]; failed: stri
   return { changed, failed };
 }
 
+/**
+ * Fichiers de départ que le plugin crée dans un coffre neuf (chemin → contenu) : un tel fichier encore intact est
+ * remplacé par la version de la sauvegarde quand le coffre la rejoint (src/backup/pull.ts, isStarter).
+ */
+export function starterFiles(s: LcmSettings): Map<string, Uint8Array> {
+  const te = new TextEncoder();
+  return new Map(vaultSpec(s).filter((it) => it.kind === "file").map((it) => [it.path, it.binary ?? te.encode(it.content ?? "")]));
+}
+
+/**
+ * Contenu de départ (`seedOf` : modèles, catalogues…), jamais recréé une fois supprimé : chemins. Un tel fichier resté
+ * intact mais absent de la sauvegarde rejointe avait été supprimé ailleurs : il est retiré ici plutôt que renvoyé.
+ */
+export function seedPaths(s: LcmSettings): Set<string> {
+  return new Set(vaultSpec(s).filter((it) => it.kind === "file" && it.seedOf).map((it) => it.path));
+}
+
+/** Contenu identique au fichier de départ (fins de ligne CRLF / LF confondues pour un texte). (fonction pure, testée) */
+export function isStarterContent(starter: Uint8Array | undefined, data: Uint8Array): boolean {
+  if (!starter) return false;
+  if (starter.length === data.length && starter.every((b, i) => b === data[i])) return true;
+  const td = new TextDecoder("utf-8", { fatal: false });
+  const norm = (b: Uint8Array) => td.decode(b).replace(/\r\n/g, "\n");
+  return norm(starter) === norm(data);
+}
+
 /** Crée les éléments absents. Renvoie les chemins créés et les échecs (jamais d'exception). */
 export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ created: string[]; failed: string[] }> {
   const created: string[] = [];

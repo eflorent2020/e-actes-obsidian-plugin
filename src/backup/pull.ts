@@ -84,7 +84,12 @@ export class Puller {
     /** Avancement (fichiers appliqués / à appliquer dans la page) : reconstitution d'un poste neuf. */
     private progress: (done: number, total: number) => void = () => undefined,
     /** Nom de ce poste, dans le nom des copies de conflit. */
-    private deviceLabel = "ce poste"
+    private deviceLabel = "ce poste",
+    /**
+     * Fichier de départ du plugin encore intact à ce chemin (coffre neuf qui rejoint la sauvegarde) : la version reçue
+     * le remplace au lieu d'être enregistrée à côté.
+     */
+    private isStarter: (path: string, data: Bytes) => boolean = () => false
   ) {}
 
   /**
@@ -338,14 +343,17 @@ export class Puller {
     await this.index.put({ fileId: v.entry.fileId, path: m.path, synced: { ...toSynced(m), encryptedSize: v.entry.encryptedSize }, dirty: false });
   }
 
-  /** Télécharge, vérifie et écrit le contenu ; un fichier inconnu au même chemin, différent, n'est pas écrasé. */
+  /**
+   * Télécharge, vérifie et écrit le contenu ; un fichier inconnu au même chemin, différent, n'est pas écrasé, sauf un
+   * fichier de départ du plugin resté intact (isStarter).
+   */
   private async writeContent(v: Verified, local: FileRecord | undefined): Promise<void> {
     const m = v.meta;
     const data = await this.download(m);
     if (local && local.path !== m.path && (await this.vault.read(local.path)) !== null) await this.vault.rename(local.path, m.path);
     let target = m.path;
     const existing = local && local.path === m.path ? null : await this.vault.read(m.path);
-    if (existing !== null && !equal(await contentMac(this.mirror.kCmp, existing), m.contentMac as Bytes)) {
+    if (existing !== null && !this.isStarter(m.path, existing) && !equal(await contentMac(this.mirror.kCmp, existing), m.contentMac as Bytes)) {
       target = await this.freePath(m.path.replace(/(\.[^./]+)?$/, " (reçu)$1"));
       this.log(`sauvegarde : « ${m.path} » existe ici avec un autre contenu ; la version reçue est enregistrée à côté`);
     }

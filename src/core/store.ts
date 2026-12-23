@@ -38,6 +38,8 @@ export interface PluginState {
   claudianPlacementBefore: string;
   /** Réglages de Claudian demandés par l'assistant (data.json), appliqués par le plugin puis vidés (src/onboarding.ts). */
   claudianReglages: Record<string, unknown>;
+  /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
+  remplirPresentation: boolean;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -73,6 +75,7 @@ export const DEFAULT_STATE: PluginState = {
   onboardingDone: false,
   claudianPlacementBefore: "",
   claudianReglages: {},
+  remplirPresentation: false,
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -116,6 +119,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     onboardingDone: st.onboardingDone === true,
     claudianPlacementBefore: str(st.claudianPlacementBefore),
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
+    remplirPresentation: st.remplirPresentation === true,
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
