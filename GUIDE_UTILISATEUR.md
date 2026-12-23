@@ -399,7 +399,7 @@ taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin l
 (nombre, € HT, obligatoire quand le mode est « Forfait »), **taux_horaire** (nombre, € HT, obligatoire quand le mode est « Horaire ») et **aj_numero**
 (n° de décision d'aide juridictionnelle, obligatoire quand le mode est « Aide Juridictionnelle »).
 
-**Avocat par défaut** (Paramètres → e-actes.app → Dossiers) : fiche de `40 Personnes/Avocats` mise automatiquement
+**Avocat par défaut** (Paramètres → e-actes.app → Compte e-actes.app) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
 
 Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
@@ -711,6 +711,14 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 - La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
   ensuite, se reconnecter.
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
+- **Avocat par défaut** (au-dessus de l'état) : choisi parmi les fiches de `40 Personnes/Avocats` ; sans fiche à ce
+  nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie. Une fois choisi, l'**identité de
+  facturation** du compte (raison sociale, adresse, SIREN tiré du SIRET, SIRET, TVA) est envoyée au compte : prise dans
+  les réglages « Facturation », complétée par la fiche de l'avocat ; le site s'en sert pour préremplir la facturation.
+  Hors connexion, ou si l'envoi est refusé, la raison s'affiche et le bouton **Publier** relance l'envoi. Un poste
+  connecté avant cette fonction doit être autorisé à nouveau une fois (« Se déconnecter » puis « Se connecter »).
+- Le lien **Mon compte sur le site**, à côté de l'état (« Connecté »), ouvre la page « Mon compte » dans le navigateur
+  (appareils reliés, sauvegarde chiffrée, facturation).
 - Application de bureau seulement.
 
 ## Sauvegarde chiffrée (bêta)

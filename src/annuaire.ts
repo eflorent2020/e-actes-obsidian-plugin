@@ -207,8 +207,10 @@ export class NewPersonModal extends FormModal {
   private role: string;
   private folder: string;
 
-  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void) {
+  /** `name` : nom proposé (ex. l'avocat par défaut saisi dans les réglages, sans fiche encore). */
+  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void, name?: string) {
     super(plugin, onCreated);
+    if (name) this.values.name = name;
     this.folder = folder ?? "Clients";
     this.role = PEOPLE_FOLDERS.find((p) => p.folder === this.folder)?.role ?? "client";
   }

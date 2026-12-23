@@ -1,4 +1,5 @@
 import { Notice, Platform, requestUrl } from "obsidian";
+import { PublishResult, problemText, refusalOf } from "../billing-sync";
 import type EActesPlugin from "../main";
 import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId, backupClientHeader } from "./config";
 import { DeviceCredentials } from "./credentials";
@@ -79,7 +80,9 @@ export class Account {
   async fetch(service: ServiceId, path: string, req: Omit<ServiceRequest, "url">): Promise<HttpResponse> {
     const { services } = await this.wire();
     try {
-      const headers = service === "backup" ? { ...(req.headers ?? {}), "X-Eactes-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
+      // la sauvegarde et le compte sont servis par l'API, qui exige la version du plugin
+      const api = service === "backup" || service === "account";
+      const headers = api ? { ...(req.headers ?? {}), "X-Eactes-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
       return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
       if (e instanceof AuthError && (e.code === "sign_in_required" || e.code === "signed_out")) this.changed();
@@ -121,6 +124,24 @@ export class Account {
       }
     );
     return backupAccessFrom(ready, ready ? null : await this.anyRoles(tokens));
+  }
+
+  /**
+   * Publie l'identité de facturation du compte (PUT /desktop/v1/billing). `needs-consent` : ce poste a été autorisé
+   * avant que le compte ne soit une ressource ; une nouvelle autorisation (« Se connecter ») la lui ajoute.
+   */
+  async publishBilling(body: unknown): Promise<PublishResult> {
+    if (!(await this.signedInHere())) return "signed-out";
+    try {
+      const r = await this.fetch("account", "/billing", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.status === 200 ? "done" : { error: problemText(r.status, r.text) };
+    } catch (e) {
+      return refusalOf(e instanceof AuthError ? e.code : null, (e as Error).message);
+    }
+  }
+
+  private async signedInHere(): Promise<boolean> {
+    return this.available && (await this.isSignedIn());
   }
 
   /** Rôles du compte, lus dans le jeton d'un autre service ; null si aucun n'est accessible. */
