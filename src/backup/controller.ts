@@ -8,18 +8,19 @@
  */
 import { Notice, TAbstractFile, TFile, requestUrl } from "obsidian";
 import type EActesPlugin from "../main";
-import { BackupApi, QuarantineState } from "./api";
+import { BackupApi, BackupApiError, QuarantineState } from "./api";
 import { isSynced } from "./exclusions";
 import { LocalIndex } from "./local-index";
-import { DeviceKey, OpenMirror, headFingerprint, openMirror } from "./mirror";
+import { DeviceKey, OpenMirror, headFingerprint, keysOf, openMirror } from "./mirror";
+import { reencryptBatch, rotateMirror } from "./rotation";
 import { caseKey, freeName, normalizePathName } from "./names";
 import { PushOutcome, Pusher, pushWithPull } from "./push";
 import { PullOutcome, Puller } from "./pull";
 import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
-import { IndexedDbKeyValue, deviceKey } from "./storage";
+import { IndexedDbKeyValue, deviceKey, forgetDevice } from "./storage";
 import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
-import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, pushSucceeded, statusOf } from "./decisions";
+import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, keysChanged, pushSucceeded, reopenOn, statusOf } from "./decisions";
 import { vaultAppId } from "../core/obsidian-internals";
 
 /** Le résultat vient-il de la réception (arrêtée) plutôt que de l'envoi ? */
@@ -33,6 +34,9 @@ const POLL_MS = 10 * 60_000;
 const RECEIVED_MS = 10_000;
 
 export type { BackupStatus } from "./decisions";
+
+/** Fichiers rechiffrés par relevé (toutes les 10 minutes) : 50, soit 7 200 par jour. */
+const REENCRYPT_BATCH = 50;
 
 export class BackupController {
   private pending = new Map<string, Pending>();
@@ -113,9 +117,15 @@ export class BackupController {
     const key = await this.deviceKeyOrStop(deviceId);
     const api = new BackupApi(this.plugin.account.backupTransport());
     const grantId = await this.plugin.account.backupGrantId();
-    const mirror = await openMirror(api, key, grantId);
+    let mirror = await openMirror(api, key, grantId);
     if (mirror.vaultId !== this.plugin.state.backupVaultId) throw new Error("ce coffre n'est pas celui du miroir du compte");
-    const index = await LocalIndex.open(new IndexedDbKeyValue(deviceId), mirror.keys.local);
+    if ((await api.head()).rotationRequired) {
+      // un appareil a été retiré : nouvelle clé, faite ici, sans saisie (BACKUP-SPEC.md §7.7)
+      mirror = await rotateMirror(api, mirror, key, grantId);
+      await this.plugin.log("warn", "sauvegarde", `clés renouvelées (époque ${mirror.epoch}) après le retrait d'un appareil`);
+    }
+    const older = await Promise.all([...Array(mirror.epoch).keys()].reverse().map(async (e) => (await keysOf(mirror, e)).local));
+    const index = await LocalIndex.open(new IndexedDbKeyValue(deviceId), mirror.keys.local, older);
     const files = {
       read: async (path: string) => {
         const adapter = this.plugin.app.vault.adapter;
@@ -277,14 +287,55 @@ export class BackupController {
   async poll(): Promise<void> {
     if (!this.active || this.running || this.paused) return;
     try {
-      const { api, index } = await this.open();
+      const { api, mirror } = await this.open();
       const h = await api.head();
+      if (keysChanged(h, mirror.epoch)) this.forget(); // rouvert (et rotation faite) ci-dessous
+      const { index } = await this.open();
       if (headMoved(h.headN, h.headToken, index.head)) await this.pull();
       await this.restoreIfAsked();
+      await this.reencrypt();
     } catch (e) {
       this.block(e);
       this.changed();
     }
+  }
+
+  /**
+   * Rechiffrement progressif après une rotation (BACKUP-CRYPTO.md §8.3) : à chaque relevé, un lot limité de fichiers
+   * dont l'objet est d'une époque antérieure est renvoyé sous la clé courante.
+   */
+  private async reencrypt(): Promise<void> {
+    const { mirror, index } = await this.open();
+    const batch = reencryptBatch(index.all(), mirror.epoch, REENCRYPT_BATCH);
+    if (!batch.length || this.running) return;
+    for (const r of batch) await index.put({ ...r, dirty: true });
+    await this.flush(false);
+  }
+
+  /** Effacement demandé au retrait de cet appareil, appris au rafraîchissement du jeton (auth/session.ts). */
+  async remoteWipe(): Promise<void> {
+    if (this.active) await this.revoked(true);
+  }
+
+  /**
+   * Cet appareil a été retiré de la sauvegarde (BACKUP-SPEC.md §7.7) : clé d'appareil et index effacés, sauvegarde
+   * désactivée ici. Si l'avocat l'a demandé au retrait, le coffre est mis à la corbeille du système (au mieux : seul un
+   * appareil légitime révoqué par erreur, ou un voleur qui laisse Obsidian se connecter, passe par ici).
+   */
+  private async revoked(wipe: boolean): Promise<void> {
+    const api = this.ready?.api;
+    this.forget();
+    const st = this.plugin.state;
+    await forgetDevice(st.authDeviceId);
+    Object.assign(st, { backupEnabled: false, backupVaultId: "" });
+    await this.plugin.saveSettings();
+    await this.plugin.log("error", "sauvegarde", `cet appareil a été retiré de la sauvegarde${wipe ? " ; effacement du coffre demandé" : ""}`);
+    if (wipe) {
+      for (const f of this.plugin.app.vault.getFiles()) await this.plugin.app.vault.trash(f, true).catch(() => undefined);
+      await api?.wiped().catch(() => undefined);
+    }
+    new Notice("Sauvegarde : cet appareil a été retiré de la sauvegarde. Appairez-le à nouveau pour reprendre.", 0);
+    this.changed();
   }
 
   /** Le chemin est-il sauvegardé (exclusions) ? */
@@ -340,16 +391,23 @@ export class BackupController {
 
   private report(r: PushOutcome): void {
     if (r.status === "confirm") this.confirmPending = "push";
-    if (r.status === "done" || r.status === "nothing") {
-      this.blocked = null;
-      if (r.status === "done") this.lastPushAt = Date.now();
-      return;
-    }
-    this.blocked = r.detail;
-    void this.plugin.log("warn", "sauvegarde", `envoi arrêté (${r.status}) : ${r.detail}`);
+    if (r.status === "done") this.lastPushAt = Date.now();
+    if (this.reopened(r)) return;
+    if (pushSucceeded(r)) return void (this.blocked = null);
+    this.blocked = "detail" in r ? r.detail : r.status;
+    void this.plugin.log("warn", "sauvegarde", `envoi arrêté (${r.status}) : ${this.blocked}`);
+  }
+
+  /** Clés changées (rotation faite ailleurs, ou à faire) : le miroir est rouvert au prochain passage. */
+  private reopened(r: PushOutcome): boolean {
+    if (r.status !== "error" || !reopenOn(r.detail)) return false;
+    this.forget();
+    return true;
   }
 
   private block(e: unknown): void {
+    if (e instanceof BackupApiError && e.code === "DEVICE_REVOKED") return void this.revoked(e.body.wipe === true);
+    if (e instanceof BackupApiError && reopenOn(e.code)) return this.forget();
     this.blocked = (e as Error).message;
     void this.plugin.log("warn", "sauvegarde", `envoi impossible : ${this.blocked}`, e);
   }

@@ -235,6 +235,20 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 **Fin de phase** : révocation de bout en bout en CI ; temps de rechiffrement mesuré sur le coffre d'exemple.
 
+- **Avancement** : phase 6 faite.
+  - API (e-actes.app #43, #44) : effets de la révocation dans la transaction qui révoque (appairages annulés,
+    rotation requise si l'appareil détenait la clé, événement et courriel ; pas de rotation pour une simple
+    déconnexion) ; `PUT /keyring/{e+1}` ; `GET /devices`, `POST /devices/{id}:revoke`, `POST /devices/self:wiped` ;
+    effacement signalé aussi au rafraîchissement du jeton (`eactes_wipe`) ; site : « Appareil perdu ou volé ? ».
+  - Plugin : rotation automatique à l'ouverture du miroir quand elle est requise (y compris par le poste neuf rejoint
+    par la phrase), miroir rouvert quand l'époque change, index local relu et réécrit sous la nouvelle clé,
+    rechiffrement progressif (50 fichiers par relevé de 10 minutes, soit 7 200 par jour), « Postes reliés… » dans
+    les réglages (retrait avec effacement), appareil retiré : clé et index effacés, effacement du coffre si demandé.
+  - Essai de bout en bout en CI : poste retiré refusé aussitôt, écritures refusées avant la rotation, nouvel objet
+    illisible avec l'ancienne clé, rechiffrement complet (coffre d'exemple : 6 fichiers en moins de 200 ms en local).
+  - Trouvé par l'essai : un objet envoyé dont le commit est refusé (`HEAD_MOVED`) restait `AVAILABLE` sans fichier ;
+    ramassé par la tâche quotidienne de l'API (e-actes.app, PR suivante).
+
 ## Phase 7 — Espace du compte et offre
 
 **Objectif** : l'avocat voit et pilote sa sauvegarde depuis le site.

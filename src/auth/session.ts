@@ -27,7 +27,12 @@ export type AuthErrorCode =
   | "unavailable";
 
 export class AuthError extends Error {
-  constructor(readonly code: AuthErrorCode, message: string) {
+  constructor(
+    readonly code: AuthErrorCode,
+    message: string,
+    /** Appareil retiré par l'avocat avec demande d'effacement du coffre (sauvegarde, BACKUP-SPEC.md §7.7). */
+    readonly wipe = false
+  ) {
     super(message);
   }
 }
@@ -58,6 +63,9 @@ export class ServiceTokens {
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private creds: DeviceCredentials, private client: Pick<TokenClient, "refresh">, private now: () => number = Date.now) {}
+
+  /** Appareil retiré avec demande d'effacement du coffre, appris au rafraîchissement (quel que soit le service). */
+  onWipe: (() => void) | null = null;
 
   /** Jetons obtenus à la connexion (échange du code) : gardés pour leur ressource. */
   seed(resource: string, t: Tokens): void {
@@ -103,7 +111,8 @@ export class ServiceTokens {
       if (e instanceof TokenError && e.mustSignIn) {
         this.cache.clear();
         await this.creds.clear();
-        throw authError("sign_in_required");
+        if (e.wipe) this.onWipe?.();
+        throw e.wipe ? new AuthError("sign_in_required", MESSAGES.sign_in_required, true) : authError("sign_in_required");
       }
       // service hors de l'offre du compte, ou pas encore autorisé sur cet appareil : le jeton de rafraîchissement reste bon
       if (e instanceof TokenError && e.code === "invalid_target") throw authError("forbidden");

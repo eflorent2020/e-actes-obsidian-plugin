@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.14 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.15 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -395,7 +395,7 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `GET /vault` | Le miroir du compte : `vaultId`, nom chiffré, époque, tête de la chaîne (`head_n`, `head_token`), `seq` courant, rotation requise, usage, `formatVersion`, versions du plugin (`minClientVersion`, `nextMinClientVersion` et sa date, `recommendedClientVersion`), `restoredAt` ; `404 NO_VAULT` s'il n'existe pas |
 | `PUT /vault` | Créer le miroir : nouveau `vaultId`, clé publique de secours, trousseau de l'époque 0 (enveloppes, en-tête, tag), nom chiffré ; refusé s'il existe déjà |
 | `GET /keyring?epoch={e}` | Trousseau d'une époque, avec l'enveloppe de l'appareil appelant et les clés précédentes chaînées |
-| `PUT /keyring/{e}` | Nouvelle époque (rotation) : en-tête, tag, enveloppes de secours et d'appareils, clé précédente ; seulement `e = époque courante + 1` |
+| `PUT /keyring/{e}` | Nouvelle époque (rotation) : en-tête, tag, enveloppes de secours et d'appareils, clé précédente ; seulement `e = époque courante + 1`, par un appareil qui détient la clé courante, enveloppes pour **exactement** les appareils restants (`DEVICES_MISMATCH` sinon) ; `GET /vault` donne ensuite l'avancement du rechiffrement (`reencryption` : objets encore sous une époque antérieure, échéance) |
 | `PUT /keyring/{e}/devices/{grantId}` | Ajouter ou renouveler la clé d'un appareil (en-tête et tag mis à jour par un détenteur de `MK_e`, après appairage ou phrase de récupération) |
 | `POST /pairing` | Nouvel appareil : demande d'appairage (`requestId`, clé publique) |
 | `GET /pairing` | Appareil autorisé : demandes en attente ; `POST /pairing/{id}:accept` (il affiche alors le code), `POST /pairing/{id}:refuse` |
@@ -412,6 +412,9 @@ du jeton d'accès (5 minutes). Erreurs : problem details avec `code` stable, com
 | `POST /objects:download` | Liste d'`objectId` → URL présignées `GET` |
 | `POST /files:commit` | Lot atomique `{n, prevToken, token, body, entries: [{fileId, baseRevision, meta, objectId \| null, deleted}]}` ; `n` doit valoir `head_n + 1` et `prevToken` le jeton de tête, sinon `409 HEAD_MOVED` (l'appareil reçoit les commits manquants, les vérifie, recalcule) ; pour chaque entrée, `baseRevision` doit être la révision courante (0 pour une nouvelle), sinon `409 REVISION_CONFLICT` avec, pour chaque entrée en conflit, sa révision courante, ses métadonnées et son `objectId`, et rien n'est appliqué. L'API vérifie que le corps cite exactement les entrées envoyées (identifiants, révisions, objets, empreintes des métadonnées), pas le jeton (elle n'a pas la clé). Une destruction massive est acceptée mais mise en **quarantaine** (section 7.6). Un lot peut contenir 500 entrées avec un nouveau contenu et jusqu'à 20 000 entrées sans contenu (renommages, dossiers, suppressions) : le renommage d'un dossier et de tout son contenu tient dans **un seul** commit |
 | `GET /usage` | Usage et quota du compte |
+| `GET /devices` | Les appareils du compte reliés à la sauvegarde : nom, détention de la clé courante, système, chiffrement du disque, activité |
+| `POST /devices/{grantId}:revoke` | Retirer un autre appareil (`{wipe}` : effacement de son coffre demandé) ; `409 SELF_REVOKE` pour l'appelant |
+| `POST /devices/self:wiped` | Le seul appel permis à un appareil révoqué, tant qu'un effacement lui est demandé : il l'a fait (`WIPE_DONE`) |
 | `PUT /devices/self/status` | L'appareil déclare l'état du chiffrement de son disque (`ON`, `OFF`, `UNKNOWN`) et son système (section 7.7) |
 | `POST /devices/{grantId}:revoke` | Révoquer un autre appareil depuis le plugin d'un appareil autorisé (même effet que sur le site) |
 | `POST /events` | Le plugin signale un événement sensible fait sur le poste (suppression massive confirmée, retour en arrière du miroir détecté) |
@@ -899,9 +902,12 @@ appairez-le à nouveau pour reprendre »). Ce nettoyage ne sert qu'à un apparei
 n'a aucune raison de laisser Obsidian se connecter.
 
 *Effacement à distance (au mieux)* : à la révocation, l'avocat peut aussi demander l'**effacement du coffre** sur cet
-appareil (`wipe_requested`). Si l'appareil se connecte encore une fois, le plugin met le dossier du coffre à la
-corbeille du système puis le vide, et le signale (`WIPE_DONE`). C'est une mesure d'appoint, jamais une garantie : elle
-ne fonctionne que si l'appareil volé est démarré, ouvre Obsidian et se connecte.
+appareil (`wipe_requested`, sur le grant). Si l'appareil se connecte encore une fois, il l'apprend soit par le refus
+de la sauvegarde (`403 DEVICE_REVOKED` avec `"wipe": true`, tant que son jeton d'accès vit), soit au rafraîchissement de
+son jeton (`invalid_grant` avec `"eactes_wipe": true`, donné seulement après vérification de sa clé DPoP) ; le plugin
+met alors les fichiers du coffre à la corbeille du système (il ne peut pas la vider), efface sa clé d'appareil et son
+index, et le signale s'il le peut encore (`POST /devices/self:wiped`, événement `WIPE_DONE`). C'est une mesure
+d'appoint, jamais une garantie : elle ne fonctionne que si l'appareil volé est démarré, ouvre Obsidian et se connecte.
 
 ### 7.8 Reconstitution d'un poste neuf
 

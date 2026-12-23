@@ -130,7 +130,9 @@ export class Pusher {
       return { record, blob: null, next: { ...base, revision: base.revision, objectId: null, objectEpoch: null, blobSha256: null, encryptedSize: null, contentMac: null, size: null, mtime: null, deleted: true } };
     }
     const mac = await contentMac(this.mirror.kCmp, file.data);
-    if (base && !base.deleted && base.contentMac && equal(base.contentMac, mac)) {
+    // même contenu : rien à envoyer, sauf un objet d'une époque antérieure (rechiffrement après une rotation)
+    const current = base?.objectEpoch == null || base.objectEpoch >= this.mirror.epoch;
+    if (base && !base.deleted && base.contentMac && equal(base.contentMac, mac) && current) {
       if (base.path === record.path) {
         await this.index.put({ ...record, dirty: false });
         return null;

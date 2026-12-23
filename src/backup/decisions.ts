@@ -79,3 +79,9 @@ export function headMoved(headN: number, headToken: Uint8Array | null, known: { 
 
 /** Un envoi (éventuellement précédé d'une réception) a-t-il abouti ? (rien à envoyer compte comme abouti) */
 export const pushSucceeded = (r: { status: string; [field: string]: unknown }): boolean => !("applied" in r) && (r.status === "done" || r.status === "nothing");
+
+/** Refus qui signalent des clés changées (rotation faite ailleurs, ou à faire) : rouvrir le miroir. */
+export const reopenOn = (code: string): boolean => code === "ROTATION_REQUIRED" || code === "EPOCH_CHANGED";
+
+/** Le relevé de la tête montre-t-il des clés à changer (rotation requise) ou déjà changées (autre époque) ? */
+export const keysChanged = (h: { rotationRequired: boolean; epoch: number }, epoch: number): boolean => h.rotationRequired || h.epoch !== epoch;

@@ -9,7 +9,7 @@
 import { Modal, Notice, Setting } from "obsidian";
 import type EActesPlugin from "../main";
 import { vaultAppId } from "../core/obsidian-internals";
-import { BackupApi, Pairing } from "./api";
+import { BackupApi, BackupDevice, Pairing } from "./api";
 import { compare, describe } from "./compare";
 import { contentMac } from "./crypto";
 import { acceptPairing, approvePairing, finishPairing, joinWithRecovery, requestPairing, sendPairingCode } from "./join";
@@ -251,5 +251,64 @@ export class PairDeviceModal extends Modal {
     if (now?.status !== "CODE_SENT") return void el.createEl("p", { text: "La demande a expiré ou a été annulée." });
     const ok = await approvePairing(api, mirror, now, code);
     el.createEl("p", { text: ok ? "Poste appairé : il reçoit maintenant la sauvegarde." : "Le code saisi ne correspond pas : demande refusée. Recommencez depuis le nouveau poste." });
+  }
+}
+
+/** Libellé d'un appareil dans la liste (système, disque chiffré ou non). (fonction pure, testée) */
+export function deviceLabel(d: BackupDevice): string {
+  const os = d.os === "windows" ? "Windows" : d.os === "macos" ? "macOS" : d.os === "linux" ? "Linux" : null;
+  const disk = d.diskEncryption === "ON" ? "disque chiffré" : d.diskEncryption === "OFF" ? "disque NON chiffré" : null;
+  return [d.self ? "ce poste" : null, os, disk].filter(Boolean).join(" · ") || "poste";
+}
+
+/** Les postes reliés à la sauvegarde ; retirer un poste perdu ou volé (BACKUP-SPEC.md §7.7). */
+export class DevicesModal extends Modal {
+  constructor(private plugin: EActesPlugin) {
+    super(plugin.app);
+  }
+
+  onOpen(): void {
+    this.titleEl.setText("Postes reliés à la sauvegarde");
+    void this.list();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private async list(): Promise<void> {
+    const el = this.contentEl;
+    el.empty();
+    const { api } = await this.plugin.backup.connection();
+    for (const d of await api.devices()) {
+      const row = new Setting(el).setName(d.name || "Poste").setDesc(deviceLabel(d));
+      if (!d.self) row.addButton((b) => b.setButtonText("Retirer…").setWarning().onClick(() => this.confirm(d)));
+    }
+    el.createEl("p", { cls: "setting-item-description", text: "Poste perdu ou volé, sans autre poste sous la main : retirez-le depuis le site, page « Mon compte »." });
+  }
+
+  private confirm(d: BackupDevice): void {
+    const el = this.contentEl;
+    el.empty();
+    el.createEl("p", { text: `Retirer « ${d.name || "ce poste"} » : il perd aussitôt l'accès à la sauvegarde, et les clés sont renouvelées par ce poste-ci.` });
+    el.createEl("p", { text: "Ce que le retrait ne fait pas : les fichiers déjà présents sur ce poste ne sont protégés que par le chiffrement de son disque." });
+    let wipe = false;
+    new Setting(el).setName("Effacer aussi le coffre sur ce poste s'il se reconnecte").setDesc("Au mieux : seulement si Obsidian y est encore ouvert et connecté.").addToggle((t) => t.onChange((v) => (wipe = v)));
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => void this.list()))
+      .addButton((b) =>
+        b
+          .setButtonText("Retirer ce poste")
+          .setWarning()
+          .onClick(async () => {
+            b.setDisabled(true);
+            const { api } = await this.plugin.backup.connection();
+            await api.revokeDevice(d.grantId, wipe);
+            await this.plugin.log("warn", "sauvegarde", `poste retiré : ${d.name}${wipe ? " (effacement demandé)" : ""}`);
+            new Notice(`« ${d.name} » retiré. Les clés de la sauvegarde vont être renouvelées.`, 8000);
+            void this.plugin.backup.poll();
+            void this.list();
+          })
+      );
   }
 }

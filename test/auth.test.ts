@@ -172,6 +172,25 @@ function fakeTokenServer() {
   return { http, calls };
 }
 
+test("appareil retiré avec effacement : signalé par le point de jeton (eactes_wipe)", () => {
+  const e = (() => {
+    try {
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant", error_description: "revoked", eactes_wipe: true }), 0);
+    } catch (x) {
+      return x as TokenError;
+    }
+  })();
+  assert.ok(e?.mustSignIn && e.wipe);
+  const plain = (() => {
+    try {
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant" }), 0);
+    } catch (x) {
+      return x as TokenError;
+    }
+  })();
+  assert.equal(plain?.wipe, false);
+});
+
 test("parseTokenResponse : jetons, expiration, erreurs OAuth et réponses inattendues", () => {
   const ok = parseTokenResponse(200, JSON.stringify({ access_token: "a", token_type: "DPoP", expires_in: 300, refresh_token: "r", scope: "" }), 1000);
   assert.deepEqual(ok, { accessToken: "a", refreshToken: "r", expiresAt: 301_000, scope: "" });
@@ -314,6 +333,13 @@ test("ServiceTokens : non connecté, invalid_grant (identifiants effacés), poin
   const revoked = new ServiceTokens(creds, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x"); }) as never });
   await assert.rejects(revoked.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && /reconnecter/.test(e.message));
   assert.equal(await creds.isSignedIn(), false, "clé et jeton effacés");
+  // retiré avec effacement : signalé une fois, quel que soit le service qui rafraîchit
+  const credsW = await signedIn();
+  const wiped = new ServiceTokens(credsW, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x", true); }) as never });
+  let signals = 0;
+  wiped.onWipe = () => signals++;
+  await assert.rejects(wiped.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && e.wipe);
+  assert.equal(signals, 1);
   const creds2 = await signedIn();
   const down = new ServiceTokens(creds2, { refresh: (async () => { throw new TokenError("network", 0, "ECONNREFUSED"); }) as never });
   await assert.rejects(down.get("ocr"), (e: AuthError) => e.code === "unavailable" && /ECONNREFUSED/.test(e.message));
