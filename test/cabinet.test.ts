@@ -32,3 +32,12 @@ test("schéma : propriétés de facturation sur une fiche d'avocat, facultatives
   assert.deepEqual(fieldIssues("personne", { role: "avocat", siret: "529 672 735 00012" }), []);
   assert.equal(fieldIssues("personne", { role: "avocat", siret: "5296727" }).length, 1);
 });
+
+test("changer d'avocat par défaut : la question dit ce qui change", async () => {
+  const { lawyerChangeText } = await import("../src/settings");
+  assert.match(lawyerChangeText("Me A", "", false), /^Retirer « Me A »/);
+  assert.match(lawyerChangeText("Me A", "", false), /ne peuvent plus être émises/);
+  assert.match(lawyerChangeText("Me A", "Me B", true), /^Remplacer « Me A » par « Me B »/);
+  assert.doesNotMatch(lawyerChangeText("Me A", "Me B", true), /pas encore de fiche/);
+  assert.match(lawyerChangeText("Me A", "Me C", false), /pas encore de fiche « Me C »/);
+});

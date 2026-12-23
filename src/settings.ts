@@ -3,7 +3,7 @@ import { billingBody, billingKey, publishMessage } from "./billing-sync";
 import { cabinetFromFiche } from "./cabinet";
 import { AvocatSuggest, NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
-import { App, ButtonComponent, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
+import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
@@ -265,6 +265,36 @@ export function parseNumberList(s: string): number[] {
     .map((x) => parseInt(x, 10))
     .filter((x) => isFinite(x) && x >= 0)
     .sort((a, b) => b - a);
+}
+
+/** Fenêtre de confirmation du changement : « Annuler » ou « Changer ». */
+function confirmLawyerChange(app: App, text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const m = new Modal(app);
+    let ok = false;
+    m.titleEl.setText("Avocat par défaut");
+    m.contentEl.createEl("p", { text });
+    new Setting(m.contentEl)
+      .addButton((b) => b.setButtonText("Annuler").onClick(() => m.close()))
+      .addButton((b) =>
+        b
+          .setButtonText("Changer")
+          .setWarning()
+          .onClick(() => {
+            ok = true;
+            m.close();
+          })
+      );
+    m.onClose = () => resolve(ok);
+    m.open();
+  });
+}
+
+/** Question posée avant de changer l'avocat par défaut (sa fiche porte l'identité du cabinet). (fonction pure, testée) */
+export function lawyerChangeText(current: string, next: string, nextHasFiche: boolean): string {
+  const effect = "Sa fiche porte l'identité du cabinet : factures et facturation du compte.";
+  if (!next) return `Retirer « ${current} » comme avocat par défaut ? ${effect} Sans avocat par défaut, les factures ne peuvent plus être émises.`;
+  return `Remplacer « ${current} » par « ${next} » comme avocat par défaut ? ${effect}${nextHasFiche ? "" : ` Il n'y a pas encore de fiche « ${next} » : il faudra la créer.`}`;
 }
 
 export class LcmSettingTab extends PluginSettingTab {
@@ -759,6 +789,7 @@ export class LcmSettingTab extends PluginSettingTab {
   private defaultLawyer(containerEl: HTMLElement, save: () => Promise<void>): void {
     const s = this.plugin.settings;
     const row = new Setting(containerEl).setName("Avocat par défaut");
+    row.settingEl.addClass("lcm-default-lawyer");
     const status = row.descEl.createDiv();
     const show = (text: string, publish: boolean) => {
       status.empty();
@@ -785,9 +816,19 @@ export class LcmSettingTab extends PluginSettingTab {
     let publishButton!: ButtonComponent;
     row.addSearch((t) => {
       t.setPlaceholder("Rechercher une fiche d'avocat…").setValue(defaultLawyerName(s));
+      // un changement (autre fiche, effacement) se confirme ; pendant la question, le champ perd le focus : ignoré
+      let asking = false;
       const pick = async (v: string) => {
-        if (v.trim() === defaultLawyerName(s)) return;
-        s.avocatParDefaut = v.trim();
+        const current = defaultLawyerName(s);
+        const next = v.trim();
+        if (asking || next === current) return;
+        if (current) {
+          asking = true;
+          const ok = await confirmLawyerChange(this.app, lawyerChangeText(current, next, !!next && !!avocatFile(this.app, s, next)));
+          asking = false;
+          if (!ok) return void t.setValue(current);
+        }
+        s.avocatParDefaut = next;
         await save();
         await this.publishBilling(show);
       };
