@@ -20,7 +20,7 @@ import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey, forgetDevice } from "./storage";
 import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
-import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, keysChanged, pushSucceeded, reopenOn, statusOf } from "./decisions";
+import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, keysChanged, pushSucceeded, reopenOn, serviceRestored, statusOf } from "./decisions";
 import { vaultAppId } from "../core/obsidian-internals";
 
 /** Le résultat vient-il de la réception (arrêtée) plutôt que de l'envoi ? */
@@ -59,6 +59,25 @@ export class BackupController {
   private statusEl: HTMLElement | null = null;
   /** Suppression massive en attente de confirmation (côté envoi ou réception). */
   confirmPending: "push" | "pull" | null = null;
+  /**
+   * Retour en arrière détecté : signalé une fois au compte (journal, courriel) ; si le service annonce une
+   * restauration de sa base, « republier » est recommandé (rien n'est perdu : ce poste ne publie que son état).
+   */
+  private async rolledBack(): Promise<void> {
+    const api = this.ready?.api;
+    if (!api) return;
+    await api.reportEvent("ROLLBACK_DETECTED").catch(() => undefined);
+    const v = await api.vault().catch(() => null);
+    this.serviceRestored = serviceRestored(v?.restoredAt ?? null, Date.now());
+    if (this.serviceRestored) {
+      new Notice("Sauvegarde : le service e-actes.app a été restauré. Dans les réglages, choisissez « Republier l'état de ce poste » (recommandé) : vos dernières modifications repartent vers la sauvegarde.", 0);
+    }
+    this.changed();
+  }
+
+  /** La base du service a été restaurée récemment : « republier » est l'action recommandée. */
+  serviceRestored = false;
+
   /** Nombre de fichiers de la suppression massive à confirmer à l'envoi. */
   private pendingDeletions = 0;
   /** Retour en arrière du miroir détecté : choix de l'avocat attendu (republier, accepter). */
@@ -231,7 +250,7 @@ export class BackupController {
     if (!stop) return this.received_(r);
     this.confirmPending = stop.confirm ? "pull" : this.confirmPending;
     // retour en arrière : signalé une fois au compte (journal, courriel à l'avocat)
-    if (stop.alert && !this.rollbackPending) void this.ready?.api.reportEvent("ROLLBACK_DETECTED").catch(() => undefined);
+    if (stop.alert && !this.rollbackPending) void this.rolledBack();
     this.rollbackPending ||= stop.alert;
     this.blocked = stop.reason;
     void this.plugin.log("error", "sauvegarde", stop.reason);

@@ -293,6 +293,18 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 **Fin de phase** : bêta cabinets sans perte de données pendant un mois, procédures d'exploitation testées.
 
+- **Avancement** :
+  - Exploitation : sauvegarde quotidienne de la base et contrôle de restauration (voir plus bas), procédures écrites
+    dans le guide de déploiement de l'API (dépôt e-actes.app) (restauration de la base, fuite d'identifiants S3, effacement d'un compte) ; objets
+    envoyés mais jamais référencés ramassés (trouvé par l'essai de bout en bout).
+  - Documentation : section « Sauvegarde chiffrée » de `GUIDE_UTILISATEUR.md` (activer, ajouter un poste, conflits,
+    suppression massive, poste perdu ou volé, messages et que faire, remplacer) ; `openapi.yaml` à jour à chaque lot.
+  - Plugin : restauration annoncée par le service (`restoredAt`) → « Republier l'état de ce poste (recommandé) ».
+  - **Reste, actions de production (décision de l'équipe)** : mesure de charge et de coûts chez l'hébergeur retenu
+    (coffre de 50 000 fichiers et 20 Gio), réplication du bucket de production, supervision, bucket et clés de la
+    sauvegarde de la base, bêta cabinets puis ouverture (retrait de `BACKUP_BETA`) en release coordonnée ; offre et
+    quotas (grille à fixer).
+
 ## Suivi
 
 | Jalon | Fin de phase | Ce qui devient possible |
@@ -334,3 +346,10 @@ Elle se sauvegarde elle-même sur S3, **chaque jour**, avec une **rotation stand
   miroirs, republication par les appareils (`SERVICE_RESTORED`), réconciliation des objets inconnus.
 - **Tests** : restauration d'une sauvegarde de recette, deux appareils simulés qui republient leurs dernières
   modifications ; rotation simulée sur 400 jours (bons fichiers gardés).
+- **Avancement** : faite (e-actes.app #47), en retard sur l'échéance prévue : tâche de l'**hôte** plutôt que de l'API
+  (`deploy/db-backup.sh`, minuteur systemd ; l'image de l'API n'a pas `pg_dump`), chiffrement `age`, somme SHA-256
+  vérifiée par S3, rotation 7/4/12 simulée sur 400 jours en CI, battement de cœur et alerte aux administrateurs à 6 h,
+  restauration mensuelle automatique (workflow `restore-check.yaml`, inactif tant que les secrets ne sont pas posés),
+  procédure de restauration dans le guide de déploiement de l'API (dépôt e-actes.app). Essayé de bout en bout en local (sauvegarde, téléchargement,
+  déchiffrement, restauration, contrôle). **Reste** : créer le bucket, les clés et la paire `age` de production ;
+  répéter la restauration sur la recette avec deux postes qui republient.

@@ -3,7 +3,7 @@
 Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.15 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
+Version : 2.16 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
 PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
@@ -1134,8 +1134,10 @@ Le journal des commits, les métadonnées chiffrées, le trousseau et la corresp
 dans PostgreSQL, pas dans S3 : **sans la base, les objets du bucket sont des chiffrés orphelins**. La base se
 sauvegarde donc elle-même sur S3.
 
-- **Quoi** : la base entière (comptes, OAuth, sauvegarde), par `pg_dump` au format personnalisé (`-Fc`), cohérente
-  (une transaction), une fois par jour à 3 h (heure de Paris), par une tâche planifiée de l'API.
+- **Quoi** : la base entière (comptes, OAuth, sauvegarde : le schéma `eactes`), par `pg_dump` au format personnalisé
+  (`-Fc`), cohérente (une transaction), une fois par jour à 3 h (heure de Paris), par une tâche planifiée de l'hôte
+  (`deploy/db-backup.sh` de l'API et son minuteur systemd : l'image de l'API n'a pas `pg_dump`, et la base est un
+  schéma de l'instance PostgreSQL partagée). Un battement de cœur (`ops_job`) permet à l'API d'alerter.
 - **Où** : un bucket dédié, **distinct** de celui des coffres et de celui d'exploitation (`eactes-db-backup-prod`,
   `-staging`), chez le même type d'hébergeur compatible S3, dans l'Union européenne, avec ses propres identifiants
   (`EACTES_DB_BACKUP_S3_*`) : la tâche de sauvegarde peut écrire et effacer dans ce bucket et rien d'autre ; l'API et
@@ -1162,10 +1164,10 @@ sauvegarde donc elle-même sur S3.
    `restoredAt` leur fait proposer « republier » (section 7.6). Les modifications des dernières 24 heures, présentes
    sur les appareils, repartent ainsi vers le miroir.
 3. Les objets envoyés après la sauvegarde sont dans le bucket mais inconnus de la base. En republiant, l'appareil
-   **réannonce le même `objectId`** pour un contenu qu'il n'a pas modifié depuis (son index local garde l'identifiant,
-   la taille chiffrée et `blobSha256`) : l'API l'**adopte** au lieu d'en recevoir une copie (section 5). Ni doublon, ni
-   nouvel envoi, ni quota compté deux fois. Les objets que personne ne réclame sont effacés par la réconciliation
-   (inventaire S3, section 6) après 7 jours.
+   renvoie les fichiers que la base restaurée ne connaît pas (version actuelle : nouvel objet ; la réannonce du même
+   `objectId`, que l'API sait adopter — section 5 —, est une économie de transfert prévue, pas encore faite). Le quota
+   n'est pas compté deux fois : les anciens objets, inconnus de la base, ne sont pas décomptés ; la réconciliation
+   (inventaire S3, section 6) les efface après 7 jours.
 4. Les objets référencés par la base restaurée existent toujours dans le bucket : l'effacement n'agit que sur des
    objets orphelins depuis plus de 30 jours, plus longtemps que l'âge de la sauvegarde quotidienne. Restaurer une
    sauvegarde **plus ancienne que 30 jours** (hebdomadaire ou mensuelle) exige d'abord la réconciliation : les entrées

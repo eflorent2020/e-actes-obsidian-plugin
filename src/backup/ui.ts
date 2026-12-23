@@ -142,7 +142,8 @@ function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promi
   const b = plugin.backup;
   if (b.confirmPending) row.addButton((x) => x.setButtonText("Confirmer la suppression").setWarning().onClick(() => void b.confirmMassDeletion().then(render)));
   if (b.rollbackPending) {
-    row.addButton((x) => x.setButtonText("Republier l'état de ce poste").setCta().onClick(() => void b.resolveRollback("republish").then(render)));
+    const label = b.serviceRestored ? "Republier l'état de ce poste (recommandé)" : "Republier l'état de ce poste";
+    row.addButton((x) => x.setButtonText(label).setCta().onClick(() => void b.resolveRollback("republish").then(render)));
     row.addButton((x) => x.setButtonText("Accepter l'état de la sauvegarde").onClick(() => void b.resolveRollback("accept").then(render)));
   }
   if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
