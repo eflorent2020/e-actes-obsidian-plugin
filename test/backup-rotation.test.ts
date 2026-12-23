@@ -148,3 +148,16 @@ test("libellé d'un poste ; refus qui demandent de rouvrir le miroir", async () 
   assert.ok(keysChanged({ rotationRequired: false, epoch: 1 }, 0));
   assert.ok(!keysChanged({ rotationRequired: false, epoch: 1 }, 1));
 });
+
+test("événements signalés au compte et libellé d'affichage", async () => {
+  const s = await setup();
+  await createMirror(s.api, s.device, s.grantId);
+  await s.api.reportEvent("ROLLBACK_DETECTED");
+  await s.api.reportEvent("MASS_DELETE", 120);
+  assert.deepEqual(s.server.events.map((e) => [e.kind, e.files]), [["ROLLBACK_DETECTED", null], ["MASS_DELETE", 120]]);
+  await s.api.setLabel("Cabinet");
+  assert.equal(s.server.label, "Cabinet");
+  await assert.rejects(s.api.setLabel("x".repeat(65)), /VALIDATION_FAILED/);
+  await s.api.setLabel(null);
+  assert.equal(s.server.label, null);
+});

@@ -109,6 +109,7 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
   row.addButton((x) => x.setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open()));
   row.addButton((x) => x.setButtonText("Postes reliés…").onClick(() => new DevicesModal(plugin).open()));
+  labelSetting(plugin, banner);
   row.addButton((x) =>
     x.setButtonText("Désactiver sur ce poste").onClick(async () => {
       plugin.state.backupEnabled = false;
@@ -116,6 +117,24 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
       redraw();
     })
   );
+}
+
+/** Libellé du coffre sur le site (en clair : le nom du coffre, lui, reste chiffré). */
+function labelSetting(plugin: EActesPlugin, el: HTMLElement): void {
+  let label = "";
+  new Setting(el)
+    .setName("Libellé sur le site")
+    .setDesc("Facultatif, affiché sur la page « Mon compte » (ex. « Cabinet ») ; visible d'e-actes.app, n'y mettez pas de nom de client.")
+    .addText((t) => t.setPlaceholder("Coffre sauvegardé").onChange((v) => (label = v)))
+    .addButton((b) =>
+      b.setButtonText("Enregistrer").onClick(async () => {
+        const { api } = await plugin.backup.connection();
+        await api.setLabel(label.trim() || null).then(
+          () => new Notice("Libellé enregistré."),
+          (e) => new Notice(`Libellé refusé (${(e as Error).message}).`)
+        );
+      })
+    );
 }
 
 /** Décisions attendues de l'avocat : suppression massive, retour en arrière du miroir, dossier cloud. */

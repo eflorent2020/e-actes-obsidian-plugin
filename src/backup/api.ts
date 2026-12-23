@@ -327,6 +327,16 @@ export class BackupApi {
     });
   }
 
+  /** Ce que ce poste a vu et que l'avocat doit savoir (journal du compte, courriel) : jamais un nom de fichier. */
+  async reportEvent(kind: "ROLLBACK_DETECTED" | "MASS_DELETE", files?: number): Promise<void> {
+    await this.call("POST", "/events", files === undefined ? { kind } : { kind, files });
+  }
+
+  /** Libellé d'affichage du coffre sur le site, en clair (le nom du coffre reste chiffré) ; null l'efface. */
+  async setLabel(displayLabel: string | null): Promise<void> {
+    await this.call("PUT", "/vault/label", { displayLabel });
+  }
+
   /** Appareil révoqué : son coffre a été effacé, comme demandé. */
   async wiped(): Promise<void> {
     await this.call("POST", "/devices/self:wiped");

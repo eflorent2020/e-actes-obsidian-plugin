@@ -59,6 +59,8 @@ export class BackupController {
   private statusEl: HTMLElement | null = null;
   /** Suppression massive en attente de confirmation (côté envoi ou réception). */
   confirmPending: "push" | "pull" | null = null;
+  /** Nombre de fichiers de la suppression massive à confirmer à l'envoi. */
+  private pendingDeletions = 0;
   /** Retour en arrière du miroir détecté : choix de l'avocat attendu (republier, accepter). */
   rollbackPending = false;
   /** Avancement d'une réception (reconstitution d'un poste neuf). */
@@ -228,6 +230,8 @@ export class BackupController {
     const stop = pullStop(r);
     if (!stop) return this.received_(r);
     this.confirmPending = stop.confirm ? "pull" : this.confirmPending;
+    // retour en arrière : signalé une fois au compte (journal, courriel à l'avocat)
+    if (stop.alert && !this.rollbackPending) void this.ready?.api.reportEvent("ROLLBACK_DETECTED").catch(() => undefined);
     this.rollbackPending ||= stop.alert;
     this.blocked = stop.reason;
     void this.plugin.log("error", "sauvegarde", stop.reason);
@@ -361,8 +365,12 @@ export class BackupController {
 
   /** L'avocat confirme la suppression massive en attente : elle est appliquée ou envoyée, une fois. */
   async confirmMassDeletion(): Promise<void> {
-    const { pusher, puller } = await this.open();
-    if (this.confirmPending === "push") pusher.allowMassDeletion = true;
+    const { api, pusher, puller } = await this.open();
+    if (this.confirmPending === "push") {
+      pusher.allowMassDeletion = true;
+      // confirmée ici : signalée au compte (journal, courriel), avec le nombre de fichiers seulement
+      await api.reportEvent("MASS_DELETE", this.pendingDeletions).catch(() => undefined);
+    }
     if (this.confirmPending === "pull") puller.allowMassDeletion = true;
     this.confirmPending = null;
     this.blocked = null;
@@ -390,12 +398,18 @@ export class BackupController {
   }
 
   private report(r: PushOutcome): void {
-    if (r.status === "confirm") this.confirmPending = "push";
+    if (r.status === "confirm") this.askConfirmation(r.detail);
     if (r.status === "done") this.lastPushAt = Date.now();
     if (this.reopened(r)) return;
     if (pushSucceeded(r)) return void (this.blocked = null);
     this.blocked = "detail" in r ? r.detail : r.status;
     void this.plugin.log("warn", "sauvegarde", `envoi arrêté (${r.status}) : ${this.blocked}`);
+  }
+
+  /** Suppression massive à l'envoi : à confirmer, avec son nombre de fichiers (« 55 fichier(s) supprimé(s)… »). */
+  private askConfirmation(detail: string): void {
+    this.confirmPending = "push";
+    this.pendingDeletions = parseInt(detail, 10) || 0;
   }
 
   /** Clés changées (rotation faite ailleurs, ou à faire) : le miroir est rouvert au prochain passage. */

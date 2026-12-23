@@ -27,6 +27,9 @@ export class FakeServer {
   revoked = new Map<string, boolean>();
   rotationRequired = false;
   wiped = new Set<string>();
+  /** Événements signalés par les postes ; libellé d'affichage du coffre. */
+  events: { kind: string; files: number | null; grantId: string }[] = [];
+  label: string | null = null;
   /** Demandes de remplacement ou de suppression du miroir, en attente du site. */
   confirmations = new Map<string, Json>();
 
@@ -120,6 +123,16 @@ export class FakeServer {
     if (method === "GET" && atEpoch) return this.keyringAt(Number(atEpoch[1]));
     if (method === "GET" && path === "/devices") {
       return this.devices.filter((d) => !this.revoked.has(d.grantId)).map((d) => ({ grantId: d.grantId, name: `Poste ${d.grantId.slice(0, 4)}`, self: d.grantId === this.caller, holdsKey: true })) as unknown as Json;
+    }
+    if (method === "POST" && path === "/events") {
+      if (!["ROLLBACK_DETECTED", "MASS_DELETE"].includes(body.kind)) throw [400, "VALIDATION_FAILED"];
+      this.events.push({ kind: body.kind, files: body.files ?? null, grantId: this.caller });
+      return {};
+    }
+    if (method === "PUT" && path === "/vault/label") {
+      if (body.displayLabel !== null && (typeof body.displayLabel !== "string" || body.displayLabel.length > 64)) throw [400, "VALIDATION_FAILED"];
+      this.label = body.displayLabel;
+      return {};
     }
     const revoke = /^\/devices\/([0-9a-f-]{36}):revoke$/.exec(path);
     if (method === "POST" && revoke) {
