@@ -27,7 +27,8 @@ export const EP: AuthEndpoints = {
   revocationEndpoint: `${BASE}/oauth/revoke`,
   jwksUri: `${BASE}/.well-known/jwks.json`,
   consentPage: "http://localhost:39095/autoriser",
-  services: { ocr: "http://unused", mcp: "http://unused", backup: `${BASE}/backup/v1` },
+  accountPage: "http://localhost:39095/compte",
+  services: { ocr: "http://unused", mcp: "http://unused", backup: `${BASE}/backup/v1`, account: `${BASE}/desktop/v1` },
   mcpEndpoint: "http://unused",
 };
 export const te = new TextEncoder();

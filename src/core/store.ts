@@ -56,6 +56,9 @@ export interface PluginState {
    * (et `backupVaultId`) mais pas cet identifiant : la copie est détectée (BACKUP-SPEC.md §7.1).
    */
   backupAppId: string;
+  /** Identité de facturation publiée sur le compte (src/billing-sync.ts) : empreinte et date du dernier envoi réussi. */
+  billingPublishedKey: string;
+  billingPublishedAt: string;
 }
 
 export const DEFAULT_STATE: PluginState = {
@@ -76,6 +79,8 @@ export const DEFAULT_STATE: PluginState = {
   backupDiskRemindedAt: "",
   backupCloudAccepted: "",
   backupAppId: "",
+  billingPublishedKey: "",
+  billingPublishedAt: "",
 };
 
 /** Contenu de data.json. */
@@ -117,6 +122,8 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     backupDiskRemindedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupDiskRemindedAt)) ? str(st.backupDiskRemindedAt) : "",
     backupCloudAccepted: str(st.backupCloudAccepted),
     backupAppId: str(st.backupAppId),
+    billingPublishedKey: str(st.billingPublishedKey),
+    billingPublishedAt: str(st.billingPublishedAt),
   };
 }
 

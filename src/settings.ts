@@ -1,6 +1,8 @@
 import { backupSection } from "./backup/ui";
+import { billingBody, billingKey, publishMessage } from "./billing-sync";
+import { NewPersonModal } from "./annuaire";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
-import { AbstractInputSuggest, App, PluginSettingTab, Setting, normalizePath } from "obsidian";
+import { AbstractInputSuggest, App, ButtonComponent, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
@@ -286,6 +288,13 @@ export function parseNumberList(s: string): number[] {
     .sort((a, b) => b - a);
 }
 
+/** La fiche d'avocat de ce nom (40 Personnes/Avocats), s'il y en a une. */
+function avocatFile(app: App, s: LcmSettings, name: string): TFile | null {
+  if (!name) return null;
+  const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
+  return app.vault.getMarkdownFiles().find((f) => f.path.startsWith(dir) && f.basename === name) ?? null;
+}
+
 /** Fiches de 40 Personnes/Avocats (noms), triées. */
 function avocatNames(app: App, s: LcmSettings): string[] {
   const dir = normalizePath(`${s.peopleFolder}/Avocats`) + "/";
@@ -330,26 +339,11 @@ export class LcmSettingTab extends PluginSettingTab {
     };
 
     // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
-    this.accountSection(containerEl);
+    this.accountSection(containerEl, save);
     // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
     backupSection(containerEl, this.plugin, () => this.display());
 
     new Setting(containerEl).setName("Dossiers").setHeading();
-    new Setting(containerEl)
-      .setName("Avocat par défaut")
-      .setDesc("Avocat du cabinet en charge (« avocat_charge ») des nouveaux dossiers.")
-      .addText((t) => {
-        t.setPlaceholder("Rechercher un avocat…").setValue(s.avocatParDefaut);
-        const pick = async (v: string) => {
-          s.avocatParDefaut = v.trim();
-          await save();
-        };
-        new AvocatSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
-          t.setValue(n);
-          void pick(n);
-        });
-        t.onChange((v) => void pick(v));
-      });
     new Setting(containerEl)
       .setName("Modes d'honoraires")
       .setDesc("Valeurs proposées pour « mode_honoraires » des dossiers, une par ligne.")
@@ -781,13 +775,14 @@ export class LcmSettingTab extends PluginSettingTab {
   }
 
   /** Compte e-actes.app (src/auth/) : état, connexion dans le navigateur, déconnexion. */
-  private accountSection(containerEl: HTMLElement): void {
+  private accountSection(containerEl: HTMLElement, save: () => Promise<void>): void {
     const account = this.plugin.account;
     new Setting(containerEl).setName("Compte e-actes.app").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "Donne accès aux services e-actes.app (OCR, puis outils juridiques). La connexion se fait dans votre navigateur : ce poste y est enregistré comme un appareil du compte (un appareil par coffre), sans mot de passe enregistré dans Obsidian.",
     });
+    this.defaultLawyer(containerEl, save);
     const row = new Setting(containerEl).setName("État").setDesc("…");
     const render = async () => {
       row.controlEl.empty();
@@ -798,7 +793,8 @@ export class LcmSettingTab extends PluginSettingTab {
         return;
       }
       const on = await account.isSignedIn();
-      row.setDesc(on ? `Connecté${this.plugin.settings.authEnvironment === "local" ? " (pile locale)" : ""}.` : "Non connecté.");
+      row.setDesc(on ? `Connecté${this.plugin.settings.authEnvironment === "local" ? " (pile locale)" : ""}. ` : "Non connecté. ");
+      row.descEl.createEl("a", { text: "Mon compte sur le site", href: account.endpoints.accountPage });
       if (on) row.addButton((b) => b.setButtonText("Se déconnecter").onClick(() => void account.signOut()));
       else row.addButton((b) => b.setButtonText("Se connecter").setCta().onClick(() => {
         void account.signIn();
@@ -808,6 +804,76 @@ export class LcmSettingTab extends PluginSettingTab {
     this.offAccount?.();
     this.offAccount = account.onChange(() => void render());
     void render();
+  }
+
+  /**
+   * « Avocat par défaut » (avocat_charge des nouveaux dossiers), choisi parmi les fiches de 40 Personnes/Avocats, ou
+   * fiche à créer. Une fois choisi, l'identité de facturation du compte est publiée (src/billing-sync.ts) : à
+   * défaut (hors connexion, refus), le bouton « Publier » relance l'envoi.
+   */
+  private defaultLawyer(containerEl: HTMLElement, save: () => Promise<void>): void {
+    const s = this.plugin.settings;
+    const row = new Setting(containerEl).setName("Avocat par défaut");
+    const status = row.descEl.createDiv();
+    const show = (text: string, publish: boolean) => {
+      status.empty();
+      status.appendText("Avocat du cabinet en charge des nouveaux dossiers ; son cabinet sert d'identité de facturation du compte. ");
+      const name = s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim();
+      if (name && !avocatFile(this.app, s, name)) {
+        status.appendText(`Pas de fiche « ${name} » : `);
+        status.createEl("a", { text: "créer la fiche", href: "#" }).addEventListener("click", (ev) => {
+          ev.preventDefault();
+          new NewPersonModal(this.plugin, "Avocats", () => void this.publishBilling(show), name).open();
+        });
+        status.appendText(". ");
+      }
+      if (text) status.createEl("div", { text });
+      publishButton.buttonEl.toggle(publish);
+    };
+    let publishButton!: ButtonComponent;
+    row.addText((t) => {
+      t.setPlaceholder("Rechercher un avocat…").setValue(s.avocatParDefaut);
+      const pick = async (v: string) => {
+        if (v.trim() === s.avocatParDefaut) return;
+        s.avocatParDefaut = v.trim();
+        await save();
+        await this.publishBilling(show);
+      };
+      new AvocatSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
+        t.setValue(n);
+        void pick(n);
+      });
+      // à la sortie du champ, pas à chaque frappe
+      t.inputEl.addEventListener("blur", () => void pick(t.getValue()));
+    });
+    row.addButton((b) => {
+      publishButton = b;
+      b.setButtonText("Publier").setTooltip("Envoyer l'identité de facturation au compte e-actes.app").onClick(() => void this.publishBilling(show));
+    });
+    const st = this.plugin.state;
+    show(st.billingPublishedAt ? `Publiée sur le compte le ${st.billingPublishedAt}.` : "", !st.billingPublishedAt);
+  }
+
+  /** Publie l'identité de facturation ; `show(texte, bouton Publier affiché)`. */
+  private async publishBilling(show: (text: string, publish: boolean) => void): Promise<void> {
+    const s = this.plugin.settings;
+    const file = avocatFile(this.app, s, s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim());
+    const fiche = (file && this.app.metadataCache.getFileCache(file)?.frontmatter) || {};
+    const { body, missing } = billingBody(s, fiche);
+    if (!body) return show(`Non publiée : à compléter, ${missing.join(", ")}.`, true);
+    show("Publication sur le compte…", false);
+    const r = await this.plugin.account.publishBilling(body);
+    if (r === "done") {
+      const st = this.plugin.state;
+      st.billingPublishedKey = billingKey(body);
+      st.billingPublishedAt = new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+      await this.plugin.saveSettings();
+      await this.plugin.log("info", "compte", "identité de facturation publiée sur le compte");
+      return show(`Publiée sur le compte le ${st.billingPublishedAt}.`, false);
+    }
+    const m = publishMessage(r);
+    await this.plugin.log("warn", "compte", `identité de facturation : ${m.text}`);
+    return show(m.text, m.retry);
   }
 
   hide(): void {

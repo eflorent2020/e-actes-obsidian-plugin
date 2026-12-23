@@ -9,6 +9,8 @@ export const RESOURCES = {
   mcp: "https://mcp.e-actes.app",
   /** Sauvegarde (BACKUP-SPEC.md) : identifiant d'audience, servie par l'API elle-même sous /backup/v1. */
   backup: "https://api.e-actes.app/backup",
+  /** Compte : identité de facturation tenue à jour depuis les réglages (src/billing-sync.ts), servie sous /desktop/v1. */
+  account: "https://api.e-actes.app/account",
 } as const;
 
 export type ServiceId = keyof typeof RESOURCES;
@@ -18,7 +20,7 @@ export type ServiceId = keyof typeof RESOURCES;
  * autorisé quand même (signalé sur la page de consentement) et fonctionnera dès qu'elle l'inclura, sans nouvelle
  * autorisation ; aucun jeton n'est émis pour lui d'ici là.
  */
-export const SIGN_IN_RESOURCES: readonly string[] = [RESOURCES.ocr, RESOURCES.mcp, RESOURCES.backup];
+export const SIGN_IN_RESOURCES: readonly string[] = [RESOURCES.ocr, RESOURCES.mcp, RESOURCES.backup, RESOURCES.account];
 
 /** En-tête de version exigé par la sauvegarde (BACKUP-SPEC.md §5.1) ; formats de données lus et écrits : 1. */
 export const BACKUP_FORMATS = { min: 1, max: 1 } as const;
@@ -36,6 +38,8 @@ export interface AuthEndpoints {
   jwksUri: string;
   /** Page de consentement du site (ouverte dans le navigateur du système). */
   consentPage: string;
+  /** Page « Mon compte » du site (appareils, sauvegarde, facturation), ouverte dans le navigateur du système. */
+  accountPage: string;
   /** Base des services : `htu` = base + chemin. */
   services: Record<ServiceId, string>;
   /** Point MCP (htu exact, sans barre finale). */
@@ -48,7 +52,8 @@ export const PRODUCTION: AuthEndpoints = {
   revocationEndpoint: "https://api.e-actes.app/oauth/revoke",
   jwksUri: "https://api.e-actes.app/.well-known/jwks.json",
   consentPage: "https://www.e-actes.app/autoriser",
-  services: { ocr: "https://ocr.e-actes.app", mcp: "https://mcp.e-actes.app", backup: "https://api.e-actes.app/backup/v1" },
+  accountPage: "https://www.e-actes.app/compte",
+  services: { ocr: "https://ocr.e-actes.app", mcp: "https://mcp.e-actes.app", backup: "https://api.e-actes.app/backup/v1", account: "https://api.e-actes.app/desktop/v1" },
   mcpEndpoint: "https://mcp.e-actes.app/mcp",
 };
 
@@ -59,6 +64,7 @@ export const LOCAL: AuthEndpoints = {
   revocationEndpoint: "http://localhost:8085/api/oauth/revoke",
   jwksUri: "http://localhost:8085/api/.well-known/jwks.json",
   consentPage: "http://localhost:8085/autoriser",
-  services: { ocr: "http://localhost:8000", mcp: "http://localhost:8090", backup: "http://localhost:8085/api/backup/v1" },
+  accountPage: "http://localhost:8085/compte",
+  services: { ocr: "http://localhost:8000", mcp: "http://localhost:8090", backup: "http://localhost:8085/api/backup/v1", account: "http://localhost:8085/api/desktop/v1" },
   mcpEndpoint: "http://localhost:8090/mcp",
 };

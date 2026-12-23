@@ -84,7 +84,7 @@ test("authorizeUrl : page de consentement, PKCE S256, dpop_jkt, les deux ressour
   assert.equal(q.get("state"), "S");
   assert.equal(q.get("dpop_jkt"), "J");
   // sauvegarde comprise : hors offre, elle est autorisée et signalée, sans jeton tant que l'offre ne l'inclut pas
-  assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app", RESOURCES.backup]);
+  assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app", RESOURCES.backup, RESOURCES.account]);
   assert.equal(q.get("device_hint"), null, "pas de nom proposé sans deviceHint");
   const hinted = new URL(authorizeUrl(PRODUCTION, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", deviceHint: "Cabinet — PC" }));
   assert.equal(hinted.searchParams.get("device_hint"), "Cabinet — PC");
