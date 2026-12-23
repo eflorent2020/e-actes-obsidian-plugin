@@ -44,3 +44,19 @@ export const osName = (platform: string): "windows" | "macos" | "linux" => (plat
 
 /** Le chiffrement du disque a changé depuis le dernier contrôle : à déclarer au serveur. */
 export const diskChanged = (now: DiskEncryption, before: DiskEncryption | null): boolean => now !== before;
+
+/** Réception arrêtée : la raison affichée (null si elle s'est bien passée) ; un recul du miroir est une alerte. */
+export function pullStop(r: { status: string; detail?: string }): { reason: string; alert: boolean } | null {
+  if (r.status === "done") return null;
+  if (r.status === "rollback") return { reason: `état de la sauvegarde plus ancien que prévu : synchronisation arrêtée (${r.detail})`, alert: true };
+  return { reason: `réception impossible : ${r.detail}`, alert: false };
+}
+
+/** La tête du serveur diffère-t-elle de la tête vérifiée (avancée, ou autre jeton) ? */
+export function headMoved(headN: number, headToken: Uint8Array | null, known: { n: number; token: Uint8Array | null } | null): boolean {
+  const n = known?.n ?? 0;
+  if (headN !== n) return true;
+  const a = headToken ?? new Uint8Array(0);
+  const b = known?.token ?? new Uint8Array(0);
+  return a.length !== b.length || a.some((x, i) => x !== b[i]);
+}

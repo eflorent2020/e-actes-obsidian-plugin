@@ -163,6 +163,15 @@ reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la
 - **Bout en bout en CI** : deux coffres simulés sur un Garage, modifications croisées, poste neuf reconstitué à
   l'identique (comparaison des contenus).
 
+- **Avancement** : 4a (API) faite : routes d'appairage, compression gzip des réponses (e-actes.app, PR 41) ; 4b
+  (plugin) faite : réception (`src/backup/pull.ts` : chaîne vérifiée commit par commit, entrées citées par leur commit,
+  métadonnées et révisions vérifiées, journal incomplet ou miroir reculé refusés sans rien appliquer ; renommages,
+  contenus, suppressions vers la corbeille, dossiers vidés retirés ; modification locale non envoyée jamais écrasée ;
+  fichier inconnu différent gardé, la version reçue enregistrée à côté), relevé de la tête toutes les 10 minutes,
+  réception avant l'envoi et après un `HEAD_MOVED`, fichiers reçus ignorés par l'OCR automatique et l'agenda. Reste :
+  4c (rejoindre : appairage et phrase de récupération, décision à la connexion, reconstitution d'un poste neuf) et 4d
+  (bout en bout en CI).
+
 **Fin de phase** : deux appareils de test restent identiques pendant une semaine d'usage ; un poste neuf reconstitue
 le coffre d'exemple ; aucune réaction du plugin (OCR, agenda) déclenchée par un fichier reçu.
 

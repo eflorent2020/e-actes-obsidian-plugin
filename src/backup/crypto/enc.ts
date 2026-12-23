@@ -18,6 +18,27 @@ export function enc(label: string, ...fields: Bytes[]): Bytes {
   return concat(lp(DOMAIN), lp(utf8(label)), ...fields.map(lp));
 }
 
+/**
+ * Relit `enc(label, f1, f2, …)` : les champs, ou un refus si les octets ne sont pas exactement cette étiquette suivie
+ * de champs bien formés (tronqué, octets en trop, autre domaine ou étiquette).
+ */
+export function decodeEnc(label: string, b: Bytes): Bytes[] {
+  const parts: Bytes[] = [];
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let pos = 0;
+  while (pos < b.length) {
+    if (b.length - pos < 4) throw new ProtocolError("BAD_ENC");
+    const len = dv.getUint32(pos);
+    pos += 4;
+    if (len > b.length - pos) throw new ProtocolError("BAD_ENC");
+    parts.push(b.slice(pos, pos + len));
+    pos += len;
+  }
+  const same = (x: Bytes | undefined, y: Bytes) => !!x && x.length === y.length && x.every((v, i) => v === y[i]);
+  if (!same(parts[0], DOMAIN) || !same(parts[1], utf8(label))) throw new ProtocolError("BAD_ENC");
+  return parts.slice(2);
+}
+
 export const u64 = uint64be;
 export const str = utf8;
 export const bool = (b: boolean): Bytes => Uint8Array.of(b ? 1 : 0);

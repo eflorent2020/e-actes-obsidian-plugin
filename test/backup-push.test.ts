@@ -1,126 +1,14 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { BackupApi, Transport, b64u, fromB64u, uuidBytes } from "../src/backup/api";
+import { b64u, fromB64u, uuidBytes } from "../src/backup/api";
+import { FakeServer, newId, setup, te } from "./backup-fake";
 import { Bytes, decryptMeta, decryptObject, generateKeyPair, sha256, toHex, unpackContent } from "../src/backup/crypto";
 import { LocalIndex, MemoryKeyValue } from "../src/backup/local-index";
-import { DeviceKey, createMirror, headFingerprint, openMirror } from "../src/backup/mirror";
-import { Pusher, VaultFiles } from "../src/backup/push";
+import { createMirror, headFingerprint, openMirror } from "../src/backup/mirror";
+import { Pusher } from "../src/backup/push";
 
 // Envoi de bout en bout contre un serveur en mémoire qui applique les règles de l'API (BACKUP-SPEC.md §5) : ce que le
 // serveur reçoit doit redonner, avec les clés du coffre, exactement les fichiers du poste.
-
-type Json = Record<string, any>;
-
-class FakeServer {
-  vault: Json | null = null;
-  keyring: Json | null = null;
-  devices: { grantId: string; devicePub: string; envDev: string }[] = [];
-  objects = new Map<string, { size: number; sha: string; status: string }>();
-  s3 = new Map<string, Bytes>();
-  files = new Map<string, Json>();
-  commits: Json[] = [];
-  headN = 0;
-  headToken: string | null = null;
-  seq = 0;
-
-  constructor(private grantId: string) {}
-
-  transport: Transport = async (method, path, body, headers) => {
-    try {
-      return { status: 200, text: JSON.stringify(this.route(method, path, body as Json, headers ?? {})) };
-    } catch (e) {
-      const [status, code, extra] = e as [number, string, Json?];
-      return { status, text: JSON.stringify({ code, ...(extra ?? {}) }) };
-    }
-  };
-
-  private route(method: string, path: string, body: Json, headers: Record<string, string>): Json {
-    const key = `${method} ${path.replace(/\/objects\/[0-9a-f]{32}:complete/, "/objects/:id:complete")}`;
-    switch (key) {
-      case "PUT /vault":
-        if (this.vault) throw [409, "VAULT_EXISTS"];
-        this.vault = { vaultId: body.vaultId, recoveryPub: body.recoveryPub, epoch: 0 };
-        this.keyring = body.keyring;
-        this.devices = [{ grantId: this.grantId, devicePub: body.device.devicePub, envDev: body.device.envDev }];
-        return {};
-      case "GET /vault":
-        if (!this.vault) throw [404, "NO_VAULT"];
-        return { ...this.vault, headN: this.headN, headToken: this.headToken, seq: this.seq, rotationRequired: false, formatVersion: 1, allowedFormat: 1, usage: { quotaBytes: 1e9, storedBytes: 0, reservedBytes: 0 } };
-      case "GET /keyring":
-        return { epoch: 0, ...this.keyring, prevKey: null, devices: this.devices.map(({ grantId, devicePub }) => ({ grantId, devicePub })), envDev: this.devices.find((d) => d.grantId === this.grantId)?.envDev ?? null };
-      case "POST /objects:prepare":
-        this.checkWrite(headers);
-        return {
-          uploads: body.objects.map((o: Json) => {
-            const exists = this.s3.get(o.objectId);
-            this.objects.set(o.objectId, { size: o.encryptedSize, sha: o.sha256, status: exists ? "AVAILABLE" : "PENDING" });
-            return exists ? { objectId: o.objectId, url: null, headers: null, alreadyUploaded: true } : { objectId: o.objectId, url: `s3://${o.objectId}`, headers: { "x-amz-checksum-sha256": [o.sha256] }, alreadyUploaded: false };
-          }),
-          usage: {},
-        };
-      case "POST /objects/:id:complete": {
-        const id = b64u(Uint8Array.from(Buffer.from(path.slice(9, 41), "hex")));
-        const o = this.objects.get(id);
-        if (!o || !this.s3.has(id)) throw [409, "OBJECT_NOT_UPLOADED"];
-        o.status = "AVAILABLE";
-        return {};
-      }
-      case "POST /files:commit":
-        return this.commit(body, headers);
-      default:
-        throw [404, `NO_ROUTE ${key}`];
-    }
-  }
-
-  private checkWrite(headers: Record<string, string>): void {
-    if (headers["X-Vault-Id"] !== this.vault?.vaultId || headers["X-Vault-Epoch"] !== "0") throw [409, "VAULT_MISMATCH"];
-  }
-
-  private commit(body: Json, headers: Record<string, string>): Json {
-    this.checkWrite(headers);
-    if (body.n !== this.headN + 1 || (body.prevToken ?? null) !== this.headToken) throw [409, "HEAD_MOVED"];
-    for (const e of body.entries) {
-      if ((this.files.get(e.fileId)?.revision ?? 0) !== e.baseRevision) throw [409, "REVISION_CONFLICT", { conflicts: [] }];
-      if (e.objectId && this.objects.get(e.objectId)?.status !== "AVAILABLE") throw [409, "OBJECT_NOT_AVAILABLE"];
-    }
-    for (const e of body.entries) this.files.set(e.fileId, { ...e, revision: e.baseRevision + 1, commitN: body.n, seq: ++this.seq });
-    this.commits.push(body);
-    this.headN = body.n;
-    this.headToken = body.token;
-    return { n: body.n, token: body.token, seq: this.seq, entries: [] };
-  }
-
-  put = async (url: string, headers: Record<string, string[]>, data: Bytes): Promise<number> => {
-    const id = url.slice(5);
-    if (b64u(await sha256(data)) !== headers["x-amz-checksum-sha256"][0]) return 400;
-    this.s3.set(id, data);
-    return 200;
-  };
-}
-
-class Disk implements VaultFiles {
-  files = new Map<string, Bytes>();
-  /** Fichiers « à la demande » : présents, contenu absent du disque. */
-  placeholders = new Set<string>();
-  async read(path: string) {
-    if (this.placeholders.has(path)) return "placeholder" as const;
-    const data = this.files.get(path);
-    return data ? { data, mtime: 1_766_400_000_000 } : null;
-  }
-}
-
-const te = new TextEncoder();
-const newId = () => crypto.randomUUID();
-
-async function setup() {
-  const grantId = newId();
-  const server = new FakeServer(grantId);
-  const api = new BackupApi(server.transport);
-  const kp = await generateKeyPair();
-  const device: DeviceKey = { privateKey: kp.privateKey, publicKey: kp.publicKey };
-  const disk = new Disk();
-  return { grantId, server, api, device, disk };
-}
 
 /** Ce que le serveur détient, déchiffré avec les clés du coffre : chemin → contenu. */
 async function restored(server: FakeServer, mirror: Awaited<ReturnType<typeof openMirror>>): Promise<Map<string, string>> {
