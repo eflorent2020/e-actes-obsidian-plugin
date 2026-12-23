@@ -1,14 +1,20 @@
 import { Notice, normalizePath } from "obsidian";
 import type EActesPlugin from "./main";
 import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
-import { ONBOARDING_PATH, claudianReglagesValides, onboardingMissing } from "./onboarding-checklist";
+import { ONBOARDING_PATH, claudianReglagesValides } from "./onboarding-checklist";
 import { onboardingAllowRules } from "./vault-init/claude-permissions";
 import { avocatFile } from "./annuaire";
 import { fillPresentationDocx, fillSignatureNote, identiteFromFiche } from "./presentation-identite";
 import { STANDARD_PRESENTATION } from "./vault-init";
+import { OnboardingWizard } from "./onboarding-wizard";
+import { needsAnonymisationPassword, randomAnonymisationPassword } from "./onboarding-data";
+import { ANON_NOTE } from "./anonymisation/core";
+import { inFolder } from "./agenda";
 
 /**
- * Configuration initiale du cabinet (onboarding), menée par l'assistant Claudian.
+ * Configuration initiale du cabinet (onboarding) : assistant du plugin (src/onboarding-wizard.ts, fenêtres classiques,
+ * ouvert au démarrage tant qu'elle n'est pas terminée, ou par la commande « Configuration initiale… »). Claudian peut
+ * aussi la mener (facultatif), avec les instructions ci-dessous.
  *
  * Tant que `state.onboardingDone` est faux (coffre neuf, ou coffre existant dont la liste n'est pas complète,
  * src/onboarding-checklist.ts) :
@@ -63,8 +69,11 @@ export class Onboarding {
     await this.changed();
   }
 
-  /** Panneau ouvert pour la configuration ; la surveillance est armée s'il est bien là. */
-  private async openForOnboarding(): Promise<void> {
+  /**
+   * Configuration menée par Claudian (facultatif, depuis l'assistant du plugin) : panneau ouvert comme une note ; la
+   * surveillance de sa fermeture est armée s'il est bien là.
+   */
+  async openClaudianForOnboarding(): Promise<void> {
     this.armed = false; // le déplacement du panneau (claudianToMain) le ferme puis le rouvre
     await this.claudianToMain();
     await this.plugin.claudian.openPanel();
@@ -114,12 +123,29 @@ export class Onboarding {
   }
 
   private async openAtStartup(): Promise<void> {
+    await this.ensureAnonymisationPassword();
     await this.applyClaudianReglages();
     await this.applyPresentation();
     if (!this.pending) return;
-    await this.openForOnboarding();
-    const missing = onboardingMissing(this.plugin.settings).length;
-    new Notice(`e-actes.app : configuration du cabinet à terminer${missing ? ` (${missing} élément(s))` : ""}. Écrivez « bonjour » à l'assistant pour commencer.`, 15000);
+    this.openWizard();
+  }
+
+  /** Assistant de configuration du cabinet (fenêtres du plugin, sans Claudian : src/onboarding-wizard.ts). */
+  openWizard(): void {
+    new OnboardingWizard(this.plugin).open();
+  }
+
+  /**
+   * Mot de passe des copies anonymisées : tiré au hasard, jamais montré, s'il est vide ou encore « 1234 » et qu'aucune
+   * copie n'existe (elles en dépendent pour revenir au dossier). Partagé entre les postes par la sauvegarde.
+   */
+  async ensureAnonymisationPassword(): Promise<void> {
+    const p = this.plugin;
+    const copies = p.app.vault.getFiles().some((f) => f.name === ANON_NOTE && inFolder(f.path, p.settings.sandboxFolder));
+    if (!needsAnonymisationPassword(p.settings.anonymisationPassword, copies)) return;
+    p.settings.anonymisationPassword = randomAnonymisationPassword();
+    await p.saveSettings();
+    await p.log("info", "onboarding", "mot de passe des copies anonymisées créé (aléatoire)");
   }
 
   /** data.json relu après une modification extérieure : `wasPending` / `wasRestricted` = état d'avant la relecture. */
@@ -135,8 +161,7 @@ export class Onboarding {
     this.armed = false;
     await p.vaultInit.applyClaudeRestriction(false);
     if (this.pending) {
-      await this.openForOnboarding();
-      new Notice("Configuration du cabinet relancée : l'assistant n'est plus restreint au bac à sable pendant la configuration.", 10000);
+      this.openWizard();
       return;
     }
     const before = p.state.claudianPlacementBefore;
@@ -146,12 +171,7 @@ export class Onboarding {
       await p.saveSettings();
     }
     await p.log("info", "onboarding", "configuration initiale terminée");
-    new Notice(
-      p.settings.claudianSandboxOnly
-        ? "Configuration du cabinet terminée. L'assistant est de nouveau restreint au bac à sable (secret professionnel) : ouvrez une nouvelle conversation."
-        : "Configuration du cabinet terminée : ouvrez une nouvelle conversation avec l'assistant.",
-      15000
-    );
+    new Notice("Configuration du cabinet terminée.", 8000);
   }
 
   /** Panneau de Claudian dans la zone principale ; l'emplacement d'avant est retenu pour la fin. */
@@ -188,10 +208,20 @@ export class Onboarding {
     if (!p.state.remplirPresentation) return;
     p.state.remplirPresentation = false;
     await p.saveSettings();
+    await this.fillCabinetTemplates();
+  }
+
+  /**
+   * Standard.docx et signature des courriels remplis avec l'identité du cabinet : propriétés `fm` données (fiche tout
+   * juste écrite, l'index n'est peut-être pas à jour), sinon celles de la fiche de l'avocat par défaut. Un modèle déjà
+   * personnalisé n'est pas modifié. Jamais d'exception.
+   */
+  async fillCabinetTemplates(given?: Record<string, unknown>): Promise<void> {
+    const p = this.plugin;
     const path = normalizePath(`${p.settings.presentationsFolder}/${STANDARD_PRESENTATION}`);
     try {
       const fiche = avocatFile(p.app, p.settings);
-      const fm = fiche ? p.app.metadataCache.getFileCache(fiche)?.frontmatter : null;
+      const fm = given ?? (fiche ? p.app.metadataCache.getFileCache(fiche)?.frontmatter : null);
       if (!fm) return void (await p.log("warn", "onboarding", `${path} non rempli : pas de fiche de l'avocat par défaut`));
       await this.fillSignature(fm);
       const file = p.app.vault.getFileByPath(path);

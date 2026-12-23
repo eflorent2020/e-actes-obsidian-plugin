@@ -31,7 +31,7 @@ export const ONBOARDING_ITEMS: OnboardingItem[] = [
   },
   // compte e-actes.app (OCR, outils juridiques de Claudian) : connexion par l'utilisateur dans le navigateur, pas un
   // réglage de data.json ; proposé par l'assistant (AGENT-onboarding.md), pas contrôlé ici
-  { id: "anonymisation", label: "Mot de passe des copies anonymisées (autre que 1234)", done: (s) => filled(s.anonymisationPassword) && s.anonymisationPassword !== "1234" },
+  // mot de passe des copies anonymisées : tiré au hasard par le plugin, rien à demander
 ];
 
 /** Libellés des éléments non renseignés. (fonction pure, testée) */

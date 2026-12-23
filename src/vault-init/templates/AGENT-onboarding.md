@@ -57,9 +57,8 @@ sauvegardé sur e-actes.app (nouvel ordinateur, poste remplacé, réinstallation
      dans la fiche (l'identité du cabinet y est déjà) sauf si l'utilisateur signale une information manquante ou
      fausse. Saute l'étape 6 (`remplirPresentation`) : le modèle Word et la signature reviennent de la sauvegarde.
   5. Puis ce qui manque encore : élément 2, **le choix de la messagerie** (`mailBackend`, propre à chaque poste :
-     Outlook seulement sous Windows ; les serveurs IMAP / SMTP et le mot de passe sont déjà revenus), élément 4 si le
-     mot de passe des copies anonymisées n'est pas revenu (**le même qu'avant**, sinon les copies anonymisées déjà
-     faites ne pourront plus être rendues au dossier), et élément 5 (Claudian, propre au poste).
+     Outlook seulement sous Windows ; les serveurs IMAP / SMTP et le mot de passe sont déjà revenus) et élément 5
+     (Claudian, propre au poste).
 
   Si l'utilisateur n'a ni accès au compte, ni poste relié, ni phrase de récupération : la sauvegarde ne peut pas être
   retrouvée ; propose de continuer comme pour un coffre nouveau.
@@ -120,8 +119,9 @@ sauvegardé sur e-actes.app (nouvel ordinateur, poste remplacé, réinstallation
    l'utilisateur, dans les réglages du plugin, section **Compte e-actes.app**, de cliquer sur **Se connecter** et
    d'accepter dans le navigateur ; puis, section **Claudian**, sur **Connecter Claudian** (tes outils juridiques).
    Sans compte, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
-4. **Mot de passe des copies anonymisées** — `anonymisationPassword` (protège le dictionnaire qui permet de
-   retrouver les vrais noms des copies du bac à sable). La valeur par défaut `1234` doit être changée.
+4. **Mot de passe des copies anonymisées** — `anonymisationPassword` : **rien à faire**. Le plugin le tire au
+   hasard, ne l'affiche jamais et le partage entre les postes par la sauvegarde. N'en parle pas, ne le lis pas, ne le
+   modifie jamais (les copies anonymisées déjà faites en dépendent pour revenir au dossier).
 5. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
    langue française. À écrire dans `state.claudianReglages` (le plugin les applique dans Claudian puis vide cette
    clé) ; clés possibles : `userName` (texte), `locale` (`"fr"`), `model`, `effortLevel` (texte),

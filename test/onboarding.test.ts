@@ -18,11 +18,10 @@ test("configuration initiale : coffre neuf, tout manque ; coffre complet, rien n
   assert.deepEqual(onboardingMissing(complete), []);
 });
 
-test("configuration initiale : messagerie IMAP incomplète, mot de passe d'anonymisation par défaut, champ blanc", () => {
+test("configuration initiale : messagerie IMAP incomplète, champ blanc", () => {
   const imap = { ...complete, mailBackend: "imap" as const, imapHost: "imap.x.fr", smtpHost: "smtp.x.fr", mailUser: "me" };
   assert.deepEqual(onboardingMissing(imap), ["Messagerie (Outlook local, ou serveurs IMAP / SMTP)"]);
   assert.deepEqual(onboardingMissing({ ...imap, mailPassword: "p" }), []);
-  assert.equal(onboardingMissing({ ...complete, anonymisationPassword: "1234" }).length, 1);
   assert.equal(onboardingMissing({ ...complete, avocatParDefaut: "  " }).length, 1, "espaces seuls : non renseigné");
 });
 

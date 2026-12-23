@@ -196,7 +196,7 @@ export const renames = (paths: string[]): [string, string][] => paths.map((p): [
  * accepté explicitement), noms à corriger, phrase de récupération montrée, imprimée et vérifiée, puis création du
  * miroir et premier envoi.
  */
-class EnableBackupModal extends Modal {
+export class EnableBackupModal extends Modal {
   private entropy = randomBytes(16);
   private words: string[] = [];
   /** Dossier cloud accepté (« Je comprends le risque ») à l'activation. */

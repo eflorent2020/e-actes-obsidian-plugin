@@ -26,6 +26,14 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   configuré si tout est déjà renseigné. Réglage « Configuration initiale terminée » (décocher pour relancer).
 - Coffre neuf : modèle d'acte de départ dans `60 Documentation/Modèles/Actes/` (assignation en divorce devant le JAF,
   variables du client, de la partie adverse et de l'avocat du cabinet).
+- `INSTALL.md` : installation pas à pas (Obsidian, coffre de départ, emplacement hors OneDrive,
+  configuration, Claude Code pour l'assistant facultatif, ajout d'un poste, mises à jour).
+- Configuration initiale par un assistant du plugin (fenêtres classiques, sans Claudian) : coffre neuf ou
+  restauration, connexion au compte (et jonction de la sauvegarde), avocat par défaut, identité du cabinet reprise de
+  l'annuaire des entreprises par SIREN / SIRET (n° de TVA calculé), messagerie Outlook ou IMAP / SMTP avec préréglages
+  des fournisseurs courants, puis premier dossier. Commande « Configuration initiale… ». Claudian reste possible, en
+  option. Le mot de passe des copies anonymisées est tiré au hasard et n'est plus affiché (ni demandé), sauf s'il
+  protège déjà des copies.
 - Coffre de départ à télécharger, construit à chaque release (`e-actes-coffre.zip`) : e-actes.app, Templater et
   Claudian déjà présents et activés (versions fixées, empreintes vérifiées), mode d'emploi et licences ; la structure
   du cabinet et la configuration initiale se lancent à la première ouverture.

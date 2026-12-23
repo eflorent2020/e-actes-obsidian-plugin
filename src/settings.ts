@@ -163,7 +163,10 @@ export interface LcmSettings extends Arborescence {
   assistantMcp: boolean;
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
   claudianCaseNotes: boolean;
-  /** Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json. */
+  /**
+   * Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json : tiré au
+   * hasard et jamais affiché (Onboarding.ensureAnonymisationPassword), partagé entre les postes par la sauvegarde.
+   */
   anonymisationPassword: string;
 }
 
@@ -217,7 +220,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
-  anonymisationPassword: "1234",
+  anonymisationPassword: "",
 };
 
 /** Lignes non vides d'un réglage « une valeur par ligne », sans doublon. (fonction pure, testée) */
@@ -461,14 +464,7 @@ export class LcmSettingTab extends PluginSettingTab {
     };
     void renderMcp();
 
-    new Setting(containerEl).setName("Anonymisation (bac à sable)").setHeading();
-    this.secret(
-      "Mot de passe du dictionnaire",
-      `Chiffre le dictionnaire de dé-anonymisation (« _Anonymisation.md ») des copies anonymisées de « ${s.sandboxFolder} ». Le même mot de passe est demandé pour dé-anonymiser : le changer rend illisibles les copies déjà faites avec l'ancien. ⚠ ne pas partager.`,
-      s.anonymisationPassword,
-      (v) => (s.anonymisationPassword = v),
-      save
-    );
+    // mot de passe des copies anonymisées : tiré au hasard, jamais affiché (Onboarding.ensureAnonymisationPassword)
 
     this.plugin.ui.settingsSection(containerEl, save); // pause + masquage du clic droit (si actif dans le code)
   }
@@ -864,21 +860,6 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
         })
       );
-  }
-
-  /** Champ masqué (clé d'API, secret) : pas d'autocomplétion, espaces de début et de fin retirées. */
-  private secret(name: string, desc: string, value: string, set: (v: string) => void, save: () => Promise<void>): void {
-    new Setting(this.containerEl)
-      .setName(name)
-      .setDesc(desc)
-      .addText((t) => {
-        t.inputEl.type = "password";
-        t.inputEl.autocomplete = "off";
-        t.setValue(value).onChange(async (v) => {
-          set(v.trim());
-          await save();
-        });
-      });
   }
 
   private list(name: string, value: number[], set: (v: number[]) => void, save: () => Promise<void>): void {

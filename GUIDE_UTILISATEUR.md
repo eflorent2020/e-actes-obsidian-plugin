@@ -12,8 +12,28 @@ Il contient e-actes.app, Templater et Claudian, déjà présents et activés.
    exemple `C:\e-actes\Cabinet` (sous Windows, « Documents » est souvent synchronisé par OneDrive).
 3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
 
-La structure du cabinet est créée et la configuration initiale démarre (« coffre neuf ou restauration ? »). Les
-plugins se mettent ensuite à jour depuis Obsidian. L'assistant Claudian demande aussi Claude Code, à installer à part.
+La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
+ensuite à jour depuis Obsidian. L'assistant Claudian demande aussi Claude Code, à installer à part.
+
+## Configuration initiale
+
+Au premier démarrage, une fenêtre **Configuration du cabinet** s'ouvre (plus tard : Ctrl+P → « Configuration
+initiale… ») ; chaque étape peut être passée :
+
+1. **Coffre neuf ou restauration** d'une sauvegarde e-actes.app (nouveau poste, poste remplacé).
+2. **Compte e-actes.app** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
+   sauvegarde…** (appairage ou phrase de récupération), puis la reconstitution ; les réglages du cabinet reviennent.
+3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
+4. **Identité du cabinet** (coffre neuf) : saisissez le SIREN ou le SIRET puis **Rechercher** : raison sociale,
+   adresse, SIRET et n° de TVA sont repris de l'annuaire des entreprises (données publiques ; seul le numéro est
+   envoyé) ; complétez barreau, téléphone, courriel, site, IBAN. Le modèle Word `Standard.docx` et la signature des
+   courriels sont remplis avec cette identité.
+5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
+   (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
+
+Puis **Ouvrir mon premier dossier**. Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
+crée au hasard et le garde pour vous (il revient avec la sauvegarde). L'assistant Claudian peut aussi mener cette
+configuration en conversation (bouton « Ouvrir Claudian » de la première étape), s'il est installé.
 
 ## Structure du coffre (dossiers système)
 
@@ -700,9 +720,8 @@ dans `15 Bac à sable`.
 - **Pièces non numérisées** : avant de copier, « Anonymiser » vérifie que toutes les pièces du dossier ont une date de numérisation (`numerise_a`). Sinon, une fenêtre les liste et propose « Numériser les pièces… » (puis relancer « Anonymiser »), « Anonymiser quand même » (le texte de ces pièces ne sera pas dans la copie) ou « Annuler ».
 - **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
-  dictionnaire de dé-anonymisation, **chiffré** avec le mot de passe des réglages (section « Anonymisation (bac à
-  sable) », `1234` par défaut). Ne pas la modifier ni la supprimer. Changer le mot de passe rend illisibles les
-  copies faites avec l'ancien.
+  dictionnaire de dé-anonymisation, **chiffré** avec un mot de passe que le plugin crée au hasard et garde pour vous
+  (jamais affiché ; il revient avec la sauvegarde sur vos autres postes). Ne pas modifier ni supprimer cette note.
 - **Dé-anonymiser** : clic droit sur la copie (ou sur une de ses notes, ou un sous-dossier) → « Dé-anonymiser … ».
   Les notes retournent dans le dossier de `10 Dossiers` qui porte le **numéro de la copie** (ex. `2025-022`), même
   si le dossier a été renommé depuis. Une fenêtre liste les notes et attend la confirmation avant toute écriture :
@@ -794,7 +813,7 @@ Créez un coffre vide, installez le plugin : la configuration initiale demande d
 s'il faut **retrouver un coffre sauvegardé**. Pour une restauration, elle vous guide : connexion au compte, puis
 **Activer la sauvegarde…** → rejoindre (appairage ou phrase de récupération), reconstitution, puis seulement le choix
 de ce qui manque encore. Les **réglages du cabinet** reviennent avec la sauvegarde : avocat par défaut, rappels,
-honoraires, serveurs, identifiant et mot de passe de la messagerie, mot de passe des copies anonymisées, OCR. Restent
+honoraires, serveurs, identifiant et mot de passe de la messagerie, mot de passe (caché) des copies anonymisées, OCR. Restent
 propres à chaque poste : le choix de la messagerie (Outlook seulement sous Windows), les chemins locaux et l'affichage.
 
 Les fichiers que le plugin pose dans un coffre neuf (modèles, vues, catalogues) et qui n'ont pas été modifiés sont
