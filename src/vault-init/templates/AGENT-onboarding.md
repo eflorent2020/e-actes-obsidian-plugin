@@ -35,16 +35,32 @@ rien à recharger.
 
 1. **Avocat par défaut et identité du cabinet** (nouveaux dossiers, factures, compte e-actes.app) — l'identité du
    cabinet n'est pas un réglage : elle est dans la **fiche de l'avocat par défaut**, une note de
-   `40 Personnes/Avocats/` (propriétés d'une personne, `role: avocat`, voir AGENTS.md).
-   - Demande le nom de l'avocat. Si sa fiche n'existe pas, crée-la : `40 Personnes/Avocats/<Prénom Nom>.md`, avec
-     `type: personne`, `role: avocat`, `civilite: Maître`, `prenom`, `nom`.
-   - Puis enregistre le réglage `avocatParDefaut` : le nom de la fiche (sans `.md`).
-   - Remplis ensuite, dans les propriétés de cette fiche (avec l'outil d'édition, sans toucher au reste de la note) :
-     `cabinet` (raison sociale du cabinet, telle qu'elle figure sur les factures ; à défaut, le nom de l'avocat),
-     `adresse` (numéro et rue, sur une ligne), `code_postal`, `ville`, `siret` (14 chiffres : vérifie le nombre ; les
-     9 premiers sont le SIREN), `barreau` (ex. « Lyon »), `email`, `telephone`. Facultatif, à proposer dans la même
-     question : `tva_intracommunautaire` (obligatoire pour facturer avec TVA), `iban`, `bic`. Écris le code postal et
-     le SIRET entre guillemets (`code_postal: "06000"`) pour garder les zéros de tête.
+   `40 Personnes/Avocats/` (`type: personne`, `role: avocat`). Suis ces étapes, dans l'ordre, sans en sauter :
+   1. **Le nom.** Demande : « Quel est le nom de l'avocat qui suivra les nouveaux dossiers (prénom et nom) ? ».
+      Cherche sa fiche dans `40 Personnes/Avocats/` (le nom peut commencer par « Me »). Si elle n'existe pas, crée
+      `40 Personnes/Avocats/Me <Prénom> <Nom>.md` avec `type: personne`, `role: avocat`, `civilite: Maître`,
+      `prenom`, `nom`. Enregistre aussitôt le réglage `avocatParDefaut` : le nom de la fiche (sans `.md`).
+   2. **Le site du cabinet.** Demande : « Le cabinet a-t-il un site internet ? Donnez-m'en l'adresse : j'y lirai
+      l'identité du cabinet pour vous éviter de la saisir. » Si oui, lis en priorité la page des **mentions
+      légales** (lien en bas de page, souvent `/mentions-legales`), qui porte d'ordinaire la raison sociale,
+      l'adresse, le SIRET ou le SIREN, le n° de TVA intracommunautaire et le barreau ; puis la page d'accueil ou
+      de contact pour le téléphone et l'email. Enregistre l'adresse du site dans `site_internet`. Sans site, ou si
+      une information manque, passe à l'étape suivante pour ce qui reste.
+   3. **Ce qui manque.** Pose une seule question pour tout ce que le site n'a pas donné, parmi : raison sociale
+      (`cabinet` ; à défaut, le nom de l'avocat), adresse (`adresse` : numéro et rue, sur une ligne ;
+      `code_postal`, `ville`), `siret` (14 chiffres), `barreau` (ex. « Lyon »), `telephone`, `email`. Propose dans
+      la même question, comme facultatifs : `tva_intracommunautaire` (obligatoire pour facturer avec TVA), `iban`
+      et `bic` (imprimés sur les factures pour le virement).
+   4. **Vérification.** Le SIRET a 14 chiffres et commence par les 9 du SIREN ; un n° de TVA français est `FR`,
+      2 chiffres, puis le SIREN. Si le site ne donne que le SIREN, le SIRET du siège et son adresse se trouvent sur
+      https://recherche-entreprises.api.gouv.fr/search?q=<SIREN> (données publiques ; n'y envoie que le SIREN).
+      Une incohérence (SIREN différent entre le site et le SIRET, adresse différente) se signale, ne se corrige
+      pas d'office.
+   5. **Confirmation, puis écriture.** Affiche le récapitulatif (propriété : valeur, avec sa source : « site »,
+      « annuaire des entreprises » ou « vous »), demande « Je l'enregistre dans la fiche ? », puis écris les
+      propriétés dans la fiche (outil d'édition, sans toucher au reste de la note). Écris le code postal et le
+      SIRET entre guillemets (`code_postal: "06000"`) pour garder les zéros de tête. Ne remplace jamais une valeur
+      déjà présente dans la fiche sans le dire et sans accord.
 2. **Messagerie** — demande d'abord : « Utilisez-vous Microsoft Outlook (classique) sur ce poste, ou une autre
    messagerie ? »
    - Outlook classique (Windows) : `mailBackend` = `"outlook"`. Rien d'autre à renseigner.

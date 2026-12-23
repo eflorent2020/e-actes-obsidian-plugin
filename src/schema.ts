@@ -427,6 +427,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     siret: h("text", { onlyWhen: AVOCAT, pattern: /^\d{3} ?\d{3} ?\d{3} ?\d{5}$/, patternHint: "14 chiffres" }),
     iban: h("text", { onlyWhen: AVOCAT }),
     bic: h("text", { onlyWhen: AVOCAT }),
+    site_internet: h("text", { onlyWhen: AVOCAT }), // site du cabinet (configuration initiale : mentions légales)
     formule_politesse: h("text"), // avocats
     tags: TAGS,
   },

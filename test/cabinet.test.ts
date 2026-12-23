@@ -25,7 +25,7 @@ test("anciens réglages d'identité retirés de data.json", () => {
 
 test("schéma : propriétés de facturation sur une fiche d'avocat, facultatives, absentes ailleurs", () => {
   const avocat = renderFrontmatter("personne", { type: "personne", role: "avocat", civilite: "Maître", prenom: "Jeanne", nom: "Martin" });
-  for (const k of ["code_postal:", "ville:", "siret:", "iban:", "bic:", "barreau:"]) assert.ok(avocat.includes(k), k);
+  for (const k of ["code_postal:", "ville:", "siret:", "iban:", "bic:", "barreau:", "site_internet:"]) assert.ok(avocat.includes(k), k);
   const client = renderFrontmatter("personne", { type: "personne", role: "expert", nom: "X" });
   assert.ok(!client.includes("siret:"));
   assert.deepEqual(fieldIssues("personne", { role: "avocat", civilite: "Maître", prenom: "J", nom: "M", siret: "" }), []);
