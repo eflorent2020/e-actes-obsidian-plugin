@@ -713,6 +713,90 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
 - Application de bureau seulement.
 
+## Sauvegarde chiffrée (bêta)
+
+La sauvegarde copie le coffre vers e-actes.app et le synchronise entre vos postes. Tout est **chiffré sur votre
+poste** avant l'envoi : e-actes.app ne peut lire ni vos fichiers, ni leurs noms, ni l'arborescence des dossiers.
+Elle est réservée pour l'instant aux comptes de la bêta, avec le volume fixé pour le compte.
+
+### Activer la sauvegarde (premier poste)
+
+Réglages → e-actes.app → section **Sauvegarde chiffrée** → **Activer la sauvegarde…** :
+
+1. **Vérifications du poste** : un autre outil de synchronisation sur le même dossier (OneDrive, Dropbox, Obsidian Sync…)
+   est refusé ; un **disque non chiffré** ou un dossier dans le cloud demande de cocher « Je comprends le risque ».
+   Chiffrez le disque (BitLocker sous Windows, FileVault sous macOS) : en cas de vol, c'est la seule protection des
+   fichiers présents sur le poste.
+2. **Phrase de récupération** : 12 mots s'affichent. Ils sont le **seul moyen** de retrouver la sauvegarde si vous
+   perdez tous vos postes ; ils ne sont enregistrés nulle part, ni sur le poste ni chez e-actes.app. **Imprimez**-les,
+   rangez la feuille en lieu sûr, puis saisissez les trois mots demandés pour vérifier.
+3. Le premier envoi commence ; Obsidian reste utilisable, l'avancement est dans la barre d'état.
+
+Les noms de fichiers non reproductibles sur Windows, macOS et Linux (caractères interdits, accents décomposés) sont
+corrigés avant le premier envoi ; les liens suivent. Les fichiers « à la demande » d'un dossier cloud, absents du
+disque, sont laissés de côté.
+
+### Ajouter un poste
+
+Sur le nouveau poste : connectez-le au compte, puis **Activer la sauvegarde…** ; le compte ayant déjà une sauvegarde,
+l'assistant propose de la **rejoindre** :
+
+- **Appairer** (le plus simple) : sur un poste déjà relié, réglages → **Appairer un nouveau poste**, acceptez la
+  demande : un code de 10 caractères s'affiche ; saisissez-le sur le nouveau poste (10 minutes). Le code ne passe jamais
+  par e-actes.app.
+- **Phrase de récupération** : si aucun autre poste n'est disponible (poste perdu, remplacé), saisissez les 12 mots.
+
+Si le coffre du nouveau poste n'est pas vide, une comparaison s'affiche (fichiers identiques, différents, seulement
+d'un côté) ; rejoindre **fusionne**, rien n'est écrasé. Puis le coffre est reconstitué, les notes d'abord.
+
+### Au quotidien
+
+- Les modifications partent quelques secondes après l'enregistrement ; les autres postes les reçoivent au plus tard
+  dans les 10 minutes. **Sauvegarder maintenant** force un passage.
+- **Modifié sur deux postes à la fois** : si les deux versions diffèrent, celle de l'autre poste prend la place et la
+  vôtre est gardée à côté : « Notes (conflit Portable 2026-12-23).md ». Comparez, gardez la bonne, supprimez l'autre.
+  Un fichier déplacé d'un côté et modifié de l'autre est simplement fusionné ; supprimé d'un côté et modifié de
+  l'autre, la modification l'emporte.
+- **Suppression massive** (plus de 50 fichiers, ou plus de 10 % du coffre) : rien n'est envoyé ni appliqué avant que
+  vous cliquiez **Confirmer la suppression** dans les réglages.
+- **Empreinte de la sauvegarde** (réglages) : huit caractères, les mêmes sur tous vos postes et sur la page « Mon
+  compte » du site. Une empreinte différente qui persiste mérite un signalement au support.
+- **Libellé sur le site** (facultatif) : le nom affiché sur la page « Mon compte » ; il est visible d'e-actes.app,
+  n'y mettez pas de nom de client.
+
+### Poste perdu ou volé
+
+Retirez-le **tout de suite** : depuis le site (page « Mon compte », bouton **Appareil perdu ou volé ?**, utilisable
+depuis un téléphone), ou depuis un autre poste (réglages → **Postes reliés…** → **Retirer…**). L'appareil perd aussitôt
+l'accès ; vos autres postes renouvellent les clés et rechiffrent la sauvegarde d'eux-mêmes, sans rien vous demander.
+Vous pouvez aussi demander l'**effacement du coffre** sur l'appareil retiré : il n'a lieu que s'il se reconnecte.
+
+Ce que le retrait ne fait pas : les fichiers déjà présents sur le poste volé ne sont protégés que par le chiffrement de
+son disque. La perte d'un ordinateur contenant des données de clients est une violation de données au sens du RGPD
+(notification à la CNIL sous 72 heures) ; un disque chiffré évite d'avoir à prévenir les personnes concernées.
+
+Si le poste volé était le seul : sur un poste neuf, rejoignez la sauvegarde avec la **phrase de récupération** ; les
+clés sont renouvelées avant toute autre chose.
+
+### Si un message apparaît
+
+| Message | Ce qui se passe | Que faire |
+|---|---|---|
+| « Suppression massive à confirmer » | Beaucoup de fichiers supprimés ici ou sur un autre poste | Confirmer si c'était voulu ; sinon, restaurer depuis la corbeille d'Obsidian |
+| « État de la sauvegarde plus ancien que prévu » | La sauvegarde est revenue en arrière : synchronisation arrêtée, rien n'a été appliqué | **Republier l'état de ce poste** (recommandé après une restauration annoncée du service) ou **Accepter l'état de la sauvegarde** : rien n'est perdu dans les deux cas, une version différente est gardée à côté |
+| Courriel « Suppression massive mise de côté » | Un poste a supprimé ou remplacé une grande partie du coffre ; le serveur a tout gardé | Sur la page « Mon compte » : **C'était voulu : confirmer**, ou **Rétablir l'état d'avant** (fait par le prochain poste allumé) |
+| « Espace de sauvegarde plein » | Le volume du compte est atteint : les envois s'arrêtent, rien n'est perdu sur le poste | Supprimer des fichiers (l'espace revient 30 jours après) ou augmenter le volume |
+| « Cet appareil a été retiré de la sauvegarde » | Le poste a été retiré du compte | Le rappairer s'il s'agit d'une erreur |
+| « Ce dossier est une copie d'un coffre sauvegardé » | Le dossier a été copié depuis un poste relié | Désactiver puis réactiver la sauvegarde sur cette copie pour en faire un nouveau poste |
+| Courriel « Un poste ne se synchronise plus » | Un poste n'a rien reçu depuis 30 jours | L'ouvrir, ou le retirer s'il n'est plus utilisé |
+
+### Remplacer ou supprimer la sauvegarde
+
+Seulement si la sauvegarde existante n'est plus utile (phrase perdue et aucun poste relié) : à l'activation sur un
+poste, **Remplacer la sauvegarde par ce coffre…** ; une nouvelle phrase de récupération est créée. Le remplacement
+n'a lieu qu'après votre **confirmation sur le site** (page « Mon compte ») : un poste seul, même compromis, ne peut
+pas effacer la sauvegarde.
+
 ## Légifrance et Judilibre
 
 Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les identifiants PISTE, le serveur MCP local

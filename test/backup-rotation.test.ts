@@ -161,3 +161,12 @@ test("événements signalés au compte et libellé d'affichage", async () => {
   await s.api.setLabel(null);
   assert.equal(s.server.label, null);
 });
+
+test("service restauré : republier recommandé pendant 7 jours", async () => {
+  const { serviceRestored } = await import("../src/backup/decisions");
+  const now = Date.parse("2027-03-10T12:00:00Z");
+  assert.ok(serviceRestored("2027-03-09T08:00:00Z", now));
+  assert.ok(!serviceRestored("2027-03-01T08:00:00Z", now));
+  assert.ok(!serviceRestored(null, now));
+  assert.ok(!serviceRestored("2027-03-11T08:00:00Z", now));
+});

@@ -39,6 +39,8 @@ export interface VaultInfo extends Head {
   recoveryPub: Bytes;
   allowedFormat: number;
   usage: Usage;
+  /** Restauration de la base annoncée par le service (BACKUP-SPEC.md §10.2), ou null. */
+  restoredAt: string | null;
 }
 
 export interface Usage {
@@ -184,7 +186,7 @@ export class BackupApi {
 
   async vault(): Promise<VaultInfo> {
     const j = await this.call<Record<string, unknown>>("GET", "/vault");
-    return { ...BackupApi.head(j), vaultId: String(j.vaultId), recoveryPub: fromB64u(String(j.recoveryPub)), allowedFormat: Number(j.allowedFormat), usage: j.usage as Usage };
+    return { ...BackupApi.head(j), vaultId: String(j.vaultId), recoveryPub: fromB64u(String(j.recoveryPub)), allowedFormat: Number(j.allowedFormat), usage: j.usage as Usage, restoredAt: typeof j.restoredAt === "string" ? j.restoredAt : null };
   }
 
   async createVault(v: NewVault): Promise<void> {

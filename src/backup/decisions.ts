@@ -85,3 +85,10 @@ export const reopenOn = (code: string): boolean => code === "ROTATION_REQUIRED" 
 
 /** Le relevé de la tête montre-t-il des clés à changer (rotation requise) ou déjà changées (autre époque) ? */
 export const keysChanged = (h: { rotationRequired: boolean; epoch: number }, epoch: number): boolean => h.rotationRequired || h.epoch !== epoch;
+
+/**
+ * Retour en arrière annoncé par le service (base restaurée il y a moins de 7 jours, BACKUP-SPEC.md §10.2) : republier
+ * l'état de ce poste est alors l'action recommandée (`SERVICE_RESTORED`). (fonction pure, testée)
+ */
+export const serviceRestored = (restoredAt: string | null, now: number): boolean =>
+  !!restoredAt && now - Date.parse(restoredAt) < 7 * 86_400_000 && Date.parse(restoredAt) <= now;
