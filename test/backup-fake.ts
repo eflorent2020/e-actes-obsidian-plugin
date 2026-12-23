@@ -22,17 +22,83 @@ export class FakeServer {
 
   constructor(readonly grantId: string) {}
 
+  pairings = new Map<string, Json>();
+  /** Appareil qui appelle (son grant) : `as(grantId)` donne le transport d'un autre appareil du compte. */
+  private caller = "";
+
+  as(grantId: string): Transport {
+    return async (method, path, body, headers) => {
+      this.caller = grantId;
+      return this.handle(method, path, body, headers);
+    };
+  }
+
   transport: Transport = async (method, path, body, headers) => {
+    this.caller = this.grantId;
+    return this.handle(method, path, body, headers);
+  };
+
+  private async handle(method: string, path: string, body: unknown, headers?: Record<string, string>) {
     try {
       return { status: 200, text: JSON.stringify(this.route(method, path, body as Json, headers ?? {})) };
     } catch (e) {
       const [status, code, extra] = e as [number, string, Json?];
       return { status, text: JSON.stringify({ code, ...(extra ?? {}) }) };
     }
-  };
+  }
+
+  private holds = () => this.devices.some((d) => d.grantId === this.caller);
+
+  private pairingRoute(method: string, path: string, body: Json): Json | undefined {
+    const m = /^\/pairing(?:\/([0-9a-f-]{36}))?(:accept|:refuse|:approve|\/tag)?$/.exec(path);
+    if (!m) return undefined;
+    const [, id, action] = m;
+    if (!id && method === "POST") {
+      const p = { requestId: body.requestId, grantId: this.caller, deviceName: "Nouveau poste", devicePub: body.devicePub, tag: null, status: "PENDING", expiresAt: "" };
+      this.pairings.set(body.requestId, p);
+      return p;
+    }
+    if (!id) {
+      if (!this.holds()) throw [403, "NOT_A_KEY_HOLDER"];
+      return [...this.pairings.values()].filter((p) => ["PENDING", "ACCEPTED", "CODE_SENT"].includes(p.status)) as unknown as Json;
+    }
+    const p = this.pairings.get(id);
+    if (!p) throw [404, "NO_PAIRING"];
+    const step = (from: string, to: string, holder: boolean) => {
+      if (holder !== this.holds() || (holder && p.grantId === this.caller)) throw [403, "FORBIDDEN"];
+      if (p.status !== from) throw [409, `PAIRING_${p.status}`];
+      p.status = to;
+    };
+    if (action === ":accept") step("PENDING", "ACCEPTED", true);
+    else if (action === ":refuse") {
+      if (!this.holds()) throw [403, "FORBIDDEN"];
+      p.status = "REFUSED";
+    } else if (action === "/tag") {
+      if (p.grantId !== this.caller) throw [403, "FORBIDDEN"];
+      step("ACCEPTED", "CODE_SENT", false);
+      p.tag = body.tag;
+    } else if (action === ":approve") {
+      step("CODE_SENT", "APPROVED", true);
+      this.putDevice(p.grantId, { header: body.header, tag: body.tag, devicePub: p.devicePub, envDev: body.envDev });
+    }
+    return p;
+  }
+
+  private putDevice(grantId: string, b: Json): void {
+    this.keyring = { ...this.keyring, header: b.header, tag: b.tag };
+    this.devices = [...this.devices.filter((d) => d.grantId !== grantId), { grantId, devicePub: b.devicePub, envDev: b.envDev }];
+  }
 
   private route(method: string, path: string, body: Json, headers: Record<string, string>): Json {
     if (method === "GET" && path.startsWith("/changes?")) return this.changes(Number(new URLSearchParams(path.slice(9)).get("since")));
+    const pairing = this.pairingRoute(method, path, body);
+    if (pairing) return pairing;
+    const keyringDevice = /^\/keyring\/0\/devices\/([0-9a-f-]{36})$/.exec(path);
+    if (method === "PUT" && keyringDevice) {
+      if (keyringDevice[1] !== this.caller && !this.holds()) throw [403, "NOT_A_KEY_HOLDER"];
+      this.putDevice(keyringDevice[1], body);
+      return {};
+    }
     const key = `${method} ${path.replace(/\/objects\/[0-9a-f]{32}:complete/, "/objects/:id:complete")}`;
     switch (key) {
       case "PUT /vault":
@@ -41,11 +107,13 @@ export class FakeServer {
         this.keyring = body.keyring;
         this.devices = [{ grantId: this.grantId, devicePub: body.device.devicePub, envDev: body.device.envDev }];
         return {};
+      case "GET /head":
+        return { headN: this.headN, headToken: this.headToken, seq: this.seq, epoch: 0, rotationRequired: false, formatVersion: 1 };
       case "GET /vault":
         if (!this.vault) throw [404, "NO_VAULT"];
         return { ...this.vault, headN: this.headN, headToken: this.headToken, seq: this.seq, rotationRequired: false, formatVersion: 1, allowedFormat: 1, usage: { quotaBytes: 1e9, storedBytes: 0, reservedBytes: 0 } };
       case "GET /keyring":
-        return { epoch: 0, ...this.keyring, prevKey: null, devices: this.devices.map(({ grantId, devicePub }) => ({ grantId, devicePub })), envDev: this.devices.find((d) => d.grantId === this.grantId)?.envDev ?? null };
+        return { epoch: 0, ...this.keyring, prevKey: null, devices: this.devices.map(({ grantId, devicePub }) => ({ grantId, devicePub })), envDev: this.devices.find((d) => d.grantId === this.caller)?.envDev ?? null };
       case "POST /objects:prepare":
         this.checkWrite(headers);
         return {
@@ -84,7 +152,7 @@ export class FakeServer {
       if (e.objectId && this.objects.get(e.objectId)?.status !== "AVAILABLE") throw [409, "OBJECT_NOT_AVAILABLE"];
     }
     for (const e of body.entries) this.files.set(e.fileId, { ...e, revision: e.baseRevision + 1, commitN: body.n, seq: ++this.seq });
-    this.commits.push({ ...body, epoch: 0, lastSeq: this.seq, grantId: this.grantId });
+    this.commits.push({ ...body, epoch: 0, lastSeq: this.seq, grantId: this.caller });
     this.headN = body.n;
     this.headToken = body.token;
     return { n: body.n, token: body.token, seq: this.seq, entries: [] };

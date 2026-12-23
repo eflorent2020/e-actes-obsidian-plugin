@@ -115,6 +115,18 @@ export interface ChangesPage {
   headToken: Bytes | null;
 }
 
+export type PairingStatus = "PENDING" | "ACCEPTED" | "CODE_SENT" | "APPROVED" | "REFUSED" | "EXPIRED";
+
+export interface Pairing {
+  requestId: string;
+  grantId: string;
+  deviceName: string;
+  devicePub: Bytes;
+  tag: Bytes | null;
+  status: PairingStatus;
+  expiresAt: string;
+}
+
 export class BackupApi {
   constructor(private transport: Transport) {}
 
@@ -194,6 +206,44 @@ export class BackupApi {
       },
       BackupApi.writing(vaultId, epoch)
     );
+  }
+
+  // ---------------------------------------------------------------- appairage (BACKUP-CRYPTO.md §8.2)
+
+  private static pairing(j: Record<string, any>): Pairing {
+    return { requestId: String(j.requestId), grantId: String(j.grantId), deviceName: String(j.deviceName ?? ""), devicePub: fromB64u(String(j.devicePub)), tag: opt(j.tag), status: j.status as PairingStatus, expiresAt: String(j.expiresAt) };
+  }
+
+  /** Nouvel appareil : demande à rejoindre (identifiant aléatoire, clé publique). */
+  async requestPairing(requestId: string, devicePub: Bytes): Promise<Pairing> {
+    return BackupApi.pairing(await this.call("POST", "/pairing", { requestId, devicePub: b64u(devicePub) }));
+  }
+
+  async pairing(requestId: string): Promise<Pairing> {
+    return BackupApi.pairing(await this.call("GET", `/pairing/${requestId}`));
+  }
+
+  /** Appareil autorisé : demandes en cours. */
+  async openPairings(): Promise<Pairing[]> {
+    return (await this.call<Record<string, any>[]>("GET", "/pairing")).map(BackupApi.pairing);
+  }
+
+  async acceptPairing(requestId: string): Promise<Pairing> {
+    return BackupApi.pairing(await this.call("POST", `/pairing/${requestId}:accept`));
+  }
+
+  async refusePairing(requestId: string): Promise<Pairing> {
+    return BackupApi.pairing(await this.call("POST", `/pairing/${requestId}:refuse`));
+  }
+
+  /** Nouvel appareil : le tag calculé avec le code saisi. */
+  async sendPairingTag(requestId: string, tag: Bytes): Promise<Pairing> {
+    return BackupApi.pairing(await this.call("PUT", `/pairing/${requestId}/tag`, { tag: b64u(tag) }));
+  }
+
+  /** Appareil autorisé, tag vérifié : la clé du nouvel appareil entre au trousseau, avec son enveloppe. */
+  async approvePairing(requestId: string, v: { header: Bytes; tag: Bytes; envDev: Bytes }): Promise<void> {
+    await this.call("POST", `/pairing/${requestId}:approve`, { header: b64u(v.header), tag: b64u(v.tag), envDev: b64u(v.envDev) });
   }
 
   /** Une page du journal après `since` (par commits entiers). */

@@ -19,7 +19,8 @@ import { headMoved, obsidianWriter, getObject } from "./obsidian-io";
 import { Pending, due, touch } from "./schedule";
 import { IndexedDbKeyValue, deviceKey } from "./storage";
 import { DiskEncryption, shouldRemindDisk, syncPause } from "./guards";
-import { BackupStatus, changedPaths, diskChanged, osName, pullStop, statusOf } from "./decisions";
+import { BackupStatus, changedPaths, diskChanged, isCopiedVault, osName, pullStop, statusOf } from "./decisions";
+import { vaultAppId } from "../core/obsidian-internals";
 
 /** Le résultat vient-il de la réception (arrêtée) plutôt que de l'envoi ? */
 const isPull = (r: PushOutcome | PullOutcome): r is PullOutcome => r.status === "rollback" || (r.status === "done" && "applied" in r);
@@ -52,6 +53,8 @@ export class BackupController {
   private blocked: string | null = null;
   private listeners = new Set<(s: BackupStatus) => void>();
   private statusEl: HTMLElement | null = null;
+  /** Avancement d'une réception (reconstitution d'un poste neuf). */
+  private progress: { done: number; total: number } | null = null;
 
   constructor(private plugin: EActesPlugin) {}
 
@@ -66,7 +69,7 @@ export class BackupController {
 
   status(): BackupStatus {
     const waiting = this.pending.size + (this.ready?.index.dirty().length ?? 0);
-    return statusOf({ active: this.active, running: this.running, paused: this.paused, blocked: this.blocked, waiting, lastPushAt: this.lastPushAt });
+    return statusOf({ active: this.active, running: this.running, paused: this.paused, blocked: this.blocked, waiting, lastPushAt: this.lastPushAt, progress: this.progress });
   }
 
   private changed(): void {
@@ -105,6 +108,9 @@ export class BackupController {
     const deviceId = this.plugin.state.authDeviceId;
     const key = deviceId ? await deviceKey(deviceId, false) : null;
     if (!key) throw new Error("clé d'appareil absente : appairez cet appareil");
+    if (isCopiedVault(this.plugin.state.backupAppId, vaultAppId(this.plugin.app))) {
+      throw new Error("ce dossier est une copie d'un coffre sauvegardé : désactivez puis réactivez la sauvegarde sur ce coffre pour le relier comme un nouvel appareil");
+    }
     const api = new BackupApi(this.plugin.account.backupTransport());
     const grantId = await this.plugin.account.backupGrantId();
     const mirror = await openMirror(api, key, grantId);
@@ -121,7 +127,11 @@ export class BackupController {
     };
     const log = (m: string) => void this.plugin.log("info", "sauvegarde", m);
     const pusher = new Pusher(api, mirror, index, files, putObject, grantId, log);
-    const puller = new Puller(api, mirror, index, obsidianWriter(this.plugin, (p) => this.receiving(p)), getObject, log);
+    const onProgress = (done: number, total: number) => {
+      this.progress = done < total ? { done, total } : null;
+      this.changed();
+    };
+    const puller = new Puller(api, mirror, index, obsidianWriter(this.plugin, (p) => this.receiving(p)), getObject, log, onProgress);
     return (this.ready = { api, mirror, index, pusher, puller });
   }
 
@@ -232,6 +242,17 @@ export class BackupController {
       this.block(e);
       this.changed();
     }
+  }
+
+  /** Le chemin est-il sauvegardé (exclusions) ? */
+  isSyncedPath(path: string): boolean {
+    return this.synced(path);
+  }
+
+  /** Client de l'API et miroir ouvert (appairer un nouveau poste depuis celui-ci). */
+  async connection(): Promise<{ api: BackupApi; mirror: OpenMirror }> {
+    const { api, mirror } = await this.open();
+    return { api, mirror };
   }
 
   /** Fichiers que la réception vient d'écrire : leurs événements ne sont pas des modifications de ce poste. */

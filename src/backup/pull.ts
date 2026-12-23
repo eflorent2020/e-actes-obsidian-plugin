@@ -55,6 +55,18 @@ const toSynced = (m: MetaPlain): Synced => ({
   deleted: m.deleted,
 });
 
+const NOTE = /\.(md|base|canvas)$/i;
+
+/**
+ * Ordre d'application (BACKUP-SPEC.md §7.5 et §7.8) : renommages, puis contenus (notes et vues d'abord, qui rendent
+ * le coffre consultable vite, puis du plus petit au plus gros), puis suppressions. (fonction pure, testée)
+ */
+export function applyOrder(a: { meta: MetaPlain }, b: { meta: MetaPlain }, aRename: boolean, bRename: boolean): number {
+  const rank = (v: { meta: MetaPlain }, rename: boolean) => (v.meta.deleted ? 3 : rename ? 0 : NOTE.test(v.meta.path) ? 1 : 2);
+  const d = rank(a, aRename) - rank(b, bRename);
+  return d !== 0 ? d : Number((a.meta.size ?? BigInt(0)) - (b.meta.size ?? BigInt(0)));
+}
+
 export class Puller {
   constructor(
     private api: BackupApi,
@@ -62,8 +74,32 @@ export class Puller {
     private index: LocalIndex,
     private vault: VaultWriter,
     private getObject: GetObject,
-    private log: (msg: string) => void = () => undefined
+    private log: (msg: string) => void = () => undefined,
+    /** Avancement (fichiers appliqués / à appliquer dans la page) : reconstitution d'un poste neuf. */
+    private progress: (done: number, total: number) => void = () => undefined
   ) {}
+
+  /**
+   * État actuel du miroir, vérifié comme pour une réception mais sans rien appliquer : chemin → métadonnées des fichiers
+   * présents (comparaison à la connexion, BACKUP-SPEC.md §7.3 ; place disque d'une reconstitution).
+   */
+  async remoteState(): Promise<Map<string, MetaPlain>> {
+    const out = new Map<string, MetaPlain>();
+    let head: { n: number; token: Bytes | null; seq: number } = { n: 0, token: null, seq: 0 };
+    for (;;) {
+      const page = await this.api.changes(head.seq);
+      const last = await this.verifyChain(head, page.commits);
+      for (const v of await this.verifyEntries(page.entries, page.commits, false)) {
+        for (const [k, m] of out) if (equal(m.fileId, v.meta.fileId)) out.delete(k);
+        if (!v.meta.deleted) out.set(v.meta.path, v.meta);
+      }
+      if (!page.more) {
+        if (page.headN !== last.n) throw new ProtocolError("INCOMPLETE_JOURNAL", "journal incomplet");
+        return out;
+      }
+      head = { n: last.n, token: last.token, seq: page.seq };
+    }
+  }
 
   /** Reçoit tout ce qui a été écrit depuis la tête vérifiée. */
   async pullAll(): Promise<PullOutcome> {
@@ -106,7 +142,7 @@ export class Puller {
   }
 
   /** Chaque entrée est citée par son commit, ses métadonnées redonnent ses champs visibles, sa révision ne recule pas. */
-  private async verifyEntries(entries: ChangeEntry[], commits: ChangeCommit[]): Promise<Verified[]> {
+  private async verifyEntries(entries: ChangeEntry[], commits: ChangeCommit[], againstIndex = true): Promise<Verified[]> {
     const byN = new Map<number, { c: ChangeCommit; p: ParsedCommit }>(commits.map((c) => [c.n, { c, p: parseCommitBody(c.body) }]));
     const vid = uuidBytes(this.mirror.vaultId);
     const out: Verified[] = [];
@@ -118,7 +154,7 @@ export class Puller {
       if (!ok || !w) throw new ProtocolError("ENTRY_NOT_CITED", `entrée absente de son commit ${e.commitN}`);
       const visible = { vaultId: vid, epoch: BigInt(w.c.epoch), fileId: fid, revision: BigInt(e.revision), commit: BigInt(e.commitN), deleted: e.deleted, objectId: e.objectId };
       const meta = await decryptMeta((await keysOf(this.mirror, w.c.epoch)).meta, visible, e.meta);
-      const known = this.index.byId(e.fileId)?.synced?.revision ?? 0;
+      const known = againstIndex ? this.index.byId(e.fileId)?.synced?.revision ?? 0 : 0;
       if (e.revision < known) throw new ProtocolError("ROLLBACK", `révision de ${e.fileId} en recul`);
       out.push({ entry: e, meta });
     }
@@ -142,10 +178,9 @@ export class Puller {
     }
     await this.prepareDownloads(todo.filter((v) => !v.meta.deleted && !this.isRenameOnly(v)).map((v) => v.meta.objectId as Bytes));
     const emptied = new Set<string>();
-    const order = (v: Verified) => (v.meta.deleted ? 2 : this.isRenameOnly(v) ? 0 : 1);
-    for (const v of [...todo].sort((a, b) => order(a) - order(b))) {
+    for (const v of [...todo].sort((a, b) => applyOrder(a, b, this.isRenameOnly(a), this.isRenameOnly(b)))) {
       await this.applyOne(v, emptied);
-      applied++;
+      this.progress(++applied, todo.length);
     }
     for (const folder of [...emptied].sort((a, b) => b.length - a.length)) if (folder) await this.vault.removeIfEmpty(folder);
     return { applied, conflicts };

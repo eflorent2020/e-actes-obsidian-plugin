@@ -115,3 +115,29 @@ test("réception arrêtée : raison affichée, alerte pour un miroir reculé", a
   assert.deepEqual(pullStop({ status: "rollback", detail: "tête 2 < 5" })?.alert, true);
   assert.match(pullStop({ status: "error", detail: "réseau" })?.reason ?? "", /réception impossible : réseau/);
 });
+
+test("reconstitution : avancement affiché, place disque vérifiée", async () => {
+  const { enoughSpace } = await import("../src/backup/ui-join");
+  assert.deepEqual(statusOf({ active: true, running: true, paused: null, blocked: null, waiting: 0, lastPushAt: null, progress: { done: 120, total: 4900 } }), { state: "receiving", done: 120, total: 4900 });
+  assert.equal(statusText({ state: "receiving", done: 120, total: 4900 }), "Sauvegarde : réception 120 / 4900");
+  assert.ok(enoughSpace(1000, 2000));
+  assert.ok(!enoughSpace(1000, 1050));
+  assert.ok(enoughSpace(1000, null));
+});
+
+test("attente d'une réponse : s'arrête dès que c'est prêt, ou au bout du délai", async () => {
+  const { pollUntil } = await import("../src/backup/ui-join");
+  let n = 0;
+  const waits: number[] = [];
+  assert.equal(await pollUntil(async () => ++n, (v) => v === 3, 10, async () => waits.push(n)), 3);
+  assert.deepEqual(waits, [1, 2]);
+  assert.equal(await pollUntil(async () => "pas encore", () => false, 4, async () => undefined), undefined);
+});
+
+test("dossier de coffre copié : détecté par l'identifiant d'emplacement", async () => {
+  const { isCopiedVault } = await import("../src/backup/decisions");
+  assert.equal(isCopiedVault("a1b2", "a1b2"), false);
+  assert.equal(isCopiedVault("a1b2", "c3d4"), true);
+  assert.equal(isCopiedVault("", "c3d4"), false);
+  assert.equal(isCopiedVault("a1b2", ""), false);
+});

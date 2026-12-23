@@ -51,6 +51,11 @@ export interface PluginState {
   backupDiskRemindedAt: string;
   /** Dossier cloud accepté à l'activation (« Je comprends le risque ») ; un autre, détecté ensuite, met en pause. */
   backupCloudAccepted: string;
+  /**
+   * Identifiant de l'emplacement du coffre à l'activation (`app.appId`) : un dossier de coffre copié garde data.json
+   * (et `backupVaultId`) mais pas cet identifiant : la copie est détectée (BACKUP-SPEC.md §7.1).
+   */
+  backupAppId: string;
 }
 
 export const DEFAULT_STATE: PluginState = {
@@ -70,6 +75,7 @@ export const DEFAULT_STATE: PluginState = {
   backupActivatedAt: "",
   backupDiskRemindedAt: "",
   backupCloudAccepted: "",
+  backupAppId: "",
 };
 
 /** Contenu de data.json. */
@@ -110,6 +116,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
     backupDiskRemindedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupDiskRemindedAt)) ? str(st.backupDiskRemindedAt) : "",
     backupCloudAccepted: str(st.backupCloudAccepted),
+    backupAppId: str(st.backupAppId),
   };
 }
 

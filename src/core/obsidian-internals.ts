@@ -200,3 +200,9 @@ export function internalPluginEnabled(app: App, id: string): boolean {
   const ip = (app as unknown as { internalPlugins?: { plugins?: Record<string, { enabled?: boolean }> } }).internalPlugins;
   return ip?.plugins?.[id]?.enabled === true;
 }
+
+/** Identifiant de l'emplacement du coffre (`app.appId`, propre au dossier, pas copié avec lui) ; "" si absent. */
+export function vaultAppId(app: App): string {
+  const id = (app as unknown as { appId?: unknown }).appId;
+  return typeof id === "string" ? id : "";
+}

@@ -4,6 +4,7 @@
  */
 import { App, Modal, Notice, Platform, Setting } from "obsidian";
 import type EActesPlugin from "../main";
+import { vaultAppId } from "../core/obsidian-internals";
 import { BackupApi, BackupApiError } from "./api";
 import type { BackupStatus } from "./decisions";
 import { entropyToWords, randomBytes, wordIndex } from "./crypto";
@@ -12,6 +13,7 @@ import type { DiskEncryption, OtherSync } from "./guards";
 import { osName } from "./decisions";
 import type { BackupAccess } from "../auth";
 import { systemChecks } from "./system";
+import { JoinBackupModal, PairDeviceModal } from "./ui-join";
 import { createMirror } from "./mirror";
 import { normalizePathName } from "./names";
 import { deviceKey } from "./storage";
@@ -23,6 +25,8 @@ export function statusText(s: BackupStatus): string {
       return "";
     case "sending":
       return "Sauvegarde : envoi…";
+    case "receiving":
+      return `Sauvegarde : réception ${s.done} / ${s.total}`;
     case "pending":
       return `Sauvegarde : ${s.files} fichier${s.files > 1 ? "s" : ""} en attente`;
     case "blocked":
@@ -102,6 +106,7 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
   const warning = diskWarning(b.disk);
   if (warning) banner.createEl("p", { cls: "mod-warning", text: warning });
   row.addButton((x) => x.setButtonText("Sauvegarder maintenant").onClick(() => void b.now().then(render)));
+  row.addButton((x) => x.setButtonText("Appairer un nouveau poste").onClick(() => new PairDeviceModal(plugin).open()));
   row.addButton((x) =>
     x.setButtonText("Désactiver sur ce poste").onClick(async () => {
       plugin.state.backupEnabled = false;
@@ -193,7 +198,11 @@ class EnableBackupModal extends Modal {
       (e) => (e instanceof BackupApiError && e.code === "NO_VAULT" ? false : (e as Error))
     );
     if (exists instanceof Error) return void el.createEl("p", { text: `Service de sauvegarde injoignable (${exists.message}).` });
-    if (exists) return void el.createEl("p", { text: "Ce compte a déjà une sauvegarde, faite depuis un autre poste. Rejoindre une sauvegarde existante (appairage, ou phrase de récupération) arrive avec la prochaine version." });
+    if (exists) {
+      this.close();
+      new JoinBackupModal(this.plugin, disk, this.cloud, this.done).open();
+      return;
+    }
     this.showRenames(renames(this.app.vault.getFiles().map((f) => f.path)));
     this.words = await entropyToWords(this.entropy);
     this.stepWords(disk);
@@ -259,7 +268,7 @@ class EnableBackupModal extends Modal {
   private async saveActivation(vaultId: string): Promise<void> {
     const st = this.plugin.state;
     const today = new Date().toLocaleDateString("sv");
-    Object.assign(st, { backupVaultId: vaultId, backupEnabled: true, backupActivatedAt: today, backupDiskRemindedAt: today, backupCloudAccepted: this.cloud });
+    Object.assign(st, { backupVaultId: vaultId, backupEnabled: true, backupActivatedAt: today, backupDiskRemindedAt: today, backupCloudAccepted: this.cloud, backupAppId: vaultAppId(this.app) });
     await this.plugin.saveSettings();
   }
 
