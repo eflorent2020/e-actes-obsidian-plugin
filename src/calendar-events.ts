@@ -9,11 +9,9 @@ import { addDays, diffDays } from "./dates";
  */
 
 /** Calendrier exporté (fichier .ics, agenda Outlook) : valeurs fixes, plus des réglages. */
-export const CALENDAR_DEFAULTS = { anonymize: false, hearingDurationMinutes: 60 } as const;
+export const CALENDAR_DEFAULTS = { hearingDurationMinutes: 60 } as const;
 
 export interface CalendarOptions {
-  /** Titre réduit au numéro de dossier et à la nature ; ni description ni lieu. */
-  anonymize: boolean;
   hearingDurationMinutes: number;
   vaultName: string;
 }
@@ -34,9 +32,9 @@ export interface CalendarEvent {
   start: LocalTime;
   /** Fin : durée d'audience après le début, ou lendemain (journée entière). */
   end: LocalTime;
-  /** Lignes de description (vide si anonymisé). */
+  /** Lignes de description. */
   description: string[];
-  /** Juridiction, salle ("" si anonymisé). */
+  /** Juridiction, salle. */
   location: string;
   /** Importance : échéance fatale haute, interne basse ; le reste normale. */
   level: "high" | "normal" | "low";
@@ -56,16 +54,13 @@ export function afterMinutes(date: string, hhmm: string, minutes: number): Local
   return { date: d, time: `${pad(Math.floor(total / 60))}:${pad(total % 60)}` };
 }
 
-function summaryOf(it: AgendaItem, anonymize: boolean): string {
+function summaryOf(it: AgendaItem): string {
   const label = it.kind === "echeance" ? "Échéance" : "Audience";
   const crit = it.kind === "echeance" && it.criticite === "fatale" ? " ⚠ FATALE" : "";
-  return anonymize
-    ? `[${label}${crit}] ${it.caseFolder ? it.caseFolder.split(" ")[0] : "Cabinet"} - ${it.nature || label.toLowerCase()}`
-    : `[${label}${crit}] ${it.caseLabel} - ${it.titre}`;
+  return `[${label}${crit}] ${it.caseLabel} - ${it.titre}`;
 }
 
 function descriptionOf(it: AgendaItem, o: CalendarOptions): string[] {
-  if (o.anonymize) return [];
   const out: string[] = [];
   if (it.kind === "echeance") {
     out.push(`Criticité : ${it.criticite}`);
@@ -87,12 +82,12 @@ function eventOf(it: AgendaItem & { date: string }, o: CalendarOptions): Calenda
   return {
     item: it,
     id: it.file.path,
-    summary: summaryOf(it, o.anonymize),
+    summary: summaryOf(it),
     timed,
     start: { date: it.date, time: timed ? time : "" },
     end: timed ? afterMinutes(it.date, time, o.hearingDurationMinutes) : { date: addDays(it.date, 1), time: "" },
     description: descriptionOf(it, o),
-    location: o.anonymize ? "" : [it.juridiction, it.salle].filter(Boolean).join(", "),
+    location: [it.juridiction, it.salle].filter(Boolean).join(", "),
     level: levelOf(it),
   };
 }
