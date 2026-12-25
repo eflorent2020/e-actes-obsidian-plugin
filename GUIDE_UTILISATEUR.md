@@ -872,10 +872,8 @@ pas effacer la sauvegarde.
 
 ## Légifrance et Judilibre
 
-Le plugin n'interroge plus lui-même Légifrance ni Judilibre (API PISTE) : les identifiants PISTE, le serveur MCP local
-(`e-actes-droit`), la vérification des références d'un acte, la création de fiches depuis Judilibre et le contrôle
-des fondements des délais ont été retirés. Au premier démarrage de cette version, le plugin efface les identifiants
-PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'ancien cache (`piste-cache.sqlite`).
+Le plugin n'interroge pas lui-même Légifrance ni Judilibre (API PISTE) : l'accès passe par le serveur MCP
+mcp.alex-app.fr, déclaré à Claudian sous le nom « alex ».
 
 ### Légifrance et Judilibre dans Claudian
 
