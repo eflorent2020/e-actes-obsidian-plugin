@@ -127,6 +127,7 @@ export class Onboarding {
     await this.applyClaudianReglages();
     await this.applyPresentation();
     if (!this.pending) return;
+    await this.recordClaudianOutils();
     this.openWizard();
   }
 
@@ -152,6 +153,7 @@ export class Onboarding {
   async afterExternalChange(wasPending: boolean, wasRestricted: boolean): Promise<void> {
     await this.applyClaudianReglages();
     await this.applyPresentation();
+    await this.applyConnecterClaudian();
     if (wasPending !== this.pending || wasRestricted !== this.restricted) await this.changed();
   }
 
@@ -196,6 +198,37 @@ export class Onboarding {
     p.state.claudianReglages = {};
     await p.saveSettings();
     await p.log("info", "onboarding", `réglages de Claudian appliqués : ${Object.keys(values).join(", ") || "aucun"}${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}`);
+  }
+
+  /**
+   * Connexion de Claudian aux outils juridiques demandée par l'assistant (state.connecterClaudian) : la demande est
+   * vidée, puis la même connexion que le bouton « Connecter Claudian » (page de consentement dans le navigateur,
+   * src/claudian-mcp.ts) ; l'état obtenu est écrit dans state.claudianOutils, que l'assistant relit. Jamais d'exception.
+   */
+  private async applyConnecterClaudian(): Promise<void> {
+    const p = this.plugin;
+    if (!p.state.connecterClaudian) return;
+    p.state.connecterClaudian = false;
+    await p.saveSettings();
+    try {
+      await p.claudianMcp.login();
+    } catch (e) {
+      await p.log("warn", "onboarding", "connexion de Claudian demandée par l'assistant", e);
+    }
+    await this.recordClaudianOutils();
+  }
+
+  /** État de la connexion de Claudian aux outils juridiques, écrit dans state.claudianOutils s'il a changé. */
+  private async recordClaudianOutils(): Promise<void> {
+    const p = this.plugin;
+    try {
+      const status = await p.claudianMcp.status();
+      if (p.state.claudianOutils === status) return;
+      p.state.claudianOutils = status;
+      await p.saveSettings();
+    } catch (e) {
+      await p.log("warn", "onboarding", "état de la connexion de Claudian", e);
+    }
   }
 
   /**

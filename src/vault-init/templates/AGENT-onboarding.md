@@ -28,7 +28,7 @@ rien à recharger.
 - Lis le fichier entier avant chaque modification (le plugin peut l'avoir réécrit entre-temps).
 - Modifie **seulement** les clés indiquées ci-dessous, avec l'outil d'édition, valeur par valeur ; le fichier doit
   rester du JSON valide. Ne touche à aucune autre clé, ni aux sections `notified` et `state` (sauf
-  `state.onboardingDone` et `state.claudianReglages`, voir plus bas).
+  `state.onboardingDone`, `state.claudianReglages` et `state.connecterClaudian`, voir plus bas).
 - Après chaque enregistrement, confirme en une ligne (« ✅ Adresse du cabinet enregistrée »), sans recopier les
   secrets.
 
@@ -114,10 +114,20 @@ sauvegardé sur alex-app.fr (nouvel ordinateur, poste remplacé, réinstallation
      défaut (`imapPort` 993, `smtpPort` 465, sécurité `"tls"`) sauf indication contraire du fournisseur ; pour
      STARTTLS : `smtpPort` 587 et `smtpSecurity` = `"starttls"`. Si l'utilisateur ne connaît pas ses serveurs,
      propose ceux de son fournisseur (OVH, Gandi, Gmail, Microsoft 365…) en le disant clairement, à confirmer.
-3. **Compte alex-app.fr** (reconnaissance de texte des pièces, outils juridiques Légifrance / Judilibre) — rien à
-   écrire dans `data.json`, et tu ne peux pas le faire à sa place : la connexion se fait dans le navigateur. Demande à
-   l'utilisateur, dans les réglages du plugin, section **Compte alex-app.fr**, de cliquer sur **Se connecter** et
-   d'accepter dans le navigateur ; puis, section **Claudian**, sur **Connecter Claudian** (tes outils juridiques).
+3. **Compte alex-app.fr** (reconnaissance de texte des pièces, outils juridiques Légifrance / Judilibre) — deux
+   connexions, toutes deux acceptées par l'utilisateur dans le navigateur :
+   1. **Le compte du plugin.** Tu ne peux pas le faire à sa place : demande-lui, dans les réglages du plugin, section
+      **Compte alex-app.fr**, de cliquer sur **Se connecter** et d'accepter dans le navigateur ; attends qu'il te dise
+      que c'est fait.
+   2. **Tes outils juridiques (Claudian).** Lis `state.claudianOutils` dans `{{dataPath}}` : `connected` = ✅ déjà
+      fait. Sinon (`needs_auth`, `absent`, vide…), **lance la connexion toi-même** : écris `"connecterClaudian": true`
+      dans la section `state` (c'est la seule autre clé de `state` que tu peux écrire). Le plugin vide aussitôt la
+      demande et ouvre la page de consentement dans le navigateur : dis à l'utilisateur de l'accepter (connecté au
+      même compte), puis, quand il confirme, relis `state.claudianOutils`. `connected` : ✅, et préviens que tes
+      outils juridiques seront disponibles **dans une nouvelle conversation** (ils se chargent au démarrage).
+      `no_cli` : Claude Code n'est pas trouvé, renvoie vers les réglages de Claudian. Autre état : propose le bouton
+      **Connecter Claudian** (réglages du plugin, section **Claudian**) ; n'insiste pas.
+   N'essaie jamais de lancer toi-même `claude mcp login` : la commande demande un terminal interactif.
    Sans compte, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
 4. **Mot de passe des copies anonymisées** — `anonymisationPassword` : **rien à faire**. Le plugin le tire au
    hasard, ne l'affiche jamais et le partage entre les postes par la sauvegarde. N'en parle pas, ne le lis pas, ne le

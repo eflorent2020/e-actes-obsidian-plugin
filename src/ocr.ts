@@ -87,7 +87,9 @@ export async function convertToMarkdown(plugin: AlexPlugin, file: TFile, languag
     res = await plugin.account.fetch("ocr", "/v1/convert", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file: { content: arrayBufferToBase64(data), filename: file.name }, options: { language: ocrLanguageOf(language) } }),
+      // images: "embed" : les images du document arrivent dans le Markdown (data:image/…;base64), affichées par
+      // Obsidian sans fichier à part (avec « reference », le Markdown porterait des liens asset:… vides).
+      body: JSON.stringify({ file: { content: arrayBufferToBase64(data), filename: file.name }, options: { language: ocrLanguageOf(language), images: "embed" } }),
     });
   } catch (e) {
     if (e instanceof AuthError) throw e;

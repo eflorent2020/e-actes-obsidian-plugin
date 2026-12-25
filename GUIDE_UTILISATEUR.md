@@ -31,7 +31,9 @@ initiale… ») ; chaque étape peut être passée :
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-Puis **Ouvrir mon premier dossier**. Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
+Le dernier écran vérifie les **outils juridiques de Claudian** (Légifrance, Judilibre) : s'ils ne sont pas encore
+connectés, **Connecter Claudian** ouvre la page d'autorisation dans le navigateur. En quittant cet écran (**Fermer** ou
+**Ouvrir mon premier dossier**), Claudian est démarré, puis la configuration est marquée terminée. Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
 crée au hasard et le garde pour vous (il revient avec la sauvegarde). L'assistant Claudian peut aussi mener cette
 configuration en conversation (bouton « Ouvrir Claudian » de la première étape), s'il est installé.
 
