@@ -1,6 +1,6 @@
 ## Configuration initiale du cabinet (en cours)
 
-La configuration initiale de e-actes.app n'est pas terminée. **Au premier message de chaque conversation**, avant
+La configuration initiale de alex-app.fr n'est pas terminée. **Au premier message de chaque conversation**, avant
 toute autre chose, lis `{{ONBOARDING}}` et :
 
 - si l'utilisateur salue, demande de l'aide ou parle de configuration : commence aussitôt la configuration en suivant

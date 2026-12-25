@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="t d">
-  <title id="t">e-actes.app</title>
-  <desc id="d">e-actes.app logo: a case file drawer holding a balance scale, next to the name e-actes.app and the tagline "Case management for law firms, inside Obsidian".</desc>
+  <title id="t">alex-app.fr</title>
+  <desc id="d">alex-app.fr logo: a case file drawer holding a balance scale, next to the name alex-app.fr and the tagline "Case management for law firms, inside Obsidian".</desc>
   <style>
     .bg { fill: #f6f4ef; }
     .ink { fill: #1f2a37; }
@@ -43,7 +43,7 @@
   </g>
 
   <!-- name and tagline -->
-  <text class="ink" x="360" y="168" font-size="96" font-weight="700" letter-spacing="-2">e-actes.app</text>
+  <text class="ink" x="360" y="168" font-size="96" font-weight="700" letter-spacing="-2">alex-app.fr</text>
   <text class="muted" x="364" y="222" font-size="30">Case management for law firms, inside Obsidian</text>
   <rect class="accent" x="364" y="246" width="88" height="6" rx="3"/>
 </svg>

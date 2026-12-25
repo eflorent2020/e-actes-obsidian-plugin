@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="e-actes.app — case management for law firms, inside Obsidian" width="100%">
+  <img src="assets/banner.svg" alt="alex-app.fr — case management for law firms, inside Obsidian" width="100%">
 </p>
 
 # Notes for developers
@@ -12,12 +12,12 @@
 | `npm test` | unit tests of the pure functions (`test/`) |
 | `npm run check-docs` | checks that every file named in code comments and docs exists (also run by `npm run build`) |
 | `npm run smoke-export` | end-to-end export test outside Obsidian: sample acte → Word template → XML check → PDF via LibreOffice if installed (`-- --builtin` for the built-in template, `-- file.docx` for another) |
-| `npm run smoke-auth` | live check of the e-actes.app account and services, without an account (`-- --local`: local stack; `SITE_AUTH=user:password` while the site is private): OAuth metadata, JWKS, the plugin's DPoP proof accepted by the token endpoint, the `eactes-assistant` client, `/autoriser`, the 401 challenges of mcp (DPoP and Bearer) and ocr |
-| `"authEnvironment": "local"` in `data.json` → `settings` | points the e-actes.app account at the local stack (`http://localhost:8085/api`, mcp `:8090`, ocr `:8000`; `src/auth/config.ts`); not in the settings tab; reload the plugin after the change |
+| `npm run smoke-auth` | live check of the alex-app.fr account and services, without an account (`-- --local`: local stack; `SITE_AUTH=user:password` while the site is private): OAuth metadata, JWKS, the plugin's DPoP proof accepted by the token endpoint, the `alex-assistant` client, `/autoriser`, the 401 challenges of mcp (DPoP and Bearer) and ocr |
+| `"authEnvironment": "local"` in `data.json` → `settings` | points the alex-app.fr account at the local stack (`http://localhost:8085/api`, mcp `:8090`, ocr `:8000`; `src/auth/config.ts`); not in the settings tab; reload the plugin after the change |
 | `npm run check-version` | checks that `package.json`, `package-lock.json`, `manifest.json` and `versions.json` agree (also run by CI) |
 | `npm run version-bump -- patch\|minor\|major\|beta\|current` | bumps the version in those files (used by the `release-start` workflow) |
 | `npm run package-release` | builds the release files into `release/` (plugin files and the installation zip) |
-| `npm run package-starter-vault` | builds the downloadable **starter vault** into `release/` (`e-actes-coffre-<v>.zip` and the stable name `e-actes-coffre.zip`): `.obsidian/` with e-actes, Templater and Claudian enabled, `LISEZ-MOI.txt`, third-party licences. Third-party plugins are pinned in `starter-vault.json` and **sha256-checked** (a changed upstream file fails the release). To bump one: change its `tag`, then `node scripts/package-starter-vault.mjs --print-hashes <id>` and copy the hashes. `--cache <dir>` reads `<dir>/<id>/` instead of downloading. Run by the release workflow after `package-release`. |
+| `npm run package-starter-vault` | builds the downloadable **starter vault** into `release/` (`alex-coffre-<v>.zip` and the stable name `alex-coffre.zip`): `.obsidian/` with Alex, Templater and Claudian enabled, `LISEZ-MOI.txt`, third-party licences. Third-party plugins are pinned in `starter-vault.json` and **sha256-checked** (a changed upstream file fails the release). To bump one: change its `tag`, then `node scripts/package-starter-vault.mjs --print-hashes <id>` and copy the hashes. `--cache <dir>` reads `<dir>/<id>/` instead of downloading. Run by the release workflow after `package-release`. |
 | `npm run notices` | regenerates `THIRD-PARTY-NOTICES.md` from the production dependencies |
 | `npm run check-obsidian` | after an Obsidian update: checks that the undocumented Obsidian internals the plugin relies on are still there (`--latest` checks the newest release before updating) |
 
@@ -38,7 +38,7 @@
   On pull requests and dispatched runs, `Git flow branch rules` rejects merges outside git flow (`feature/`, `feat/`,
   `fix/`, `chore/`, `perf/`, `docs/`, `dependabot/` → `develop`; `release/*`, `hotfix/*` → `main`; `main` →
   `develop`); `Workflow lint` runs actionlint. Dependabot (npm, GitHub Actions) targets `develop`. Same rules and
-  release workflows as e-actes.app, legi.e-actes.app and openpaddle.
+  release workflows as alex-app.fr, mcp.alex-app.fr and ocr.alex-app.fr.
 - **Repository settings**: `main` and `develop` protected (pull request, checks `build`, `Git flow branch rules`,
   `Workflow lint`), merge commits only (a squash would break the back-merges), merged branches deleted.
 
@@ -54,7 +54,7 @@
 3. Last-minute fixes go on the `release/X.Y.Z` branch (no new features).
 4. Merge the pull request: the **release** workflow (`.github/workflows/release.yml`) checks the versions, builds,
    tests, tags `X.Y.Z` and publishes the GitHub release — `main.js`, `manifest.json`, `styles.css` (Obsidian store,
-   BRAT) and `e-actes-X.Y.Z.zip` (manual install, with `LICENSE` and `THIRD-PARTY-NOTICES.md`); a `X.Y.Z-beta.N`
+   BRAT) and `alex-plugin-X.Y.Z.zip` (manual install, with `LICENSE` and `THIRD-PARTY-NOTICES.md`); a `X.Y.Z-beta.N`
    version is published as a pre-release. It then deletes the release branch, runs the CI on `main` (the checks of the
    next pull request, which `GITHUB_TOKEN` cannot trigger) and opens the pull request merging `main` back into
    `develop`: merge it.
@@ -63,7 +63,7 @@ Locally: `npm run check-version`, `npm run version-bump -- beta`, `npm run packa
 
 ## Checking Obsidian internals (`npm run check-obsidian`)
 
-In a terminal, from the plugin folder (`.obsidian/plugins/e-actes`):
+In a terminal, from the plugin folder (`.obsidian/plugins/alex`):
 
 | Command | What is checked |
 |---|---|

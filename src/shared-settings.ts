@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS, type LcmSettings } from "./settings";
  */
 
 /** Chemin de l'entrée virtuelle dans la sauvegarde (dossier caché : jamais un fichier du coffre). */
-export const SHARED_SETTINGS_PATH = ".e-actes/reglages.json";
+export const SHARED_SETTINGS_PATH = ".alex/reglages.json";
 
 /** Réglages du cabinet partagés entre les postes (liste fermée : un nouveau réglage reste propre au poste). */
 export const SHARED_KEYS = [

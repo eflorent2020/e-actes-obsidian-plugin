@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TFile, normalizePath, sanitizeHTMLToDom } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { LcmSettings, mailBackendOf, mailSecurityOf } from "./settings";
 import { attachmentLinks, collectOutgoing, formatSize, OutgoingErrorsModal, confirmModal, isEmail, isOutgoingEmail, isSent, localOutlookEnabled, markdownToHtml, markSent, OutgoingMail, sentCopyDir } from "./mail";
 import { openSettingsTab } from "./core/obsidian-internals";
@@ -88,12 +88,12 @@ export function smtpError(e: unknown): string {
 // ------------------------------------------------------------------ envoi
 
 /** Envoi SMTP possible : messagerie IMAP / SMTP choisie, application de bureau. */
-export function smtpSendEnabled(plugin: EActesPlugin): boolean {
+export function smtpSendEnabled(plugin: AlexPlugin): boolean {
   return mailBackendOf(plugin.settings) === "imap" && Platform.isDesktopApp;
 }
 
 /** Courriel sortant de la note, non encore envoyé, avec la messagerie IMAP / SMTP. */
-export function canSendBySmtp(plugin: EActesPlugin, file: TFile | null): file is TFile {
+export function canSendBySmtp(plugin: AlexPlugin, file: TFile | null): file is TFile {
   return !!file && smtpSendEnabled(plugin) && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file);
 }
 
@@ -101,7 +101,7 @@ export function canSendBySmtp(plugin: EActesPlugin, file: TFile | null): file is
  * Courriel sortant non envoyé, mais aucun moyen de l'envoyer depuis ce poste (ex. messagerie « Outlook local » hors
  * Windows) : l'entrée « Envoyer le courriel… » reste proposée et explique quoi régler (sendUnavailableHelp).
  */
-export function cannotSendHere(plugin: EActesPlugin, file: TFile | null): file is TFile {
+export function cannotSendHere(plugin: AlexPlugin, file: TFile | null): file is TFile {
   return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && !smtpSendEnabled(plugin) && !localOutlookEnabled(plugin);
 }
 
@@ -109,12 +109,12 @@ export function cannotSendHere(plugin: EActesPlugin, file: TFile | null): file i
 export function sendUnavailableReason(backend: string, desktop: boolean, windows: boolean): string {
   if (!desktop) return "L'envoi d'un courriel demande l'application de bureau d'Obsidian.";
   if (backend === "outlook" && !windows)
-    return "La messagerie choisie est « Outlook local », qui ne fonctionne que sous Windows. Pour envoyer depuis ce poste, choisissez « IMAP / SMTP » dans Paramètres → e-actes.app → Messagerie et renseignez vos serveurs.";
-  return "Aucune messagerie utilisable pour l'envoi : choisissez-en une dans Paramètres → e-actes.app → Messagerie.";
+    return "La messagerie choisie est « Outlook local », qui ne fonctionne que sous Windows. Pour envoyer depuis ce poste, choisissez « IMAP / SMTP » dans Paramètres → alex-app.fr → Messagerie et renseignez vos serveurs.";
+  return "Aucune messagerie utilisable pour l'envoi : choisissez-en une dans Paramètres → alex-app.fr → Messagerie.";
 }
 
 /** Explique pourquoi l'envoi est impossible, puis ouvre les réglages du plugin. */
-export function sendUnavailableHelp(plugin: EActesPlugin): void {
+export function sendUnavailableHelp(plugin: AlexPlugin): void {
   new Notice(sendUnavailableReason(mailBackendOf(plugin.settings), Platform.isDesktopApp, Platform.isWin), 15000);
   openSettingsTab(plugin.app, plugin.manifest.id);
 }
@@ -122,7 +122,7 @@ export function sendUnavailableHelp(plugin: EActesPlugin): void {
 const sending = new Set<string>();
 
 /** Vérifie la note, puis ouvre l'aperçu ; l'envoi part du bouton « Envoyer » de l'aperçu. */
-export async function sendBySmtp(plugin: EActesPlugin, file: TFile): Promise<void> {
+export async function sendBySmtp(plugin: AlexPlugin, file: TFile): Promise<void> {
   if (!smtpSendEnabled(plugin)) return void new Notice("L'envoi SMTP demande la messagerie « IMAP / SMTP » (réglages) et l'application de bureau.");
   if (sending.has(file.path)) return void new Notice("Envoi déjà en cours pour ce courriel.");
   const problem = smtpSettingsProblem(plugin.settings);
@@ -140,13 +140,13 @@ export async function sendBySmtp(plugin: EActesPlugin, file: TFile): Promise<voi
 }
 
 /** Signature des courriels SMTP (note `mailSignature` de l'arborescence) ; vide si la note manque ou est vide. */
-async function readSignature(plugin: EActesPlugin): Promise<string> {
+async function readSignature(plugin: AlexPlugin): Promise<string> {
   const f = plugin.app.vault.getAbstractFileByPath(normalizePath(plugin.settings.mailSignature));
   return f instanceof TFile ? signatureText(await plugin.app.vault.read(f)) : "";
 }
 
 /** Construit le message MIME (texte + HTML + pièces jointes), l'envoie, enregistre original.eml, marque la note. */
-async function deliver(plugin: EActesPlugin, file: TFile, mail: OutgoingMail, from: string, messageId: string): Promise<void> {
+async function deliver(plugin: AlexPlugin, file: TFile, mail: OutgoingMail, from: string, messageId: string): Promise<void> {
   const { app, settings } = plugin;
   const MailComposer = (await import("nodemailer/lib/mail-composer")).default;
   const nodemailer = await import("nodemailer");
@@ -207,7 +207,7 @@ async function deliver(plugin: EActesPlugin, file: TFile, mail: OutgoingMail, fr
  * Copie du message envoyé dans le dossier IMAP des envoyés (réglage ; créé s'il manque), marquée lue. Le courriel est
  * déjà parti : un échec est signalé (notice, journal), sans plus. Renvoie vrai si la copie est déposée.
  */
-async function copyToSentFolder(plugin: EActesPlugin, raw: Buffer, sentAt: Date): Promise<boolean> {
+async function copyToSentFolder(plugin: AlexPlugin, raw: Buffer, sentAt: Date): Promise<boolean> {
   const folder = mailboxPath(plugin.settings.sentFolder ?? "");
   if (!folder.length) return false;
   try {
@@ -230,7 +230,7 @@ async function copyToSentFolder(plugin: EActesPlugin, raw: Buffer, sentAt: Date)
 // ------------------------------------------------------------------ aperçu
 
 class SendPreviewModal extends Modal {
-  constructor(app: App, private plugin: EActesPlugin, private file: TFile, private mail: OutgoingMail, private from: string, private messageId: string) {
+  constructor(app: App, private plugin: AlexPlugin, private file: TFile, private mail: OutgoingMail, private from: string, private messageId: string) {
     super(app);
   }
 

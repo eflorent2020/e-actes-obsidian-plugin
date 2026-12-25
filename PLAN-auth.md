@@ -1,19 +1,19 @@
-# Plan — aligning the plugin with *.e-actes.app (DPoP accounts)
+# Plan — aligning the plugin with *.alex-app.fr (DPoP accounts)
 
-Contract: `../e-actes.app/DESIGN.md` §1 (desktop client), `../mcp.e-actes.app/docs/MCP.md`,
-`../ocr.e-actes.app/backend/README.md` (section on authorization).
+Contract: `../e-actes.app/DESIGN.md` §1 (desktop client), `../mcp.alex-app.fr/docs/MCP.md`,
+`../ocr.alex-app.fr/backend/README.md` (section on authorization).
 
 ## Decisions
 
 - **No PISTE any more.** The PISTE credentials (`pisteClientId`, `pisteClientSecret`) and every PISTE call are
-  removed from the plugin. Légifrance / Judilibre are reached only through `mcp.e-actes.app`.
+  removed from the plugin. Légifrance / Judilibre are reached only through `mcp.alex-app.fr`.
 - **No rewiring of PISTE-based features (former T9 dropped).** The features that called PISTE directly are
   **removed** in the cleanup (T0), not ported: reference checking (`references/` verify + report, `verifier_references`
   tool), delay foundations check (`references/delais*`), case-law notes from Judilibre / Conseil d'État
   (`jurisprudence/` fiche, `creer_fiche_jurisprudence`, `jurisprudence_locale`). They may come back later on top of
-  e-actes services; out of scope here.
+  Alex services; out of scope here.
 - **Sign-in:** loopback + PKCE + system browser (the only flow the API allows today). Desktop only.
-- **No proxy for Claudian.** Claudian (Claude Code) connects to `mcp.e-actes.app` directly and signs in by itself
+- **No proxy for Claudian.** Claudian (Claude Code) connects to `mcp.alex-app.fr` directly and signs in by itself
   with the standard MCP authorization (OAuth 2.1 + PKCE, `Bearer`), which needs changes on the API and on mcp
   (see « Changes outside the plugin »). The plugin's DPoP session serves OCR only.
 
@@ -21,9 +21,9 @@ Contract: `../e-actes.app/DESIGN.md` §1 (desktop client), `../mcp.e-actes.app/d
 
 | Area | Today | Target |
 |---|---|---|
-| OCR (`src/ocr.ts`) | `Authorization: Bearer <ocrApiKey>` | `Authorization: DPoP <token>` + `DPoP` proof (`htu=https://ocr.e-actes.app/v1/convert`) |
-| MCP (`src/mcp/`) | local Légifrance/Judilibre server, PISTE credentials, declared in `.mcp.json` | removed; Claudian connects to `https://mcp.e-actes.app/mcp` itself (T8) |
-| Account | none | OAuth PKCE + DPoP key, `client_id=eactes-desktop`, one device per vault |
+| OCR (`src/ocr.ts`) | `Authorization: Bearer <ocrApiKey>` | `Authorization: DPoP <token>` + `DPoP` proof (`htu=https://ocr.alex-app.fr/v1/convert`) |
+| MCP (`src/mcp/`) | local Légifrance/Judilibre server, PISTE credentials, declared in `.mcp.json` | removed; Claudian connects to `https://mcp.alex-app.fr/mcp` itself (T8) |
+| Account | none | OAuth PKCE + DPoP key, `client_id=alex-desktop`, one device per vault |
 
 ## Sign-in options (for the record)
 
@@ -33,7 +33,7 @@ Contract: `../e-actes.app/DESIGN.md` §1 (desktop client), `../mcp.e-actes.app/d
 4. Manual code paste — fallback if loopback is blocked; needs a page on the site.
 5. Embedded BrowserWindow — forbidden by the contract.
 
-UI: settings section « Compte e-actes.app » (status: account, device, scopes; Se connecter / Se déconnecter) +
+UI: settings section « Compte alex-app.fr » (status: account, device, scopes; Se connecter / Se déconnecter) +
 the same two commands in the palette.
 
 ## Tasks
@@ -95,7 +95,7 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
 - `src/auth/loopback.ts`: `127.0.0.1:<free port>/callback`, 5 min, one answer then closed; page shown in the browser.
 - `src/auth/index.ts` (`Account`): sign-in (key, PKCE, `state`, consent page opened with `window.open` → system
   browser, callback checked, code exchanged for the ocr resource, refresh token stored), cancel, sign-out (revoke +
-  clear), status. Settings section « Compte e-actes.app »; commands `compte-se-connecter` / `compte-se-deconnecter`.
+  clear), status. Settings section « Compte alex-app.fr »; commands `compte-se-connecter` / `compte-se-deconnecter`.
 - T7 done early: `authEnvironment` (`production` / `local`) in `data.json` only (DEVELOPER.md).
 
 ### T4 — Token manager: one DPoP access token per app ✅
@@ -121,12 +121,12 @@ Done when: `npm run build` passes, PISTE is only named by the migration code, an
 - Hidden setting production / local: issuer `http://localhost:8085/api` (token, revoke, JWKS, consent page follow)
   and MCP `http://localhost:8090/mcp`.
 
-### T8 — Claudian access to mcp.e-actes.app (no proxy) ✅ (tested on Linux; macOS / Windows sign-in untested)
+### T8 — Claudian access to mcp.alex-app.fr (no proxy) ✅ (tested on Linux; macOS / Windows sign-in untested)
 Findings (Claude Code docs): no DPoP, and `headersHelper` runs once per connection (a proof is per request), so
 bearer tokens; a preset client id is supported (`oauth.clientId`); callback `http://localhost:<port>/callback`;
 `oauth.authServerMetadataUrl` skips discovery; `resource=` not documented (the API defaults it).
 
-Client `eactes-assistant` (named after the role, not a vendor: any MCP client with a preset client id, PKCE and a
+Client `alex-assistant` (named after the role, not a vendor: any MCP client with a preset client id, PKCE and a
 loopback callback; Claudian runs Claude Code whatever the model): mcp only, bearer tokens (no `cnf`), localhost
 callback. API + site: eflorent2020/e-actes.app#31; mcp: eflorent2020/legi.e-actes.app#38.
 
@@ -134,41 +134,41 @@ Plugin, first try: entry in the vault's `.mcp.json` → in Claudian (non-interac
 « Pending approval » and `/mcp` sign-in is impossible; a project cannot approve its own servers
 (`enabledMcpjsonServers` in `.claude/settings.json` is ignored). Fix (`src/claudian-mcp.ts`): declare it in Claude
 Code's LOCAL scope for the vault folder (`claude mcp add-json --scope local`, no approval), sign in with a
-« Connecter Claudian » button (`claude mcp login e-actes`, browser), status from `claude mcp get`; the `claude`
+« Connecter Claudian » button (`claude mcp login Alex`, browser), status from `claude mcp get`; the `claude`
 program comes from Claudian's settings (`.claudian/claudian-settings.json`) or PATH; `.cmd` on Windows via cmd.exe
 with checked quoting. The `.mcp.json` entry is removed. `claude mcp login` needs a terminal (« stdin isn't a terminal »):
 Linux / macOS run it under a pseudo-terminal (`script`) with `--no-browser`, the plugin reads the authorization URL
 and opens it; Windows opens a console window (`start /wait`) where Claude Code opens the browser. Tested on Linux;
 macOS and Windows untested. Original description, kept for the entry itself:
 - Declare the server in the vault's `.mcp.json`, no header, no secret:
-  `{"mcpServers": {"e-actes": {"type": "http", "url": "https://mcp.e-actes.app/mcp", "oauth": {"clientId":
-  "eactes-assistant", "scopes": "mcp:tools", "authServerMetadataUrl":
-  "https://api.e-actes.app/.well-known/oauth-authorization-server"}}}}` (local environment: localhost URLs, T7).
+  `{"mcpServers": {"Alex": {"type": "http", "url": "https://mcp.alex-app.fr/mcp", "oauth": {"clientId":
+  "alex-assistant", "scopes": "mcp:tools", "authServerMetadataUrl":
+  "https://api.alex-app.fr/.well-known/oauth-authorization-server"}}}}` (local environment: localhost URLs, T7).
   Same merge rules as today (`mergeMcpConfig`: other servers untouched, unreadable file kept).
 - Claudian signs in on its own: `/mcp` → system browser → `/autoriser` (« Assistant IA … ») → second device.
-- Templates: AGENTS.md / skill already name the `e-actes` server and its tools.
+- Templates: AGENTS.md / skill already name the `Alex` server and its tools.
 
 ### T9 — dropped (see Decisions)
 
 ### T10 — Docs and templates ✅
 - Done along the way: `DESIGN.md` (`auth/`, `vault-init/mcp-config.ts`), `GUIDE_UTILISATEUR.md` (« Compte
-  e-actes.app », OCR, « Légifrance et Judilibre dans Claudian »), README, `DEVELOPER.md`, `CHANGELOG.md`; AGENTS.md
-  and the `critique-conclusions` skill name the `e-actes` server and its tools.
+  alex-app.fr », OCR, « Légifrance et Judilibre dans Claudian »), README, `DEVELOPER.md`, `CHANGELOG.md`; AGENTS.md
+  and the `critique-conclusions` skill name the `Alex` server and its tools.
 
 ### T11 — Tests ✅
 - Unit tests (`test/auth.test.ts`, `test/vault-init.test.ts`, `test/core.test.ts`, `test/ocr.test.ts`): JOSE / PKCE
   vectors, credentials, token client, loopback, token manager (rotation, no parallel refresh, `invalid_grant`),
   service client (nonce, 401, 403), `.mcp.json` entry, migrations of `data.json`.
 - `npm run smoke-auth` (`scripts/smoke-auth.mjs`, the plugin's real `src/auth/` code, no account needed): API
-  metadata and JWKS, DPoP proof accepted, `eactes-assistant` client, `/autoriser`, mcp / ocr challenges.
+  metadata and JWKS, DPoP proof accepted, `alex-assistant` client, `/autoriser`, mcp / ocr challenges.
 - Manual: sign-in, OCR (done); `/mcp` in Claudian (after the 1.5.0 / 0.2.0 deployments).
 
 ## Changes outside the plugin
 
-- **API + site (`../e-actes.app`, PR #31)**: clients list (`eactes-desktop` DPoP; `eactes-assistant` bearer, mcp
-  only, localhost callback), default resource, `https://mcp.e-actes.app/mcp` alias, `token_type` DPoP / Bearer,
+- **API + site (`../e-actes.app`, PR #31)**: clients list (`alex-desktop` DPoP; `alex-assistant` bearer, mcp
+  only, localhost callback), default resource, `https://mcp.alex-app.fr/mcp` alias, `token_type` DPoP / Bearer,
   `V4__oauth_assistant.sql`; `/autoriser` without `dpop_jkt` / `resource`.
-- **mcp (`../mcp.e-actes.app`, PR #38)**: `Authorization: Bearer` only for `eactes-assistant` tokens without `cnf`
+- **mcp (`../mcp.alex-app.fr`, PR #38)**: `Authorization: Bearer` only for `alex-assistant` tokens without `cnf`
   (`LEGI_AUTH_BEARER_CLIENT_IDS`), second `WWW-Authenticate: Bearer` challenge.
 - **ocr**: nothing — only the plugin calls it, with DPoP.
 

@@ -2,7 +2,7 @@
 /**
  * Fichiers d'une release GitHub (workflow release, après `npm run build`), dans release/ :
  *   main.js, manifest.json, styles.css   fichiers lus par la boutique d'Obsidian (et par BRAT)
- *   e-actes-<v>.zip                       installation hors boutique : dossier e-actes/ à copier dans
+ *   alex-plugin-<v>.zip                       installation hors boutique : dossier Alex/ à copier dans
  *                                         <coffre>/.obsidian/plugins/ (les 3 fichiers, LICENSE, THIRD-PARTY-NOTICES.md)
  * Le moteur d'anonymisation (@stll/anonymize-wasm) est intégré à main.js (scripts/esbuild-stella-wasm.mjs) : un seul
  * plugin pour tous les systèmes, boutique comprise. Outil requis : zip.
@@ -24,14 +24,14 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
 for (const f of FILES) fs.copyFileSync(path.join(root, f), path.join(out, f));
 
-const stage = fs.mkdtempSync(path.join(os.tmpdir(), "e-actes-release-"));
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), "alex-release-"));
 try {
-  const dir = path.join(stage, "e-actes");
+  const dir = path.join(stage, "alex");
   fs.mkdirSync(dir);
   for (const f of [...FILES, "LICENSE"]) fs.copyFileSync(path.join(root, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, "THIRD-PARTY-NOTICES.md"), buildNotices());
-  execFileSync("zip", ["-qr", path.join(out, `e-actes-${v}.zip`), "e-actes"], { cwd: stage, stdio: ["ignore", "ignore", "inherit"] });
-  console.log(`release/e-actes-${v}.zip`);
+  execFileSync("zip", ["-qr", path.join(out, `alex-plugin-${v}.zip`), "alex"], { cwd: stage, stdio: ["ignore", "ignore", "inherit"] });
+  console.log(`release/alex-plugin-${v}.zip`);
 } finally {
   fs.rmSync(stage, { recursive: true, force: true });
 }

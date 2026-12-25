@@ -1,5 +1,5 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { isClaudianInstalled } from "../claudian";
 import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
@@ -79,12 +79,12 @@ const PROBES: Probe[] = [
   },
   {
     id: "drawer.vault-actions",
-    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet e-actes.app",
+    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet alex-app.fr",
     run: () => (document.querySelector(".workspace-drawer-vault-actions") ? "ok" : ["absent", "boutons placés dans le ruban à la place"]),
   },
   {
     id: "setting.openTabById",
-    feature: "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet e-actes.app",
+    feature: "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet alex-app.fr",
     run: (app) => {
       if (!hasSettingsModal(app)) return ["absent", "l'icône ouvre les réglages généraux d'Obsidian"];
       const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
@@ -222,7 +222,7 @@ export function runProbes(app: App): ProbeResult[] {
 export class UiDiagnostic {
   private reportedProperties = false;
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   register(): void {
     const p = this.plugin;
@@ -251,7 +251,7 @@ export class UiDiagnostic {
     if (absent.length) {
       for (const r of absent) await this.plugin.log("warn", "diagnostic", `Obsidian ${apiVersion} : ${r.id} absent → ${r.feature}${r.detail ? ` (${r.detail})` : ""}`);
       const n = new Notice(
-        `⚠ e-actes.app : Obsidian ${apiVersion} a changé, ${absent.length} fonction(s) de l'interface ne marche(nt) plus :\n` +
+        `⚠ alex-app.fr : Obsidian ${apiVersion} a changé, ${absent.length} fonction(s) de l'interface ne marche(nt) plus :\n` +
           absent.map((r) => `• ${r.feature}`).join("\n") +
           "\nCliquer pour le détail.",
         0

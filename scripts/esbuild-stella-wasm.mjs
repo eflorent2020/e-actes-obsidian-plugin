@@ -27,15 +27,15 @@ const ORIGINAL = `const loadWasmBinding = async () => {
 	return createWasmBinding(loaded);`;
 
 const EMBEDDED = `const loadWasmBinding = async () => {
-	const loaded = __eActesGlue;
+	const loaded = __alexGlue;
 	if (!isRawWasmModule(loaded)) throw new Error("wasm module does not expose the expected binding surface");
-	await loaded.default({ module_or_path: __eActesWasmBytes() });
+	await loaded.default({ module_or_path: __alexWasmBytes() });
 	return createWasmBinding(loaded);`;
 
 /** Base des fichiers à côté du paquet (paquets prêts à l'emploi .stlanonpkg) : adresse fixe inexistante, la recherche
  * échoue proprement (PreparedPackageUnavailableError) et le moteur se construit depuis les dictionnaires intégrés. */
 const ORIGINAL_BASE = "const assetBaseUrl = () => assetDirOverrideUrl() ?? new URL(`./${NATIVE_ASSET_DIR}/`, import.meta.url);";
-const EMBEDDED_BASE = 'const assetBaseUrl = () => new URL("file:///e-actes-moteur-integre/native/");';
+const EMBEDDED_BASE = 'const assetBaseUrl = () => new URL("file:///alex-moteur-integre/native/");';
 
 /** Lecture d'un fichier voisin (paquet prêt à l'emploi) : import() dynamique de « node:fs/promises », impossible dans
  * la fenêtre d'Obsidian. En mode intégré il n'y a jamais de fichier voisin : réponse « absent » (ENOENT) immédiate, la
@@ -52,10 +52,10 @@ const EMBEDDED_READ = `const readFileUrlBytes = async (fileUrl) => {
 \t\tNODE_FS_MODULE
 );`;
 
-const IMPORTS = `import * as __eActesGlue from "./native/index.js";\nimport __eActesWasmBytes from "./native/index_bg.wasm";\n`;
+const IMPORTS = `import * as __alexGlue from "./native/index.js";\nimport __alexWasmBytes from "./native/index_bg.wasm";\n`;
 
 /** Module partagé de décompression (espace de noms virtuel), appelé au premier usage seulement. */
-const UNPACK_NS = "e-actes-unpack";
+const UNPACK_NS = "alex-unpack";
 const UNPACK_MODULE = `const zlib = require("zlib");
 const { Buffer } = require("buffer");
 const unpack = (b64) => zlib.brotliDecompressSync(Buffer.from(b64, "base64"));
@@ -113,7 +113,7 @@ export function patchStellaWasm(src) {
 }
 
 export const stellaWasm = {
-  name: "e-actes-stella-wasm",
+  name: "alex-stella-wasm",
   setup(build) {
     build.onLoad({ filter: /@stll[\\/]anonymize-wasm[\\/]dist[\\/]wasm\.mjs$/ }, async (args) => ({
       contents: patchStellaWasm(await fs.promises.readFile(args.path, "utf8")),

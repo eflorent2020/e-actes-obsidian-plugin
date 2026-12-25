@@ -1,5 +1,5 @@
 import type { App } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { DpopKey } from "./jose";
 import { DeviceCredentials, KeyStore, MigratingSecretStore, SecretStore } from "./credentials";
 
@@ -14,7 +14,7 @@ import { DeviceCredentials, KeyStore, MigratingSecretStore, SecretStore } from "
  * (`state.authDeviceId`, data.json), d'où une connexion (un appareil côté compte) par coffre.
  */
 
-const DB_NAME = "e-actes-auth";
+const DB_NAME = "alex-auth";
 const DB_STORE = "dpop-keys";
 const DB_SECRETS = "refresh-tokens";
 
@@ -97,12 +97,12 @@ export function newDeviceId(random: (a: Uint8Array) => Uint8Array = (a) => globa
 }
 
 /** Identifiant du secret (jeton de rafraîchissement) d'un appareil. (fonction pure, testée) */
-export const refreshSecretId = (deviceId: string): string => `e-actes-refresh-${deviceId}`;
+export const refreshSecretId = (deviceId: string): string => `alex-refresh-${deviceId}`;
 
 /**
  * Identifiants de l'appareil de ce coffre (Obsidian 1.9.0 ou plus). Crée l'identifiant d'appareil au premier appel.
  */
-export async function deviceCredentials(plugin: EActesPlugin): Promise<DeviceCredentials> {
+export async function deviceCredentials(plugin: AlexPlugin): Promise<DeviceCredentials> {
   if (!plugin.state.authDeviceId) {
     plugin.state.authDeviceId = newDeviceId();
     await plugin.saveSettings();

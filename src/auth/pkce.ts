@@ -2,7 +2,7 @@ import { b64url, sha256b64url } from "./jose";
 import { AuthEndpoints, CLIENT_ID, SIGN_IN_RESOURCES } from "./config";
 
 /**
- * Autorisation de l'appareil (DESIGN.md du dépôt e-actes.app, §1, étapes 2 à 5) : PKCE, `state`, adresse de la page
+ * Autorisation de l'appareil (DESIGN.md du dépôt alex-app.fr, §1, étapes 2 à 5) : PKCE, `state`, adresse de la page
  * de consentement, contrôle du retour sur l'adresse de bouclage. Sans « obsidian ».
  */
 

@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, normalizePath, requestUrl } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { inFolder } from "../agenda";
 import { todayISO } from "../dates";
 import { createCourt } from "../annuaire";
@@ -50,7 +50,7 @@ export async function departementCourts(dep: string): Promise<{ courts: Official
 }
 
 /** Propriétés de la fiche d'une juridiction officielle ; `courName` : nom de la fiche de la cour du ressort. */
-export async function officialValues(plugin: EActesPlugin, c: OfficialCourt, courName: string | null): Promise<Record<string, unknown>> {
+export async function officialValues(plugin: AlexPlugin, c: OfficialCourt, courName: string | null): Promise<Record<string, unknown>> {
   const judilibre = c.serviceType === "cour_appel" ? caOf(c.ville) ?? "" : "";
   return {
     type_juridiction: c.type_juridiction,
@@ -107,7 +107,7 @@ export class ImportDepartementModal extends Modal {
   private cours: OfficialCourt[] = [];
   private listEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
   }
 

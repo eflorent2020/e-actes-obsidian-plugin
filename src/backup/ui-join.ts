@@ -7,7 +7,7 @@
  * disque vérifiée ; reconstitution (notes d'abord, avancement affiché, reprise après coupure).
  */
 import { Modal, Notice, Setting } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { vaultAppId } from "../core/obsidian-internals";
 import { BackupApi, BackupDevice, Pairing } from "./api";
 import { compare, describe } from "./compare";
@@ -55,7 +55,7 @@ export class JoinBackupModal extends Modal {
   private grantId = "";
 
   constructor(
-    private plugin: EActesPlugin,
+    private plugin: AlexPlugin,
     private disk: DiskEncryption,
     private cloud: string,
     private done: () => void,
@@ -108,7 +108,7 @@ export class JoinBackupModal extends Modal {
     await this.prepare();
     const device = this.device as DeviceKey;
     const requestId = await requestPairing(this.api, device);
-    el.createEl("p", { text: "Sur un poste déjà relié : réglages d'e-actes, section « Sauvegarde chiffrée », bouton « Appairer un nouveau poste ». Acceptez la demande : un code s'affiche. Saisissez-le ici (10 minutes)." });
+    el.createEl("p", { text: "Sur un poste déjà relié : réglages d'Alex, section « Sauvegarde chiffrée », bouton « Appairer un nouveau poste ». Acceptez la demande : un code s'affiche. Saisissez-le ici (10 minutes)." });
     let code = "";
     new Setting(el).setName("Code affiché").addText((t) => t.setPlaceholder("XXXXX-XXXXX").onChange((v) => (code = v)));
     new Setting(el).addButton((b) =>
@@ -228,7 +228,7 @@ export class JoinBackupModal extends Modal {
 export class PairDeviceModal extends Modal {
   private timer: number | null = null;
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
   }
 
@@ -247,7 +247,7 @@ export class PairDeviceModal extends Modal {
     el.empty();
     const { api } = await this.plugin.backup.connection();
     const open = (await api.openPairings()).filter((p) => p.status === "PENDING");
-    if (!open.length) el.createEl("p", { text: "Aucune demande pour l'instant. Sur le nouveau poste : réglages d'e-actes, « Activer la sauvegarde… », puis « Appairer ». La demande apparaîtra ici." });
+    if (!open.length) el.createEl("p", { text: "Aucune demande pour l'instant. Sur le nouveau poste : réglages d'Alex, « Activer la sauvegarde… », puis « Appairer ». La demande apparaîtra ici." });
     for (const p of open) {
       new Setting(el)
         .setName(p.deviceName || "Nouveau poste")
@@ -265,7 +265,7 @@ export class PairDeviceModal extends Modal {
     const { api, mirror } = await this.plugin.backup.connection();
     const code = await acceptPairing(api, p.requestId);
     el.createEl("p", { text: `Saisissez ce code sur « ${p.deviceName || "le nouveau poste"} » (10 minutes) :` });
-    el.createEl("h2", { text: code, cls: "eactes-pairing-code" });
+    el.createEl("h2", { text: code, cls: "alex-pairing-code" });
     const read = async () => (await api.openPairings()).find((x) => x.requestId === p.requestId);
     const now = await pollUntil(read, (x) => !x || x.status === "CODE_SENT", 300, () => sleep(POLL_MS));
     if (now?.status !== "CODE_SENT") return void el.createEl("p", { text: "La demande a expiré ou a été annulée." });
@@ -283,7 +283,7 @@ export function deviceLabel(d: BackupDevice): string {
 
 /** Les postes reliés à la sauvegarde ; retirer un poste perdu ou volé (BACKUP-SPEC.md §7.7). */
 export class DevicesModal extends Modal {
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
   }
 

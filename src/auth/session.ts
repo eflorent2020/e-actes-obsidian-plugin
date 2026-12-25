@@ -3,7 +3,7 @@ import { DpopKey, dpopProof } from "./jose";
 import { HttpFn, HttpResponse, TokenClient, TokenError, Tokens } from "./token-client";
 
 /**
- * Jetons d'accès des services et appels authentifiés (PLAN-auth.md, T4 et T5 ; DESIGN.md du dépôt e-actes.app, §1,
+ * Jetons d'accès des services et appels authentifiés (PLAN-auth.md, T4 et T5 ; DESIGN.md du dépôt alex-app.fr, §1,
  * « Refresh », « Calling a service », « Calling mcp »). Sans « obsidian » : transport et horloge injectés.
  *
  * - Un jeton d'accès par ressource (ocr, mcp), en mémoire seulement, renouvelé à la demande : 30 s avant son
@@ -23,7 +23,7 @@ export type AuthErrorCode =
   | "forbidden"
   /** Refusé même avec un jeton neuf : souvent l'horloge du poste. */
   | "rejected"
-  /** Compte e-actes.app injoignable, ou réponse inattendue du point de jeton. */
+  /** Compte alex-app.fr injoignable, ou réponse inattendue du point de jeton. */
   | "unavailable";
 
 export class AuthError extends Error {
@@ -38,11 +38,11 @@ export class AuthError extends Error {
 }
 
 const MESSAGES: Record<AuthErrorCode, string> = {
-  signed_out: "non connecté au compte e-actes.app (réglages, section « Compte e-actes.app »)",
-  sign_in_required: "connexion au compte e-actes.app expirée ou appareil retiré : se reconnecter (réglages)",
-  forbidden: "le compte e-actes.app n'a pas accès à ce service (abonnement), ou l'appareil doit être autorisé à nouveau",
+  signed_out: "non connecté au compte alex-app.fr (réglages, section « Compte alex-app.fr »)",
+  sign_in_required: "connexion au compte alex-app.fr expirée ou appareil retiré : se reconnecter (réglages)",
+  forbidden: "le compte alex-app.fr n'a pas accès à ce service (abonnement), ou l'appareil doit être autorisé à nouveau",
   rejected: "accès refusé par le service malgré un jeton neuf : vérifier la date et l'heure de l'ordinateur",
-  unavailable: "compte e-actes.app injoignable",
+  unavailable: "compte alex-app.fr injoignable",
 };
 
 export const authError = (code: AuthErrorCode, detail?: string): AuthError => new AuthError(code, detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);

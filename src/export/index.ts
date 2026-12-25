@@ -1,5 +1,5 @@
 import { Component, MarkdownRenderer, Modal, Notice, Setting, TFile } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { ActeRef, acteOfPath } from "../bordereau";
 import { vaultBasePath } from "../core/paths";
 import { defaultTemplate } from "./default-template";
@@ -27,7 +27,7 @@ const basename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 /** Confirmation avant export (variables non résolues, export précédent remplacé). « Annuler » a le focus. */
 class ConfirmExportModal extends Modal {
   private done = false;
-  constructor(plugin: EActesPlugin, private messages: string[], private resolve: (ok: boolean) => void) {
+  constructor(plugin: AlexPlugin, private messages: string[], private resolve: (ok: boolean) => void) {
     super(plugin.app);
   }
   onOpen(): void {
@@ -53,11 +53,11 @@ class ConfirmExportModal extends Modal {
   }
 }
 
-const confirmExport = (plugin: EActesPlugin, messages: string[]) =>
+const confirmExport = (plugin: AlexPlugin, messages: string[]) =>
   messages.length ? new Promise<boolean>((resolve) => new ConfirmExportModal(plugin, messages, resolve).open()) : Promise.resolve(true);
 
 /** Rendu Obsidian du texte (liens, intégrations, HTML) → arbre DOM, puis représentation intermédiaire. */
-async function renderActe(plugin: EActesPlugin, markdown: string, sourcePath: string, meta: { title: string; subject?: string }) {
+async function renderActe(plugin: AlexPlugin, markdown: string, sourcePath: string, meta: { title: string; subject?: string }) {
   const el = document.createElement("div");
   const owner = new Component();
   owner.load();
@@ -69,11 +69,11 @@ async function renderActe(plugin: EActesPlugin, markdown: string, sourcePath: st
   }
 }
 
-async function templateBytes(plugin: EActesPlugin, choice: TemplateChoice): Promise<Uint8Array> {
+async function templateBytes(plugin: AlexPlugin, choice: TemplateChoice): Promise<Uint8Array> {
   return choice.kind === "file" ? new Uint8Array(await plugin.app.vault.readBinary(choice.file)) : defaultTemplate();
 }
 
-async function writeFile(plugin: EActesPlugin, path: string, bytes: Uint8Array): Promise<void> {
+async function writeFile(plugin: AlexPlugin, path: string, bytes: Uint8Array): Promise<void> {
   if (!isDraftPath(path)) throw new Error(`chemin refusé (pas un export « (projet) ») : ${path}`);
   const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const existing = plugin.app.vault.getAbstractFileByPath(path);
@@ -94,7 +94,7 @@ export function exportWarnings(chain: PdfConverter[], unresolved: string[], exis
 }
 
 interface ExportJob {
-  plugin: EActesPlugin;
+  plugin: AlexPlugin;
   file: TFile;
   format: ExportFormat;
   choice: TemplateChoice;
@@ -125,7 +125,7 @@ async function produce(job: ExportJob): Promise<{ bytes: Uint8Array; via: string
  * utilisé par l'émission des factures (src/facturation-emission.ts). Rien n'est écrit : octets rendus.
  */
 export async function renderWithTemplate(
-  plugin: EActesPlugin,
+  plugin: AlexPlugin,
   markdown: string,
   sourcePath: string,
   meta: { title: string; subject?: string },
@@ -143,14 +143,14 @@ export async function renderWithTemplate(
   return { docx: filled.bytes, pdf: pdf.bytes, via, pdfa: pdf.pdfa, warnings: [...filled.warnings, ...doc.ignored.map((i) => `ignoré : ${i}`)] };
 }
 
-async function rememberTemplate(plugin: EActesPlugin, choice: TemplateChoice): Promise<void> {
+async function rememberTemplate(plugin: AlexPlugin, choice: TemplateChoice): Promise<void> {
   if (choice.kind !== "file" || plugin.state.lastExportTemplate === choice.file.path) return;
   plugin.state.lastExportTemplate = choice.file.path;
   await plugin.saveSettings();
 }
 
 /** Préparation : cible, texte, convertisseurs ; null si l'export n'est pas possible (notice affichée). */
-async function prepareJob(plugin: EActesPlugin, file: TFile, format: ExportFormat, choice: TemplateChoice): Promise<ExportJob | null> {
+async function prepareJob(plugin: AlexPlugin, file: TFile, format: ExportFormat, choice: TemplateChoice): Promise<ExportJob | null> {
   const ref = acteOfPath(plugin.app, plugin.settings, file.path);
   if (!ref) return null;
   const base = vaultBasePath(plugin.app);
@@ -166,7 +166,7 @@ async function prepareJob(plugin: EActesPlugin, file: TFile, format: ExportForma
   return { plugin, file, format, choice, ref, target, markdown: prep.markdown, chain };
 }
 
-async function runExport(plugin: EActesPlugin, file: TFile, format: ExportFormat, choice: TemplateChoice): Promise<void> {
+async function runExport(plugin: AlexPlugin, file: TFile, format: ExportFormat, choice: TemplateChoice): Promise<void> {
   const job = await prepareJob(plugin, file, format, choice);
   if (!job) return;
   const label = FORMAT_LABEL[format];
@@ -188,7 +188,7 @@ async function runExport(plugin: EActesPlugin, file: TFile, format: ExportFormat
 }
 
 /** Export de l'acte : choix du modèle Word, puis export (déclenché par l'utilisateur : icône ou commande). */
-export function exportActe(plugin: EActesPlugin, file: TFile, format: ExportFormat): void {
+export function exportActe(plugin: AlexPlugin, file: TFile, format: ExportFormat): void {
   const s = plugin.settings;
   if (!acteOfPath(plugin.app, s, file.path)) {
     new Notice("Cette note n'est pas la note d'un acte (_Acte.md).");

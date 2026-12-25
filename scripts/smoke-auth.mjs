@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Essai réel du compte e-actes.app et des services, sans compte ni appareil connecté (PLAN-auth.md, T11) :
- *   npm run smoke-auth                 production (api, www, ocr, mcp .e-actes.app)
+ * Essai réel du compte alex-app.fr et des services, sans compte ni appareil connecté (PLAN-auth.md, T11) :
+ *   npm run smoke-auth                 production (api, www, ocr, mcp .alex-app.fr)
  *   npm run smoke-auth -- --local      pile locale (src/auth/config.ts LOCAL)
- * Site en mode privé : SITE_AUTH=utilisateur:mot-de-passe (identifiant du site privé, documenté avec le déploiement du dépôt e-actes.app).
+ * Site en mode privé : SITE_AUTH=utilisateur:mot-de-passe (identifiant du site privé, documenté avec le déploiement du dépôt alex-app.fr).
  *
  * Contrôlé avec le vrai code du plugin (src/auth/, empaqueté par esbuild) :
  *  - métadonnées OAuth (RFC 8414) et clés publiques (JWKS) de l'API ;
  *  - point de jeton : preuve DPoP du plugin acceptée (nonce demandé, puis invalid_grant pour un jeton bidon) ;
- *  - client eactes-assistant (assistants MCP) connu du point de jeton, sans preuve ;
+ *  - client alex-assistant (assistants MCP) connu du point de jeton, sans preuve ;
  *  - page de consentement /autoriser servie ;
  *  - mcp : 401 avec les défis DPoP ET Bearer ; ocr : 401 avec le défi DPoP.
  * Aucune donnée n'est envoyée ; code de sortie ≠ 0 si un contrôle échoue. Pas lancé par `npm run build` (réseau).
@@ -85,15 +85,15 @@ await attempt("preuve DPoP du plugin", async () => {
   }
 });
 
-await attempt("client eactes-assistant", async () => {
+await attempt("client alex-assistant", async () => {
   const r = await http({
     url: ep.tokenEndpoint,
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: form({ grant_type: "refresh_token", refresh_token: "jeton-bidon-smoke-auth", client_id: "eactes-assistant" }),
+    body: form({ grant_type: "refresh_token", refresh_token: "jeton-bidon-smoke-auth", client_id: "alex-assistant" }),
   });
   const error = JSON.parse(r.text || "{}").error;
-  step(error === "invalid_grant", "client eactes-assistant connu (sans preuve)", `réponse ${r.status} ${error}`);
+  step(error === "invalid_grant", "client alex-assistant connu (sans preuve)", `réponse ${r.status} ${error}`);
 });
 
 await attempt("page de consentement", async () => {

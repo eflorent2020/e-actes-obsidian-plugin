@@ -2,7 +2,7 @@ import { Notice, normalizePath } from "obsidian";
 import { AgendaItem, ensureFolder } from "../agenda";
 import { buildIcs } from "../ics";
 import { CALENDAR_DEFAULTS } from "../calendar-events";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 
 /** Chemin absolu (hors du coffre) : « C:\… », « /… » ou « \\serveur\… ». (fonction pure, testée) */
 export const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:[\\/]|\/|\\\\)/.test(p);
@@ -11,7 +11,7 @@ export const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:[\\/]|\/|\\\\)
 export class IcsExport {
   private last = "";
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   async run(items: AgendaItem[], manual: boolean): Promise<void> {
     const s = this.plugin.settings;

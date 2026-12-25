@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLink, caseOfPath, ensureFolder } from "./agenda";
 import { INVOICE_BODY, draftFolderName, invoiceTotals, parseAmount, round2 } from "./facturation";
 import { draftInvoiceOf, frDate, frMoney, invoiceNoteOf, linkPath } from "./facturation-emission";
@@ -75,7 +75,7 @@ interface InvoiceRef {
   fm: Record<string, unknown>;
 }
 
-function caseInvoices(plugin: EActesPlugin, caseFolder: string): InvoiceRef[] {
+function caseInvoices(plugin: AlexPlugin, caseFolder: string): InvoiceRef[] {
   const prefix = normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${FACTURATION_DIR}/${FACTURES_DIR}`) + "/";
   return plugin.app.vault
     .getMarkdownFiles()
@@ -84,23 +84,23 @@ function caseInvoices(plugin: EActesPlugin, caseFolder: string): InvoiceRef[] {
     .filter((x) => x.fm.type === "facture");
 }
 
-const pointsTo = (plugin: EActesPlugin, link: unknown, from: TFile, target: TFile): boolean =>
+const pointsTo = (plugin: AlexPlugin, link: unknown, from: TFile, target: TFile): boolean =>
   !!str(link) && plugin.app.metadataCache.getFirstLinkpathDest(linkPath(str(link)), from.path)?.path === target.path;
 
 /** Facture émise qui peut recevoir un avoir (pas un avoir, pas annulée), sinon null. */
-export function creditableInvoiceOf(plugin: EActesPlugin, path: string): TFile | null {
+export function creditableInvoiceOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = invoiceNoteOf(plugin, path);
   const fm = f ? plugin.app.metadataCache.getFileCache(f)?.frontmatter : null;
   return f && fm && fm.statut === STATUT_FACTURE.EMISE && fm.nature !== "avoir" ? f : null;
 }
 
 /** Brouillon de facture (pas un avoir ni une provision) qui peut déduire des provisions, sinon null. */
-export function provisionTargetOf(plugin: EActesPlugin, path: string): TFile | null {
+export function provisionTargetOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = draftInvoiceOf(plugin, path);
   return f && (plugin.app.metadataCache.getFileCache(f)?.frontmatter?.nature ?? "facture") === "facture" ? f : null;
 }
 
-async function createDraft(plugin: EActesPlugin, caseFolder: string, objet: string, fields: Record<string, unknown>, body: string): Promise<TFile> {
+async function createDraft(plugin: AlexPlugin, caseFolder: string, objet: string, fields: Record<string, unknown>, body: string): Promise<TFile> {
   const { app } = plugin;
   const root = normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${FACTURATION_DIR}/${FACTURES_DIR}`);
   await ensureFolder(app, root);
@@ -120,7 +120,7 @@ export class CreditNoteModal extends Modal {
   private motif = "";
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private invoice: TFile) {
+  constructor(private plugin: AlexPlugin, private invoice: TFile) {
     super(plugin.app);
   }
 
@@ -201,7 +201,7 @@ export class CreditNoteModal extends Modal {
 export class ProvisionModal extends Modal {
   private chosen = new Set<string>();
 
-  constructor(private plugin: EActesPlugin, private draft: TFile) {
+  constructor(private plugin: AlexPlugin, private draft: TFile) {
     super(plugin.app);
   }
 

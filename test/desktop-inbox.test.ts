@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, freeName, importableFiles, isIgnoredFile } from "../src/desktop-inbox";
 
-test("Bureau : dossier surveillé — réglage, sinon <Bureau>/A classer e-actes (Windows, macOS, Linux, sans Electron)", () => {
+test("Bureau : dossier surveillé — réglage, sinon <Bureau>/A classer Alex (Windows, macOS, Linux, sans Electron)", () => {
   assert.equal(desktopInboxDir("", "C:\\Users\\Me\\OneDrive\\Bureau", "C:\\Users\\Me", "\\"), `C:\\Users\\Me\\OneDrive\\Bureau\\${DESKTOP_INBOX_NAME}`);
   assert.equal(desktopInboxDir("", "/Users/me/Desktop/", "/Users/me", "/"), `/Users/me/Desktop/${DESKTOP_INBOX_NAME}`);
   assert.equal(desktopInboxDir("", null, "/home/me", "/"), `/home/me/Desktop/${DESKTOP_INBOX_NAME}`, "sans Electron : ~/Desktop");

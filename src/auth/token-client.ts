@@ -2,7 +2,7 @@ import { AuthEndpoints, CLIENT_ID } from "./config";
 import { DpopKey, dpopProof } from "./jose";
 
 /**
- * Point de jeton du compte e-actes.app (DESIGN.md du dépôt e-actes.app, §1, étapes 6 et « Refresh ») : échange du
+ * Point de jeton du compte alex-app.fr (DESIGN.md du dépôt alex-app.fr, §1, étapes 6 et « Refresh ») : échange du
  * code, rafraîchissement, révocation. Requêtes en formulaire, preuve DPoP (`htu` = point de jeton exact), nonce
  * du serveur repris (`DPoP-Nonce` sur chaque réponse ; `use_dpop_nonce` → un seul nouvel essai).
  * Sans « obsidian » : transport injecté (requestUrl dans le plugin, faux serveur dans les tests).
@@ -39,7 +39,7 @@ export class TokenError extends Error {
     readonly code: string,
     readonly status: number,
     message: string,
-    /** Appareil retiré avec demande d'effacement du coffre (sauvegarde, `eactes_wipe`). */
+    /** Appareil retiré avec demande d'effacement du coffre (sauvegarde, `alex_wipe`). */
     readonly wipe = false
   ) {
     super(message);
@@ -64,7 +64,7 @@ export function parseTokenResponse(status: number, text: string, now: number): T
   if (status !== 200) {
     const code = typeof json?.error === "string" ? json.error : `http_${status}`;
     const desc = typeof json?.error_description === "string" ? json.error_description : "";
-    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code, json?.eactes_wipe === true);
+    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code, json?.alex_wipe === true);
   }
   const access = json?.access_token;
   const refresh = json?.refresh_token;
@@ -108,7 +108,7 @@ export class TokenClient {
       try {
         res = await this.http({ url: this.ep.tokenEndpoint, method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: proof }, body: formBody(form) });
       } catch (e) {
-        throw new TokenError("network", 0, `compte e-actes.app injoignable (${e instanceof Error ? e.message : String(e)})`);
+        throw new TokenError("network", 0, `compte alex-app.fr injoignable (${e instanceof Error ? e.message : String(e)})`);
       }
       this.nonce = res.header("DPoP-Nonce") ?? this.nonce;
       try {

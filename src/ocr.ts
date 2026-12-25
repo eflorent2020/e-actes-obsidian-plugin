@@ -1,6 +1,6 @@
 import { ButtonComponent, Modal, Notice, Setting, TFile, arrayBufferToBase64, normalizePath } from "obsidian";
 import { AuthError } from "./auth/session";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { pieceMainFile } from "./mail";
 import { isMailFile, mailToMarkdown, readMailFile } from "./mail-text";
 import { pieceFileChoices } from "./pieces";
@@ -9,8 +9,8 @@ import { PIECES_DIR, PIECE_NOTE, toDatetime } from "./schema";
 
 /**
  * Reconnaissance optique de caractères d'une pièce (clic droit → « Reconnaissance optique de caractères … ») :
- * un fichier de la pièce (par défaut son `fichier_principal`) est envoyé à l'API ocr.e-actes.app
- * (POST /v1/convert, jeton DPoP du compte e-actes.app : src/auth/, PLAN-auth.md T6) ; le Markdown renvoyé REMPLACE le corps
+ * un fichier de la pièce (par défaut son `fichier_principal`) est envoyé à l'API ocr.alex-app.fr
+ * (POST /v1/convert, jeton DPoP du compte alex-app.fr : src/auth/, PLAN-auth.md T6) ; le Markdown renvoyé REMPLACE le corps
  * de `_Piece.md` (les propriétés sont conservées). Envoi sur action explicite de l'utilisateur seulement (secret
  * professionnel : le document quitte le poste).
  * Courriel (.eml, .reml, .msg, RFC 822 sans extension) : converti SUR LE POSTE (src/mail-text.ts), sans compte ni
@@ -48,8 +48,8 @@ export function replaceBody(content: string, markdown: string): string {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  INVALID_TOKEN: "accès refusé par le service : vérifier la date et l'heure de l'ordinateur, ou se reconnecter (réglages, section « Compte e-actes.app »)",
-  INSUFFICIENT_SCOPE: "le compte e-actes.app n'a pas accès à l'OCR (abonnement)",
+  INVALID_TOKEN: "accès refusé par le service : vérifier la date et l'heure de l'ordinateur, ou se reconnecter (réglages, section « Compte alex-app.fr »)",
+  INSUFFICIENT_SCOPE: "le compte alex-app.fr n'a pas accès à l'OCR (abonnement)",
   USAGE_LIMIT_EXCEEDED: "quota mensuel de crédits épuisé",
   RATE_LIMIT_EXCEEDED: "trop de demandes : réessayer dans un instant",
   UNSUPPORTED_FORMAT: "format de fichier non pris en charge (PDF, Word ou image)",
@@ -79,7 +79,7 @@ interface ConvertResult {
  * Convertit un fichier en Markdown par l'API ; lève une Error au message lisible en cas d'échec.
  * `language` : langue du document (par défaut, celle des réglages).
  */
-export async function convertToMarkdown(plugin: EActesPlugin, file: TFile, language = plugin.settings.ocrLanguage): Promise<ConvertResult> {
+export async function convertToMarkdown(plugin: AlexPlugin, file: TFile, language = plugin.settings.ocrLanguage): Promise<ConvertResult> {
   if (file.stat.size > OCR_MAX_MB * 1024 * 1024) throw new Error(ERROR_MESSAGES.FILE_TOO_LARGE);
   const data = await plugin.app.vault.readBinary(file);
   let res;
@@ -109,7 +109,7 @@ export async function convertToMarkdown(plugin: EActesPlugin, file: TFile, langu
 export const DIGITIZED_KEY = "numerise_a";
 
 /** Pose `numerise_a` (date et heure locales) sur la note de la pièce. */
-async function markDigitized(plugin: EActesPlugin, note: TFile): Promise<void> {
+async function markDigitized(plugin: AlexPlugin, note: TFile): Promise<void> {
   await plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
     fm[DIGITIZED_KEY] = toDatetime(new Date());
   });
@@ -125,7 +125,7 @@ export function isDigitized(fm: Record<string, unknown> | null | undefined): boo
  * OCR d'une pièce : `file` converti, corps de la note remplacé. Automatique (`auto`) : n'écrit que si la note n'a
  * toujours pas de texte (rien n'est écrasé sans le demander). Lève une Error en cas d'échec ; false si non écrit.
  */
-export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto = false, language = plugin.settings.ocrLanguage, quiet = false): Promise<boolean> {
+export async function ocrPiece(plugin: AlexPlugin, note: TFile, file: TFile, auto = false, language = plugin.settings.ocrLanguage, quiet = false): Promise<boolean> {
   if (await isMailFile(plugin.app, file)) return mailPiece(plugin, note, file, auto, quiet);
   const lang = ocrLanguageOf(language);
   const r = await convertToMarkdown(plugin, file, lang);
@@ -148,7 +148,7 @@ export async function ocrPiece(plugin: EActesPlugin, note: TFile, file: TFile, a
 }
 
 /** Courriel de la pièce converti localement en Markdown, écrit comme le résultat d'un OCR (même règle `auto`). */
-async function mailPiece(plugin: EActesPlugin, note: TFile, file: TFile, auto: boolean, quiet = false): Promise<boolean> {
+async function mailPiece(plugin: AlexPlugin, note: TFile, file: TFile, auto: boolean, quiet = false): Promise<boolean> {
   const m = await readMailFile(plugin.app, file);
   if (!m) throw new Error("courriel illisible");
   const md = mailToMarkdown(m, file.name);
@@ -178,9 +178,9 @@ export function autoOcrFile<T extends { path: string; name: string }>(files: T[]
 
 /**
  * Fichiers de la pièce traitables : courriels (conversion locale) et, si l'appareil est connecté au compte
- * e-actes.app, formats du service d'OCR. `local` : chemins des courriels.
+ * alex-app.fr, formats du service d'OCR. `local` : chemins des courriels.
  */
-export async function pieceOcrFiles(plugin: EActesPlugin, note: TFile): Promise<{ files: TFile[]; local: Set<string> }> {
+export async function pieceOcrFiles(plugin: AlexPlugin, note: TFile): Promise<{ files: TFile[]; local: Set<string> }> {
   const withApi = await plugin.account.isSignedIn();
   const files: TFile[] = [];
   const local = new Set<string>();
@@ -196,10 +196,10 @@ export async function pieceOcrFiles(plugin: EActesPlugin, note: TFile): Promise<
 /**
  * OCR automatique de chaque nouvelle pièce (`_Piece.md` créée dans « 10 Dossiers », par le plugin, à la main ou par
  * l'assistant) : courriel converti localement, toujours ; autres fichiers envoyés au service si l'appareil est connecté
- * au compte e-actes.app et que l'OCR automatique est activé (réglage `ocrAuto`). Écouteur posé après le chargement du coffre (sinon chaque note
+ * au compte alex-app.fr et que l'OCR automatique est activé (réglage `ocrAuto`). Écouteur posé après le chargement du coffre (sinon chaque note
  * existante serait vue comme créée) ; une pièce à la fois (classement de plusieurs pièces jointes).
  */
-export function registerAutoOcr(plugin: EActesPlugin): void {
+export function registerAutoOcr(plugin: AlexPlugin): void {
   let queue: Promise<void> = Promise.resolve();
   const enqueue = (path: string) => (queue = queue.then(() => autoOcr(plugin, path)).catch(() => undefined));
   plugin.app.workspace.onLayoutReady(() =>
@@ -217,7 +217,7 @@ export function registerAutoOcr(plugin: EActesPlugin): void {
 }
 
 /** Propriétés de la note lues par Obsidian (elles le sont peu après la création) ; null après ~5 s. */
-async function frontmatterOf(plugin: EActesPlugin, note: TFile): Promise<Record<string, unknown> | null> {
+async function frontmatterOf(plugin: AlexPlugin, note: TFile): Promise<Record<string, unknown> | null> {
   for (let i = 0; i < 25; i++) {
     const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter;
     if (fm) return fm;
@@ -226,7 +226,7 @@ async function frontmatterOf(plugin: EActesPlugin, note: TFile): Promise<Record<
   return null;
 }
 
-async function autoOcr(plugin: EActesPlugin, path: string): Promise<void> {
+async function autoOcr(plugin: AlexPlugin, path: string): Promise<void> {
   const note = plugin.app.vault.getAbstractFileByPath(path);
   if (!(note instanceof TFile)) return;
   const fm = await frontmatterOf(plugin, note);
@@ -253,7 +253,7 @@ export class OcrModal extends Modal {
   private language = OCR_DEFAULT_LANGUAGE;
   private running = false;
 
-  constructor(private plugin: EActesPlugin, private note: TFile) {
+  constructor(private plugin: AlexPlugin, private note: TFile) {
     super(plugin.app);
   }
 
@@ -267,7 +267,7 @@ export class OcrModal extends Modal {
         cls: "lcm-muted",
         text: withApi
           ? "Aucun fichier PDF, Word (.doc, .docx), image ou courriel (.eml, .reml, .msg) dans cette pièce."
-          : "Aucun courriel (.eml, .reml, .msg) dans cette pièce. Pour un PDF, un document Word ou une image, se connecter au compte e-actes.app (réglages, section « Compte e-actes.app »).",
+          : "Aucun courriel (.eml, .reml, .msg) dans cette pièce. Pour un PDF, un document Word ou une image, se connecter au compte alex-app.fr (réglages, section « Compte alex-app.fr »).",
       });
       return;
     }
@@ -295,7 +295,7 @@ export class OcrModal extends Modal {
     const sync = () => {
       const isLocal = local.has(this.choice);
       lang.settingEl.toggle(!isLocal);
-      where.setText(isLocal ? "Le courriel est converti sur ce poste : rien n'est envoyé." : "Le fichier est envoyé au service ocr.e-actes.app pour traitement.");
+      where.setText(isLocal ? "Le courriel est converti sur ce poste : rien n'est envoyé." : "Le fichier est envoyé au service ocr.alex-app.fr pour traitement.");
     };
     sync();
     const content = await this.app.vault.cachedRead(this.note);
@@ -366,7 +366,7 @@ interface DigitizeItem {
 }
 
 /** Notes `_Piece.md` de `Pièces/` du dossier, avec leur sort. */
-async function digitizeItems(plugin: EActesPlugin, caseFolder: string): Promise<DigitizeItem[]> {
+async function digitizeItems(plugin: AlexPlugin, caseFolder: string): Promise<DigitizeItem[]> {
   const { app } = plugin;
   const root = normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${PIECES_DIR}`);
   const notes = app.vault.getFiles().filter((f) => f.name === PIECE_NOTE && f.path.startsWith(root + "/")).sort((a, b) => a.path.localeCompare(b.path));
@@ -384,7 +384,7 @@ async function digitizeItems(plugin: EActesPlugin, caseFolder: string): Promise<
 }
 
 /** Clic droit sur un dossier d'affaire → « Numériser toutes les pièces … » : liste, confirmation, puis traitement. */
-export async function digitizeAllPieces(plugin: EActesPlugin, caseFolder: string): Promise<void> {
+export async function digitizeAllPieces(plugin: AlexPlugin, caseFolder: string): Promise<void> {
   const items = await digitizeItems(plugin, caseFolder);
   if (!items.length) return void new Notice(`« ${caseFolder} » : aucune pièce.`);
   new DigitizeAllModal(plugin, caseFolder, items, await plugin.account.isSignedIn()).open();
@@ -393,7 +393,7 @@ export async function digitizeAllPieces(plugin: EActesPlugin, caseFolder: string
 class DigitizeAllModal extends Modal {
   private overwrite = false;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string, private items: DigitizeItem[], private signedIn: boolean) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string, private items: DigitizeItem[], private signedIn: boolean) {
     super(plugin.app);
   }
 
@@ -406,7 +406,7 @@ class DigitizeAllModal extends Modal {
     if (count("deja-numerisee")) ul.createEl("li", { text: `${count("deja-numerisee")} déjà numérisée(s) (« numerise_a » renseignée) : ignorée(s).` });
     if (count("sans-fichier"))
       ul.createEl("li", {
-        text: `${count("sans-fichier")} sans fichier à reconnaître${this.signedIn ? "" : " (non connecté au compte e-actes.app, seuls les courriels sont convertis : réglages, section « Compte e-actes.app »)"} : ignorée(s).`,
+        text: `${count("sans-fichier")} sans fichier à reconnaître${this.signedIn ? "" : " (non connecté au compte alex-app.fr, seuls les courriels sont convertis : réglages, section « Compte alex-app.fr »)"} : ignorée(s).`,
       });
     if (count("texte-present"))
       new Setting(el)
@@ -436,7 +436,7 @@ class DigitizeAllModal extends Modal {
       const sent = todo.filter((i) => !i.local).length;
       info.setText(
         todo.length
-          ? `${sent ? `${sent} fichier(s) envoyé(s) au service ocr.e-actes.app (crédits décomptés)` : "Aucun fichier envoyé"}${todo.length - sent ? ` ; ${todo.length - sent} courriel(s) converti(s) sur ce poste` : ""}. Le texte reconnu est écrit dans chaque note _Piece et « numerise_a » reçoit la date et l'heure.`
+          ? `${sent ? `${sent} fichier(s) envoyé(s) au service ocr.alex-app.fr (crédits décomptés)` : "Aucun fichier envoyé"}${todo.length - sent ? ` ; ${todo.length - sent} courriel(s) converti(s) sur ce poste` : ""}. Le texte reconnu est écrit dans chaque note _Piece et « numerise_a » reçoit la date et l'heure.`
           : "Aucune pièce à numériser."
       );
       list.empty();
@@ -456,7 +456,7 @@ class DigitizeAllModal extends Modal {
  * Une pièce à la fois ; `numerise_a` est relue juste avant (rien n'est refait si une autre action l'a posée). Une
  * pièce « texte présent » (cochée) est écrasée ; les autres ne le sont jamais (texte apparu entre-temps conservé).
  */
-async function runDigitize(plugin: EActesPlugin, caseFolder: string, todo: DigitizeItem[]): Promise<void> {
+async function runDigitize(plugin: AlexPlugin, caseFolder: string, todo: DigitizeItem[]): Promise<void> {
   const notice = new Notice(`Numérisation : 0 / ${todo.length}…`, 0);
   let done = 0;
   const failed: string[] = [];

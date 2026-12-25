@@ -29,7 +29,7 @@ export const ONBOARDING_ITEMS: OnboardingItem[] = [
     label: "Messagerie (Outlook local, ou serveurs IMAP / SMTP)",
     done: (s) => s.mailBackend !== "imap" || filled(s.imapHost, s.smtpHost, s.mailUser, s.mailPassword),
   },
-  // compte e-actes.app (OCR, outils juridiques de Claudian) : connexion par l'utilisateur dans le navigateur, pas un
+  // compte alex-app.fr (OCR, outils juridiques de Claudian) : connexion par l'utilisateur dans le navigateur, pas un
   // réglage de data.json ; proposé par l'assistant (AGENT-onboarding.md), pas contrôlé ici
   // mot de passe des copies anonymisées : tiré au hasard par le plugin, rien à demander
 ];

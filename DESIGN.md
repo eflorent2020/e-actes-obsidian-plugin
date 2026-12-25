@@ -13,7 +13,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
                      metadataCache / vault events (debounce)
                                      ▼
                               plugin : sync()  ──▶ propriétés P (prochaine_audience, prochain_rappel…)
-                                     │          ──▶ agenda.ics (racine), calendrier Outlook « e-actes.app », rappels ; tableau de bord Agenda.base (onglet)
+                                     │          ──▶ agenda.ics (racine), calendrier Outlook « alex-app.fr », rappels ; tableau de bord Agenda.base (onglet)
                                      │          ──▶ Outlook : brouillon pré-rempli ; envoi constaté → envoye: true
                                      ▼
                          index SQLite (sql.js) [prévu]  ──▶ requêtes/agrégats (soldes, relances)
@@ -49,7 +49,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
 - **Interface** (`src/ui/`, un fichier par fonction, interrupteur `UI_CONTROL_ENABLED` dans `ui/index.ts`) :
   pause / reprise (commande + réglage ; en pause : ni section du clic droit, ni bandeaux, ni synchronisation, rappels,
   export, ni retouche de l'interface) et retouches de l'interface d'Obsidian :
-  - `context-menu.ts` : présentation du clic droit des fichiers et dossiers, en un seul module — section « e-actes.app »
+  - `context-menu.ts` : présentation du clic droit des fichiers et dossiers, en un seul module — section « alex-app.fr »
     (titre, placement en haut ; ses entrées viennent de `actions/file-menu.ts`), masquage par règle fixe des entrées
     d'Obsidian (restent `KEPT_NATIVE` FR / EN et « Supprimer » dans « 10 Dossiers » et « 00 A classer », pas sur ces dossiers eux-mêmes (`keepsNativeDelete`) ; séparateurs jamais retirés), puis,
     menu dessiné, un séparateur `.menu-separator` de chaque côté de la section (`separatorFix`) ; menu de l'éditeur
@@ -73,7 +73,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     partie adverse → `_Dossier.md`, puis volet de gauche ouvert et affaire dépliée : `expandFolder`), œil ;
   - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ; deux boutons natifs
     de cette zone détournés (capture du clic ; en pause ou API absente : comportement natif) : Paramètres (engrenage,
-    icône `lucide-settings`) → réglages sur l'onglet e-actes.app (API interne `app.setting`) ; Aide (?, icône `help`) →
+    icône `lucide-settings`) → réglages sur l'onglet alex-app.fr (API interne `app.setting`) ; Aide (?, icône `help`) →
     guide utilisateur du plugin dans une fenêtre (`guide-modal.ts`, GUIDE_UTILISATEUR.md lu par l'adaptateur du coffre,
     rendu par MarkdownRenderer) ;
   - `properties-fold.ts` : propriétés repliées (`propertiesCollapsed`, Alt+P) ; état appliqué au bloc Propriétés de
@@ -208,7 +208,7 @@ src/
                        (programmes externes), paths.ts (chemins sur le disque)
   sync/                index.ts = SyncEngine (événements du coffre, intervalle, propriétés calculées) ;
                        reminders.ts (rappels dus + notices), status-bar.ts, ics-export.ts
-  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « e-actes.app »), case-menu.ts (clic droit
+  actions/             commands.ts (palette Ctrl+P), file-menu.ts (clic droit « alex-app.fr »), case-menu.ts (clic droit
                        dans un dossier : un menu par zone — racine, Actes, Agenda, Correspondance, Facturation, Notes,
                        Pièces, Procédures ; caseZoneOf + ZONE_MENUS),
                        agenda-actions.ts (fait, confirmer, renvoi…), dashboard.ts (tableau de bord d'agenda)
@@ -231,13 +231,13 @@ src/
                        d'un département, fiches complétées sans rien écraser) ; judilibre-codes.ts (code Judilibre d'une
                        cour d'appel d'après sa ville ; celui d'un tribunal judiciaire venait de PISTE, laissé vide ;
                        testé : test/judilibre-codes.test.ts)
-  desktop-inbox.ts     dossier « A classer e-actes » du Bureau : import de chaque fichier en pièce à classer dans
+  desktop-inbox.ts     dossier « A classer Alex » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
   dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
   claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
-  auth/                compte e-actes.app (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
-                       mcp, client eactes-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
+  auth/                compte alex-app.fr (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
+                       mcp, client alex-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
                        WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour),
                        credentials.ts (clé DPoP + jeton de rafraîchissement, stockages injectés) ; sans « obsidian »,
                        testé (test/auth.test.ts). storage.ts : clé non exportable dans IndexedDB, jeton dans les
@@ -270,14 +270,14 @@ src/
                        contre l'API, Postgres et Garage : `npm run e2e:backup` (scénario, en CI) et
                        `E2E_ENTRY=load npm run e2e:backup` (mesure de charge)
   claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
-                       (.claudian/claudian-settings.json, sinon PATH), serveur « e-actes » déclaré dans la portée
+                       (.claudian/claudian-settings.json, sinon PATH), serveur « Alex » déclaré dans la portée
                        LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par
                        `claude mcp login` (exige un terminal : pseudo-terminal `script` sur Linux / macOS, adresse
                        ouverte par le plugin ; console `start /wait` sur Windows), état par `claude mcp get` ;
                        fonctions pures testées
                        (test/claudian-mcp.test.ts)
-  vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « e-actes » (mcp.e-actes.app,
-                       sans secret, client OAuth eactes-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
+  vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « Alex » (mcp.alex-app.fr,
+                       sans secret, client OAuth alex-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
                        « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md

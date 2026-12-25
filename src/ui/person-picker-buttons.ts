@@ -2,7 +2,7 @@ import { MarkdownView, TFile, setIcon } from "obsidian";
 import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, openPersonPicker, openRolePicker, openValuePicker } from "../person-picker";
 import { caseOfPath } from "../agenda";
 import { annuaireCardKind } from "../annuaire";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { UiContext, UiFeature } from "./feature";
 
 /**
@@ -76,7 +76,7 @@ export class PersonPickerButtons implements UiFeature {
     const kind = file && this.ctx.active ? this.kindOf(file) : null;
     if (!file || !kind) return;
     const p = this.ctx.plugin;
-    const buttons: { key: string; label: string; icon: string; open: (p: EActesPlugin, f: TFile, key: string) => void }[] =
+    const buttons: { key: string; label: string; icon: string; open: (p: AlexPlugin, f: TFile, key: string) => void }[] =
       kind === "personne"
         ? [{ key: "role", label: "Rôle", icon: "list", open: (pl, f) => openRolePicker(pl, f) }]
         : [

@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, listCases, sanitizeFileName } from "./agenda";
 import { readFileMetadata } from "./metadata";
 import { pieceDescription } from "./classer";
@@ -10,7 +10,7 @@ import { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, 
 export { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, watchedDir };
 
 /**
- * Dossier « A classer e-actes » du Bureau (réglages « Fichiers à classer ») : quel que soit le système, un dossier sur
+ * Dossier « A classer Alex » du Bureau (réglages « Fichiers à classer ») : quel que soit le système, un dossier sur
  * le Bureau de l'utilisateur où déposer des fichiers (scans, PDF, photos…). Au clic sur « 00 A classer » (comme
  * l'import des courriels) et par la commande, chaque fichier (sous-dossiers compris, chacun séparément) devient une
  * PIÈCE À CLASSER dans « 00 A classer » : un dossier « AAAA-MM-JJ <nom> » avec la note `_Piece.md` (lien `dossier`
@@ -60,7 +60,7 @@ let running = false;
  * Importe les fichiers du dossier du Bureau dans « 00 A classer » (une pièce à classer par fichier) et déplace les
  * originaux dans « Importés ». `manual` : notice même s'il n'y a rien.
  */
-export async function importDesktopFiles(plugin: EActesPlugin, manual = false): Promise<void> {
+export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Promise<void> {
   if (!Platform.isDesktopApp || !plugin.settings.desktopInboxEnabled) {
     if (manual) new Notice("Import des fichiers du Bureau désactivé (réglages : « Fichiers à classer »).");
     return;
@@ -115,7 +115,7 @@ export async function importDesktopFiles(plugin: EActesPlugin, manual = false): 
 }
 
 /** Pièce à classer dans « 00 A classer » : dossier « AAAA-MM-JJ <description> », fichier, note `_Piece.md`. */
-async function writeInboxPiece(plugin: EActesPlugin, fileName: string, bytes: ArrayBuffer, mtime: Date): Promise<TFile> {
+async function writeInboxPiece(plugin: AlexPlugin, fileName: string, bytes: ArrayBuffer, mtime: Date): Promise<TFile> {
   const { app, settings: s } = plugin;
   const inbox = normalizePath(s.inboxFolder);
   const description = pieceDescription(fileName);
@@ -142,7 +142,7 @@ export function inboxPieceOf(app: App, inboxFolder: string, target: TAbstractFil
 }
 
 /** Déplace la pièce à classer dans Pièces/ du dossier : nom de pièce du dossier, liens `dossier` et `partie` posés. */
-export async function classInboxPiece(plugin: EActesPlugin, note: TFile, caseFolder: string, partie: "nous" | "adverse"): Promise<string> {
+export async function classInboxPiece(plugin: AlexPlugin, note: TFile, caseFolder: string, partie: "nous" | "adverse"): Promise<string> {
   const { app, settings: s } = plugin;
   const folder = note.parent!;
   const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
@@ -165,7 +165,7 @@ export class ClassInboxPiecesModal extends Modal {
   private caseFolder = "";
   private partie: "nous" | "adverse" = "nous";
 
-  constructor(private plugin: EActesPlugin, private notes: TFile[]) {
+  constructor(private plugin: AlexPlugin, private notes: TFile[]) {
     super(plugin.app);
   }
 

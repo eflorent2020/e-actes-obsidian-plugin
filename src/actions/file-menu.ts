@@ -15,7 +15,7 @@ import { NewBordereauModal, acteOfPath } from "../bordereau";
 import { NewModeleModal } from "../modeles";
 import { NewCaseModal } from "../dossier";
 import { menuSection } from "../ui/context-menu";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { addEcheanceElement, confirmDate, markDone, renvoi } from "./agenda-actions";
 import { caseMenuEntries } from "./case-menu";
 import { pickAction } from "../action-picker";
@@ -27,12 +27,12 @@ import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desk
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, returnToCase } from "../anonymisation";
 
 /**
- * Entrées de la section « e-actes.app » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
+ * Entrées de la section « alex-app.fr » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
  * cliqué. Présentation (titre, placement, masquage des entrées natives, séparateurs) : ui/context-menu.ts.
  * En pause : pas de section.
  */
 
-export function registerFileMenus(plugin: EActesPlugin): void {
+export function registerFileMenus(plugin: AlexPlugin): void {
   plugin.registerEvent(plugin.app.workspace.on("file-menu", (menu, file) => !plugin.ui.paused && buildFileMenu(plugin, menu, file)));
   plugin.registerEvent(
     plugin.app.workspace.on("files-menu", (menu, files) => {
@@ -55,9 +55,9 @@ interface MenuEntry {
 
 /** Contexte d'un clic droit sur un fichier ou un dossier. */
 interface MenuCtx {
-  plugin: EActesPlugin;
+  plugin: AlexPlugin;
   file: TAbstractFile;
-  s: EActesPlugin["settings"];
+  s: AlexPlugin["settings"];
 }
 
 const entry = (title: string, icon: string, run: () => void): MenuEntry => ({ title, icon, run });
@@ -238,7 +238,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   sandboxEntries,
 ];
 
-function buildFileMenu(plugin: EActesPlugin, menu: Menu, file: TAbstractFile): void {
+function buildFileMenu(plugin: AlexPlugin, menu: Menu, file: TAbstractFile): void {
   const add = menuSection(menu);
   const c: MenuCtx = { plugin, file, s: plugin.settings };
   for (const group of MENU_GROUPS) for (const e of group(c)) add(e.title, e.icon, e.run);

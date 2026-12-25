@@ -7,7 +7,7 @@ import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections }
 
 /**
  * Présentation du clic droit des fichiers et dossiers (un seul module) :
- *  - section « e-actes.app » : titre + entrées, placée en haut du menu (menuSection ; les entrées elles-mêmes sont
+ *  - section « alex-app.fr » : titre + entrées, placée en haut du menu (menuSection ; les entrées elles-mêmes sont
  *    décidées par actions/file-menu.ts selon l'endroit cliqué) ;
  *  - masquage des entrées natives d'Obsidian (règle fixe) : restent la section du plugin, les entrées usuelles de
  *    KEPT_NATIVE (nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher dans
@@ -33,7 +33,7 @@ export const COPY_PATH_SECTION = "info.copy";
 const TITLE_CLS = "lcm-menu-title";
 const ITEM_CLS = "lcm-menu-item";
 
-// ---------------------------------------------------------------- section « e-actes.app »
+// ---------------------------------------------------------------- section « alex-app.fr »
 
 export type AddItem = (title: string, icon: string, run: () => void) => void;
 
@@ -60,7 +60,7 @@ export function menuSection(menu: Menu): AddItem {
     if (first) {
       placeSectionNearTop(menu);
       menu.addItem((i) => {
-        i.setTitle("e-actes.app").setIcon("scale").setIsLabel(true).setSection(OWN_MENU_SECTION);
+        i.setTitle("alex-app.fr").setIcon("scale").setIsLabel(true).setSection(OWN_MENU_SECTION);
         menuItemDom(i)?.addClass(TITLE_CLS);
       });
       first = false;
@@ -144,7 +144,7 @@ const isSeparatorItem = (it: InternalMenuItem): boolean => !it.titleEl || !!it.d
 export type MenuKind = "own" | "native" | "separator";
 
 /**
- * Séparateurs autour du bloc e-actes.app (éléments `own`, contigus) : de chaque côté où il y a une entrée native, un
+ * Séparateurs autour du bloc alex-app.fr (éléments `own`, contigus) : de chaque côté où il y a une entrée native, un
  * seul séparateur ; aucun du côté où il n'y a rien. Renvoie les éléments à retirer et les positions (index dans la
  * liste donnée) devant lesquelles insérer un séparateur ; `kinds.length` = à la fin. (fonction pure, testée)
  */

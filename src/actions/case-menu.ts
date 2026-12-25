@@ -1,5 +1,5 @@
 import { normalizePath } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { inFolder } from "../agenda";
 import { ACTES_DIR, PIECES_DIR, PROCEDURES_DIR } from "../schema";
@@ -65,7 +65,7 @@ export interface MenuEntry {
 }
 
 interface ZoneContext {
-  plugin: EActesPlugin;
+  plugin: AlexPlugin;
   caseFolder: string;
   path: string;
 }
@@ -174,7 +174,7 @@ export const ZONE_MENUS: Record<CaseZone, (ctx: ZoneContext) => MenuEntry[]> = {
 };
 
 /** Entrées du menu d'un chemin cliqué dans un dossier d'affaire (vide ailleurs). */
-export function caseMenuEntries(plugin: EActesPlugin, path: string, isFolder: boolean): MenuEntry[] {
+export function caseMenuEntries(plugin: AlexPlugin, path: string, isFolder: boolean): MenuEntry[] {
   const where = caseZoneOf(path, plugin.settings, isFolder);
   return where ? ZONE_MENUS[where.zone]({ plugin, caseFolder: where.caseFolder, path }) : [];
 }

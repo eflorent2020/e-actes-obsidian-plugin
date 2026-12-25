@@ -27,7 +27,7 @@ test("ce qui manque est dit ; empreinte stable", () => {
 
 test("raison d'un refus de l'API", () => {
   assert.equal(problemText(400, JSON.stringify({ errors: [{ field: "siren", message: "SIREN invalide" }] })), "SIREN invalide");
-  assert.equal(problemText(426, JSON.stringify({ detail: "Update the e-actes plugin" })), "Update the e-actes plugin");
+  assert.equal(problemText(426, JSON.stringify({ detail: "Update the Alex plugin" })), "Update the Alex plugin");
   assert.equal(problemText(502, "<html>"), "HTTP 502");
 });
 

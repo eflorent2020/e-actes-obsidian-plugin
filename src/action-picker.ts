@@ -1,7 +1,7 @@
 import { AbstractInputSuggest, App, Notice, SuggestModal, TFile, normalizePath } from "obsidian";
 import { type ActionType, sanitizeFileName } from "./agenda";
 import { appLocale } from "./locale";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 
 /**
  * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (`actionsFolder`, src/arborescence.ts,
@@ -85,13 +85,13 @@ export function echeanceNameForAction(a: ActionType): string {
  * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note « Échéance - <libellé de l'action> »
  * (suffixe « (2) »… si le nom est pris ; liens mis à jour par Obsidian). Déclenché par l'utilisateur.
  */
-export async function pickAction(plugin: EActesPlugin, file: TFile): Promise<void> {
+export async function pickAction(plugin: AlexPlugin, file: TFile): Promise<void> {
   const actions = await plugin.loadActions();
   if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
   new ActionPickerModal(plugin.app, actions, (value, action) => void applyAction(plugin, file, value, action)).open();
 }
 
-async function applyAction(plugin: EActesPlugin, file: TFile, value: string, action: ActionType): Promise<void> {
+async function applyAction(plugin: AlexPlugin, file: TFile, value: string, action: ActionType): Promise<void> {
   const { app } = plugin;
   await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
     fm.action = value;

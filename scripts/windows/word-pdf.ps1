@@ -1,4 +1,4 @@
-# e-actes.app : conversion d'un .docx en PDF par Microsoft Word (export des actes, src/export/pdf.ts).
+# alex-app.fr : conversion d'un .docx en PDF par Microsoft Word (export des actes, src/export/pdf.ts).
 # Usage : powershell -File word-pdf.ps1 -In <fichier.docx> -Out <fichier.pdf> [-PdfA]
 # -PdfA : PDF conforme ISO 19005 (PDF/A, polices incorporées), base de la facture Factur-X (src/facturx.ts).
 # Ouvre le document en lecture seule dans une instance de Word invisible, l'enregistre en PDF, ferme le document.

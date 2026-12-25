@@ -16,7 +16,7 @@ export class PerfModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     const report = perfReport();
-    console.log(`[e-actes perf]\n${report}`);
+    console.log(`[Alex perf]\n${report}`);
     contentEl.createEl("p", {
       text: "Utilise Obsidian normalement quelques minutes (saisie, ouverture de notes, explorateur), puis reviens ici. Les passes de synchronisation de plus de 100 ms sont détaillées dans la console (Ctrl+Maj+I).",
     });

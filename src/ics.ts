@@ -75,7 +75,7 @@ export function buildIcs(items: AgendaItem[], o: IcsOptions, today = todayISO())
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//e-actes.app//Obsidian//FR",
+    "PRODID:-//alex-app.fr//Obsidian//FR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "X-WR-CALNAME:Agenda du cabinet",

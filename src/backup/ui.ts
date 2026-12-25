@@ -3,7 +3,7 @@
  * noms à corriger, phrase de récupération montrée puis vérifiée AVANT de créer le miroir), barre d'état.
  */
 import { App, ButtonComponent, Modal, Notice, Platform, Setting } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { vaultAppId } from "../core/obsidian-internals";
 import { BackupApi, BackupApiError } from "./api";
 import type { BackupStatus } from "./decisions";
@@ -69,7 +69,7 @@ export function diskWarning(disk: DiskEncryption | null): string | null {
 export function accessView(access: BackupAccess): { desc: string; action: "consent" | "activate" | null } {
   switch (access) {
     case "signed-out":
-      return { desc: "Connectez d'abord ce coffre au compte e-actes.app (section ci-dessus).", action: null };
+      return { desc: "Connectez d'abord ce coffre au compte alex-app.fr (section ci-dessus).", action: null };
     case "not-included":
       return { desc: "La sauvegarde est en bêta fermée et n'est pas encore incluse dans votre offre. Écrivez-nous pour y participer.", action: null };
     case "needs-consent":
@@ -83,11 +83,11 @@ export function accessView(access: BackupAccess): { desc: string; action: "conse
  * Section « Sauvegarde » des réglages ; redessinée quand la connexion au compte change (connexion, déconnexion,
  * autorisation). Rend la fonction qui arrête cette écoute (à la fermeture des réglages).
  */
-export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, redraw: () => void): () => void {
+export function backupSection(containerEl: HTMLElement, plugin: AlexPlugin, redraw: () => void): () => void {
   new Setting(containerEl).setName("Sauvegarde chiffrée").setHeading();
   containerEl.createEl("p", {
     cls: "setting-item-description",
-    text: "Tout le coffre, chiffré sur ce poste avant d'être envoyé : e-actes.app ne peut lire ni vos fichiers, ni leurs noms. Un autre poste du cabinet pourra ensuite le retrouver.",
+    text: "Tout le coffre, chiffré sur ce poste avant d'être envoyé : alex-app.fr ne peut lire ni vos fichiers, ni leurs noms. Un autre poste du cabinet pourra ensuite le retrouver.",
   });
   const row = new Setting(containerEl).setName("État").setDesc("…");
   const banner = containerEl.createDiv();
@@ -111,7 +111,7 @@ export function backupSection(containerEl: HTMLElement, plugin: EActesPlugin, re
   return plugin.account.onChange(() => void render());
 }
 
-function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, render: () => Promise<void>, redraw: () => void): void {
+function renderActive(plugin: AlexPlugin, row: Setting, banner: HTMLElement, render: () => Promise<void>, redraw: () => void): void {
   const b = plugin.backup;
   const s = b.status();
   row.setDesc(s.state === "blocked" ? `En pause : ${s.reason}.` : statusText(s) || "Activée.");
@@ -135,11 +135,11 @@ function renderActive(plugin: EActesPlugin, row: Setting, banner: HTMLElement, r
 }
 
 /** Libellé du coffre sur le site (en clair : le nom du coffre, lui, reste chiffré). */
-function labelSetting(plugin: EActesPlugin, el: HTMLElement): void {
+function labelSetting(plugin: AlexPlugin, el: HTMLElement): void {
   let label = "";
   new Setting(el)
     .setName("Libellé sur le site")
-    .setDesc("Facultatif, affiché sur la page « Mon compte » (ex. « Cabinet ») ; visible d'e-actes.app, n'y mettez pas de nom de client.")
+    .setDesc("Facultatif, affiché sur la page « Mon compte » (ex. « Cabinet ») ; visible d'alex-app.fr, n'y mettez pas de nom de client.")
     .addText((t) => t.setPlaceholder("Coffre sauvegardé").onChange((v) => (label = v)))
     .addButton((b) =>
       b.setButtonText("Enregistrer").onClick(async () => {
@@ -153,7 +153,7 @@ function labelSetting(plugin: EActesPlugin, el: HTMLElement): void {
 }
 
 /** Décisions attendues de l'avocat : suppression massive, retour en arrière du miroir, dossier cloud. */
-function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promise<void>): void {
+function decisionButtons(plugin: AlexPlugin, row: Setting, render: () => Promise<void>): void {
   const b = plugin.backup;
   if (b.confirmPending) row.addButton((x) => x.setButtonText("Confirmer la suppression").setWarning().onClick(() => void b.confirmMassDeletion().then(render)));
   if (b.rollbackPending) {
@@ -164,7 +164,7 @@ function decisionButtons(plugin: EActesPlugin, row: Setting, render: () => Promi
   if (b.pausedByCloud) row.addButton((x) => x.setButtonText("Reprendre (je comprends le risque)").onClick(() => void b.acceptCloud().then(render)));
 }
 
-function renderAccess(plugin: EActesPlugin, access: BackupAccess | Error, row: Setting, render: () => Promise<void>, redraw: () => void): void {
+function renderAccess(plugin: AlexPlugin, access: BackupAccess | Error, row: Setting, render: () => Promise<void>, redraw: () => void): void {
   if (access instanceof Error) return void row.setDesc(`Compte injoignable (${access.message}).`);
   const view = accessView(access);
   row.setDesc(view.desc);
@@ -204,7 +204,7 @@ export class EnableBackupModal extends Modal {
   /** Remplacer la sauvegarde existante du compte (choisi dans l'assistant « rejoindre »). */
   private replace = false;
 
-  constructor(private plugin: EActesPlugin, private done: () => void) {
+  constructor(private plugin: AlexPlugin, private done: () => void) {
     super(plugin.app);
   }
 
@@ -273,8 +273,8 @@ export class EnableBackupModal extends Modal {
   private stepWords(disk: DiskEncryption): void {
     const el = this.contentEl;
     el.createEl("h3", { text: "Votre phrase de récupération" });
-    el.createEl("p", { text: "Ces 12 mots sont le seul moyen de retrouver la sauvegarde si vous perdez tous vos postes. Ils ne sont enregistrés nulle part : ni sur ce poste, ni chez e-actes.app. Imprimez-les ou recopiez-les, et rangez la feuille en lieu sûr." });
-    const grid = el.createDiv({ cls: "eactes-recovery-words" });
+    el.createEl("p", { text: "Ces 12 mots sont le seul moyen de retrouver la sauvegarde si vous perdez tous vos postes. Ils ne sont enregistrés nulle part : ni sur ce poste, ni chez alex-app.fr. Imprimez-les ou recopiez-les, et rangez la feuille en lieu sûr." });
+    const grid = el.createDiv({ cls: "alex-recovery-words" });
     this.words.forEach((w, i) => grid.createDiv({ text: `${i + 1}. ${w}` }));
     new Setting(el)
       .addButton((b) => b.setButtonText("Imprimer").onClick(() => printWords(this.words, this.app.vault.getName())))
@@ -323,7 +323,7 @@ export class EnableBackupModal extends Modal {
   private async waitSite(api: BackupApi, id: string): Promise<boolean> {
     const el = this.contentEl;
     el.empty();
-    el.createEl("p", { text: "Pour remplacer la sauvegarde, confirmez sur le site : e-actes.app, « Mon compte », bloc « La sauvegarde chiffrée ». Cette fenêtre attend votre confirmation (30 minutes)." });
+    el.createEl("p", { text: "Pour remplacer la sauvegarde, confirmez sur le site : alex-app.fr, « Mon compte », bloc « La sauvegarde chiffrée ». Cette fenêtre attend votre confirmation (30 minutes)." });
     const c = await pollUntil(() => api.confirmation(id), (x) => x.status !== "PENDING", 900, () => new Promise((r) => window.setTimeout(r, 2000)));
     if (c?.status === "CONFIRMED") {
       this.plugin.backup.forget();
@@ -361,11 +361,11 @@ function printWords(words: string[], vaultName: string): void {
     parent.appendChild(e);
     return e;
   };
-  add(doc.body, "h1", "e-actes.app — phrase de récupération de la sauvegarde");
-  add(doc.body, "p", `Coffre : ${vaultName}. À conserver en lieu sûr ; à ne jamais transmettre (e-actes.app ne vous la demandera jamais).`);
+  add(doc.body, "h1", "alex-app.fr — phrase de récupération de la sauvegarde");
+  add(doc.body, "p", `Coffre : ${vaultName}. À conserver en lieu sûr ; à ne jamais transmettre (alex-app.fr ne vous la demandera jamais).`);
   const ol = add(doc.body, "ol");
   for (const w of words) add(ol, "li", w);
-  add(doc.body, "p", "Appareil perdu ou volé : révoquez-le sur www.e-actes.app, page « Mon compte ».");
+  add(doc.body, "p", "Appareil perdu ou volé : révoquez-le sur www.alex-app.fr, page « Mon compte ».");
   frame.contentWindow.print();
   window.setTimeout(() => frame.remove(), 60_000);
 }

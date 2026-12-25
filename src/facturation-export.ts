@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseOfPath, ensureFolder, inFolder } from "./agenda";
 import { todayISO } from "./dates";
 import { parseAmount, round2 } from "./facturation";
@@ -126,7 +126,7 @@ const plain = (v: unknown): string => {
 };
 
 /** Notes des dossiers ouverts et archivés. */
-function billingNotes(plugin: EActesPlugin): { file: TFile; fm: Record<string, unknown> }[] {
+function billingNotes(plugin: AlexPlugin): { file: TFile; fm: Record<string, unknown> }[] {
   const s = plugin.settings;
   return plugin.app.vault
     .getMarkdownFiles()
@@ -135,12 +135,12 @@ function billingNotes(plugin: EActesPlugin): { file: TFile; fm: Record<string, u
     .filter((x) => x.fm.type === "facture" || x.fm.type === "reglement");
 }
 
-const caseNumber = (plugin: EActesPlugin, f: TFile): string => {
+const caseNumber = (plugin: AlexPlugin, f: TFile): string => {
   const c = caseOfPath(f.path, plugin.settings) ?? f.path.split("/").slice(-5, -4)[0] ?? "";
   return c.split(" ")[0];
 };
 
-export function collectExport(plugin: EActesPlugin): { receipts: Receipt[]; invoices: JournalInvoice[] } {
+export function collectExport(plugin: AlexPlugin): { receipts: Receipt[]; invoices: JournalInvoice[] } {
   const { app } = plugin;
   const notes = billingNotes(plugin);
   const byPath = new Map<string, InvoiceAmounts>();
@@ -192,7 +192,7 @@ export function collectExport(plugin: EActesPlugin): { receipts: Receipt[]; invo
   return { receipts, invoices };
 }
 
-async function writeExport(plugin: EActesPlugin, name: string, content: string): Promise<string> {
+async function writeExport(plugin: AlexPlugin, name: string, content: string): Promise<string> {
   const dir = normalizePath(EXPORTS_DIR);
   await ensureFolder(plugin.app, dir);
   let path = `${dir}/${name}.csv`;
@@ -206,7 +206,7 @@ export class ExportModal extends Modal {
   private from = `${todayISO().slice(0, 4)}-01-01`;
   private to = todayISO();
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
   }
 
