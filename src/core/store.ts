@@ -40,6 +40,10 @@ export interface PluginState {
   claudianReglages: Record<string, unknown>;
   /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
   remplirPresentation: boolean;
+  /** Connexion de Claudian aux outils juridiques demandée par l'assistant (data.json) : lancée par le plugin puis vidée. */
+  connecterClaudian: boolean;
+  /** Dernier état connu de cette connexion (src/claudian-mcp.ts, AssistantMcpStatus), lu par l'assistant. */
+  claudianOutils: string;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -76,6 +80,8 @@ export const DEFAULT_STATE: PluginState = {
   claudianPlacementBefore: "",
   claudianReglages: {},
   remplirPresentation: false,
+  connecterClaudian: false,
+  claudianOutils: "",
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -120,6 +126,8 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     claudianPlacementBefore: str(st.claudianPlacementBefore),
     claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
     remplirPresentation: st.remplirPresentation === true,
+    connecterClaudian: st.connecterClaudian === true,
+    claudianOutils: str(st.claudianOutils),
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
