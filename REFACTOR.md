@@ -59,6 +59,12 @@ dans les jetons : ils doivent être mis à jour en même temps (aujourd'hui `eac
 sauvegarde et de compte (src/auth/index.ts, src/backup/api.ts, test/e2e/harness.ts). L'ancien en-tête n'est plus
 lu : sans le nouveau, le serveur refuse ces routes.
 
+## 3 bis. Effacement à distance : `alex_wipe`
+
+Quand un appareil est révoqué, la réponse d'erreur de `/oauth/token` porte le membre **`"alex_wipe": true`** (à la
+place de `"eactes_wipe": true`) avec `invalid_grant` : c'est le signal pour effacer le coffre local. L'ancien
+membre n'est plus envoyé : sans ce changement, un appareil révoqué garderait ses données.
+
 ## 4. Configuration MCP écrite dans le coffre
 
 src/claudian-mcp.ts, src/vault-init/mcp-config.ts : l'URL du serveur (`https://mcp.alex-app.fr/mcp`) et la
