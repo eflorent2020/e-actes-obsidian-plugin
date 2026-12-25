@@ -1,16 +1,16 @@
 /**
- * Adresses du compte e-actes.app et des services (contrat : DESIGN.md du dépôt e-actes.app, « Constants »).
+ * Adresses du compte alex-app.fr et des services (contrat : DESIGN.md du dépôt alex-app.fr, « Constants »).
  * Sans « obsidian ». Voir PLAN-auth.md.
  */
 
 /** Ressources (audience `aud` des jetons) et leur scope. */
 export const RESOURCES = {
-  ocr: "https://ocr.e-actes.app",
-  mcp: "https://mcp.e-actes.app",
+  ocr: "https://ocr.alex-app.fr",
+  mcp: "https://mcp.alex-app.fr",
   /** Sauvegarde (BACKUP-SPEC.md) : identifiant d'audience, servie par l'API elle-même sous /backup/v1. */
-  backup: "https://api.e-actes.app/backup",
+  backup: "https://api.alex-app.fr/backup",
   /** Compte : identité de facturation tenue à jour depuis les réglages (src/billing-sync.ts), servie sous /desktop/v1. */
-  account: "https://api.e-actes.app/account",
+  account: "https://api.alex-app.fr/account",
 } as const;
 
 export type ServiceId = keyof typeof RESOURCES;
@@ -27,7 +27,7 @@ export const BACKUP_FORMATS = { min: 1, max: 1 } as const;
 export const backupClientHeader = (pluginVersion: string): string => `obsidian-plugin/${pluginVersion}; formats=${BACKUP_FORMATS.min}-${BACKUP_FORMATS.max}`;
 
 /** Client public de l'application de bureau (pas de secret). */
-export const CLIENT_ID = "eactes-desktop";
+export const CLIENT_ID = "alex-desktop";
 
 export interface AuthEndpoints {
   /** Émetteur (`iss` des jetons et du retour d'autorisation). */
@@ -47,17 +47,17 @@ export interface AuthEndpoints {
 }
 
 export const PRODUCTION: AuthEndpoints = {
-  issuer: "https://api.e-actes.app",
-  tokenEndpoint: "https://api.e-actes.app/oauth/token",
-  revocationEndpoint: "https://api.e-actes.app/oauth/revoke",
-  jwksUri: "https://api.e-actes.app/.well-known/jwks.json",
-  consentPage: "https://www.e-actes.app/autoriser",
-  accountPage: "https://www.e-actes.app/compte",
-  services: { ocr: "https://ocr.e-actes.app", mcp: "https://mcp.e-actes.app", backup: "https://api.e-actes.app/backup/v1", account: "https://api.e-actes.app/desktop/v1" },
-  mcpEndpoint: "https://mcp.e-actes.app/mcp",
+  issuer: "https://api.alex-app.fr",
+  tokenEndpoint: "https://api.alex-app.fr/oauth/token",
+  revocationEndpoint: "https://api.alex-app.fr/oauth/revoke",
+  jwksUri: "https://api.alex-app.fr/.well-known/jwks.json",
+  consentPage: "https://www.alex-app.fr/autoriser",
+  accountPage: "https://www.alex-app.fr/compte",
+  services: { ocr: "https://ocr.alex-app.fr", mcp: "https://mcp.alex-app.fr", backup: "https://api.alex-app.fr/backup/v1", account: "https://api.alex-app.fr/desktop/v1" },
+  mcpEndpoint: "https://mcp.alex-app.fr/mcp",
 };
 
-/** Pile locale (`docker compose up` des dépôts e-actes.app et mcp.e-actes.app ; ocr sur le port 8000). */
+/** Pile locale (`docker compose up` des dépôts alex-app.fr et mcp.alex-app.fr ; ocr sur le port 8000). */
 export const LOCAL: AuthEndpoints = {
   issuer: "http://localhost:8085/api",
   tokenEndpoint: "http://localhost:8085/api/oauth/token",

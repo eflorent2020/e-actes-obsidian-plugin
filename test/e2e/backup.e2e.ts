@@ -29,8 +29,8 @@ async function main(): Promise<void> {
   console.log("✔ poste A : miroir créé, coffre envoyé");
 
   // la base ne contient aucun chemin en clair (zero-knowledge) ; ici psql est superutilisateur (pas de Row Level Security)
-  assert.equal(sql("SELECT count(*) FROM eactes.backup_file"), "4");
-  assert.equal(sql("SELECT count(*) FROM eactes.backup_file WHERE position('Dupont'::bytea IN meta_ciphertext) > 0 OR position('Notes'::bytea IN meta_ciphertext) > 0"), "0", "chemins en clair dans la base");
+  assert.equal(sql("SELECT count(*) FROM alex.backup_file"), "4");
+  assert.equal(sql("SELECT count(*) FROM alex.backup_file WHERE position('Dupont'::bytea IN meta_ciphertext) > 0 OR position('Notes'::bytea IN meta_ciphertext) > 0"), "0", "chemins en clair dans la base");
 
   // poste B : appairage depuis A, puis réception
   const b = await device(site, "Poste B");
@@ -101,7 +101,7 @@ async function main(): Promise<void> {
   }
   console.log(`  rechiffrement : ${A1.index.all().length} fichiers en ${Date.now() - started} ms`);
   // plus aucun fichier courant sous l'époque 0 (les anciens objets, orphelins, sont effacés après le délai de grâce)
-  assert.equal(sql("SELECT count(*) FROM eactes.backup_file f JOIN eactes.backup_object o ON o.user_id = f.user_id AND o.object_id = f.object_id WHERE o.epoch = 0"), "0");
+  assert.equal(sql("SELECT count(*) FROM alex.backup_file f JOIN alex.backup_object o ON o.user_id = f.user_id AND o.object_id = f.object_id WHERE o.epoch = 0"), "0");
   // C (resté relié) suit la rotation et reçoit tout
   const C1 = await station(c, await openMirror(c.api, c.key, c.grantId), { vault: C.vault, kv: C.kv });
   done(await C1.puller.pullAll());

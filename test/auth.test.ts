@@ -9,7 +9,7 @@ import { HttpFn, HttpRequest, TokenClient, TokenError, Tokens, formBody, parseTo
 import { AuthError, ServiceClient, ServiceTokens, challengeError } from "../src/auth/session";
 import { callbackPage, startLoopback } from "../src/auth/loopback";
 
-// Compte e-actes.app (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
+// Compte alex-app.fr (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
 
 const fromB64url = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
 const decodePart = (s: string): Record<string, unknown> => JSON.parse(new TextDecoder().decode(fromB64url(s)));
@@ -35,18 +35,18 @@ test("pkcePair : vecteur de la RFC 7636 (annexe B)", async () => {
 });
 
 test("htuOf : requête et fragment retirés, le reste intact", () => {
-  assert.equal(htuOf("https://mcp.e-actes.app/mcp"), "https://mcp.e-actes.app/mcp");
-  assert.equal(htuOf("https://ocr.e-actes.app/v1/convert?x=1#f"), "https://ocr.e-actes.app/v1/convert");
-  assert.equal(htuOf("https://api.e-actes.app/oauth/token#a?b"), "https://api.e-actes.app/oauth/token");
+  assert.equal(htuOf("https://mcp.alex-app.fr/mcp"), "https://mcp.alex-app.fr/mcp");
+  assert.equal(htuOf("https://ocr.alex-app.fr/v1/convert?x=1#f"), "https://ocr.alex-app.fr/v1/convert");
+  assert.equal(htuOf("https://api.alex-app.fr/oauth/token#a?b"), "https://api.alex-app.fr/oauth/token");
 });
 
 test("proofParts : en-tête dpop+jwt, htm / htu / iat, nonce et ath seulement s'ils sont donnés", async () => {
   const jwk = publicJwkOf({ kty: "EC", crv: "P-256", x: "X", y: "Y" });
   const token = await proofParts(jwk, { htm: "post", url: PRODUCTION.tokenEndpoint, now: 1_700_000_000_999, jti: "j1" });
   assert.deepEqual(token.header, { typ: "dpop+jwt", alg: "ES256", jwk: { kty: "EC", crv: "P-256", x: "X", y: "Y" } });
-  assert.deepEqual(token.claims, { jti: "j1", htm: "POST", htu: "https://api.e-actes.app/oauth/token", iat: 1_700_000_000 });
-  const call = await proofParts(jwk, { htm: "POST", url: "https://ocr.e-actes.app/v1/convert?a=b", nonce: "n1", accessToken: "tok", jti: "j2", now: 0 });
-  assert.equal(call.claims.htu, "https://ocr.e-actes.app/v1/convert");
+  assert.deepEqual(token.claims, { jti: "j1", htm: "POST", htu: "https://api.alex-app.fr/oauth/token", iat: 1_700_000_000 });
+  const call = await proofParts(jwk, { htm: "POST", url: "https://ocr.alex-app.fr/v1/convert?a=b", nonce: "n1", accessToken: "tok", jti: "j2", now: 0 });
+  assert.equal(call.claims.htu, "https://ocr.alex-app.fr/v1/convert");
   assert.equal(call.claims.nonce, "n1");
   assert.equal(call.claims.ath, await accessTokenHash("tok"));
   assert.equal(call.claims.ath, "GnZ0607njffhrEOak8P6jjyUV4TU3sn9jjARc4svHWI", "base64url(sha256('tok'))");
@@ -74,17 +74,17 @@ test("dpopProof : JWT ES256 vérifiable avec la clé publique de l'en-tête ; jt
 
 test("authorizeUrl : page de consentement, PKCE S256, dpop_jkt, les deux ressources", () => {
   const u = new URL(authorizeUrl(PRODUCTION, { redirectUri: redirectUriFor(51234), challenge: "C", state: "S", jkt: "J" }));
-  assert.equal(`${u.origin}${u.pathname}`, "https://www.e-actes.app/autoriser");
+  assert.equal(`${u.origin}${u.pathname}`, "https://www.alex-app.fr/autoriser");
   const q = u.searchParams;
   assert.equal(q.get("response_type"), "code");
-  assert.equal(q.get("client_id"), "eactes-desktop");
+  assert.equal(q.get("client_id"), "alex-desktop");
   assert.equal(q.get("redirect_uri"), "http://127.0.0.1:51234/callback");
   assert.equal(q.get("code_challenge"), "C");
   assert.equal(q.get("code_challenge_method"), "S256");
   assert.equal(q.get("state"), "S");
   assert.equal(q.get("dpop_jkt"), "J");
   // sauvegarde comprise : hors offre, elle est autorisée et signalée, sans jeton tant que l'offre ne l'inclut pas
-  assert.deepEqual(q.getAll("resource"), ["https://ocr.e-actes.app", "https://mcp.e-actes.app", RESOURCES.backup, RESOURCES.account]);
+  assert.deepEqual(q.getAll("resource"), ["https://ocr.alex-app.fr", "https://mcp.alex-app.fr", RESOURCES.backup, RESOURCES.account]);
   assert.equal(q.get("device_hint"), null, "pas de nom proposé sans deviceHint");
   const hinted = new URL(authorizeUrl(PRODUCTION, { redirectUri: "r", challenge: "c", state: "s", jkt: "j", deviceHint: "Cabinet — PC" }));
   assert.equal(hinted.searchParams.get("device_hint"), "Cabinet — PC");
@@ -172,10 +172,10 @@ function fakeTokenServer() {
   return { http, calls };
 }
 
-test("appareil retiré avec effacement : signalé par le point de jeton (eactes_wipe)", () => {
+test("appareil retiré avec effacement : signalé par le point de jeton (alex_wipe)", () => {
   const e = (() => {
     try {
-      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant", error_description: "revoked", eactes_wipe: true }), 0);
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant", error_description: "revoked", alex_wipe: true }), 0);
     } catch (x) {
       return x as TokenError;
     }
@@ -204,21 +204,21 @@ test("TokenClient : nonce demandé puis repris, formulaire de l'échange et du r
   const { http, calls } = fakeTokenServer();
   const key = await generateDpopKey();
   const client = new TokenClient(LOCAL, http, () => 5000);
-  const t = await client.exchange(key, { code: "C", verifier: "V", redirectUri: "http://127.0.0.1:1/callback", resource: "https://ocr.e-actes.app" });
+  const t = await client.exchange(key, { code: "C", verifier: "V", redirectUri: "http://127.0.0.1:1/callback", resource: "https://ocr.alex-app.fr" });
   assert.equal(calls.length, 2, "use_dpop_nonce : un seul nouvel essai");
   assert.equal(calls[0].proof.nonce, undefined);
   assert.equal(calls[1].proof.nonce, "n1");
-  assert.deepEqual(Object.fromEntries(calls[1].form), { grant_type: "authorization_code", code: "C", redirect_uri: "http://127.0.0.1:1/callback", code_verifier: "V", client_id: "eactes-desktop", resource: "https://ocr.e-actes.app" });
+  assert.deepEqual(Object.fromEntries(calls[1].form), { grant_type: "authorization_code", code: "C", redirect_uri: "http://127.0.0.1:1/callback", code_verifier: "V", client_id: "alex-desktop", resource: "https://ocr.alex-app.fr" });
   assert.equal(calls[1].proof.htu, "http://localhost:8085/api/oauth/token");
   assert.equal(calls[1].proof.htm, "POST");
   assert.equal(calls[1].proof.ath, undefined, "pas d'ath au point de jeton");
-  assert.deepEqual(t, { accessToken: "at-https://ocr.e-actes.app", refreshToken: "rt2", expiresAt: 305_000, scope: "ocr:convert" });
-  const r = await client.refresh(key, t.refreshToken, "https://mcp.e-actes.app");
+  assert.deepEqual(t, { accessToken: "at-https://ocr.alex-app.fr", refreshToken: "rt2", expiresAt: 305_000, scope: "ocr:convert" });
+  const r = await client.refresh(key, t.refreshToken, "https://mcp.alex-app.fr");
   assert.equal(calls.length, 3, "nonce déjà connu : pas de nouvel essai");
   assert.equal(calls[2].proof.nonce, "n3");
-  assert.deepEqual(Object.fromEntries(calls[2].form), { grant_type: "refresh_token", refresh_token: "rt2", client_id: "eactes-desktop", resource: "https://mcp.e-actes.app" });
-  assert.equal(r.accessToken, "at-https://mcp.e-actes.app");
-  await assert.rejects(client.refresh(key, "mort", "https://ocr.e-actes.app"), (e: TokenError) => e.mustSignIn);
+  assert.deepEqual(Object.fromEntries(calls[2].form), { grant_type: "refresh_token", refresh_token: "rt2", client_id: "alex-desktop", resource: "https://mcp.alex-app.fr" });
+  assert.equal(r.accessToken, "at-https://mcp.alex-app.fr");
+  await assert.rejects(client.refresh(key, "mort", "https://ocr.alex-app.fr"), (e: TokenError) => e.mustSignIn);
 });
 
 test("TokenClient : serveur injoignable, nonce refusé deux fois, révocation", async () => {
@@ -233,8 +233,8 @@ test("TokenClient : serveur injoignable, nonce refusé deux fois, révocation", 
   const seen: HttpRequest[] = [];
   const rev = new TokenClient(PRODUCTION, async (req) => (seen.push(req), { status: 200, text: "", header: () => null }));
   assert.equal(await rev.revoke("r1"), true);
-  assert.equal(seen[0].url, "https://api.e-actes.app/oauth/revoke");
-  assert.equal(seen[0].body, "token=r1&client_id=eactes-desktop");
+  assert.equal(seen[0].url, "https://api.alex-app.fr/oauth/revoke");
+  assert.equal(seen[0].body, "token=r1&client_id=alex-desktop");
   assert.equal(seen[0].headers.DPoP, undefined);
 });
 
@@ -375,18 +375,18 @@ test("ServiceClient : en-têtes DPoP (ath, htu sans requête), nonce du service 
     () => ({ status: 200 }),
   ]);
   const client = new ServiceClient(tokens, svc.http, () => 1_000_000);
-  const r = await client.fetch("https://ocr.e-actes.app", { url: "https://ocr.e-actes.app/v1/convert?x=1", method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const r = await client.fetch("https://ocr.alex-app.fr", { url: "https://ocr.alex-app.fr/v1/convert?x=1", method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   assert.equal(r.status, 200);
   const [first, second] = svc.seen;
-  assert.equal(first.req.headers.Authorization, "DPoP at1-https://ocr.e-actes.app");
+  assert.equal(first.req.headers.Authorization, "DPoP at1-https://ocr.alex-app.fr");
   assert.equal(first.req.headers["Content-Type"], "application/json");
-  assert.equal(first.proof.htu, "https://ocr.e-actes.app/v1/convert");
-  assert.equal(first.proof.ath, await accessTokenHash("at1-https://ocr.e-actes.app"));
+  assert.equal(first.proof.htu, "https://ocr.alex-app.fr/v1/convert");
+  assert.equal(first.proof.ath, await accessTokenHash("at1-https://ocr.alex-app.fr"));
   assert.equal(first.proof.nonce, undefined);
   assert.equal(second.proof.nonce, "sn1", "nonce demandé : nouvel essai sans changer de jeton");
   assert.equal(second.req.headers.Authorization, first.req.headers.Authorization);
   assert.notEqual(second.proof.jti, first.proof.jti, "preuve neuve");
-  await client.fetch("https://ocr.e-actes.app", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" });
+  await client.fetch("https://ocr.alex-app.fr", { url: "https://ocr.alex-app.fr/v1/convert", method: "POST" });
   assert.equal(svc.seen[2].proof.nonce, "sn2", "dernier nonce gardé par service");
 });
 
@@ -396,20 +396,20 @@ test("ServiceClient : 401 → jeton neuf et un seul nouvel essai ; second 401 �
   const tokens = new ServiceTokens(creds, { refresh: f.refresh as never }, () => 1_000_000);
   const invalid = { status: 401, headers: { "WWW-Authenticate": 'DPoP error="invalid_token", algs="ES256"' } };
   const retry = fakeService([() => invalid, () => ({ status: 200 })]);
-  assert.equal((await new ServiceClient(tokens, retry.http).fetch("mcp", { url: "https://mcp.e-actes.app/mcp", method: "POST" })).status, 200);
+  assert.equal((await new ServiceClient(tokens, retry.http).fetch("mcp", { url: "https://mcp.alex-app.fr/mcp", method: "POST" })).status, 200);
   assert.notEqual(retry.seen[1].req.headers.Authorization, retry.seen[0].req.headers.Authorization, "jeton renouvelé");
   const always = fakeService([() => invalid]);
-  await assert.rejects(new ServiceClient(tokens, always.http).fetch("mcp", { url: "https://mcp.e-actes.app/mcp", method: "POST" }), (e: AuthError) => e.code === "rejected" && /heure/.test(e.message));
+  await assert.rejects(new ServiceClient(tokens, always.http).fetch("mcp", { url: "https://mcp.alex-app.fr/mcp", method: "POST" }), (e: AuthError) => e.code === "rejected" && /heure/.test(e.message));
   assert.equal(always.seen.length, 2, "pas de boucle");
   const scope = fakeService([() => ({ status: 403, headers: { "WWW-Authenticate": 'DPoP error="insufficient_scope"' } })]);
-  await assert.rejects(new ServiceClient(tokens, scope.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" }), (e: AuthError) => e.code === "forbidden");
+  await assert.rejects(new ServiceClient(tokens, scope.http).fetch("ocr", { url: "https://ocr.alex-app.fr/v1/convert", method: "POST" }), (e: AuthError) => e.code === "forbidden");
   const quota = fakeService([() => ({ status: 402 })]);
-  assert.equal((await new ServiceClient(tokens, quota.http).fetch("ocr", { url: "https://ocr.e-actes.app/v1/convert", method: "POST" })).status, 402);
+  assert.equal((await new ServiceClient(tokens, quota.http).fetch("ocr", { url: "https://ocr.alex-app.fr/v1/convert", method: "POST" })).status, 402);
 });
 
 test("sauvegarde : servie par l'API sous /backup/v1, en-tête de version du plugin", () => {
-  assert.equal(RESOURCES.backup, "https://api.e-actes.app/backup");
-  assert.equal(PRODUCTION.services.backup, "https://api.e-actes.app/backup/v1");
+  assert.equal(RESOURCES.backup, "https://api.alex-app.fr/backup");
+  assert.equal(PRODUCTION.services.backup, "https://api.alex-app.fr/backup/v1");
   assert.equal(LOCAL.services.backup, "http://localhost:8085/api/backup/v1");
   assert.equal(backupClientHeader("0.2.0"), "obsidian-plugin/0.2.0; formats=1-1");
 });

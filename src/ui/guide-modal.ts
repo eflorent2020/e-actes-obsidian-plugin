@@ -1,17 +1,17 @@
 import { Component, MarkdownRenderer, Modal, Notice, normalizePath } from "obsidian";
 import guideMd from "../../GUIDE_UTILISATEUR.md";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 
 /**
  * Guide utilisateur du plugin (GUIDE_UTILISATEUR.md, dans le dossier du plugin — hors des notes du coffre)
  * affiché dans une fenêtre, rendu comme une note. Ouvert par le bouton Aide (?) en bas du volet de gauche
  * (ui/sidebar-buttons.ts hookHelp), à la place de l'aide d'Obsidian.
  */
-export function openUserGuide(plugin: EActesPlugin): void {
+export function openUserGuide(plugin: AlexPlugin): void {
   void showGuide(plugin).catch((e) => new Notice(`Guide utilisateur : ${(e as Error).message}`));
 }
 
-async function showGuide(plugin: EActesPlugin): Promise<void> {
+async function showGuide(plugin: AlexPlugin): Promise<void> {
   // guide intégré à main.js à la construction (GUIDE_UTILISATEUR.md, loader « text » d'esbuild) : les releases ne
   // livrent que main.js, manifest.json et styles.css
   new GuideModal(plugin, guideMd).open();
@@ -20,12 +20,12 @@ async function showGuide(plugin: EActesPlugin): Promise<void> {
 class GuideModal extends Modal {
   private render = new Component(); // porte le rendu (MarkdownRenderer) ; déchargé à la fermeture
 
-  constructor(plugin: EActesPlugin, private md: string) {
+  constructor(plugin: AlexPlugin, private md: string) {
     super(plugin.app);
   }
 
   onOpen(): void {
-    this.titleEl.setText("Guide utilisateur — e-actes.app");
+    this.titleEl.setText("Guide utilisateur — alex-app.fr");
     this.modalEl.addClass("lcm-guide-modal");
     this.contentEl.addClass("markdown-preview-view"); // styles de lecture (titres, listes, tableaux…)
     this.render.load();

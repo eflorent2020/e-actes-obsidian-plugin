@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { NewCourtModal } from "./annuaire";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
@@ -117,7 +117,7 @@ export interface NewProcedureValues {
 }
 
 /** Crée « Procédures/<date> <Nature> - <Juridiction>/ » avec _Procédure.md (ses actes sont dans <dossier>/Actes/). */
-export async function createProcedure(plugin: EActesPlugin, caseFolder: string, v: NewProcedureValues): Promise<TFile> {
+export async function createProcedure(plugin: AlexPlugin, caseFolder: string, v: NewProcedureValues): Promise<TFile> {
   const { app, settings: s } = plugin;
   const nature = v.nature.trim();
   const jur = v.juridiction.trim();
@@ -152,7 +152,7 @@ export async function createProcedure(plugin: EActesPlugin, caseFolder: string, 
  * `<dossier>/Actes/` ; `withLinkedView` la remplace par le filtre `file.hasLink(this.file)` et garde les annotations.
  * Archives non touchées (règle 2). Idempotent.
  */
-export async function updateProcedureViews(plugin: EActesPlugin): Promise<{ changed: number; total: number }> {
+export async function updateProcedureViews(plugin: AlexPlugin): Promise<{ changed: number; total: number }> {
   const { app, settings: s } = plugin;
   let changed = 0;
   let total = 0;
@@ -259,7 +259,7 @@ export class NewProcedureModal extends Modal {
   private values: NewProcedureValues = { nature: "", juridiction: "", numero_rg: "", date_saisine: "", role_client: "", chambre: "" };
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string | null) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string | null) {
     super(plugin.app);
   }
 

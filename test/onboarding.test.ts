@@ -38,11 +38,11 @@ test("configuration initiale : drapeau lu dans state, réglages de Claudian dema
 });
 
 test("configuration initiale : autorisations allow posées puis retirées, refus et règles du cabinet intacts", () => {
-  const allow = onboardingAllowRules(".obsidian/plugins/e-actes", ONBOARDING_PATH, "40 Personnes");
+  const allow = onboardingAllowRules(".obsidian/plugins/alex", ONBOARDING_PATH, "40 Personnes");
   assert.deepEqual(allow, [
     "Read(./.claude/AGENT-onboarding.md)",
-    "Read(./.obsidian/plugins/e-actes/data.json)",
-    "Edit(./.obsidian/plugins/e-actes/data.json)",
+    "Read(./.obsidian/plugins/alex/data.json)",
+    "Edit(./.obsidian/plugins/alex/data.json)",
     "Read(./40 Personnes/Avocats/**)",
     "Write(./40 Personnes/Avocats/**)",
     "Edit(./40 Personnes/Avocats/**)",
@@ -75,10 +75,10 @@ test("configuration initiale : refus et autorisations fusionnés ensemble, rien 
 });
 
 test("configuration initiale : instructions avec le chemin de data.json, sans variable restante", () => {
-  const t = onboardingInstructions(".obsidian/plugins/e-actes");
-  assert.ok(t.includes("`.obsidian/plugins/e-actes/data.json`"));
+  const t = onboardingInstructions(".obsidian/plugins/alex");
+  assert.ok(t.includes("`.obsidian/plugins/alex/data.json`"));
   assert.doesNotMatch(t, /\{\{/);
-  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte e-actes.app", "Connecter Claudian"]) assert.ok(t.includes(k), k);
+  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte alex-app.fr", "Connecter Claudian"]) assert.ok(t.includes(k), k);
   assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
 });
 

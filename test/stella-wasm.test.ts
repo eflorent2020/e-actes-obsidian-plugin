@@ -12,8 +12,8 @@ import { stellaPipeline } from "../src/anonymisation/stella";
 test("moteur intégré : le remplacement s'applique à la version installée, et refuse un code inattendu", () => {
   const src = fs.readFileSync(path.join(process.cwd(), "node_modules/@stll/anonymize-wasm/dist/wasm.mjs"), "utf8");
   const out: string = patchStellaWasm(src);
-  assert.match(out, /^import \* as __eActesGlue from "\.\/native\/index\.js";/);
-  assert.ok(out.includes('new URL("file:///e-actes-moteur-integre/native/")'));
+  assert.match(out, /^import \* as __alexGlue from "\.\/native\/index\.js";/);
+  assert.ok(out.includes('new URL("file:///alex-moteur-integre/native/")'));
   assert.ok(out.includes("moteur intégré : pas de fichier"));
   assert.throws(() => patchStellaWasm(src.replace("const loadWasmBinding = async () => {", "const loadWasmBinding = async (x) => {")), /version changée/);
 });
@@ -37,7 +37,7 @@ const unpacked = (mod: string): Buffer => zlib.brotliDecompressSync(Buffer.from(
 test("démarrage : dictionnaire intégré compressé, même valeur ; forme inattendue laissée telle quelle", () => {
   const src = '//#region dictionaries/names/fr.json\nvar fr_default = [\n\t"Élodie",\n\t"Zoë"\n];\n//#endregion\nexport { fr_default as default };\n\n//# sourceMappingURL=fr.mjs.map';
   const out: string = packedDictionaryModule(src)!;
-  assert.match(out, /^import \{ unpackJson \} from "e-actes-unpack";\nexport default unpackJson\("[A-Za-z0-9+/=]+"\);\n$/);
+  assert.match(out, /^import \{ unpackJson \} from "alex-unpack";\nexport default unpackJson\("[A-Za-z0-9+/=]+"\);\n$/);
   assert.deepEqual(JSON.parse(unpacked(out).toString("utf8")), ["Élodie", "Zoë"]);
   assert.equal(packedDictionaryModule(src.replace('"Zoë"', "'Zo\\u00eb'")), null, "pas du JSON");
   assert.equal(packedDictionaryModule("//#region dictionaries/index.ts\nconst LOADERS = {};\n"), null, "module de code");

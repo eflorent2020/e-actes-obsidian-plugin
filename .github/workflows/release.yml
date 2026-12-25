@@ -2,7 +2,7 @@
 #  1. contrôle (version de la branche = manifest.json = package.json = versions.json), build complet et tests ;
 #  2. release GitHub X.Y.Z (tag sans « v », exigé par Obsidian ; pré-version si X.Y.Z-beta.N) avec main.js,
 #     manifest.json, styles.css (boutique d'Obsidian, BRAT), le zip d'installation (scripts/package-release.mjs) et
-#     le coffre de départ e-actes-coffre.zip (scripts/package-starter-vault.mjs, plugins tiers de starter-vault.json) ;
+#     le coffre de départ alex-coffre.zip (scripts/package-starter-vault.mjs, plugins tiers de starter-vault.json) ;
 #  3. suppression de la branche fusionnée, CI lancée sur main (les vérifications exigées de la pull request de
 #     report, qu'une pull request ouverte avec GITHUB_TOKEN ne déclenche pas) et pull request de report main → develop.
 name: release

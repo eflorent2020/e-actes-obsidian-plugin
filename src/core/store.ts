@@ -20,7 +20,7 @@ export interface PluginState {
   /** Configuration des dossiers de la messagerie déjà vérifiée avec succès (src/mail-folders.ts) : pas revérifiée au démarrage. */
   mailFoldersSignature: string;
   /**
-   * Identifiant d'appareil du compte e-actes.app pour ce coffre (aléatoire, créé à la première connexion) : nomme la
+   * Identifiant d'appareil du compte alex-app.fr pour ce coffre (aléatoire, créé à la première connexion) : nomme la
    * clé DPoP (IndexedDB) et le jeton de rafraîchissement (secrets d'Obsidian) de ce coffre (src/auth/storage.ts).
    */
   authDeviceId: string;
@@ -133,7 +133,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
 
 /**
  * Clés retirées de data.json (réglages et état) : identifiants PISTE (secret enregistré en clair), ancien serveur
- * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte e-actes.app), sauvegarde git (retirée).
+ * MCP local du plugin, clé d'API de l'OCR (remplacée par le compte alex-app.fr), sauvegarde git (retirée).
  */
 export const OBSOLETE_KEYS = [
   "pisteClientId",
@@ -175,7 +175,7 @@ export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolea
   return keys.some((k) => OBSOLETE_KEYS.includes(k));
 }
 
-/** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « e-actes.app »). */
+/** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « alex-app.fr »). */
 const OLD_CALENDAR_NAMES = ["Gestion de dossiers", "Fallkasten"];
 
 /** Mises à jour des réglages enregistrés par une version antérieure (modifie `s` sur place). (fonction pure, testée) */

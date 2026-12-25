@@ -1,6 +1,6 @@
 /**
  * Client des routes /backup/v1 de l'API (BACKUP-SPEC.md §5). Les octets voyagent en base64url sans remplissage ;
- * le transport (jeton DPoP, en-tête X-Eactes-Client) est celui du compte (`Account.fetch("backup", …)`), injecté ici.
+ * le transport (jeton DPoP, en-tête X-Alex-Client) est celui du compte (`Account.fetch("backup", …)`), injecté ici.
  */
 import { Bytes, fromHex, toHex } from "./crypto";
 

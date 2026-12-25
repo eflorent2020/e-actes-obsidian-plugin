@@ -1,6 +1,6 @@
 import { invoiceTexts } from "./facturation-modele";
 import { Notice, TFile } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { parseAmount, round2, tableRows } from "./facturation";
 import { cabinetOf, clientInfo, invoiceNoteOf, linkPath, type Cabinet, type ClientInfo } from "./facturation-emission";
 import { STATUT_FACTURE } from "./vocabulaire";
@@ -266,10 +266,10 @@ export async function embedFacturX(pdf: Uint8Array, xml: string, meta: { title: 
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown): number => (typeof v === "number" ? v : (parseAmount(str(v)) ?? 0));
-export const FACTURX_PRODUCER = "e-actes.app (Factur-X 1.0, EN 16931)";
+export const FACTURX_PRODUCER = "alex-app.fr (Factur-X 1.0, EN 16931)";
 
 /** Facture ou avoir émis (ou annulé), sinon null. */
-export function einvoiceTargetOf(plugin: EActesPlugin, path: string): TFile | null {
+export function einvoiceTargetOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = invoiceNoteOf(plugin, path);
   const st = f ? plugin.app.metadataCache.getFileCache(f)?.frontmatter?.statut : null;
   return f && (st === STATUT_FACTURE.EMISE || st === STATUT_FACTURE.ANNULEE) ? f : null;
@@ -280,7 +280,7 @@ export function einvoiceTargetOf(plugin: EActesPlugin, path: string): TFile | nu
  * émis n'est pas modifié (son empreinte le fige) ; une copie « <nom> Factur-X.pdf » est écrite à côté (jamais écrasée).
  * Une facture émise par le plugin depuis l'intégration est déjà une Factur-X : rien à faire.
  */
-export async function generateCii(plugin: EActesPlugin, invoice: TFile): Promise<void> {
+export async function generateCii(plugin: AlexPlugin, invoice: TFile): Promise<void> {
   const { app } = plugin;
   const s = plugin.settings;
   const fm = (app.metadataCache.getFileCache(invoice)?.frontmatter ?? {}) as Record<string, unknown>;

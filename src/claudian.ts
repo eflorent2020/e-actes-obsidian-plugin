@@ -1,13 +1,13 @@
 import { App, Notice, WorkspaceLeaf } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { CLAUDIAN_DEP, isEnabled, isInstalled, storeUri } from "./dependencies";
 import { executeCommand, pluginManager } from "./core/obsidian-internals";
 
 /**
- * Panneau du plugin Claudian (assistant), dépendance de e-actes.app.
+ * Panneau du plugin Claudian (assistant), dépendance de alex-app.fr.
  *
  * La vérification de la dépendance au démarrage (installation / activation, fenêtre de confirmation,
- * surveillance) est dans src/dependencies.ts ; le reste de e-actes.app fonctionne sans Claudian.
+ * surveillance) est dans src/dependencies.ts ; le reste de alex-app.fr fonctionne sans Claudian.
  *
  * Bouton « robot » : ouvre / ferme le panneau de Claudian, sans jamais désactiver le plugin. L'emplacement
  * (volet de droite, de gauche ou onglet principal) est celui du réglage de Claudian « emplacement du panneau ».
@@ -35,7 +35,7 @@ export const isClaudianInstalled = (app: App): boolean => isInstalled(app, CLAUD
 export const isClaudianEnabled = (app: App): boolean => isEnabled(app, CLAUDIAN_ID);
 
 export class Claudian {
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   private get app(): App {
     return this.plugin.app;

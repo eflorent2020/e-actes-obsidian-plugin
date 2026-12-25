@@ -74,7 +74,7 @@ test("anonymisation : détections d'un nom connu (toute casse, « _ » et « - �
     d.map((x) => text.slice(x.start, x.end)),
     ["Dupont", "Dupont-Martin", "DUPONT", "dupont"]
   );
-  assert.ok(d.every((x) => x.label === "person" && x.providerId === "e-actes"));
+  assert.ok(d.every((x) => x.label === "person" && x.providerId === "alex"));
   assert.equal(new Set(d.map((x) => x.detectionId)).size, d.length, "identifiants uniques");
 });
 

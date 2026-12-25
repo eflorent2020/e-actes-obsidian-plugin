@@ -1,5 +1,5 @@
 import { App, Notice, TFile, TFolder } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseOfPath } from "./agenda";
 import { NewMailModal, ReplyDraft, isFolderNote, splitAddresses } from "./mail";
 import { MESSAGE_ID_KEY } from "./import";
@@ -95,7 +95,7 @@ export function quoteDate(v: unknown): string {
 }
 
 /** Note de courriel à laquelle on peut répondre : clic sur la note ou sur son dossier, dans Correspondance/ d'un dossier. */
-export function replyTarget(plugin: EActesPlugin, file: TFile | TFolder | null): TFile | null {
+export function replyTarget(plugin: AlexPlugin, file: TFile | TFolder | null): TFile | null {
   const { app } = plugin;
   const note = file instanceof TFolder ? app.vault.getAbstractFileByPath(`${file.path}/${CORRESPONDANCE_FOLDER_NOTE}`) : file;
   if (!(note instanceof TFile) || !isFolderNote(note) || !caseOfPath(note.path, plugin.settings)) return null;
@@ -107,13 +107,13 @@ export function replyTarget(plugin: EActesPlugin, file: TFile | TFolder | null):
 }
 
 /** Adresses du cabinet (réglages Expéditeur et Identifiant) : jamais en destinataire d'une réponse. */
-function ownAddresses(plugin: EActesPlugin): string[] {
+function ownAddresses(plugin: AlexPlugin): string[] {
   const { mailFrom, mailUser } = plugin.settings;
   return splitAddresses(`${mailFrom ?? ""}, ${mailUser ?? ""}`).valid;
 }
 
 /** Brouillon de réponse lu dans la note d'origine. */
-export async function replyDraft(plugin: EActesPlugin, note: TFile, all: boolean): Promise<ReplyDraft> {
+export async function replyDraft(plugin: AlexPlugin, note: TFile, all: boolean): Promise<ReplyDraft> {
   const app: App = plugin.app;
   const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
   const { to, cc } = replyRecipients(fm, ownAddresses(plugin), all);
@@ -136,7 +136,7 @@ export async function replyDraft(plugin: EActesPlugin, note: TFile, all: boolean
 }
 
 /** Ouvre la fenêtre de réponse. */
-export async function openReply(plugin: EActesPlugin, note: TFile, all: boolean): Promise<void> {
+export async function openReply(plugin: AlexPlugin, note: TFile, all: boolean): Promise<void> {
   const caseFolder = caseOfPath(note.path, plugin.settings);
   if (!caseFolder) return void new Notice("Ce courriel n'est pas rangé dans un dossier.");
   const draft = await replyDraft(plugin, note, all);

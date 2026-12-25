@@ -1,27 +1,27 @@
 import { normalizePath } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { AuthEndpoints } from "../auth/config";
 
 /**
  * Serveurs MCP déclarés dans `.mcp.json` (racine du coffre), lu par Claude Code et donc par Claudian (qui lance
  * Claude Code dans le coffre). Les autres serveurs déclarés dans le fichier ne sont jamais touchés.
  *
- * - Serveur « e-actes » : https://mcp.e-actes.app/mcp (Légifrance, Judilibre) pour Claudian, sans secret, client
- *   OAuth `eactes-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8) : entrée décrite ici
+ * - Serveur « Alex » : https://mcp.alex-app.fr/mcp (Légifrance, Judilibre) pour Claudian, sans secret, client
+ *   OAuth `alex-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8) : entrée décrite ici
  *   (assistantMcpEntry), déclarée à Claude Code dans sa portée locale par src/claudian-mcp.ts (une entrée de
  *   .mcp.json demanderait une approbation que Claudian ne peut pas donner).
  * - Retrait de l'ancien serveur local du plugin (« e-actes-droit » : Légifrance / Judilibre via PISTE, supprimé) et
  *   de son cache.
  */
 
-/** Nom du serveur dans .mcp.json (préfixe des outils côté assistant : mcp__e-actes__…). */
-export const MCP_SERVER = "e-actes";
+/** Nom du serveur dans .mcp.json (préfixe des outils côté assistant : mcp__alex__…). */
+export const MCP_SERVER = "alex";
 
-/** Client OAuth des assistants MCP sur le compte e-actes.app (dépôt e-actes.app, DESIGN.md §1). */
-export const ASSISTANT_CLIENT_ID = "eactes-assistant";
+/** Client OAuth des assistants MCP sur le compte alex-app.fr (dépôt alex-app.fr, DESIGN.md §1). */
+export const ASSISTANT_CLIENT_ID = "alex-assistant";
 
 /**
- * Entrée « e-actes » de .mcp.json pour un environnement (production ou pile locale). Claude Code exige une adresse
+ * Entrée « Alex » de .mcp.json pour un environnement (production ou pile locale). Claude Code exige une adresse
  * https pour `authServerMetadataUrl` : en local, il la découvre lui-même. (fonction pure, testée)
  */
 export function assistantMcpEntry(ep: AuthEndpoints): Record<string, unknown> {
@@ -64,7 +64,7 @@ export function mergeMcpConfig(current: string | null, name: string, entry: unkn
  * Nettoyage de l'ancien serveur MCP local : entrée « e-actes-droit » retirée de .mcp.json, cache PISTE supprimé du
  * dossier du plugin. Sans effet quand il n'y a plus rien à retirer ; jamais d'exception (journal).
  */
-export async function removeLegacyMcp(plugin: EActesPlugin): Promise<void> {
+export async function removeLegacyMcp(plugin: AlexPlugin): Promise<void> {
   const a = plugin.app.vault.adapter;
   try {
     const current = (await a.exists(MCP_CONFIG_PATH)) ? await a.read(MCP_CONFIG_PATH) : null;

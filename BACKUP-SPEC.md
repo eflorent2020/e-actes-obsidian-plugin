@@ -1,10 +1,10 @@
-# Spécification technique — Sauvegarde et multi-appareil e-actes.app
+# Spécification technique — Sauvegarde et multi-appareil alex-app.fr
 
-Zero-knowledge · Compte e-actes.app · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
+Zero-knowledge · Compte alex-app.fr · Un compte = un coffre miroir · Stockage objet S3 · Fichier entier · Sans
 historique · Multi-appareil
 
-Version : 2.16 — Stack : plugin Obsidian (TypeScript) · API e-actes.app (Java, Spring Boot), multi-tenant ·
-PostgreSQL (schéma `eactes`) · stockage objet compatible S3.
+Version : 2.16 — Stack : plugin Obsidian (TypeScript) · API alex-app.fr (Java, Spring Boot), multi-tenant ·
+PostgreSQL (schéma `alex`) · stockage objet compatible S3.
 
 La version 1 (snapshots immuables, chunks définis par le contenu, historique restaurable, plusieurs repositories par
 compte) est abandonnée au profit de trois décisions qui simplifient le système (section 0). Le protocole
@@ -26,26 +26,26 @@ Le plugin a eu une **sauvegarde git** (isomorphic-git, poussée vers un dépôt 
 retirée : le coffre entier partait **en clair** vers un serveur tiers, le jeton du dépôt était enregistré en clair dans
 `data.json`, les gros fichiers (PDF, pièces) se prêtaient mal à git, et il n'y avait pas de multi-appareil.
 
-### Le compte e-actes.app porte le service
+### Le compte alex-app.fr porte le service
 
-Chaque coffre se connecte au **compte e-actes.app** de l'avocat (connexion dans le navigateur, PKCE, clé DPoP propre à
-l'appareil ; dépôt e-actes.app, `DESIGN.md` §1, et `PLAN-auth.md`). Ce compte sert déjà à l'OCR et aux outils
+Chaque coffre se connecte au **compte alex-app.fr** de l'avocat (connexion dans le navigateur, PKCE, clé DPoP propre à
+l'appareil ; dépôt alex-app.fr, `DESIGN.md` §1, et `PLAN-auth.md`). Ce compte sert déjà à l'OCR et aux outils
 juridiques de l'assistant. La sauvegarde s'appuie dessus :
 
 - **Un compte = un coffre miroir** : le compte possède au plus **un** miroir, copie chiffrée de son coffre. Tous les
   appareils du compte synchronisent ce même coffre.
-- **Backend** : **l'API e-actes.app**, multi-tenant, qui porte déjà les comptes, les rôles et les appareils, porte
-  aussi la sauvegarde : un module `backup` (Spring Boot, schéma `eactes`), servi sous
-  `https://api.e-actes.app/backup/v1`. Pas de service séparé.
-- **Tenant** : le compte (`eactes.app_user`, `user_id`). Avec un seul miroir par compte, le tenant n'est plus qu'une
+- **Backend** : **l'API alex-app.fr**, multi-tenant, qui porte déjà les comptes, les rôles et les appareils, porte
+  aussi la sauvegarde : un module `backup` (Spring Boot, schéma `alex`), servi sous
+  `https://api.alex-app.fr/backup/v1`. Pas de service séparé.
+- **Tenant** : le compte (`alex.app_user`, `user_id`). Avec un seul miroir par compte, le tenant n'est plus qu'une
   **frontière d'isolation** : plusieurs comptes partagent l'API, la base et le bucket, chacun ne voit que ses données
   (`user_id` sur chaque table, Row Level Security, préfixe S3 propre au compte, quota par compte). Pas d'organisation
   ni de membres : un cabinet de trois avocats, c'est trois comptes et trois coffres.
-- **Appareil** : un appareil du compte (`eactes.oauth_grant`, `sid` des jetons), visible et révocable sur le site ; le
+- **Appareil** : un appareil du compte (`alex.oauth_grant`, `sid` des jetons), visible et révocable sur le site ; le
   révoquer coupe aussi l'accès à la sauvegarde.
-- **Autorisation** : ressource OAuth `https://api.e-actes.app/backup` (identifiant d'audience des jetons, qui
+- **Autorisation** : ressource OAuth `https://api.alex-app.fr/backup` (identifiant d'audience des jetons, qui
   désigne aussi l'endroit où le service est servi ; pas d'hôte à part), scope `backup:rw`, accordée au client
-  `eactes-desktop` (le plugin, jetons DPoP) et **jamais** au client `eactes-assistant` (Claudian) : un assistant ne
+  `alex-desktop` (le plugin, jetons DPoP) et **jamais** au client `alex-assistant` (Claudian) : un assistant ne
   doit pas pouvoir lire ni effacer la sauvegarde. Rôles admis : ceux de l'abonnement. Le plugin appelle le service
   avec `Account.fetch("backup", …)`, comme l'OCR.
 
@@ -55,7 +55,7 @@ Les dossiers des clients sont couverts par le secret professionnel. Le service n
 chiffrement sur le poste, clé du coffre ouverte par les **clés des appareils** du cabinet (un nouvel appareil est
 **appairé** depuis un appareil déjà autorisé), et **phrase de récupération** de 12 mots (BIP-39, liste française) à
 noter et à ranger, pour le jour où aucun appareil n'est disponible. Pas de mot de passe à retenir ni à saisir. Ni
-e-actes.app, ni l'hébergeur du stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms de fichiers,
+alex-app.fr, ni l'hébergeur du stockage, ni une fuite de la base ou du bucket ne donnent accès aux noms de fichiers,
 aux chemins ou aux contenus. Tous les appareils **et** la phrase de récupération perdus = sauvegarde irrécupérable ;
 le plugin le dit à la création.
 
@@ -66,7 +66,7 @@ le plugin le dit à la création.
 | Périmètre | **Un compte = un coffre miroir** (au plus un miroir par compte) |
 | Unité de stockage | **Le fichier entier**, chiffré d'un bloc : un fichier = un objet (pas de découpage en chunks) |
 | Historique | **Aucun** : le serveur garde l'état courant du coffre ; un contenu remplacé ou supprimé est effacé |
-| Tenant | Le compte e-actes.app, frontière d'isolation (`user_id`) |
+| Tenant | Le compte alex-app.fr, frontière d'isolation (`user_id`) |
 | Identité du coffre | **`vaultId`** aléatoire, tiré à la création du miroir, renouvelé s'il est remplacé (section 7.1) |
 | Entrées | **Fichiers seulement**, chacun avec un **`fileId`** aléatoire, stable à travers les renommages et déplacements ; le chemin n'est qu'une métadonnée chiffrée ; les dossiers n'existent qu'à travers les chemins des fichiers (un dossier vide n'est pas synchronisé) |
 | Envoi | À l'enregistrement d'un fichier, après un court délai de calme par fichier, regroupé en lots (section 7.5) |
@@ -77,7 +77,7 @@ le plugin le dit à la création.
 | Récupération | **Phrase de récupération** : 12 mots BIP-39 (liste française), 128 bits, dont est dérivée la clé de secours P-256 |
 | Déduplication | **Aucune côté serveur** : identifiant d'objet aléatoire, l'égalité des contenus n'est pas révélée ; comparaisons sur le poste seulement |
 | Stockage | S3 générique, bucket privé dans l'Union européenne, URL présignées ; un seul envoi en cours par objet |
-| Base | PostgreSQL, schéma `eactes`, `user_id` sur chaque table, Row Level Security |
+| Base | PostgreSQL, schéma `alex`, `user_id` sur chaque table, Row Level Security |
 | Quota | Par compte : octets chiffrés des objets vivants + réservations en cours |
 
 ### Conséquence de « sans historique »
@@ -103,10 +103,10 @@ ni contenu.
 ## 1. Architecture
 
 ```
-Plugin Obsidian (poste de confiance)          API e-actes.app (module backup)        Stockage S3
+Plugin Obsidian (poste de confiance)          API alex-app.fr (module backup)        Stockage S3
   scanner + index local (IndexedDB)    ──►      miroir du compte, fichiers,       ──►  objets chiffrés
   chiffrement (WebCrypto)              DPoP     journal, objets, quota                 v1/u/<prefix>/o/<id>
-  push / pull / conflits               ◄──      PostgreSQL (schéma eactes)
+  push / pull / conflits               ◄──      PostgreSQL (schéma alex)
            │                                              │
            └────────── PUT / GET par URL présignée ───────┘
 ```
@@ -121,7 +121,7 @@ objets, métadonnées, chaîne ; pur, testé avec les vecteurs publiés), `keyri
 rotation), `identity.ts`
 (identité du coffre, décision à la connexion), `index.ts` (index local), `scanner.ts` (écarts coffre ↔ index),
 `push.ts`, `pull.ts`, `conflicts.ts`, `client.ts` (API, par `Account.fetch("backup", …)`), `ui/` (réglages, état,
-création, phrase de récupération, appairage, choix à la connexion). Côté API : package `app.eactes.api.backup` (`VaultController`,
+création, phrase de récupération, appairage, choix à la connexion). Côté API : package `fr.alex_app.api.backup` (`VaultController`,
 `KeyringController`, `FileController`, `ObjectController`, `UsageService`, `S3ObjectStorage`, `GarbageCollector`,
 `QuarantineService`). L'API vérifie les formats et les liaisons qu'elle peut voir (époque, numéro de commit, jeton
 précédent), jamais le contenu chiffré.
@@ -147,9 +147,9 @@ S3 n'a pas de répertoires : un bucket, puis des clés d'objet dont les `/` tien
 
 | Environnement | Bucket |
 |---|---|
-| Production | `eactes-backup-prod` |
-| Recette | `eactes-backup-staging` |
-| Local (docker compose, Garage) | `eactes-backup-dev` |
+| Production | `alex-backup-prod` |
+| Recette | `alex-backup-staging` |
+| Local (docker compose, Garage) | `alex-backup-dev` |
 
 - **Un bucket par environnement**, avec ses propres identifiants : une erreur de configuration en recette ne peut pas
   toucher les données réelles ; la copie de secours ne concerne que le bucket de production. Aucun nom de client ni
@@ -157,7 +157,7 @@ S3 n'a pas de répertoires : un bucket, puis des clés d'objet dont les `/` tien
 - **Disposition des clés** dans le bucket :
 
 ```
-eactes-backup-prod/
+alex-backup-prod/
   v1/                              version de la disposition des clés
     u/<storage_prefix>/            un préfixe aléatoire par miroir (32 caractères hexadécimaux)
       o/<objectId hex>             un objet chiffré (32 caractères hexadécimaux)
@@ -170,12 +170,12 @@ eactes-backup-prod/
   est effacé en entier. Les règles de droits s'écrivent sur `v1/u/*`.
 - **`o/`** : contenus ; laisse la place à d'autres familles d'objets sans toucher aux contenus.
 - **Rien d'autre dans ce bucket** : rapports d'inventaire S3 (réconciliation, section 6) et journaux d'accès dans un
-  bucket d'exploitation séparé (`eactes-backup-prod-ops`) ; les uploads multipart en cours n'ont pas de dossier (gérés
+  bucket d'exploitation séparé (`alex-backup-prod-ops`) ; les uploads multipart en cours n'ont pas de dossier (gérés
   par S3, abandonnés après un jour par la règle de cycle de vie).
 
-Configuration de l'API (secrets de l'hébergement) : `EACTES_BACKUP_S3_ENDPOINT`, `EACTES_BACKUP_S3_REGION`,
-`EACTES_BACKUP_S3_BUCKET`, `EACTES_BACKUP_S3_PREFIX` (par défaut `v1/`), et deux jeux d'identifiants :
-`EACTES_BACKUP_S3_ACCESS_KEY` / `_SECRET_KEY` (API, sans droit d'effacement) et `EACTES_BACKUP_S3_GC_ACCESS_KEY` /
+Configuration de l'API (secrets de l'hébergement) : `ALEX_BACKUP_S3_ENDPOINT`, `ALEX_BACKUP_S3_REGION`,
+`ALEX_BACKUP_S3_BUCKET`, `ALEX_BACKUP_S3_PREFIX` (par défaut `v1/`), et deux jeux d'identifiants :
+`ALEX_BACKUP_S3_ACCESS_KEY` / `_SECRET_KEY` (API, sans droit d'effacement) et `ALEX_BACKUP_S3_GC_ACCESS_KEY` /
 `_GC_SECRET_KEY` (tâche d'effacement seulement).
 
 Pas de versioning ni d'Object Lock : sans historique, ils conserveraient des contenus que le service a décidé
@@ -230,14 +230,14 @@ Le chemin est **normalisé avant chiffrement** : séparateur `/`, relatif à la 
 | Mauvais coffre fusionné dans le miroir | Identité du coffre (`vaultId`) et choix explicite à la connexion (section 7.2) |
 | Appareil perdu ou révoqué | Révocation du grant (plus d'accès) et rotation d'époque (plus rien de nouveau lisible) |
 | Poste compromis | Confirmations destructrices sur le site, quarantaine des destructions massives (section 7.6) |
-| Assistant (Claudian) | Ressource `backup` jamais accordée au client `eactes-assistant` |
+| Assistant (Claudian) | Ressource `backup` jamais accordée au client `alex-assistant` |
 | Envoi concurrent ou URL réutilisée | Une URL seulement pour un objet absent, un envoi en cours par objet, validité de quelques minutes, somme de contrôle imposée à l'envoi, taille vérifiée à la confirmation |
 | API ou identifiants S3 compromis | Identifiants de l'API sans droit d'effacement ; effacement par une tâche aux identifiants séparés ; copie de secours du bucket |
 | Serveur malveillant | Ne peut pas lire ni modifier sans être détecté ; peut cacher ou effacer (disponibilité non garantie par le chiffrement) |
 
-## 4. Modèle de données (PostgreSQL, schéma `eactes`)
+## 4. Modèle de données (PostgreSQL, schéma `alex`)
 
-Toutes les tables sont clées par `user_id` ; Row Level Security filtre sur `current_setting('eactes.user_id')`, posé
+Toutes les tables sont clées par `user_id` ; Row Level Security filtre sur `current_setting('alex.user_id')`, posé
 par l'API au début de chaque transaction depuis le jeton (jamais depuis une donnée du client). Les tâches qui
 traversent les comptes (effacement, réconciliation) utilisent un rôle de base séparé.
 
@@ -325,7 +325,7 @@ CREATE TABLE backup_keyring (
 CREATE TABLE backup_device_key (
     user_id         uuid        NOT NULL,
     epoch           bigint      NOT NULL,
-    grant_id        uuid        NOT NULL,                -- eactes.oauth_grant (appareil)
+    grant_id        uuid        NOT NULL,                -- alex.oauth_grant (appareil)
     device_pub      bytea       NOT NULL,                -- clé publique P-256 (certifiée dans l'en-tête du trousseau)
     env_dev         bytea       NOT NULL,                -- MK_e chiffrée vers cette clé
     PRIMARY KEY (user_id, epoch, grant_id),
@@ -372,15 +372,15 @@ CREATE TABLE backup_commit (
 - Supprimer le compte efface **immédiatement** ses lignes et les objets S3 de son préfixe (section 10) ; remplacer le
   miroir efface aussi les objets S3 de l'ancien préfixe (tâche de l'API), pas seulement les lignes.
 
-## 5. API (`https://api.e-actes.app/backup/v1`)
+## 5. API (`https://api.alex-app.fr/backup/v1`)
 
-En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https://api.e-actes.app/backup`, scope
+En-têtes : `Authorization: DPoP <jeton>` et `DPoP: <preuve>` (ressource `https://api.alex-app.fr/backup`, scope
 `backup:rw`), `Idempotency-Key` sur les mutations. L'API, déjà fournisseur d'identité, est ici **serveur de
 ressource** : elle vérifie ses propres jetons comme le font ocr et mcp (audience, scope, `client_id` =
-`eactes-desktop`, rôles, preuve DPoP avec `htu` = l'URL réellement appelée sous `/backup/v1`), avec ses propres clés
-de signature, sans passer par le JWKS ; une ressource distincte de `https://api.e-actes.app` tout court, pour qu'un
+`alex-desktop`, rôles, preuve DPoP avec `htu` = l'URL réellement appelée sous `/backup/v1`), avec ses propres clés
+de signature, sans passer par le JWKS ; une ressource distincte de `https://api.alex-app.fr` tout court, pour qu'un
 jeton de sauvegarde ne vaille pour rien d'autre dans l'API, et inversement. Le compte est celui du jeton : aucun identifiant de compte ni de
-miroir dans les chemins. Chaque requête porte aussi `X-Eactes-Client: obsidian-plugin/<version>; formats=<min>-<max>`
+miroir dans les chemins. Chaque requête porte aussi `X-Alex-Client: obsidian-plugin/<version>; formats=<min>-<max>`
 (section 5.1). Les écritures portent `X-Vault-Id` et `X-Vault-Epoch` : un `vaultId` différent de celui du
 miroir est refusé (`409 VAULT_MISMATCH`), une époque dépassée aussi (`409 EPOCH_CHANGED` : l'appareil recharge le
 trousseau). Chaque requête vérifie aussi que le **grant de l'appareil n'est pas révoqué** (lecture de
@@ -438,16 +438,16 @@ fait la rotation (`PUT /keyring/{e+1}`), puis reprend ses envois (section 7.7).
 Les appareils d'un même compte ne sont pas mis à jour en même temps : Obsidian ne met pas les plugins à jour tout seul,
 et un portable peut rester des semaines sans être ouvert. Deux versions sont distinguées :
 
-- **la version du plugin** (`0.4.2`), déclarée à chaque requête dans `X-Eactes-Client` ;
+- **la version du plugin** (`0.4.2`), déclarée à chaque requête dans `X-Alex-Client` ;
 - **la version de format** : un entier qui couvre tout ce qu'un autre appareil doit savoir lire (en-tête des objets et
   suite cryptographique, profil CBOR des métadonnées, maillon de la chaîne, trousseau, sens des champs de l'API ;
   `BACKUP-CRYPTO.md`). Chaque plugin déclare l'intervalle de formats qu'il sait lire et écrire (`formats=1-2`).
 
 **Version minimale imposée par le serveur.**
 
-- Réglage de l'API : `EACTES_BACKUP_MIN_CLIENT_VERSION` (et, pour l'annoncer à l'avance,
-  `EACTES_BACKUP_NEXT_MIN_CLIENT_VERSION` avec sa date d'effet).
-- Une requête d'un plugin plus ancien, ou sans `X-Eactes-Client`, est refusée **sur toutes les routes de
+- Réglage de l'API : `ALEX_BACKUP_MIN_CLIENT_VERSION` (et, pour l'annoncer à l'avance,
+  `ALEX_BACKUP_NEXT_MIN_CLIENT_VERSION` avec sa date d'effet).
+- Une requête d'un plugin plus ancien, ou sans `X-Alex-Client`, est refusée **sur toutes les routes de
   sauvegarde, lectures comprises** : `426 Upgrade Required`, code `CLIENT_TOO_OLD`, avec la version minimale. Les
   lectures aussi, parce qu'un plugin trop ancien pourrait mal interpréter ce qu'il reçoit et l'appliquer au coffre.
 - Le plugin arrête alors la synchronisation **sans rien perdre** : les modifications locales restent en attente
@@ -507,7 +507,7 @@ détient la clé, republie les métadonnées et contenus précédents, puis appe
 
 ### 6.1 Espace du compte sur le site
 
-La page « Mon compte » de www.e-actes.app présente la sauvegarde, avec la session du site (cookie, comme le reste de
+La page « Mon compte » de www.alex-app.fr présente la sauvegarde, avec la session du site (cookie, comme le reste de
 la page), par `GET /api/account/backup`, et l'action sur les appareils par les routes existantes
 (`/api/account/devices`). Le site ne détient pas la clé du coffre : il n'affiche que ce que le serveur connaît
 (section 0), jamais un nom de fichier, un chemin ni un contenu.
@@ -516,7 +516,7 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
 
 - **Nom** : le nom du coffre est chiffré, le site ne peut pas le lire. Il affiche un **libellé d'affichage en clair**,
   facultatif, choisi par l'avocat dans le plugin (ex. « Cabinet »), avec l'avertissement qu'il est visible
-  d'e-actes.app ; à défaut, « Coffre sauvegardé ».
+  d'alex-app.fr ; à défaut, « Coffre sauvegardé ».
 - **Taille** : espace utilisé (`stored_bytes`) sur le quota de l'abonnement, en valeur et en pourcentage ; espace
   **en attente de libération** (contenus remplacés ou supprimés, gardés 30 jours) avec la date de libération.
 - Nombre de fichiers, date de création du miroir, **dernière synchronisation** (dernier `commit`) et
@@ -555,7 +555,7 @@ la page), par `GET /api/account/backup`, et l'action sur les appareils par les r
 - Consulter les fichiers, appairer un appareil : **dans le plugin seulement**, qui détient la clé ; le site le dit. Pas de téléchargement des fichiers depuis le site (ils ne seraient pas lisibles).
 - Demandes d'appairage en cours (appareil, date) ; le code ne s'affiche **que** sur l'appareil autorisé, jamais sur le
   site.
-- Rappel : la phrase de récupération ne peut pas être retrouvée par e-actes.app ; le site rappelle de la garder
+- Rappel : la phrase de récupération ne peut pas être retrouvée par alex-app.fr ; le site rappelle de la garder
   notée et rangée, et que tous les appareils et la phrase perdus rendent la sauvegarde irrécupérable.
 
 Données ajoutées pour cette page :
@@ -571,7 +571,7 @@ CREATE TABLE backup_purge (
 -- Activité de sauvegarde de chaque appareil (grant OAuth).
 CREATE TABLE backup_device (
     user_id         uuid        NOT NULL REFERENCES backup_vault (user_id) ON DELETE CASCADE,
-    grant_id        uuid        NOT NULL,                -- eactes.oauth_grant (appareil)
+    grant_id        uuid        NOT NULL,                -- alex.oauth_grant (appareil)
     last_push_at    timestamptz,
     last_pull_at    timestamptz,
     last_pull_seq   bigint,                              -- curseur, pour mesurer le retard
@@ -867,7 +867,7 @@ fortement** :
   courriel ni de délai : la vitesse prime). L'adresse est imprimée sur la feuille de la phrase de récupération et
   rappelée dans chaque courriel d'alerte.
 - **Depuis le plugin** d'un autre appareil autorisé (réglages, liste des appareils, `POST /devices/{grantId}:revoke`).
-- Par le **support** d'e-actes.app, sur demande vérifiée, si l'avocat n'a plus accès à son compte.
+- Par le **support** d'alex-app.fr, sur demande vérifiée, si l'avocat n'a plus accès à son compte.
 
 *Effets immédiats* (une transaction, côté API) :
 
@@ -904,7 +904,7 @@ n'a aucune raison de laisser Obsidian se connecter.
 *Effacement à distance (au mieux)* : à la révocation, l'avocat peut aussi demander l'**effacement du coffre** sur cet
 appareil (`wipe_requested`, sur le grant). Si l'appareil se connecte encore une fois, il l'apprend soit par le refus
 de la sauvegarde (`403 DEVICE_REVOKED` avec `"wipe": true`, tant que son jeton d'accès vit), soit au rafraîchissement de
-son jeton (`invalid_grant` avec `"eactes_wipe": true`, donné seulement après vérification de sa clé DPoP) ; le plugin
+son jeton (`invalid_grant` avec `"alex_wipe": true`, donné seulement après vérification de sa clé DPoP) ; le plugin
 met alors les fichiers du coffre à la corbeille du système (il ne peut pas la vider), efface sa clé d'appareil et son
 index, et le signale s'il le peut encore (`POST /devices/self:wiped`, événement `WIPE_DONE`). C'est une mesure
 d'appoint, jamais une garantie : elle ne fonctionne que si l'appareil volé est démarré, ouvre Obsidian et se connecte.
@@ -918,7 +918,7 @@ Cas d'un appareil qui rejoint un miroir avec un coffre vide (nouveau poste, post
    des fichiers à créer et taille totale.
 3. **Place disque** : la taille totale (plus 10 %) est comparée à l'espace libre du disque du coffre ; si elle manque,
    la reconstitution ne démarre pas et l'avocat est prévenu.
-4. **Mode reconstitution** : les fonctions d'e-actes qui réagissent aux fichiers (synchronisation de l'agenda, OCR
+4. **Mode reconstitution** : les fonctions d'Alex qui réagissent aux fichiers (synchronisation de l'agenda, OCR
    automatique, classement, contrôles) sont **en pause** jusqu'à la fin ; la création de la structure du coffre par le
    plugin attend aussi la fin, pour ne pas créer en double ce que le miroir apporte.
 5. **Ordre** : d'abord les notes et les vues (`.md`, `.base`), qui rendent le coffre consultable très vite ; puis les
@@ -1026,7 +1026,7 @@ Tout le coffre, sauf :
 Les exclusions suivent les réglages : un `icsPath` ou un `inboxFolder` modifié déplace l'exclusion.
 
 **Réglages du cabinet** : `data.json` reste exclu, mais la sauvegarde y ajoute une **entrée virtuelle**,
-`.e-actes/reglages.json` (aucun fichier dans le coffre ; `src/shared-settings.ts`). Son contenu est une copie filtrée
+`.alex/reglages.json` (aucun fichier dans le coffre ; `src/shared-settings.ts`). Son contenu est une copie filtrée
 des réglages, liste fermée `SHARED_KEYS` : avocat par défaut, rappels, honoraires, TVA, serveurs et identifiants de
 messagerie, mots de passe de la messagerie et des copies anonymisées, OCR, restrictions de Claudian. Jamais la section
 `state` (identité du poste, clés), ni les réglages propres au poste (messagerie choisie, chemins locaux, affichage).
@@ -1142,13 +1142,13 @@ Le journal des commits, les métadonnées chiffrées, le trousseau et la corresp
 dans PostgreSQL, pas dans S3 : **sans la base, les objets du bucket sont des chiffrés orphelins**. La base se
 sauvegarde donc elle-même sur S3.
 
-- **Quoi** : la base entière (comptes, OAuth, sauvegarde : le schéma `eactes`), par `pg_dump` au format personnalisé
+- **Quoi** : la base entière (comptes, OAuth, sauvegarde : le schéma `alex`), par `pg_dump` au format personnalisé
   (`-Fc`), cohérente (une transaction), une fois par jour à 3 h (heure de Paris), par une tâche planifiée de l'hôte
   (`deploy/db-backup.sh` de l'API et son minuteur systemd : l'image de l'API n'a pas `pg_dump`, et la base est un
   schéma de l'instance PostgreSQL partagée). Un battement de cœur (`ops_job`) permet à l'API d'alerter.
-- **Où** : un bucket dédié, **distinct** de celui des coffres et de celui d'exploitation (`eactes-db-backup-prod`,
+- **Où** : un bucket dédié, **distinct** de celui des coffres et de celui d'exploitation (`alex-db-backup-prod`,
   `-staging`), chez le même type d'hébergeur compatible S3, dans l'Union européenne, avec ses propres identifiants
-  (`EACTES_DB_BACKUP_S3_*`) : la tâche de sauvegarde peut écrire et effacer dans ce bucket et rien d'autre ; l'API et
+  (`ALEX_DB_BACKUP_S3_*`) : la tâche de sauvegarde peut écrire et effacer dans ce bucket et rien d'autre ; l'API et
   la tâche d'effacement des coffres n'y ont aucun accès. Clés : `daily/AAAA-MM-JJ.dump`, `weekly/AAAA-Wss.dump`,
   `monthly/AAAA-MM.dump`.
 - **Chiffrement** : la sauvegarde contient des données de comptes en clair (adresses, factures) ; elle est chiffrée
@@ -1211,12 +1211,12 @@ Décisions prises :
   officielle, licence MIT), encodage écrit dans le plugin sans dépendance et testé contre les vecteurs officiels ;
   plus d'Argon2id ni de bibliothèque WebAssembly pour la sauvegarde (`BACKUP-CRYPTO.md` §4.1 et §8.2).
 - **Protocole cryptographique** : `BACKUP-CRYPTO.md`, relu.
-- **Vecteurs de test** : fichier de référence dans le dépôt `e-actes.app`
+- **Vecteurs de test** : fichier de référence dans le dépôt `alex-app.fr`
   (`backend/src/test/resources/backup-vectors/v1.json`), copie dans le plugin (`test/fixtures/` (fichier `backup-vectors-v1.json`, créé en phase 1)),
   avec un contrôle en intégration continue que les deux sont identiques (empreinte SHA-256 inscrite dans les deux
   dépôts).
-- **Environnements** : Garage (S3 compatible, image `dxflrs/garage` ; MinIO ne publie plus d'images depuis fin 2025) dans le `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) pour le
-  développement et les tests d'intégration ; buckets `eactes-backup-staging` et `eactes-backup-prod`, accès public
+- **Environnements** : Garage (S3 compatible, image `dxflrs/garage` ; MinIO ne publie plus d'images depuis fin 2025) dans le `docker compose` de `alex-app.fr` (bucket `alex-backup-dev`) pour le
+  développement et les tests d'intégration ; buckets `alex-backup-staging` et `alex-backup-prod`, accès public
   bloqué, règle de cycle de vie des uploads multipart inachevés, chacun avec ses identifiants (section 2.1).
 
 Reste à décider :

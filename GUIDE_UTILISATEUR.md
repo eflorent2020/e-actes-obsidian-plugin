@@ -1,15 +1,15 @@
-# Guide utilisateur — e-actes.app
+# Guide utilisateur — alex-app.fr
 
 Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 
 ## Installation : le coffre de départ
 
-Le plus simple : téléchargez le **coffre de départ** `e-actes-coffre.zip` (dernière release, lien sur e-actes.app).
-Il contient e-actes.app, Templater et Claudian, déjà présents et activés.
+Le plus simple : téléchargez le **coffre de départ** `alex-coffre.zip` (dernière release, lien sur alex-app.fr).
+Il contient alex-app.fr, Templater et Claudian, déjà présents et activés.
 
 1. Installez Obsidian (https://obsidian.md).
 2. Décompressez le dossier à un emplacement **non synchronisé** par OneDrive, Dropbox, iCloud ou Google Drive, par
-   exemple `C:\e-actes\Cabinet` (sous Windows, « Documents » est souvent synchronisé par OneDrive).
+   exemple `C:\Alex\Cabinet` (sous Windows, « Documents » est souvent synchronisé par OneDrive).
 3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
 
 La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
@@ -20,8 +20,8 @@ ensuite à jour depuis Obsidian. L'assistant Claudian demande aussi Claude Code,
 Au premier démarrage, une fenêtre **Configuration du cabinet** s'ouvre (plus tard : Ctrl+P → « Configuration
 initiale… ») ; chaque étape peut être passée :
 
-1. **Coffre neuf ou restauration** d'une sauvegarde e-actes.app (nouveau poste, poste remplacé).
-2. **Compte e-actes.app** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
+1. **Coffre neuf ou restauration** d'une sauvegarde alex-app.fr (nouveau poste, poste remplacé).
+2. **Compte alex-app.fr** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
    sauvegarde…** (appairage ou phrase de récupération), puis la reconstitution ; les réglages du cabinet reviennent.
 3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
 4. **Identité du cabinet** (coffre neuf) : saisissez le SIREN ou le SIRET puis **Rechercher** : raison sociale,
@@ -99,7 +99,7 @@ déplie sans rien ouvrir). Le bouton d'Obsidian « Tout développer / Tout rédu
 
 ### Fichiers à classer depuis le Bureau
 
-Le plugin crée sur le **Bureau** de l'ordinateur (Windows, Mac ou Linux) un dossier **`A classer e-actes`**. Déposez-y
+Le plugin crée sur le **Bureau** de l'ordinateur (Windows, Mac ou Linux) un dossier **`A classer Alex`**. Déposez-y
 des fichiers — scans, PDF, photos, documents reçus par clé USB… — même rangés dans des sous-dossiers.
 
 - **Import** : au clic sur `00 A classer` (en même temps que l'import des courriels), ou par Ctrl+P → « Importer les
@@ -107,13 +107,13 @@ des fichiers — scans, PDF, photos, documents reçus par clé USB… — même 
   classer** dans `00 A classer` : un dossier `AAAA-MM-JJ <nom du fichier>` avec la note `_Piece.md` (date du document,
   métadonnées, empreinte) et le fichier. La pièce est **numérisée** automatiquement (texte reconnu dans la note), comme
   une nouvelle pièce de dossier : courriels sur le poste, autres fichiers par le service OCR si le compte
-  e-actes.app est connecté et l'OCR automatique activé (réglages, section « OCR »).
+  alex-app.fr est connecté et l'OCR automatique activé (réglages, section « OCR »).
 - **Les originaux** sont déplacés dans le sous-dossier **`Importés`** du dossier du Bureau : rien n'est supprimé,
   rien n'est importé deux fois.
 - **Classer** : clic droit sur la pièce (ou sur plusieurs, sélectionnées) → **« Classer la pièce dans un dossier… »** :
   choisissez le dossier et qui produit la pièce (nous / adverse). Elle est déplacée dans `Pièces/` du dossier, sans
   numéro (le numéro est donné par le bordereau d'un acte).
-- **Réglages** → e-actes.app → section **Fichiers à classer (dossier du Bureau)** : activer ou désactiver, et choisir
+- **Réglages** → alex-app.fr → section **Fichiers à classer (dossier du Bureau)** : activer ou désactiver, et choisir
   un autre dossier (chemin complet).
 
 ### Numériser les pièces
@@ -129,8 +129,8 @@ comprendre pour une intelligence artificielle.
     **« Écraser le texte existant »** est cochée : ce texte est alors remplacé par le texte reconnu (les propriétés
     sont conservées) ;
   - le fichier traité est le fichier principal de la pièce (à défaut, le premier fichier reconnaissable) ; les PDF,
-    documents Word et images sont envoyés au service ocr.e-actes.app (compte e-actes.app connecté, voir
-    « Compte e-actes.app » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
+    documents Word et images sont envoyés au service ocr.alex-app.fr (compte alex-app.fr connecté, voir
+    « Compte alex-app.fr » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
     automatique si le réglage « OCR automatique des nouvelles pièces » est activé (par défaut).
 - **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
   dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
@@ -189,19 +189,19 @@ La documentation fait office de catalogue, de Thesaurus.
 
 ## Claudian (plugin recommandé)
 
-e-actes.app vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
+alex-app.fr vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
 
 ### Boutons en bas du volet de gauche
 
 - **Robot** : **ouvre ou ferme le panneau** de Claudian (en couleur d'accent quand il est ouvert ; il ne désactive
   jamais Claudian). Si Claudian n'est pas installé, il ouvre sa page dans la boutique.
-- **Paramètres** (engrenage) : ouvre les réglages **directement sur l'onglet e-actes.app**.
+- **Paramètres** (engrenage) : ouvre les réglages **directement sur l'onglet alex-app.fr**.
 - **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
 - Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
 
 ### Restreindre Claudian au bac à sable
 
-Réglages → e-actes.app → section **Claudian** → **« Restreindre Claudian au bac à sable »**, **activé par défaut**.
+Réglages → alex-app.fr → section **Claudian** → **« Restreindre Claudian au bac à sable »**, **activé par défaut**.
 Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand il est activé :
 
 - Claudian ne peut plus **lire ni modifier** que `15 Bac à sable/` (copies anonymisées) et `60 Documentation/` ; tout
@@ -226,7 +226,7 @@ L'assistant suit deux sortes d'instructions, rangées dans le coffre : `AGENTS.m
 siennes et les met à jour ; le cabinet ajoute les siennes **sans jamais être écrasé**. Après une modification, ouvrir
 une **nouvelle conversation** dans Claudian.
 
-**`AGENTS.md`** (racine du coffre) est en deux parties, séparées par deux marques `<!-- e-actes.app : … -->` :
+**`AGENTS.md`** (racine du coffre) est en deux parties, séparées par deux marques `<!-- alex-app.fr : … -->` :
 
 - **entre les marques** : les règles de l'éditeur, **réécrites à chaque démarrage** d'Obsidian avec la version du
   plugin. Ne rien y modifier : ce serait perdu au démarrage suivant ;
@@ -253,7 +253,7 @@ modifier la skill.
 - **Adapter une skill du plugin** (ex. `critique-conclusions`) : copier son dossier sous un autre nom
   (`.claude/skills/critique-conclusions-cabinet/`), puis modifier la copie (et son `name:`). Le plugin réécrit sa
   propre skill à chaque mise à jour, jamais la copie. Une skill du plugin dont on a retiré la ligne
-  `<!-- e-actes.app : skill fournie par le plugin… -->` est aussi considérée comme modifiée par le cabinet et n'est
+  `<!-- alex-app.fr : skill fournie par le plugin… -->` est aussi considérée comme modifiée par le cabinet et n'est
   plus réécrite (mais ne reçoit plus les améliorations).
 - **Créer une skill** : un dossier et un `SKILL.md` qui commence par un nom et une **description** — c'est elle qui
   dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
@@ -273,13 +273,13 @@ modifier la skill.
 
 ## Templater (plugin requis)
 
-e-actes.app utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), **obligatoire** :
+alex-app.fr utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), **obligatoire** :
 il sert aux **modèles d'actes** (`Documentation/Modèles/Actes/`, ex. l'assignation en divorce).
 
 - **Claudian ou Templater non installé ou désactivé** : au démarrage, une fenêtre propose d'ouvrir sa page dans la
   boutique d'Obsidian (pour l'installer et l'activer) ou de l'activer s'il est déjà installé ; « Plus tard » : notice
   persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
-- Sans Templater, les modèles d'actes ne sont pas pris en charge ; le reste de e-actes.app (agenda, rappels,
+- Sans Templater, les modèles d'actes ne sont pas pris en charge ; le reste de alex-app.fr (agenda, rappels,
   contrôles…) n'est pas bloqué en attendant son installation.
 
 
@@ -342,7 +342,7 @@ dans l'acte), et l'**acte type** du catalogue auquel il se rattache (facultatif,
 ci-dessous). La note est créée (`type: documentation`, `tags: []`) dans le dossier des modèles, avec sa section
 « Actes liés » (voir ci-dessous), et ouverte :
 écrivez le texte du document dans son corps, avec les variables des fiches client et partie adverse (tableau ci-dessus).
-Le frontmatter du modèle n'est pas copié dans l'acte. Les variables `{{…}}` sont remplies par e-actes.app ;
+Le frontmatter du modèle n'est pas copié dans l'acte. Les variables `{{…}}` sont remplies par alex-app.fr ;
 Templater (obligatoire, voir « Templater ») sert aux modèles d'actes.
 
 **Lien acte ↔ modèle (facultatif) :** de la même façon que les matières et leurs actes types, un acte cite son
@@ -433,13 +433,13 @@ dans « Nouveau dossier ») ; une matière hors catalogue est signalée. Ajouter
 disponible.
 
 **mode_honoraires** a le même bouton (liste) : il propose les valeurs du réglage **Modes d'honoraires** (Paramètres →
-e-actes.app → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
+alex-app.fr → Dossiers ; une par ligne, par défaut Horaire, Forfait, Aide Juridictionnelle) et « (aucun) » pour vider.
 Une valeur saisie à la main hors de la liste est signalée par le contrôle des propriétés. Les montants (montant_forfait,
 taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin le déclare à Obsidian au démarrage. À côté : **montant_forfait**
 (nombre, € HT, obligatoire quand le mode est « Forfait »), **taux_horaire** (nombre, € HT, obligatoire quand le mode est « Horaire ») et **aj_numero**
 (n° de décision d'aide juridictionnelle, obligatoire quand le mode est « Aide Juridictionnelle »).
 
-**Avocat par défaut** (Paramètres → e-actes.app → Compte e-actes.app) : fiche de `40 Personnes/Avocats` mise automatiquement
+**Avocat par défaut** (Paramètres → alex-app.fr → Compte alex-app.fr) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
 
 Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
@@ -455,7 +455,7 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 |---|---|
 | Commande « Replier / déplier les propriétés » (Ctrl+P ; raccourci au choix, par exemple Alt+P : Paramètres → Raccourcis clavier) | Bascule l'état général : toutes les notes ouvertes se replient ou se déplient, et les notes ouvertes ensuite suivent le même état. L'état est conservé après redémarrage. |
 | Clic sur le titre « Propriétés » d'une note | Déplie (ou replie) cette note seulement, sans changer l'état général. En changeant de note, l'état général s'applique à nouveau. |
-| Paramètres → e-actes.app → Interface → « Propriétés repliées » | Même réglage que la commande. |
+| Paramètres → alex-app.fr → Interface → « Propriétés repliées » | Même réglage que la commande. |
 
 À savoir :
 
@@ -479,7 +479,7 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   (ils réapparaissent quand le plugin est en pause).
 - Rappels par défaut : **échéance** le jour même (`[0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
-  e-actes.app → Rappels.
+  alex-app.fr → Rappels.
 - **Rattacher des éléments à une échéance** : clic droit sur la note d'échéance (ou Ctrl+P) →
   « Ajouter une correspondance… » / « Ajouter une pièce… ». Un sélecteur liste les correspondances / pièces du
   dossier ; l'élément choisi est lié (propriété `echeance` sur sa note) et apparaît dans la section
@@ -554,7 +554,7 @@ ajoutés comme d'habitude.
 
 ### Choisir sa messagerie
 
-Paramètres → e-actes.app → **Courriels → Messagerie** :
+Paramètres → alex-app.fr → **Courriels → Messagerie** :
 
 | Choix | Pour qui | Ce qui change |
 |---|---|---|
@@ -744,10 +744,10 @@ dans `15 Bac à sable`.
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,
   Linux). Le premier usage après le démarrage d'Obsidian prend environ une seconde (chargement du moteur).
 
-## Compte e-actes.app
+## Compte alex-app.fr
 
-Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compte e-actes.app. Réglages → e-actes.app
-→ section **Compte e-actes.app** → **Se connecter** (ou Ctrl+P → « Se connecter au compte e-actes.app ») :
+Les services alex-app.fr (OCR, puis outils juridiques) s'utilisent avec un compte alex-app.fr. Réglages → alex-app.fr
+→ section **Compte alex-app.fr** → **Se connecter** (ou Ctrl+P → « Se connecter au compte alex-app.fr ») :
 
 1. la page d'autorisation s'ouvre dans votre navigateur habituel : connectez-vous au site si besoin, puis acceptez ;
 2. le navigateur affiche « Connexion réussie » : revenez dans Obsidian, l'état indique **Connecté**.
@@ -773,20 +773,20 @@ Les services e-actes.app (OCR, puis outils juridiques) s'utilisent avec un compt
 
 ## Sauvegarde chiffrée (bêta)
 
-La sauvegarde copie le coffre vers e-actes.app et le synchronise entre vos postes. Tout est **chiffré sur votre
-poste** avant l'envoi : e-actes.app ne peut lire ni vos fichiers, ni leurs noms, ni l'arborescence des dossiers.
+La sauvegarde copie le coffre vers alex-app.fr et le synchronise entre vos postes. Tout est **chiffré sur votre
+poste** avant l'envoi : alex-app.fr ne peut lire ni vos fichiers, ni leurs noms, ni l'arborescence des dossiers.
 Elle est réservée pour l'instant aux comptes de la bêta, avec le volume fixé pour le compte.
 
 ### Activer la sauvegarde (premier poste)
 
-Réglages → e-actes.app → section **Sauvegarde chiffrée** → **Activer la sauvegarde…** :
+Réglages → alex-app.fr → section **Sauvegarde chiffrée** → **Activer la sauvegarde…** :
 
 1. **Vérifications du poste** : un autre outil de synchronisation sur le même dossier (OneDrive, Dropbox, Obsidian Sync…)
    est refusé ; un **disque non chiffré** ou un dossier dans le cloud demande de cocher « Je comprends le risque ».
    Chiffrez le disque (BitLocker sous Windows, FileVault sous macOS) : en cas de vol, c'est la seule protection des
    fichiers présents sur le poste.
 2. **Phrase de récupération** : 12 mots s'affichent. Ils sont le **seul moyen** de retrouver la sauvegarde si vous
-   perdez tous vos postes ; ils ne sont enregistrés nulle part, ni sur le poste ni chez e-actes.app. **Imprimez**-les,
+   perdez tous vos postes ; ils ne sont enregistrés nulle part, ni sur le poste ni chez alex-app.fr. **Imprimez**-les,
    rangez la feuille en lieu sûr, puis saisissez les trois mots demandés pour vérifier.
 3. Le premier envoi commence ; Obsidian reste utilisable, l'avancement est dans la barre d'état.
 
@@ -801,7 +801,7 @@ l'assistant propose de la **rejoindre** :
 
 - **Appairer** (le plus simple) : sur un poste déjà relié, réglages → **Appairer un nouveau poste**, acceptez la
   demande : un code de 10 caractères s'affiche ; saisissez-le sur le nouveau poste (10 minutes). Le code ne passe jamais
-  par e-actes.app.
+  par alex-app.fr.
 - **Phrase de récupération** : si aucun autre poste n'est disponible (poste perdu, remplacé), saisissez les 12 mots.
 
 Si le coffre du nouveau poste n'est pas vide, une comparaison s'affiche (fichiers identiques, différents, seulement
@@ -834,7 +834,7 @@ vous aviez supprimé (absent de la sauvegarde) est mis à la corbeille au lieu d
   compte » du site. Une empreinte différente qui persiste mérite un signalement au support.
 - **Réglages du cabinet** : changés sur un poste, ils arrivent sur les autres avec la sauvegarde (même liste que
   ci-dessus) ; les réglages propres au poste ne bougent pas.
-- **Libellé sur le site** (facultatif) : le nom affiché sur la page « Mon compte » ; il est visible d'e-actes.app,
+- **Libellé sur le site** (facultatif) : le nom affiché sur la page « Mon compte » ; il est visible d'alex-app.fr,
   n'y mettez pas de nom de client.
 
 ### Poste perdu ou volé
@@ -879,10 +879,10 @@ PISTE de ses réglages, retire `e-actes-droit` de `.mcp.json` et supprime l'anci
 
 ### Légifrance et Judilibre dans Claudian
 
-L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.e-actes.app**
-(compte e-actes.app avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
+L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.alex-app.fr**
+(compte alex-app.fr avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
 
-1. le plugin déclare le serveur `e-actes` à Claude Code pour ce coffre (réglages → section **Claudian** →
+1. le plugin déclare le serveur `Alex` à Claude Code pour ce coffre (réglages → section **Claudian** →
    **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton dans le coffre ;
 2. même section, **Connecter Claudian** (ou Ctrl+P → « Connecter Claudian aux outils juridiques ») : la page
    d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ; l'état
@@ -892,7 +892,7 @@ L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence
 
 - Le plugin utilise le programme `claude` de Claudian (chemin des réglages de Claudian, sinon emplacements
   habituels) ; s'il est introuvable, l'état l'indique. **Déconnecter Claudian** efface ses jetons.
-- C'est une connexion **distincte** de celle du plugin (section « Compte e-actes.app ») : Claudian garde ses propres
+- C'est une connexion **distincte** de celle du plugin (section « Compte alex-app.fr ») : Claudian garde ses propres
   jetons, limités aux outils juridiques (jamais l'OCR). Elle apparaît comme un second appareil du compte, qu'on peut
   retirer sur le site.
 - **Confidentialité** : l'assistant a pour consigne (AGENTS.md, règle 6) de n'y envoyer que des références et des
@@ -920,7 +920,7 @@ exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou «
 L'assistant :
 1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
 2. contrôle la structure (prétentions, moyens, pièces, dispositif) ;
-3. vérifie les références principales citées (avec le serveur mcp.e-actes.app ; sinon `À VÉRIFIER`) ;
+3. vérifie les références principales citées (avec le serveur mcp.alex-app.fr ; sinon `À VÉRIFIER`) ;
 4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
    contraire**, et les décisions rendues au visa des textes invoqués ;
 5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
@@ -933,7 +933,7 @@ nom : votre copie n'est jamais réécrite.
 ## Après une mise à jour d'Obsidian
 
 Certaines fonctions de l'interface (tri et œil de `10 Dossiers`, repli, barre de l'explorateur, propriétés
-repliées, boutons pause / Claudian, icône Paramètres → onglet e-actes.app, bouton Aide (?) → ce guide, masquage du
+repliées, boutons pause / Claudian, icône Paramètres → onglet alex-app.fr, bouton Aide (?) → ce guide, masquage du
 clic droit) reposent sur des éléments **internes** d'Obsidian, qui peuvent changer sans prévenir. Deux contrôles le détectent.
 
 Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces éléments sont toujours là.
@@ -949,4 +949,4 @@ Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces él�
 Rien ne casse quand un élément manque : la fonction concernée cesse simplement d'agir (ex. ordre normal dans
 `10 Dossiers`, propriétés dépliées).
 
-Pour rétablir il vous faudras mettre à jour le Plugin e-actes.app
+Pour rétablir il vous faudras mettre à jour le Plugin alex-app.fr

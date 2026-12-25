@@ -1,6 +1,6 @@
 import { FACTURX_PRODUCER, ciiDataOf, ciiIssues, ciiXml, embedFacturX } from "./facturx";
 import { Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { type Cabinet, cabinetFromFiche } from "./cabinet";
 import { avocatFile } from "./annuaire";
 import { ARBORESCENCE } from "./arborescence";
@@ -44,7 +44,7 @@ export const REGISTRE_COLUMNS = ["N°", "Date", "Nature", "Dossier", "Clients", 
 export const REGISTRE_BODY = [
   "# Registre des factures",
   "",
-  "Tenu par le plugin e-actes.app : une ligne est ajoutée à chaque émission, avant la facture elle-même. Ne pas modifier ni supprimer de ligne : le registre fait foi pour la numérotation (AAAA-NNNN, une seule série pour le cabinet, remise à 1 chaque année).",
+  "Tenu par le plugin alex-app.fr : une ligne est ajoutée à chaque émission, avant la facture elle-même. Ne pas modifier ni supprimer de ligne : le registre fait foi pour la numérotation (AAAA-NNNN, une seule série pour le cabinet, remise à 1 chaque année).",
   "",
   `## ${REGISTRE_HEADING}`,
   "",
@@ -212,7 +212,7 @@ export function emissionIssues(i: EmissionInput): string[] {
     ["SIRET (siret)", i.cabinet.siret],
     ...(i.tauxTva > 0 ? [["n° de TVA intracommunautaire (tva_intracommunautaire)", i.cabinet.tva]] : []),
   ].filter(([, v]) => !v.trim());
-  if (missing.length) out.push(`fiche de l'avocat par défaut (réglages, « Compte e-actes.app ») : ${missing.map(([k]) => k).join(", ")} à renseigner.`);
+  if (missing.length) out.push(`fiche de l'avocat par défaut (réglages, « Compte alex-app.fr ») : ${missing.map(([k]) => k).join(", ")} à renseigner.`);
   if (i.lastDate && i.date < i.lastDate) out.push(`date d'émission ${i.date} antérieure à la dernière facture émise (${i.lastDate}) : les factures sont numérotées dans l'ordre chronologique.`);
   return out;
 }
@@ -417,7 +417,7 @@ export const linkPath = (v: string): string => (/\[\[([^\]|#]+)/.exec(v.replace(
 // ---------------------------------------------------------------- coffre
 
 /** Fichier _Facture.md d'un chemin (la note, ou un fichier / le dossier de la facture), sinon null. */
-export function invoiceNoteOf(plugin: EActesPlugin, path: string): TFile | null {
+export function invoiceNoteOf(plugin: AlexPlugin, path: string): TFile | null {
   const s = plugin.settings;
   const caseFolder = caseOfPath(path, s);
   if (!caseFolder) return null;
@@ -428,14 +428,14 @@ export function invoiceNoteOf(plugin: EActesPlugin, path: string): TFile | null 
 }
 
 /** Brouillon de facture (statut brouillon) : la note, sinon null. */
-export function draftInvoiceOf(plugin: EActesPlugin, path: string): TFile | null {
+export function draftInvoiceOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = invoiceNoteOf(plugin, path);
   const st = f ? (plugin.app.metadataCache.getFileCache(f)?.frontmatter?.statut ?? STATUT_FACTURE.BROUILLON) : null;
   return f && st === STATUT_FACTURE.BROUILLON ? f : null;
 }
 
 /** Toutes les notes de facture du coffre (dossiers ouverts et archives : la numérotation est commune). */
-function allInvoices(plugin: EActesPlugin): { file: TFile; fm: Record<string, unknown> }[] {
+function allInvoices(plugin: AlexPlugin): { file: TFile; fm: Record<string, unknown> }[] {
   const s = plugin.settings;
   return plugin.app.vault
     .getMarkdownFiles()
@@ -448,13 +448,13 @@ const str = (v: unknown): string => (v === null || v === undefined ? "" : String
 const isImported = (fm: Record<string, unknown>): boolean => ([] as unknown[]).concat(fm.origine_redactes ?? []).some((o) => /^FACTURE\//.test(str(o)));
 
 /** Identité du cabinet : fiche de l'avocat par défaut (src/cabinet.ts). */
-export function cabinetOf(plugin: EActesPlugin): Cabinet {
+export function cabinetOf(plugin: AlexPlugin): Cabinet {
   const f = avocatFile(plugin.app, plugin.settings);
   return cabinetFromFiche((f && plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {});
 }
 
 /** Client d'une facture : fiche, nom imprimé, adresse. */
-export function clientInfo(plugin: EActesPlugin, link: string, from: string): ClientInfo {
+export function clientInfo(plugin: AlexPlugin, link: string, from: string): ClientInfo {
   const target = linkPath(link.startsWith("[[") ? link : `[[${link}]]`);
   const f = plugin.app.metadataCache.getFirstLinkpathDest(target, from);
   if (!f) return { link: target, found: false, name: target, address: [] };
@@ -467,13 +467,13 @@ export function clientInfo(plugin: EActesPlugin, link: string, from: string): Cl
   return { link: f.basename, found: true, name, address, siren: str(fm.siren).replace(/\s+/g, ""), tva: str(fm.tva_intracommunautaire).replace(/\s+/g, "").toUpperCase() };
 }
 
-async function readRegistre(plugin: EActesPlugin): Promise<{ file: TFile | null; rows: RegistreRow[] }> {
+async function readRegistre(plugin: AlexPlugin): Promise<{ file: TFile | null; rows: RegistreRow[] }> {
   const f = plugin.app.vault.getAbstractFileByPath(REGISTRE_PATH);
   if (!(f instanceof TFile)) return { file: null, rows: [] };
   return { file: f, rows: registreRows(await plugin.app.vault.read(f)) };
 }
 
-async function appendToRegistre(plugin: EActesPlugin, row: RegistreRow): Promise<void> {
+async function appendToRegistre(plugin: AlexPlugin, row: RegistreRow): Promise<void> {
   const { vault } = plugin.app;
   const f = vault.getAbstractFileByPath(REGISTRE_PATH);
   if (f instanceof TFile) await vault.process(f, (c) => appendRegistre(c, registreLine(row)));
@@ -487,7 +487,7 @@ async function appendToRegistre(plugin: EActesPlugin, row: RegistreRow): Promise
  * Registre des versions antérieures (Facturation/ à la racine du coffre) déplacé à son emplacement actuel, par
  * Obsidian (liens mis à jour). Rien si l'ancien manque ou si le nouveau existe déjà (signalé : à fusionner à la main).
  */
-export async function migrateRegistre(plugin: EActesPlugin): Promise<void> {
+export async function migrateRegistre(plugin: AlexPlugin): Promise<void> {
   const { app } = plugin;
   const old = app.vault.getAbstractFileByPath(OLD_REGISTRE_PATH);
   if (!(old instanceof TFile)) return;
@@ -500,7 +500,7 @@ export async function migrateRegistre(plugin: EActesPlugin): Promise<void> {
   await plugin.log("info", "facturation", `registre des factures déplacé : ${OLD_REGISTRE_PATH} → ${REGISTRE_PATH}`);
 }
 
-const caseFolderName = (plugin: EActesPlugin, file: TFile): string => caseOfPath(file.path, plugin.settings) ?? "";
+const caseFolderName = (plugin: AlexPlugin, file: TFile): string => caseOfPath(file.path, plugin.settings) ?? "";
 
 /** Préparation de l'émission : tout ce qui est lu avant de demander confirmation. */
 interface Plan {
@@ -518,7 +518,7 @@ interface Plan {
   provisions: string[];
 }
 
-async function planEmission(plugin: EActesPlugin, file: TFile): Promise<Plan> {
+async function planEmission(plugin: AlexPlugin, file: TFile): Promise<Plan> {
   const fm = (plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) as Record<string, unknown>;
   const content = await plugin.app.vault.read(file);
   const caseFolder = caseFolderName(plugin, file);
@@ -563,7 +563,7 @@ async function planEmission(plugin: EActesPlugin, file: TFile): Promise<Plan> {
 /** Fenêtre de confirmation : numéro, montants, avertissements ; « Annuler » a le focus. */
 class ConfirmEmissionModal extends Modal {
   private done = false;
-  constructor(plugin: EActesPlugin, private plan: Plan, private warnings: string[], private resolve: (ok: boolean) => void) {
+  constructor(plugin: AlexPlugin, private plan: Plan, private warnings: string[], private resolve: (ok: boolean) => void) {
     super(plugin.app);
   }
   onOpen(): void {
@@ -600,7 +600,7 @@ class ConfirmEmissionModal extends Modal {
 
 /** Contrôles bloquants non satisfaits : fenêtre qui les liste. */
 class EmissionIssuesModal extends Modal {
-  constructor(plugin: EActesPlugin, private issues: string[]) {
+  constructor(plugin: AlexPlugin, private issues: string[]) {
     super(plugin.app);
   }
   onOpen(): void {
@@ -616,7 +616,7 @@ class EmissionIssuesModal extends Modal {
 const SIMPLIFIED_PDF = "Ni Microsoft Word ni LibreOffice sur ce poste : le PDF de la facture sera un rendu simplifié du modèle (mise en page pas identique au fichier Word).";
 
 /** « Émettre la facture » : contrôles, choix du modèle Word, confirmation, émission. */
-export async function emitInvoice(plugin: EActesPlugin, file: TFile): Promise<void> {
+export async function emitInvoice(plugin: AlexPlugin, file: TFile): Promise<void> {
   if (!pdfAvailable(plugin.settings.sofficePath)) return void new Notice("Émission impossible sur cet appareil : le PDF de la facture demande l'application de bureau.");
   let plan: Plan;
   try {
@@ -645,7 +645,7 @@ export async function emitInvoice(plugin: EActesPlugin, file: TFile): Promise<vo
 }
 
 /** Nom du dossier émis : « <numéro> <objet> », court (chemin Windows), unique dans Factures/. */
-function emittedFolder(plugin: EActesPlugin, parent: string, numero: string, objet: string, self: string): string {
+function emittedFolder(plugin: AlexPlugin, parent: string, numero: string, objet: string, self: string): string {
   const base = sanitizeFileName(`${numero} ${objet}`).slice(0, 70).trim();
   let name = base;
   for (let i = 2; ; i++) {
@@ -655,12 +655,12 @@ function emittedFolder(plugin: EActesPlugin, parent: string, numero: string, obj
   }
 }
 
-async function writeBinary(plugin: EActesPlugin, path: string, bytes: Uint8Array): Promise<void> {
+async function writeBinary(plugin: AlexPlugin, path: string, bytes: Uint8Array): Promise<void> {
   if (plugin.app.vault.getAbstractFileByPath(path)) throw new Error(`« ${path} » existe déjà`);
   await plugin.app.vault.createBinary(path, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
 }
 
-async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateChoice, chain: Awaited<ReturnType<typeof availableConverters>>, model: string): Promise<void> {
+async function runEmission(plugin: AlexPlugin, plan: Plan, choice: TemplateChoice, chain: Awaited<ReturnType<typeof availableConverters>>, model: string): Promise<void> {
   const { app } = plugin;
   const { file, numero, input } = plan;
   const notice = new Notice(`Émission de la facture n° ${numero}…`, 0);
@@ -778,7 +778,7 @@ async function runEmission(plugin: EActesPlugin, plan: Plan, choice: TemplateCho
 // ---------------------------------------------------------------- « Facturer le temps non facturé »
 
 /** Brouillon de facture avec le temps passé facturable non facturé du dossier ; les lignes reprises sont liées au brouillon. */
-export async function invoiceUnbilledTime(plugin: EActesPlugin, caseFolder: string): Promise<void> {
+export async function invoiceUnbilledTime(plugin: AlexPlugin, caseFolder: string): Promise<void> {
   const { app } = plugin;
   const timeNote = await ensureTimeNote(plugin, caseFolder);
   const rows = timeRows(await app.vault.read(timeNote)).filter((r) => r.facturable && !r.facture.trim() && r.duree > 0);
@@ -819,7 +819,7 @@ const verified = new Map<string, { key: string; ok: boolean }>();
  * Anomalies de la facturation : facture émise modifiée (empreinte), émise sans numéro / empreinte / PDF, registre
  * (trous, doublons, ordre ; numéro sans facture émise), temps passé lié à une facture introuvable.
  */
-export async function invoiceAnomalies(plugin: EActesPlugin): Promise<Anomaly[]> {
+export async function invoiceAnomalies(plugin: AlexPlugin): Promise<Anomaly[]> {
   const { app } = plugin;
   const out: Anomaly[] = [];
   const s = plugin.settings;

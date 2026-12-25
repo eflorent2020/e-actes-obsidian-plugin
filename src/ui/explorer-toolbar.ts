@@ -1,5 +1,5 @@
 import { AbstractInputSuggest, TFile, prepareFuzzySearch, setIcon } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { CaseInfo, linkText, listCases } from "../agenda";
 import { NewCaseModal } from "../dossier";
 import type { UiContext, UiFeature } from "./feature";
@@ -75,7 +75,7 @@ type CaseHit = { c: CaseInfo; client: string; adverse: string };
 
 /** Autocomplétion des dossiers de « 10 Dossiers » (recherche approchée sur nom, client, partie adverse). */
 class CaseSuggest extends AbstractInputSuggest<CaseHit> {
-  constructor(private plugin: EActesPlugin, private input: HTMLInputElement) {
+  constructor(private plugin: AlexPlugin, private input: HTMLInputElement) {
     super(plugin.app, input);
     this.limit = 50;
   }

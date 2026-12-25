@@ -20,7 +20,7 @@ import { Puller, VaultWriter } from "../../src/backup/pull";
 import { Pusher, VaultFiles, pushWithPull } from "../../src/backup/push";
 
 export const BASE = "http://localhost:39095/api";
-export const BACKUP = "https://api.e-actes.app/backup";
+export const BACKUP = "https://api.alex-app.fr/backup";
 export const EP: AuthEndpoints = {
   issuer: BASE,
   tokenEndpoint: `${BASE}/oauth/token`,
@@ -41,7 +41,7 @@ export const randomBytes = (n: number): Uint8Array => {
 export const td = new TextDecoder();
 
 export const sql = (q: string): string =>
-  execFileSync("docker", ["compose", "-f", process.env.E2E_COMPOSE as string, "exec", "-T", "db", "psql", "-U", "eactes", "-d", "eactes", "-tA", "-c", q]).toString().trim();
+  execFileSync("docker", ["compose", "-f", process.env.E2E_COMPOSE as string, "exec", "-T", "db", "psql", "-U", "alex", "-d", "alex", "-tA", "-c", q]).toString().trim();
 
 export const http: HttpFn = async (req) => {
   const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
@@ -84,9 +84,9 @@ export async function account(site: Browser): Promise<void> {
   const email = `e2e-${randomB64url(6).toLowerCase()}@example.fr`;
   const password = "correct horse battery staple";
   await site.call("POST", "/auth/register", { email, password, acceptTerms: true });
-  const link = sql(`SELECT params->>'link' FROM eactes.email_outbox WHERE recipient = '${email}' ORDER BY id DESC LIMIT 1`);
+  const link = sql(`SELECT params->>'link' FROM alex.email_outbox WHERE recipient = '${email}' ORDER BY id DESC LIMIT 1`);
   assert.equal((await site.call("POST", "/auth/verify-email", { token: link.slice(link.indexOf("token=") + 6) })).status, 200);
-  sql(`UPDATE eactes.app_user SET roles = '{USER,CUSTOMER,BACKUP_BETA}', backup_quota_bytes = 1073741824 WHERE email = '${email}'`);
+  sql(`UPDATE alex.app_user SET roles = '{USER,CUSTOMER,BACKUP_BETA}', backup_quota_bytes = 1073741824 WHERE email = '${email}'`);
 }
 
 /** Un poste : consentement (avec la sauvegarde), échange du code, jetons DPoP ; transport de la sauvegarde. */
@@ -96,8 +96,8 @@ export async function device(site: Browser, name: string): Promise<{ api: Backup
   const { verifier, challenge } = await pkcePair();
   const redirectUri = "http://127.0.0.1:53682/callback";
   const r = await site.call("POST", "/oauth/authorize", {
-    response_type: "code", client_id: "eactes-desktop", redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256",
-    state: randomB64url(), dpop_jkt: await creds.thumbprint(), resource: ["https://ocr.e-actes.app", "https://mcp.e-actes.app", BACKUP], approve: true, deviceName: name,
+    response_type: "code", client_id: "alex-desktop", redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: "S256",
+    state: randomB64url(), dpop_jkt: await creds.thumbprint(), resource: ["https://ocr.alex-app.fr", "https://mcp.alex-app.fr", BACKUP], approve: true, deviceName: name,
   });
   assert.equal(r.status, 200, `consentement : ${r.status}`);
   const code = new URL(((await r.json()) as { redirectTo: string }).redirectTo).searchParams.get("code") as string;
@@ -111,7 +111,7 @@ export async function device(site: Browser, name: string): Promise<{ api: Backup
     const res = await services.fetch(BACKUP, {
       url: `${EP.services.backup}${path}`,
       method,
-      headers: { "X-Eactes-Client": backupClientHeader("0.2.0"), ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(headers ?? {}) },
+      headers: { "X-Alex-Client": backupClientHeader("0.2.0"), ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(headers ?? {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, text: res.text };

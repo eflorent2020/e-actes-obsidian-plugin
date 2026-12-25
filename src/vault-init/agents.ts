@@ -22,8 +22,8 @@ import { ONBOARDING_PATH } from "../onboarding-checklist";
  * Modifier les instructions de l'éditeur : templates/AGENTS.md (le fichier du coffre est réécrit au démarrage).
  */
 
-export const AGENTS_BEGIN = "<!-- e-actes.app : début du contenu de l'éditeur. Mis à jour par le plugin : ne rien modifier jusqu'à la marque de fin. -->";
-export const AGENTS_END = "<!-- e-actes.app : fin du contenu de l'éditeur. Instructions propres au cabinet ci-dessous : jamais modifiées par le plugin. -->";
+export const AGENTS_BEGIN = "<!-- alex-app.fr : début du contenu de l'éditeur. Mis à jour par le plugin : ne rien modifier jusqu'à la marque de fin. -->";
+export const AGENTS_END = "<!-- alex-app.fr : fin du contenu de l'éditeur. Instructions propres au cabinet ci-dessous : jamais modifiées par le plugin. -->";
 
 /** Titre du contenu de l'éditeur : reconnaît une version antérieure sans marques. */
 const editorTitle = (editor: string) => editor.split("\n", 1)[0].trim();

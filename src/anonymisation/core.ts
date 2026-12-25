@@ -166,7 +166,7 @@ export function findNameDetections(text: string, tokens: NameToken[], idPrefix =
       const e = s + m[0].length;
       if (!free(s, e)) continue;
       taken.push([s, e]);
-      out.push({ start: s, end: e, label: "person", score: 1, providerId: "e-actes", detectionId: `${idPrefix}${out.length}` });
+      out.push({ start: s, end: e, label: "person", score: 1, providerId: "alex", detectionId: `${idPrefix}${out.length}` });
     }
   }
   return out.sort((a, b) => a.start - b.start);

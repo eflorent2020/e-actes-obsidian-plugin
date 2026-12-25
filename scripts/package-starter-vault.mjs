@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Coffre de départ à télécharger (workflow release, après package-release.mjs) : release/e-actes-coffre-<v>.zip
- * (et release/e-actes-coffre.zip, nom stable pour le lien « dernière release » du site).
+ * Coffre de départ à télécharger (workflow release, après package-release.mjs) : release/alex-coffre-<v>.zip
+ * (et release/alex-coffre.zip, nom stable pour le lien « dernière release » du site).
  *
- *   e-actes-coffre/
- *     .obsidian/community-plugins.json   e-actes, Templater, Claudian activés
- *     .obsidian/plugins/e-actes/         main.js, manifest.json, styles.css (tout juste construits)
+ *   alex-coffre/
+ *     .obsidian/community-plugins.json   Alex, Templater, Claudian activés
+ *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
  *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
  *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
  *     THIRD-PARTY-NOTICES.md             licences des plugins tiers (texte complet, lien vers le code source exact)
@@ -29,7 +29,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "release");
 const config = JSON.parse(fs.readFileSync(path.join(root, "starter-vault.json"), "utf8"));
 const OWN_FILES = ["main.js", "manifest.json", "styles.css"];
-const VAULT = "e-actes-coffre";
+const VAULT = "alex-coffre";
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 const arg = (name) => {
@@ -64,21 +64,21 @@ async function printHashes(id) {
 }
 
 function readme(version) {
-  return `e-actes.app — coffre de départ (version ${version})
+  return `alex-app.fr — coffre de départ (version ${version})
 =========================================================
 
 1. Installez Obsidian : https://obsidian.md (gratuit).
 2. Décompressez ce dossier à un emplacement QUI N'EST PAS synchronisé par OneDrive, Dropbox, iCloud ou Google Drive
-   (la sauvegarde chiffrée d'e-actes.app s'en charge). Par exemple :
-     Windows : C:\\e-actes\\Cabinet        macOS : ~/e-actes/Cabinet        Linux : ~/e-actes/Cabinet
+   (la sauvegarde chiffrée d'alex-app.fr s'en charge). Par exemple :
+     Windows : C:\\Alex\\Cabinet        macOS : ~/Alex/Cabinet        Linux : ~/Alex/Cabinet
    Attention : sous Windows, le dossier « Documents » est souvent synchronisé par OneDrive.
 3. Dans Obsidian : « Ouvrir un dossier comme coffre », choisissez ce dossier, puis cliquez sur
    « Faire confiance à l'auteur et activer les plugins ».
 
-e-actes.app crée alors l'arborescence du cabinet et lance la configuration initiale.
-Déjà une sauvegarde e-actes.app (nouveau poste, poste remplacé) ? Répondez « restauration » à la première question.
+alex-app.fr crée alors l'arborescence du cabinet et lance la configuration initiale.
+Déjà une sauvegarde alex-app.fr (nouveau poste, poste remplacé) ? Répondez « restauration » à la première question.
 
-Plugins inclus : e-actes.app ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
+Plugins inclus : alex-app.fr ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
 Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
 L'assistant Claudian demande aussi Claude Code (https://claude.com/claude-code), à installer à part.
 `;
@@ -97,19 +97,19 @@ function notices(licenses) {
       "```",
     ].join("\n")
   );
-  return `# Composants tiers du coffre de départ e-actes.app\n\nLes licences d'e-actes.app et de ses propres composants sont dans .obsidian/plugins/e-actes/.\n\n${parts.join("\n\n")}\n`;
+  return `# Composants tiers du coffre de départ alex-app.fr\n\nLes licences d'alex-app.fr et de ses propres composants sont dans .obsidian/plugins/alex/.\n\n${parts.join("\n\n")}\n`;
 }
 
 async function build() {
   const version = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")).version;
   for (const f of OWN_FILES) if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} manquant : lancer npm run build`);
   const cache = arg("--cache");
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "e-actes-coffre-"));
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "alex-coffre-"));
   try {
     const vault = path.join(stage, VAULT);
     const plugins = path.join(vault, ".obsidian", "plugins");
-    // e-actes : fichiers construits, licence et notices (comme le zip d'installation)
-    const own = path.join(plugins, "e-actes");
+    // Alex : fichiers construits, licence et notices (comme le zip d'installation)
+    const own = path.join(plugins, "alex");
     fs.mkdirSync(own, { recursive: true });
     for (const f of [...OWN_FILES, "LICENSE"]) fs.copyFileSync(path.join(root, f), path.join(own, f));
     const ownNotices = path.join(root, "THIRD-PARTY-NOTICES.md");
@@ -126,7 +126,7 @@ async function build() {
       if (manifest.id !== p.id || manifest.version !== p.tag) throw new Error(`${p.id} : manifeste ${manifest.id} ${manifest.version}, attendu ${p.id} ${p.tag}`);
       licenses.push(await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE")));
     }
-    fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["e-actes", ...config.plugins.map((p) => p.id)], null, 2) + "\n");
+    fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["alex", ...config.plugins.map((p) => p.id)], null, 2) + "\n");
     fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version));
     fs.writeFileSync(path.join(vault, "THIRD-PARTY-NOTICES.md"), notices(licenses));
 
@@ -149,7 +149,7 @@ function check(zip) {
     `${VAULT}/.obsidian/community-plugins.json`,
     `${VAULT}/LISEZ-MOI.txt`,
     `${VAULT}/THIRD-PARTY-NOTICES.md`,
-    ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/e-actes/${f}`),
+    ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/alex/${f}`),
     ...config.plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
   ];
   const missing = expected.filter((e) => !listed.includes(e));

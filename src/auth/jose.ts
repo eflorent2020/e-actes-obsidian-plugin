@@ -1,6 +1,6 @@
 /**
  * JOSE minimal pour DPoP (RFC 9449) : base64url, empreinte de clé (RFC 7638), `ath`, preuve DPoP signée en ES256.
- * WebCrypto seulement (aucune dépendance) ; sans « obsidian ». Contrat : DESIGN.md du dépôt e-actes.app, §1.
+ * WebCrypto seulement (aucune dépendance) ; sans « obsidian ». Contrat : DESIGN.md du dépôt alex-app.fr, §1.
  */
 
 /** Clé publique P-256 au format JWK (membres utiles seulement). */

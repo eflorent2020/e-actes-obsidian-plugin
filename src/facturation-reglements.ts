@@ -1,6 +1,6 @@
 import { invoiceTexts } from "./facturation-modele";
 import { Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import type { Anomaly } from "./checks";
 import { caseLink, caseLinkFull, caseOfPath, ensureFolder, inFolder, q, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
@@ -135,7 +135,7 @@ export interface PaymentsPass {
 }
 
 /** Factures et règlements des dossiers ouverts, imputations résolues (une passe, partagée par le calcul et le contrôle). */
-export function collectPayments(plugin: EActesPlugin): PaymentsPass {
+export function collectPayments(plugin: AlexPlugin): PaymentsPass {
   const { app } = plugin;
   const s = plugin.settings;
   const files = app.vault.getMarkdownFiles().filter((f) => inFolder(f.path, s.casesFolder));
@@ -209,10 +209,10 @@ export function collectPayments(plugin: EActesPlugin): PaymentsPass {
 }
 
 /** Contrôles des règlements et imputations (sync/index.ts). */
-export const paymentAnomalies = (plugin: EActesPlugin): Anomaly[] => collectPayments(plugin).anomalies;
+export const paymentAnomalies = (plugin: AlexPlugin): Anomaly[] => collectPayments(plugin).anomalies;
 
 /** Propriétés calculées des factures émises et des dossiers, réécrites seulement si elles changent. */
-export async function syncPayments(plugin: EActesPlugin): Promise<void> {
+export async function syncPayments(plugin: AlexPlugin): Promise<void> {
   const { app } = plugin;
   const pass = collectPayments(plugin);
   const perCase = new Map<string, { ht: number; reste: number }>();
@@ -245,14 +245,14 @@ export async function syncPayments(plugin: EActesPlugin): Promise<void> {
 // ---------------------------------------------------------------- facture émise : règlement, relance
 
 /** Facture émise (statut émise) d'un chemin, sinon null. */
-export function emittedInvoiceOf(plugin: EActesPlugin, path: string): TFile | null {
+export function emittedInvoiceOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = invoiceNoteOf(plugin, path);
   const fm = f ? plugin.app.metadataCache.getFileCache(f)?.frontmatter : null;
   return f && fm?.statut === STATUT_FACTURE.EMISE && fm.nature !== "avoir" ? f : null; // un avoir ne s'encaisse pas
 }
 
 /** Facture émise avec un reste dû, sinon null. */
-export function unpaidInvoiceOf(plugin: EActesPlugin, path: string): TFile | null {
+export function unpaidInvoiceOf(plugin: AlexPlugin, path: string): TFile | null {
   const f = emittedInvoiceOf(plugin, path);
   const fm = f ? plugin.app.metadataCache.getFileCache(f)?.frontmatter : null;
   return f && fm && (typeof fm.reste_du === "number" ? fm.reste_du : num(fm.montant_ttc)) > 0.005 ? f : null;
@@ -271,7 +271,7 @@ export class NewPaymentModal extends Modal {
   private listEl!: HTMLElement;
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string, private invoice: TFile | null = null) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string, private invoice: TFile | null = null) {
     super(plugin.app);
     const { app } = plugin;
     const caseNote = app.vault.getAbstractFileByPath(normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/_Dossier.md`));
@@ -393,7 +393,7 @@ export class NewPaymentModal extends Modal {
  * message de relance (propriété message_relance du modèle de facture), PDF de la facture joint (copie) ; `derniere_relance` et `relances` mis à jour sur la facture.
  * Format de la note : celui de NewMailModal (mail.ts), GARDER ALIGNÉ. Le courriel est envoyé par l'utilisateur.
  */
-export async function remindInvoice(plugin: EActesPlugin, invoice: TFile): Promise<void> {
+export async function remindInvoice(plugin: AlexPlugin, invoice: TFile): Promise<void> {
   const { app } = plugin;
   const s = plugin.settings;
   const fm = (app.metadataCache.getFileCache(invoice)?.frontmatter ?? {}) as Record<string, unknown>;
@@ -470,7 +470,7 @@ export async function remindInvoice(plugin: EActesPlugin, invoice: TFile): Promi
  */
 export class SettleModal extends Modal {
   private motif = "";
-  constructor(private plugin: EActesPlugin, private invoice: TFile) {
+  constructor(private plugin: AlexPlugin, private invoice: TFile) {
     super(plugin.app);
   }
   onOpen(): void {

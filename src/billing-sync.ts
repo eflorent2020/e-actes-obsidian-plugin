@@ -1,6 +1,6 @@
 /**
- * Identité de facturation du compte e-actes.app tenue à jour depuis le plugin (route PUT /desktop/v1/billing de
- * l'API, ressource https://api.e-actes.app/account) : prise dans la fiche de l'avocat par défaut (src/cabinet.ts).
+ * Identité de facturation du compte alex-app.fr tenue à jour depuis le plugin (route PUT /desktop/v1/billing de
+ * l'API, ressource https://api.alex-app.fr/account) : prise dans la fiche de l'avocat par défaut (src/cabinet.ts).
  * Le site s'en sert pour préremplir la facturation du compte.
  * Sans « obsidian » : fonctions pures, testées (test/billing-sync.test.ts).
  */

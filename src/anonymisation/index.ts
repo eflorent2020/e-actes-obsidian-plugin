@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { inFolder } from "../agenda";
 import { absPath } from "../core/paths";
 import {
@@ -63,11 +63,11 @@ import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redact
 /** Propriétés dont la valeur est une personne (dossier, procédure, correspondance). */
 const PERSON_KEYS = ["client", "clients_associes", "partie_adverse", "avocat_adverse", "autres_adverses", "tiers", "avocat_charge", "de", "a", "cc"];
 
-const isCaseFolder = (plugin: EActesPlugin, f: TAbstractFile): f is TFolder =>
+const isCaseFolder = (plugin: AlexPlugin, f: TAbstractFile): f is TFolder =>
   f instanceof TFolder && f.parent?.path === normalizePath(plugin.settings.casesFolder);
 
 /** « Anonymiser » : sur un dossier d'affaire (enfant direct de « 10 Dossiers »), un seul à la fois. */
-export function canAnonymize(plugin: EActesPlugin, f: TAbstractFile): f is TFolder {
+export function canAnonymize(plugin: AlexPlugin, f: TAbstractFile): f is TFolder {
   return isCaseFolder(plugin, f);
 }
 
@@ -108,10 +108,10 @@ function linkTexts(v: unknown): string[] {
 }
 
 /** Racines des fiches de personnes : « 40 Personnes » et ses archives. */
-const peopleRoots = (plugin: EActesPlugin) => [normalizePath(plugin.settings.peopleFolder), normalizePath(`${plugin.settings.archivesFolder}/Personnes`)];
+const peopleRoots = (plugin: AlexPlugin) => [normalizePath(plugin.settings.peopleFolder), normalizePath(`${plugin.settings.archivesFolder}/Personnes`)];
 
 /** Fiches de personnes (notes de « 40 Personnes » ou de ses archives) liées depuis les notes du dossier. */
-function linkedPeople(plugin: EActesPlugin, files: TFile[]): TFile[] {
+function linkedPeople(plugin: AlexPlugin, files: TFile[]): TFile[] {
   const { app } = plugin;
   const roots = peopleRoots(plugin);
   const out = new Map<string, TFile>();
@@ -124,7 +124,7 @@ function linkedPeople(plugin: EActesPlugin, files: TFile[]): TFile[] {
 }
 
 /** Chemin d'une fiche dans la copie : `_Personnes liées/<sous-dossier de 40 Personnes>/<fiche>.md` (avant anonymisation). */
-function peopleRel(plugin: EActesPlugin, f: TFile): string {
+function peopleRel(plugin: AlexPlugin, f: TFile): string {
   const root = peopleRoots(plugin).find((r) => inFolder(f.path, r));
   return `${PEOPLE_DIR}/${root ? f.path.slice(root.length + 1) : f.name}`;
 }
@@ -133,7 +133,7 @@ function peopleRel(plugin: EActesPlugin, f: TFile): string {
 const IDENTITY_KEYS = ["prenom", "nom", "nom_naissance"];
 
 /** Noms connus de l'affaire : intitulé, fiches de personnes liées (nom et identité), propriétés « personne » des notes. */
-function caseNames(plugin: EActesPlugin, folder: TFolder, files: TFile[], people: TFile[]): string[] {
+function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: TFile[]): string[] {
   const { app } = plugin;
   const names: string[] = [...intituleNames(folder.name)];
   for (const p of people) {
@@ -179,7 +179,7 @@ async function writeNote(app: App, path: string, content: string): Promise<strin
 }
 
 
-function password(plugin: EActesPlugin): string | null {
+function password(plugin: AlexPlugin): string | null {
   const pw = plugin.settings.anonymisationPassword;
   if (pw) return pw;
   new Notice("Anonymisation : mot de passe des copies pas encore créé ; redémarrez Obsidian puis réessayez.");
@@ -195,7 +195,7 @@ function detectedPersons(pipeline: StellaPipeline, texts: string[]): string[] {
 
 /** Clic droit sur un dossier d'affaire → « Anonymiser » : copie anonymisée dans le bac à sable. */
 /** Pièces du dossier (notes `_Piece.md` de type piece) sans date de numérisation (`numerise_a`). */
-function undigitizedPieces(plugin: EActesPlugin, files: TFile[]): TFile[] {
+function undigitizedPieces(plugin: AlexPlugin, files: TFile[]): TFile[] {
   return files.filter((f) => {
     if (f.name !== PIECE_NOTE) return false;
     const fm = plugin.app.metadataCache.getFileCache(f)?.frontmatter;
@@ -207,7 +207,7 @@ function undigitizedPieces(plugin: EActesPlugin, files: TFile[]): TFile[] {
  * Clic droit sur un dossier d'affaire → « Anonymiser » : vérifie d'abord que toutes les pièces ont une date de
  * numérisation (sinon fenêtre : numériser, anonymiser quand même, annuler), puis fait la copie anonymisée.
  */
-export async function anonymizeCase(plugin: EActesPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<void> {
+export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<void> {
   const { app, settings: s } = plugin;
   if (!canAnonymize(plugin, folder)) return void new Notice("Anonymisation : choisir un dossier d'affaire de « 10 Dossiers ».");
   const pw = password(plugin);
@@ -324,7 +324,7 @@ interface OpenCopy {
 }
 
 /** Ouvre la copie contenant `target` (mot de passe des réglages) ; lève une erreur lisible sinon. */
-async function openCopy(plugin: EActesPlugin, target: TAbstractFile, notice: Notice): Promise<OpenCopy> {
+async function openCopy(plugin: AlexPlugin, target: TAbstractFile, notice: Notice): Promise<OpenCopy> {
   const { app, settings: s } = plugin;
   const root = anonRootOf(app, s.sandboxFolder, target);
   if (!root) throw new Error(`aucune note « ${ANON_NOTE} » trouvée pour « ${target.path} ».`);
@@ -388,7 +388,7 @@ interface ReturnItem {
 const WRITABLE: ReturnStatus[] = ["restituer", "nouveau"];
 
 /** Dossier d'affaire de « 10 Dossiers » portant le numéro de la copie (sinon, pour une copie sans numéro, le dossier d'origine). */
-function targetCase(plugin: EActesPlugin, c: OpenCopy): TFolder {
+function targetCase(plugin: AlexPlugin, c: OpenCopy): TFolder {
   const { app, settings: s } = plugin;
   const numero = c.manifest.numeroDossier || caseNumberOf(c.carte.source.split("/").pop() ?? "") || "";
   const root = app.vault.getAbstractFileByPath(normalizePath(s.casesFolder));
@@ -408,7 +408,7 @@ function targetCase(plugin: EActesPlugin, c: OpenCopy): TFolder {
  * Clic droit dans une copie → « Dé-anonymiser » : examine les notes visées, soumet la liste à
  * l'utilisateur, puis écrit les notes choisies dans le dossier d'affaire d'origine.
  */
-export async function returnToCase(plugin: EActesPlugin, target: TAbstractFile): Promise<void> {
+export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile): Promise<void> {
   const { app } = plugin;
   const notice = new Notice("Dé-anonymisation…", 0);
   try {
@@ -444,7 +444,7 @@ export async function returnToCase(plugin: EActesPlugin, target: TAbstractFile):
 }
 
 /** Écrit les notes choisies, met à jour les empreintes de la carte et la note `_Anonymisation.md`. */
-async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolder, chosen: ReturnItem[]): Promise<{ written: string[]; skipped: string[] }> {
+async function writeReturn(plugin: AlexPlugin, c: OpenCopy, caseFolder: TFolder, chosen: ReturnItem[]): Promise<{ written: string[]; skipped: string[] }> {
   const { app } = plugin;
   const written: string[] = [];
   const skipped: string[] = [];
@@ -477,7 +477,7 @@ async function writeReturn(plugin: EActesPlugin, c: OpenCopy, caseFolder: TFolde
 class ReturnModal extends Modal {
   private selected: Set<ReturnItem>;
 
-  constructor(private plugin: EActesPlugin, private c: OpenCopy, private caseFolder: TFolder, private items: ReturnItem[]) {
+  constructor(private plugin: AlexPlugin, private c: OpenCopy, private caseFolder: TFolder, private items: ReturnItem[]) {
     super(plugin.app);
     this.selected = new Set(items.filter((it) => WRITABLE.includes(it.status)));
   }
@@ -549,7 +549,7 @@ export function isCopyRoot(app: App, sandbox: string, f: TAbstractFile): f is TF
  * Notes de la copie pas encore dé-anonymisées (modifiées ou ajoutées), d'après les empreintes de la carte ; null si
  * la carte ne peut pas être lue (mot de passe, note modifiée).
  */
-async function pendingNotes(plugin: EActesPlugin, root: TFolder): Promise<string[] | null> {
+async function pendingNotes(plugin: AlexPlugin, root: TFolder): Promise<string[] | null> {
   const { app } = plugin;
   try {
     const manifestFile = app.vault.getAbstractFileByPath(`${root.path}/${ANON_NOTE}`) as TFile;
@@ -569,13 +569,13 @@ async function pendingNotes(plugin: EActesPlugin, root: TFolder): Promise<string
 }
 
 /** Clic droit sur le dossier d'une copie → « Supprimer la copie » : confirmation, puis corbeille. */
-export function deleteCopy(plugin: EActesPlugin, root: TFolder): void {
+export function deleteCopy(plugin: AlexPlugin, root: TFolder): void {
   new DeleteCopyModal(plugin, root).open();
 }
 
 /** Pièces sans date de numérisation avant l'anonymisation : les numériser, anonymiser quand même, ou annuler. */
 class UndigitizedModal extends Modal {
-  constructor(private plugin: EActesPlugin, private folder: TFolder, private missing: TFile[]) {
+  constructor(private plugin: AlexPlugin, private folder: TFolder, private missing: TFile[]) {
     super(plugin.app);
   }
 
@@ -614,7 +614,7 @@ class UndigitizedModal extends Modal {
 }
 
 class DeleteCopyModal extends Modal {
-  constructor(private plugin: EActesPlugin, private root: TFolder) {
+  constructor(private plugin: AlexPlugin, private root: TFolder) {
     super(plugin.app);
   }
 

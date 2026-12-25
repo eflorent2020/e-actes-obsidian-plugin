@@ -8,7 +8,7 @@
  * corbeille d'Obsidian.
  */
 import { TFile, TFolder, normalizePath, requestUrl } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { Bytes } from "./crypto";
 import type { VaultWriter } from "./pull";
 
@@ -16,7 +16,7 @@ export { headMoved } from "./decisions";
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 
-export function obsidianWriter(plugin: EActesPlugin, mark: (path: string) => void): VaultWriter {
+export function obsidianWriter(plugin: AlexPlugin, mark: (path: string) => void): VaultWriter {
   const vault = plugin.app.vault;
   const ensureFolder = async (path: string) => {
     const folder = parentOf(normalizePath(path));

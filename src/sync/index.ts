@@ -10,7 +10,7 @@ import { syncFacturation } from "../facturation";
 import { invoiceAnomalies } from "../facturation-emission";
 import { paymentAnomalies, syncPayments } from "../facturation-reglements";
 import { syncOutlookCalendar } from "../outlook-calendar";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { mailBackendOf } from "../settings";
 import { dueReminders, showReminders } from "./reminders";
 import { StatusBar } from "./status-bar";
@@ -49,7 +49,7 @@ export class SyncEngine {
   /** Affaires à recontrôler à la prochaine passe. */
   private readonly dirty = new DirtyCases();
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     this.ics = new IcsExport(plugin);
     this.debounced = debounce(() => void this.run(), 1500, true);
   }
@@ -71,7 +71,7 @@ export class SyncEngine {
         // emplacements du coffre fixes (src/arborescence.ts) : un dossier système renommé n'est pas suivi
         const moved = systemPathMoved(old);
         if (moved) {
-          new Notice(`⚠ e-actes.app : « ${old} » a été renommé ou déplacé en « ${f.path} ». Le plugin attend « ${moved} » (emplacement fixe) : remets-le en place.`, 0);
+          new Notice(`⚠ alex-app.fr : « ${old} » a été renommé ou déplacé en « ${f.path} ». Le plugin attend « ${moved} » (emplacement fixe) : remets-le en place.`, 0);
           void p.log("warn", "arborescence", `${old} → ${f.path} (attendu : ${moved})`);
         }
         if (relevant(f.path) || relevant(old)) this.schedule("rename", [old, f.path]);
@@ -238,5 +238,5 @@ function perfRecordPass(trigger: string, total: number, steps: [string, number][
   record(`sync · passe (${trigger.startsWith("tout") ? "tout le coffre" : "affaires modifiées"})`, total);
   if (total < 100) return;
   const detail = steps.filter(([, d]) => d >= 1).sort((a, b) => b[1] - a[1]).map(([n, d]) => `${n} ${Math.round(d)}`).join(" · ");
-  console.log(`[e-actes perf] synchronisation (${trigger}) ${Math.round(total)} ms, ${anomalies} anomalies : ${detail}`);
+  console.log(`[Alex perf] synchronisation (${trigger}) ${Math.round(total)} ms, ${anomalies} anomalies : ${detail}`);
 }
