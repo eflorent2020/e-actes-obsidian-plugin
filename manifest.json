@@ -1,7 +1,7 @@
 {
   "id": "alex",
   "name": "Alex",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "minAppVersion": "1.9.0",
   "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat. Nécessite les plugins Claudian et Templater.",
   "author": "Emmanuel Florent",
