@@ -39,8 +39,19 @@ Le paramètre `resource` des demandes d'autorisation et de jetons, et l'audience
 | `https://api.e-actes.app/account` | `https://api.alex-app.fr/account` |
 
 Les autorisations déjà accordées sont réécrites côté serveur (migration V12) : un appareil relié garde son
-accord, mais ses jetons doivent être redemandés avec les nouvelles ressources. Les identifiants de client ne
-changent pas : `eactes-desktop` (le plugin) et `eactes-assistant` (assistants MCP : Claudian, Claude Code).
+accord, mais ses jetons doivent être redemandés avec les nouvelles ressources.
+
+## 2 bis. Identifiants des clients OAuth
+
+| Avant | Après | Où |
+|---|---|---|
+| `eactes-desktop` | **`alex-desktop`** | le plugin : `CLIENT_ID` (src/auth/config.ts), tests, test/e2e/harness.ts |
+| `eactes-assistant` | **`alex-assistant`** | assistants MCP (Claudian, Claude Code) : src/claudian-mcp.ts, src/vault-init/mcp-config.ts, scripts/smoke-auth.mjs, tests |
+
+Le serveur de compte (e-actes.app, PR #72) ne connaît plus que les nouveaux identifiants, et la base repart de
+zéro : tous les appareils doivent être reliés à nouveau. Les configurations MCP déjà écrites dans les coffres
+(client `eactes-assistant`) sont à réécrire. Les serveurs MCP et OCR vérifient eux aussi l'identifiant du client
+dans les jetons : ils doivent être mis à jour en même temps (aujourd'hui `eactes-desktop` / `eactes-assistant`).
 
 ## 3. En-tête des appels à l'API
 
