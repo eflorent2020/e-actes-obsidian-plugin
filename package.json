@@ -48,6 +48,6 @@
     "url": "https://github.com/eflorent2020/e-actes-obsidian-plugin.git"
   },
   "allowScripts": {
-    "esbuild@0.21.5": true
+    "esbuild@0.28.2": true
   }
 }
