@@ -33,13 +33,13 @@ test("liste de nombres (rappels)", () => {
   assert.deepEqual(parseNumberList("7;30 2 x"), [30, 7, 2]);
 });
 
-test("migration : anciens noms du calendrier Outlook → e-actes.app ; nom personnalisé conservé", () => {
+test("migration : anciens noms du calendrier Outlook → alex-app.fr ; nom personnalisé conservé", () => {
   const s = { ...DEFAULT_SETTINGS, outlookCalendarName: "Gestion de dossiers" };
   migrateSettings(s);
-  assert.equal(s.outlookCalendarName, "e-actes.app");
+  assert.equal(s.outlookCalendarName, "alex-app.fr");
   const f = { ...DEFAULT_SETTINGS, outlookCalendarName: "Fallkasten" };
   migrateSettings(f);
-  assert.equal(f.outlookCalendarName, "e-actes.app");
+  assert.equal(f.outlookCalendarName, "alex-app.fr");
   const t = { ...DEFAULT_SETTINGS, outlookCalendarName: "Mon agenda" };
   migrateSettings(t);
   assert.equal(t.outlookCalendarName, "Mon agenda");

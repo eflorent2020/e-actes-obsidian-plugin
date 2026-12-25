@@ -1,5 +1,5 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLinkFull, ensureFolder, inFolder, listCases } from "./agenda";
 import { formatDate, normalizeDate } from "./dates";
 import { asList } from "./mail";
@@ -78,7 +78,7 @@ function resolveLink(app: App, v: string, from: string): TFile | null {
   return app.metadataCache.getFirstLinkpathDest(m ? m[1] : v, from);
 }
 
-export function resolveBundle(plugin: EActesPlugin, target: TAbstractFile): Bundle | null {
+export function resolveBundle(plugin: AlexPlugin, target: TAbstractFile): Bundle | null {
   const { app, settings } = plugin;
   const inbox = normalizePath(settings.inboxFolder);
   if (!inFolder(target.path, inbox) || target.path === inbox) return null;
@@ -102,7 +102,7 @@ export function resolveBundle(plugin: EActesPlugin, target: TAbstractFile): Bund
   return { note, folder, attachments, msg };
 }
 
-export function resolveBundles(plugin: EActesPlugin, targets: TAbstractFile[]): Bundle[] {
+export function resolveBundles(plugin: AlexPlugin, targets: TAbstractFile[]): Bundle[] {
   const seen = new Map<string, Bundle>();
   for (const t of targets) {
     const b = resolveBundle(plugin, t);
@@ -117,7 +117,7 @@ interface WizardResult {
   caseFolder: string;
 }
 
-export async function startClassement(plugin: EActesPlugin, bundles: Bundle[]): Promise<void> {
+export async function startClassement(plugin: AlexPlugin, bundles: Bundle[]): Promise<void> {
   let lastCase: string | null = null;
   for (let i = 0; i < bundles.length; i++) {
     const res = await new Promise<WizardResult | null | "stop">((resolve) =>
@@ -143,7 +143,7 @@ class ClassementModal extends Modal {
   private open_ = new Set<string>();
 
   constructor(
-    private plugin: EActesPlugin,
+    private plugin: AlexPlugin,
     private b: Bundle,
     private index: number,
     private total: number,
@@ -383,7 +383,7 @@ class ClassementModal extends Modal {
  * Fichier (hors note, message d'origine et fichiers techniques) rangé sous Correspondance/ d'un dossier d'affaire, à
  * n'importe quelle profondeur (pièce jointe, sous-dossier d'une correspondance) : renvoie le dossier d'affaire, sinon null.
  */
-export function correspondanceFileCase(plugin: EActesPlugin, file: TAbstractFile): string | null {
+export function correspondanceFileCase(plugin: AlexPlugin, file: TAbstractFile): string | null {
   if (!(file instanceof TFile) || file.extension === "md" || (file.basename === ORIGINAL_MESSAGE && ["eml", "msg"].includes(file.extension.toLowerCase())) || isTechnicalFile(file.name)) return null;
   const root = normalizePath(plugin.settings.casesFolder);
   if (!inFolder(file.path, root)) return null;
@@ -395,13 +395,13 @@ export function correspondanceFileCase(plugin: EActesPlugin, file: TAbstractFile
  * Fichier (hors note et fichiers techniques) rangé sous Actes/ du dossier ou Procédures/<procédure>/Actes/, à
  * n'importe quelle profondeur (fichier propre d'un acte, pièce reçue avec lui…) : renvoie le dossier d'affaire, sinon null.
  */
-export function acteFileCase(plugin: EActesPlugin, file: TAbstractFile): string | null {
+export function acteFileCase(plugin: AlexPlugin, file: TAbstractFile): string | null {
   if (!(file instanceof TFile) || file.extension === "md" || isTechnicalFile(file.name)) return null;
   return actesFolderOf(file.path, plugin.settings)?.caseFolder ?? null;
 }
 
 /** Partie proposée pour un fichier d'acte : celle de l'acte (`partie` de _Acte.md) si nous / adverse, sinon « nous ». */
-export function acteFilePartie(plugin: EActesPlugin, file: TFile): Partie {
+export function acteFilePartie(plugin: AlexPlugin, file: TFile): Partie {
   return acteOfPath(plugin.app, plugin.settings, file.path)?.partie === "adverse" ? "adverse" : "nous";
 }
 
@@ -412,7 +412,7 @@ export function acteFilePartie(plugin: EActesPlugin, file: TFile): Partie {
 export class AddAsPieceModal extends Modal {
   private description: string;
 
-  constructor(private plugin: EActesPlugin, private file: TFile, private caseFolder: string, private origine = "la correspondance", private partie: Partie = "nous") {
+  constructor(private plugin: AlexPlugin, private file: TFile, private caseFolder: string, private origine = "la correspondance", private partie: Partie = "nous") {
     super(plugin.app);
     this.description = pieceDescription(file.name);
   }

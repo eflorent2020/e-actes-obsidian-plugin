@@ -1,5 +1,5 @@
 import { Notice, Platform } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { LcmSettings, mailBackendOf } from "./settings";
 import { imapConnect, imapEnsureFolders, mailboxPath } from "./imap";
 import { outlookAvailable, runScript } from "./mail";
@@ -52,7 +52,7 @@ let running: Promise<void> | null = null;
 let timer: number | null = null;
 
 /** Après un changement dans les réglages : vérification groupée, une seconde plus tard. */
-export function scheduleEnsureMailFolders(plugin: EActesPlugin): void {
+export function scheduleEnsureMailFolders(plugin: AlexPlugin): void {
   if (timer !== null) window.clearTimeout(timer);
   timer = window.setTimeout(() => {
     timer = null;
@@ -61,7 +61,7 @@ export function scheduleEnsureMailFolders(plugin: EActesPlugin): void {
 }
 
 /** Crée les dossiers manquants de la messagerie choisie. Notices : création toujours ; erreurs sauf au démarrage. */
-export async function ensureMailFolders(plugin: EActesPlugin, reason: EnsureReason): Promise<void> {
+export async function ensureMailFolders(plugin: AlexPlugin, reason: EnsureReason): Promise<void> {
   const s = plugin.settings;
   if (!canEnsure(s)) {
     if (reason === "manual") new Notice(mailBackendOf(s) === "imap" ? "Renseigne d'abord le serveur IMAP, l'identifiant et les noms des dossiers." : "Dossiers Outlook : disponible seulement sur Windows avec Outlook classique.");
@@ -79,7 +79,7 @@ export async function ensureMailFolders(plugin: EActesPlugin, reason: EnsureReas
   }
 }
 
-async function run(plugin: EActesPlugin, reason: EnsureReason, signature: string): Promise<void> {
+async function run(plugin: AlexPlugin, reason: EnsureReason, signature: string): Promise<void> {
   const s = plugin.settings;
   const imap = mailBackendOf(s) === "imap";
   const source = imap ? "IMAP" : "Outlook";
@@ -107,7 +107,7 @@ async function run(plugin: EActesPlugin, reason: EnsureReason, signature: string
   } else if (reason === "manual") new Notice(`📁 Dossiers ${source} déjà présents : ${wantedMailFolders(s).map((f) => `« ${f.join("/")} »`).join(", ")}`, 6000);
 }
 
-async function ensureImap(plugin: EActesPlugin): Promise<FoldersResult> {
+async function ensureImap(plugin: AlexPlugin): Promise<FoldersResult> {
   try {
     const client = await imapConnect(plugin.settings, (m) => void plugin.log("warn", "dossiers imap", m));
     try {

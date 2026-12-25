@@ -10,7 +10,7 @@ import critiqueConclusions from "./templates/skills/critique-conclusions.md";
  * Modifier une skill : templates/skills/<nom>.md.
  */
 
-export const SKILL_MARK = "<!-- e-actes.app : skill fournie par le plugin";
+export const SKILL_MARK = "<!-- alex-app.fr : skill fournie par le plugin";
 
 export const SKILLS: Record<string, string> = {
   "critique-conclusions": critiqueConclusions,

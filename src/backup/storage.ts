@@ -9,7 +9,7 @@ import { generateKeyPair } from "./crypto";
 import type { KeyValue } from "./local-index";
 import type { DeviceKey } from "./mirror";
 
-const DB_NAME = "e-actes-backup";
+const DB_NAME = "alex-backup";
 const KEYS = "device-keys";
 const INDEX = "index";
 

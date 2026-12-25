@@ -1,6 +1,6 @@
 import { App, MarkdownView, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { compareText } from "./locale";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLink, caseLinkFull, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
 import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
@@ -475,7 +475,7 @@ function fieldChecks(app: App, s: LcmSettings, f: TFile, fm: Record<string, unkn
 const show = (v: unknown): string => (v === undefined ? "(retirée)" : v === null ? "(vide)" : JSON.stringify(v));
 
 /** Applique les corrections sûres ; renvoie le nombre de notes modifiées. */
-export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise<number> {
+export async function applyFixes(plugin: AlexPlugin, list: Anomaly[]): Promise<number> {
   const byFile = new Map<TFile, Record<string, unknown>>();
   for (const a of list) if (a.fix) byFile.set(a.file, { ...(byFile.get(a.file) ?? {}), ...a.fix });
   let n = 0;
@@ -501,14 +501,14 @@ export async function applyFixes(plugin: EActesPlugin, list: Anomaly[]): Promise
 const BANNER = "lcm-note-banner";
 
 /** Met à jour le bandeau de correction de toutes les notes ouvertes. */
-export function renderBanners(plugin: EActesPlugin): void {
+export function renderBanners(plugin: AlexPlugin): void {
   plugin.app.workspace.iterateAllLeaves((leaf) => {
     if (leaf.view instanceof MarkdownView) renderBanner(plugin, leaf.view);
   });
 }
 
 /** Bandeau affiché en haut de la note (entre l'en-tête et le contenu), uniquement à l'écran. */
-function renderBanner(plugin: EActesPlugin, view: MarkdownView): void {
+function renderBanner(plugin: AlexPlugin, view: MarkdownView): void {
   const file = view.file;
   const list = file ? plugin.anomalies.filter((a) => a.file.path === file.path) : [];
   const sig = list.map((a) => `${a.key}|${a.message}|${JSON.stringify(a.fix ?? {})}|${(a.choices ?? []).length}|${a.suggest?.from ?? ""}`).join("§");
@@ -570,7 +570,7 @@ const ROLE_OF: Partial<Record<NonNullable<FieldDef["from"]>, string>> = { client
  * Nom inconnu : fiche créée (client, avocat) comme dans « Nouveau dossier », texte simple si le schéma l'accepte
  * (partie adverse), sinon refus (juridiction : la note doit exister).
  */
-function renderSuggest(plugin: EActesPlugin, a: Anomaly, el: HTMLElement, apply: (fix: Record<string, unknown>) => Promise<void>): void {
+function renderSuggest(plugin: AlexPlugin, a: Anomaly, el: HTMLElement, apply: (fix: Record<string, unknown>) => Promise<void>): void {
   const { from, allowText } = a.suggest as NonNullable<Anomaly["suggest"]>;
   const s = plugin.settings;
   const folder = sourceFolder(s, from === "adverses" ? "people" : from);
@@ -592,7 +592,7 @@ function renderSuggest(plugin: EActesPlugin, a: Anomaly, el: HTMLElement, apply:
 }
 
 /** Retire tous les bandeaux (déchargement du plugin). */
-export function removeBanners(plugin: EActesPlugin): void {
+export function removeBanners(plugin: AlexPlugin): void {
   plugin.app.workspace.iterateAllLeaves((leaf) => {
     if (leaf.view instanceof MarkdownView) leaf.view.containerEl.querySelector(`:scope > .${BANNER}`)?.remove();
   });
@@ -603,7 +603,7 @@ export function removeBanners(plugin: EActesPlugin): void {
 /** Liste les anomalies du coffre (ou d'un dossier si `caseFolder` est fourni) ; corrige d'un clic celles qui ont une
  * correction sûre. Le clic droit « Corriger les propriétés… » passe le dossier courant pour ne traiter que lui. */
 export class FixLinksModal extends Modal {
-  constructor(private plugin: EActesPlugin, private caseFolder: string | null = null) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string | null = null) {
     super(plugin.app);
   }
 

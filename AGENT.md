@@ -1,4 +1,4 @@
-# AGENT.md — e-actes.app plugin
+# AGENT.md — alex-app.fr plugin
 
 ## Project description
 

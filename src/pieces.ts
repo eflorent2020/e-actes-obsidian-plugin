@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
@@ -30,7 +30,7 @@ export interface NewPiece {
 }
 
 /** Nom de la pièce, rendu unique dans Pièces/ (suffixe « (2) »… si besoin). */
-export function uniquePieceName(plugin: EActesPlugin, caseFolder: string, p: NewPiece): string {
+export function uniquePieceName(plugin: AlexPlugin, caseFolder: string, p: NewPiece): string {
   const base = sanitizeFileName(pieceName(p.partie, p.description, p.date_document));
   let name = base;
   for (let i = 2; plugin.app.vault.getAbstractFileByPath(`${piecesRoot(plugin.settings, caseFolder)}/${name}`); i++) name = `${base} (${i})`;
@@ -68,7 +68,7 @@ const OBSOLETE_PIECE_PROPS = ["fichiers", "formats", "ocr"];
  * Retire des `_Piece.md` des affaires en cours (jamais des archives) les anciennes propriétés calculées
  * (OBSOLETE_PIECE_PROPS), seulement si l'une est présente. Appelé à chaque synchronisation.
  */
-export async function syncPieceFiles(plugin: EActesPlugin): Promise<void> {
+export async function syncPieceFiles(plugin: AlexPlugin): Promise<void> {
   const { app, settings: s } = plugin;
   for (const c of listCases(app, s)) {
     const root = app.vault.getAbstractFileByPath(piecesRoot(s, c.folder));
@@ -111,7 +111,7 @@ export function pieceFrontmatter(caseFolder: string | null, piece: NewPiece, mai
   });
 }
 
-export async function createPiece(plugin: EActesPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile> {
+export async function createPiece(plugin: AlexPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile> {
   const { app, settings: s } = plugin;
   // métadonnées du fichier (date de prise de vue / de création, coordonnées GPS) : avant le nom, qui porte la date
   const meta = file ? await readFileMetadata(app, file) : {};
@@ -155,7 +155,7 @@ ajouter le contenu de l'acte ici
  * Renvoie la note _Acte.md. Dossier déjà existant : réutilisé (notes manquantes créées).
  */
 export async function createActe(
-  plugin: EActesPlugin,
+  plugin: AlexPlugin,
   caseFolder: string,
   procFolder: string | null,
   a: { name: string; nature: string; partie: string; date: string; numero?: number },
@@ -222,7 +222,7 @@ export class NewActeModal extends Modal {
   private procFolder: string | null;
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string, procFolder: string | null = null) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string, procFolder: string | null = null) {
     super(plugin.app);
     this.procFolder = procFolder;
   }
@@ -294,7 +294,7 @@ export function pieceNoteOf(app: App, file: TAbstractFile): TFile | null {
 export class MainFileModal extends Modal {
   private choice = "";
 
-  constructor(private plugin: EActesPlugin, private note: TFile) {
+  constructor(private plugin: AlexPlugin, private note: TFile) {
     super(plugin.app);
     const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
     const cur = String(fm.fichier_principal ?? "");

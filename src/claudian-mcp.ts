@@ -1,20 +1,20 @@
 import { Notice, Platform, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
 import { MCP_CONFIG_PATH, MCP_SERVER, assistantMcpEntry, mergeMcpConfig } from "./vault-init/mcp-config";
 
 /**
- * Outils juridiques (mcp.e-actes.app) pour Claudian, sans terminal (PLAN-auth.md, T8).
+ * Outils juridiques (mcp.alex-app.fr) pour Claudian, sans terminal (PLAN-auth.md, T8).
  *
  * Claudian lance Claude Code en mode non interactif : il ne peut ni approuver un serveur de `.mcp.json` ni ouvrir
  * le navigateur pour la connexion. Le plugin le fait à sa place avec le programme `claude` (celui de Claudian) :
- * - déclaration du serveur « e-actes » dans la portée LOCALE de Claude Code pour le dossier du coffre
+ * - déclaration du serveur « Alex » dans la portée LOCALE de Claude Code pour le dossier du coffre
  *   (`claude mcp add-json --scope local`, enregistrée par Claude Code hors du coffre) : pas d'approbation ;
- * - connexion : `claude mcp login e-actes` ouvre la page de consentement dans le navigateur ; jetons gardés par
- *   Claude Code (client OAuth `eactes-assistant`, mcp seulement) ;
- * - état : `claude mcp get e-actes` ; déconnexion : `claude mcp logout e-actes`.
- * L'ancienne entrée « e-actes » de `.mcp.json` (à approuver) est retirée. Application de bureau seulement.
+ * - connexion : `claude mcp login alex` ouvre la page de consentement dans le navigateur ; jetons gardés par
+ *   Claude Code (client OAuth `alex-assistant`, mcp seulement) ;
+ * - état : `claude mcp get alex` ; déconnexion : `claude mcp logout alex`.
+ * L'ancienne entrée « Alex » de `.mcp.json` (à approuver) est retirée. Application de bureau seulement.
  */
 
 export type AssistantMcpStatus = "connected" | "needs_auth" | "pending" | "failed" | "absent" | "no_cli" | "unknown";
@@ -30,7 +30,7 @@ export const STATUS_LABELS: Record<AssistantMcpStatus, string> = {
   unknown: "État inconnu.",
 };
 
-/** État du serveur d'après la sortie de `claude mcp get e-actes`. (fonction pure, testée) */
+/** État du serveur d'après la sortie de `claude mcp get alex`. (fonction pure, testée) */
 export function parseMcpStatus(output: string, code: number | null): AssistantMcpStatus {
   const status = output.match(/^\s*Status:\s*(.+)$/m)?.[1] ?? "";
   if (/connected/i.test(status) && !/not connected/i.test(status)) return "connected";
@@ -71,7 +71,7 @@ export function claudeCliCandidates(claudianSettings: unknown, platform: "win32"
 }
 
 /**
- * Lancement de `claude mcp login e-actes`, qui exige un terminal (« stdin isn't a terminal ») :
+ * Lancement de `claude mcp login alex`, qui exige un terminal (« stdin isn't a terminal ») :
  * - Linux / macOS : sous un pseudo-terminal (`script`), sans navigateur ; le plugin lit l'adresse d'autorisation
  *   dans la sortie et l'ouvre lui-même ; Claude Code attend le retour sur http://localhost:<port>/callback ;
  * - Windows (pas de `script`) : dans une fenêtre de console (`start /wait`), où Claude Code ouvre le navigateur.
@@ -80,7 +80,7 @@ export function claudeCliCandidates(claudianSettings: unknown, platform: "win32"
  */
 export function loginCommand(platform: "win32" | "darwin" | "linux", cli: string): { cmd: string; args: string[]; readsUrl: boolean } {
   const login = ["mcp", "login", MCP_SERVER];
-  if (platform === "win32") return { cmd: "cmd.exe", args: ["/d", "/c", "start", "Claudian - connexion e-actes", "/wait", cli, ...login], readsUrl: false };
+  if (platform === "win32") return { cmd: "cmd.exe", args: ["/d", "/c", "start", "Claudian - connexion Alex", "/wait", cli, ...login], readsUrl: false };
   if (platform === "darwin") return { cmd: "/usr/bin/script", args: ["-q", "/dev/null", cli, "mcp", "login", "--no-browser", MCP_SERVER], readsUrl: true };
   if (cli.includes("'")) throw new Error("chemin du programme claude non pris en charge (apostrophe)");
   return { cmd: "script", args: ["-qfec", `'${cli}' mcp login --no-browser ${MCP_SERVER}`, "/dev/null"], readsUrl: true };
@@ -100,7 +100,7 @@ export class ClaudianMcp {
   /** Connexion en cours (`claude mcp login`). */
   busy = false;
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   get available(): boolean {
     return Platform.isDesktopApp;
@@ -136,7 +136,7 @@ export class ClaudianMcp {
     return runProcess(cli, args, { cwd, timeoutMs, stdout: true });
   }
 
-  /** État du serveur « e-actes » dans Claude Code, pour ce coffre. */
+  /** État du serveur « Alex » dans Claude Code, pour ce coffre. */
   async status(): Promise<AssistantMcpStatus> {
     if (!this.available) return "unknown";
     const r = await this.claude(["mcp", "get", MCP_SERVER], 60_000);
@@ -160,12 +160,12 @@ export class ClaudianMcp {
       const local = /local/i.test(declaredScope(out) ?? "");
       const declared = get.code === 0 && local;
       if (!on) {
-        if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "serveur e-actes retiré de Claude Code");
+        if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "serveur Alex retiré de Claude Code");
         return;
       }
       if (declared && declaredUrl(out) === entry.url) return;
-      if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "ancienne déclaration e-actes retirée");
-      await this.run(["mcp", "add-json", "--scope", "local", MCP_SERVER, JSON.stringify(entry)], `serveur e-actes déclaré à Claude Code (${entry.url})`);
+      if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "ancienne déclaration Alex retirée");
+      await this.run(["mcp", "add-json", "--scope", "local", MCP_SERVER, JSON.stringify(entry)], `serveur Alex déclaré à Claude Code (${entry.url})`);
     } catch (e) {
       await this.plugin.log("warn", "mcp", `outils juridiques de Claudian : ${(e as Error).message}`, e);
     }
@@ -178,7 +178,7 @@ export class ClaudianMcp {
     await this.plugin.log("info", "mcp", done);
   }
 
-  /** L'entrée « e-actes » de `.mcp.json` (version précédente : à approuver dans Claude Code) est retirée. */
+  /** L'entrée « Alex » de `.mcp.json` (version précédente : à approuver dans Claude Code) est retirée. */
   private async removeFromMcpJson(): Promise<void> {
     const a = this.plugin.app.vault.adapter;
     try {
@@ -186,7 +186,7 @@ export class ClaudianMcp {
       const next = mergeMcpConfig(current, MCP_SERVER, null);
       if (next === null) return;
       await a.write(normalizePath(MCP_CONFIG_PATH), next);
-      await this.plugin.log("info", "mcp", ".mcp.json : serveur e-actes retiré (déclaré désormais dans Claude Code)");
+      await this.plugin.log("info", "mcp", ".mcp.json : serveur Alex retiré (déclaré désormais dans Claude Code)");
     } catch (e) {
       await this.plugin.log("warn", "mcp", `.mcp.json non nettoyé (${(e as Error).message})`, e);
     }
@@ -227,7 +227,7 @@ export class ClaudianMcp {
         const why = r.timedOut ? "délai dépassé" : (r.stderr || r.stdout || `code ${r.code}`).replace(/\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "");
         throw new Error(why.split("\n").filter((l) => l.trim()).slice(-2).join(" "));
       }
-      await this.plugin.log("info", "mcp", "Claudian connecté aux outils juridiques (mcp.e-actes.app)");
+      await this.plugin.log("info", "mcp", "Claudian connecté aux outils juridiques (mcp.alex-app.fr)");
       new Notice("Claudian est connecté aux outils juridiques. Ouvrez une nouvelle conversation.", 8000);
       return true;
     } catch (e) {

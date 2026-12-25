@@ -1,7 +1,7 @@
 # Intégration continue : à chaque push et pull request (toutes branches du gitflow), et sur demande
 # (workflow_dispatch : lancé par release-start pour la branche de release et par release pour main, car un push ou
 # une pull request faits avec GITHUB_TOKEN ne déclenchent pas les workflows). Même commande qu'en local :
-# npm run build (TypeScript, docs, tests, main.js). Mêmes règles de branches que e-actes.app, legi et openpaddle.
+# npm run build (TypeScript, docs, tests, main.js). Mêmes règles de branches que alex-app.fr, legi et openpaddle.
 name: ci
 
 on:
@@ -55,7 +55,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: e-actes-${{ github.event.pull_request.number }}
+          name: alex-plugin-${{ github.event.pull_request.number }}
           path: |
             main.js
             manifest.json

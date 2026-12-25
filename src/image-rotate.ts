@@ -1,5 +1,5 @@
 import { App, Notice, TFile } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { inFolder } from "./agenda";
 import { LcmSettings } from "./settings";
 
@@ -62,7 +62,7 @@ export function refreshDisplayedImage(app: App, file: TFile): void {
 }
 
 /** Action du menu / de la commande : pivote, journalise, informe. */
-export async function rotateWithNotice(plugin: EActesPlugin, file: TFile, clockwise: boolean): Promise<void> {
+export async function rotateWithNotice(plugin: AlexPlugin, file: TFile, clockwise: boolean): Promise<void> {
   try {
     await rotateImage(plugin.app, file, clockwise);
     await plugin.log("info", "image", `rotation 90° ${clockwise ? "horaire" : "antihoraire"} : ${file.path}`);

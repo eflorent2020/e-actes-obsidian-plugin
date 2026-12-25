@@ -24,7 +24,7 @@ export function buildNotices() {
   const out = [
     "# Third-party notices",
     "",
-    "e-actes.app (GPL-3.0) bundles the following third-party packages in `main.js`. Their licenses, notices and",
+    "alex-app.fr (GPL-3.0) bundles the following third-party packages in `main.js`. Their licenses, notices and",
     "attributions are reproduced below. Generated from `package-lock.json` by `scripts/third-party-notices.mjs`.",
     "",
     "| Package | Version | License |",

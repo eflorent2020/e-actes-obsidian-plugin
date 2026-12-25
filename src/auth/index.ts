@@ -1,6 +1,6 @@
 import { Notice, Platform, requestUrl } from "obsidian";
 import { PublishResult, problemText, refusalOf } from "../billing-sync";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId, backupClientHeader } from "./config";
 import { DeviceCredentials } from "./credentials";
 import { startLoopback } from "./loopback";
@@ -10,7 +10,7 @@ import { HttpFn, HttpResponse, TokenClient, TokenError } from "./token-client";
 import { AuthError, ServiceClient, ServiceRequest, ServiceTokens } from "./session";
 
 /**
- * Compte e-actes.app de ce coffre (PLAN-auth.md, T3 à T5) : connexion (navigateur du système, retour sur 127.0.0.1,
+ * Compte alex-app.fr de ce coffre (PLAN-auth.md, T3 à T5) : connexion (navigateur du système, retour sur 127.0.0.1,
  * PKCE + clé DPoP), état, déconnexion ; appels des services (`fetch`) avec un jeton DPoP par service, renouvelé
  * à la demande (session.ts). Au démarrage, un rafraîchissement garde la connexion vivante (14 jours sans usage).
  * Application de bureau seulement (adresse de bouclage : module http de Node).
@@ -23,7 +23,7 @@ export class Account {
   /** Appelés après une connexion ou une déconnexion (onglet des réglages). */
   private listeners = new Set<() => void>();
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   /** Adresses du compte et des services : production, ou pile locale (réglage `authEnvironment`, data.json). */
   get endpoints(): AuthEndpoints {
@@ -74,7 +74,7 @@ export class Account {
   }
 
   /**
-   * Appel authentifié d'un service e-actes.app : `path` relatif à son adresse (ex. « /v1/convert »). Lève une
+   * Appel authentifié d'un service alex-app.fr : `path` relatif à son adresse (ex. « /v1/convert »). Lève une
    * AuthError (non connecté, reconnexion, accès refusé…) ; les autres réponses sont rendues telles quelles.
    */
   async fetch(service: ServiceId, path: string, req: Omit<ServiceRequest, "url">): Promise<HttpResponse> {
@@ -82,7 +82,7 @@ export class Account {
     try {
       // la sauvegarde et le compte sont servis par l'API, qui exige la version du plugin
       const api = service === "backup" || service === "account";
-      const headers = api ? { ...(req.headers ?? {}), "X-Eactes-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
+      const headers = api ? { ...(req.headers ?? {}), "X-Alex-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
       return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
       if (e instanceof AuthError && (e.code === "sign_in_required" || e.code === "signed_out")) this.changed();
@@ -172,17 +172,17 @@ export class Account {
       await this.plugin.log("info", "compte", "connexion renouvelée au démarrage");
     } catch (e) {
       await this.plugin.log("warn", "compte", `connexion non renouvelée au démarrage : ${(e as Error).message}`);
-      if (e instanceof AuthError && e.code === "sign_in_required") new Notice(`Compte e-actes.app : ${e.message}.`, 10000);
+      if (e instanceof AuthError && e.code === "sign_in_required") new Notice(`Compte alex-app.fr : ${e.message}.`, 10000);
       this.changed();
     }
   }
 
   /** Connexion : page de consentement dans le navigateur du système, retour sur 127.0.0.1, échange du code. */
   async signIn(): Promise<void> {
-    if (!this.available) return void new Notice("Connexion au compte e-actes.app : application de bureau seulement.");
+    if (!this.available) return void new Notice("Connexion au compte alex-app.fr : application de bureau seulement.");
     if (this.signingIn) return void new Notice("Connexion déjà en cours : terminez-la dans le navigateur.");
     const ep = this.endpoints;
-    const notice = new Notice("Compte e-actes.app : connexion dans le navigateur…", 0);
+    const notice = new Notice("Compte alex-app.fr : connexion dans le navigateur…", 0);
     let cancelled = false;
     try {
       const creds = await this.credentials();
@@ -196,15 +196,15 @@ export class Account {
       window.open(authorizeUrl(ep, { redirectUri, challenge, state, jkt, deviceHint: deviceHint(this.plugin.app.vault.getName(), hostName()) }));
       const back = checkCallback(await lb.result, state, ep.issuer);
       if (!back.ok) throw new Error(back.reason === "refus" ? "autorisation refusée dans le navigateur" : `retour invalide (${back.detail ?? back.reason})`);
-      notice.setMessage("Compte e-actes.app : enregistrement de l'appareil…");
+      notice.setMessage("Compte alex-app.fr : enregistrement de l'appareil…");
       const tokens = await (await this.tokenClient()).exchange(key, { code: back.code, verifier, redirectUri, resource: RESOURCES.ocr });
       await creds.setRefreshToken(tokens.refreshToken);
       (await this.wire()).tokens.seed(RESOURCES.ocr, tokens);
       await this.plugin.log("info", "compte", `appareil connecté (${ep === LOCAL ? "pile locale" : "production"}) ; scope : ${tokens.scope || "aucun"}`);
-      new Notice(tokens.scope ? "Compte e-actes.app : connecté." : "Compte e-actes.app : connecté, mais sans accès à l'OCR (abonnement ?).", 8000);
+      new Notice(tokens.scope ? "Compte alex-app.fr : connecté." : "Compte alex-app.fr : connecté, mais sans accès à l'OCR (abonnement ?).", 8000);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!cancelled) new Notice(`Compte e-actes.app : connexion impossible (${msg}).`, 10000);
+      if (!cancelled) new Notice(`Compte alex-app.fr : connexion impossible (${msg}).`, 10000);
       await this.plugin.log(cancelled ? "info" : "warn", "compte", `connexion ${cancelled ? "annulée" : `impossible : ${msg}`}`, cancelled ? undefined : e);
     } finally {
       this.signingIn = null;
@@ -227,10 +227,10 @@ export class Account {
       this.wired?.tokens.clear();
       await creds.clear();
       await this.plugin.log("info", "compte", `déconnecté${revoked ? "" : " (révocation non confirmée par le serveur)"}`);
-      new Notice("Compte e-actes.app : déconnecté.");
+      new Notice("Compte alex-app.fr : déconnecté.");
     } catch (e) {
       await this.plugin.log("error", "compte", `déconnexion : ${(e as Error).message}`, e);
-      new Notice(`Compte e-actes.app : déconnexion incomplète (${(e as Error).message}).`);
+      new Notice(`Compte alex-app.fr : déconnexion incomplète (${(e as Error).message}).`);
     } finally {
       this.changed();
     }

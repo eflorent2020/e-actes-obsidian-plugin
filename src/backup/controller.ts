@@ -7,7 +7,7 @@
  * ignorés ; les dossiers ne sont pas des entrées. L'envoi lui-même est push.ts.
  */
 import { Notice, TAbstractFile, TFile, requestUrl } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { BackupApi, BackupApiError, QuarantineState } from "./api";
 import { isSynced } from "./exclusions";
 import { LocalIndex } from "./local-index";
@@ -72,7 +72,7 @@ export class BackupController {
     const v = await api.vault().catch(() => null);
     this.serviceRestored = serviceRestored(v?.restoredAt ?? null, Date.now());
     if (this.serviceRestored) {
-      new Notice("Sauvegarde : le service e-actes.app a été restauré. Dans les réglages, choisissez « Republier l'état de ce poste » (recommandé) : vos dernières modifications repartent vers la sauvegarde.", 0);
+      new Notice("Sauvegarde : le service alex-app.fr a été restauré. Dans les réglages, choisissez « Republier l'état de ce poste » (recommandé) : vos dernières modifications repartent vers la sauvegarde.", 0);
     }
     this.changed();
   }
@@ -87,7 +87,7 @@ export class BackupController {
   /** Avancement d'une réception (reconstitution d'un poste neuf). */
   private progress: { done: number; total: number } | null = null;
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   get active(): boolean {
     return this.plugin.state.backupEnabled && !!this.plugin.state.backupVaultId;

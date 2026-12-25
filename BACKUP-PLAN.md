@@ -1,7 +1,7 @@
-# Plan de développement — Sauvegarde et multi-appareil e-actes.app
+# Plan de développement — Sauvegarde et multi-appareil alex-app.fr
 
 Réalise `BACKUP-SPEC.md` (v2.9) et `BACKUP-CRYPTO.md` (relu). Trois dépôts sont concernés : le plugin
-(`e-actes-obsidian-plugin`), l'API et le site (`e-actes.app`), et l'exploitation (buckets S3, secrets, supervision).
+(`e-actes-obsidian-plugin`), l'API et le site (`alex-app.fr`), et l'exploitation (buckets S3, secrets, supervision).
 Les décisions préalables (hébergeur compatible S3, volume par compte, pas de phrase de passe mais appairage et phrase
 de récupération BIP-39, emplacement des vecteurs de test, environnements) sont consignées dans `BACKUP-SPEC.md` section 11 ; il n'y a pas de phase préparatoire.
 
@@ -9,7 +9,7 @@ de récupération BIP-39, emplacement des vecteurs de test, environnements) sont
 
 - **Phases livrables** : chaque phase se termine par du code fusionné dans `develop` (gitflow : une branche et une PR
   par lot, CI verte), testé, et sans effet pour les utilisateurs tant que la fonction est fermée.
-- **Fonction fermée jusqu'à la bêta** : la ressource OAuth `https://api.e-actes.app/backup` n'est accordée qu'aux comptes
+- **Fonction fermée jusqu'à la bêta** : la ressource OAuth `https://api.alex-app.fr/backup` n'est accordée qu'aux comptes
   d'une liste de bêta (rôle `BACKUP_BETA`) ; dans le plugin, la section « Sauvegarde » n'apparaît que si le compte y
   a droit. Une release du plugin ou de l'API peut donc partir à tout moment sans exposer une fonction inachevée.
 - **Sécurité avant fonction** : l'implémentation du protocole et ses vecteurs de test croisés précèdent tout code de
@@ -46,15 +46,15 @@ peuvent avancer en parallèle ; ensuite, l'ordre est imposé par les dépendance
   de secours P-256), enveloppes (secours, appareil ; ECIES P-256), appairage (`K_pair`, `tag`), trousseau (en-tête,
   tag), objet (`K_obj`, format `0x01`), métadonnées (liaison des champs visibles), maillon et vérification de chaîne,
   `contentMac`.
-- **API** (`app.eactes.api.backup.crypto`, tests seulement côté API pour les parties qu'elle n'utilise pas) : encodage
+- **API** (`fr.alex_app.api.backup.crypto`, tests seulement côté API pour les parties qu'elle n'utilise pas) : encodage
   à longueurs préfixées et lecture du corps d'un commit (utilisés en production pour vérifier les commits) ; le reste
   du protocole implémenté dans les tests, pour vérifier les vecteurs dans les deux langages.
 - **Vecteurs** : produits par un générateur indépendant (`scripts/backup-vectors.mjs`, `node:crypto`) dans
-  `test/fixtures/backup-vectors-v1.json`, vérifié à jour par le build du plugin ; copie dans `e-actes.app`
+  `test/fixtures/backup-vectors-v1.json`, vérifié à jour par le build du plugin ; copie dans `alex-app.fr`
   (`backend/src/test/resources/backup-vectors/v1.json`), contrôle d'égalité en CI ; couverture, cas limites et vecteurs
   négatifs de `BACKUP-CRYPTO.md` §11.1.
 - **Avancement** : côté plugin, fait (`src/backup/crypto/`, `test/backup-vectors.test.ts`) ; côté API, fait
-  (e-actes.app, PR 35).
+  (alex-app.fr, PR 35).
 - **Complément avant la phase 3 (fait)** : octet de codec et compression Brotli (`BACKUP-CRYPTO.md` §5.3,
   `BACKUP-SPEC.md` §8.1) dans le format 1, avec ses vecteurs (objet brut, objet compressé, codec inconnu, flux qui
   dépasse ou n'atteint pas `size`, `contentMac` différent), côté plugin et côté API (la décompression Java ne sert
@@ -69,27 +69,27 @@ côtés.
 
 **Objectif** : l'API sait créer un miroir, stocker son trousseau, isoler les comptes et parler à S3.
 
-- **OAuth** : ressource `https://api.e-actes.app/backup` (servie par l'API elle-même, pas d'hôte à part), scope
-  `backup:rw`, client `eactes-desktop` seulement (jamais `eactes-assistant`), rôles de l'offre plus `BACKUP_BETA` ;
+- **OAuth** : ressource `https://api.alex-app.fr/backup` (servie par l'API elle-même, pas d'hôte à part), scope
+  `backup:rw`, client `alex-desktop` seulement (jamais `alex-assistant`), rôles de l'offre plus `BACKUP_BETA` ;
   l'API devient serveur de ressource pour `/backup/v1` (vérification de ses propres jetons DPoP et du grant à chaque
-  requête) ; dans le plugin, `RESOURCES.backup = "https://api.e-actes.app/backup"`, service appelé sous
-  `https://api.e-actes.app/backup/v1`.
-- **Environnement** : Garage (S3 compatible ; MinIO ne publie plus d'images) ajouté au `docker compose` de `e-actes.app` (bucket `eactes-backup-dev`) ; buckets
-  `eactes-backup-staging` et `eactes-backup-prod` chez l'hébergeur compatible S3 retenu, accès public bloqué, règle de
+  requête) ; dans le plugin, `RESOURCES.backup = "https://api.alex-app.fr/backup"`, service appelé sous
+  `https://api.alex-app.fr/backup/v1`.
+- **Environnement** : Garage (S3 compatible ; MinIO ne publie plus d'images) ajouté au `docker compose` de `alex-app.fr` (bucket `alex-backup-dev`) ; buckets
+  `alex-backup-staging` et `alex-backup-prod` chez l'hébergeur compatible S3 retenu, accès public bloqué, règle de
   cycle de vie, deux jeux d'identifiants chacun.
 - **Base** : migration Flyway (tables de `BACKUP-SPEC.md` §4 et §6.1, colonne `app_user.backup_quota_bytes`, réglable
   depuis l'administration), Row Level Security sur `user_id`
-  (`SET LOCAL eactes.user_id` par transaction), rôle de base séparé pour les tâches.
+  (`SET LOCAL alex.user_id` par transaction), rôle de base séparé pour les tâches.
 - **Stockage** : `S3ObjectStorage` (AWS SDK pour Java v2, point de terminaison configurable), URL présignées `PUT` et
-  `GET` avec somme de contrôle imposée, deux jeux d'identifiants (`EACTES_BACKUP_S3_*`, section 2.1 de la spec).
+  `GET` avec somme de contrôle imposée, deux jeux d'identifiants (`ALEX_BACKUP_S3_*`, section 2.1 de la spec).
 - **Routes** : `GET /head` (relevé léger de la tête, appelé toutes les 10 minutes par chaque appareil), `GET/PUT /vault`, `GET /keyring`, `PUT /keyring/{e}` (époque 0 seulement à ce stade),
   `PUT /keyring/{e}/devices/{grantId}`, `GET /usage` ; quota par compte (`backup_usage`, réservations).
 - **Tests** : isolation entre comptes sur chaque route (jeton d'un autre compte), Row Level Security en direct (requête
   sans contexte = aucune ligne), Garage réel pour les URL présignées.
 - **Plugin** : `ServiceId` `backup` dans `src/auth/config.ts`, appels par `Account.fetch("backup", …)`.
-- **Avancement** : API faite (e-actes.app, PR 36 : ressource, vérification des jetons, tables et Row Level Security,
+- **Avancement** : API faite (alex-app.fr, PR 36 : ressource, vérification des jetons, tables et Row Level Security,
   routes ; PR de la 2b : stockage S3, Garage, effacement immédiat d'un compte supprimé) ; plugin : service `backup`
-  (jamais demandé à la connexion, réservé aux comptes de la bêta) et en-tête `X-Eactes-Client`.
+  (jamais demandé à la connexion, réservé aux comptes de la bêta) et en-tête `X-Alex-Client`.
 
 **Fin de phase** : un test d'intégration crée un miroir, dépose un trousseau, obtient une URL présignée et envoie un
 objet dans Garage ; un autre compte ne voit rien de tout cela.
@@ -163,7 +163,7 @@ reflète en quelques secondes ; aucune donnée lisible dans le bucket ni dans la
 - **Bout en bout en CI** : deux coffres simulés sur un Garage, modifications croisées, poste neuf reconstitué à
   l'identique (comparaison des contenus).
 
-- **Avancement** : 4a (API) faite : routes d'appairage, compression gzip des réponses (e-actes.app, PR 41) ; 4b
+- **Avancement** : 4a (API) faite : routes d'appairage, compression gzip des réponses (alex-app.fr, PR 41) ; 4b
   (plugin) faite : réception (`src/backup/pull.ts` : chaîne vérifiée commit par commit, entrées citées par leur commit,
   métadonnées et révisions vérifiées, journal incomplet ou miroir reculé refusés sans rien appliquer ; renommages,
   contenus, suppressions vers la corbeille, dossiers vidés retirés ; modification locale non envoyée jamais écrasée ;
@@ -186,7 +186,7 @@ le coffre d'exemple ; aucune réaction du plugin (OCR, agenda) déclenchée par 
 ## Phase 5 — Conflits et garde-fous
 
 **Objectif** : rien ne se perd ni ne s'écrase en cas de concurrence, d'erreur ou d'attaque du serveur. C'est le seuil
-de la **bêta interne** (coffres fictifs, équipe e-actes).
+de la **bêta interne** (coffres fictifs, équipe Alex).
 
 - **Plugin** : fusion champ par champ (`BACKUP-SPEC.md` §7.5), copies de conflit, règles de chemin (casse, longueur,
   noms non conformes reçus d'un plugin ancien), détection d'un autre service de synchronisation **après** activation
@@ -236,10 +236,10 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 **Fin de phase** : révocation de bout en bout en CI ; temps de rechiffrement mesuré sur le coffre d'exemple.
 
 - **Avancement** : phase 6 faite.
-  - API (e-actes.app #43, #44) : effets de la révocation dans la transaction qui révoque (appairages annulés,
+  - API (alex-app.fr #43, #44) : effets de la révocation dans la transaction qui révoque (appairages annulés,
     rotation requise si l'appareil détenait la clé, événement et courriel ; pas de rotation pour une simple
     déconnexion) ; `PUT /keyring/{e+1}` ; `GET /devices`, `POST /devices/{id}:revoke`, `POST /devices/self:wiped` ;
-    effacement signalé aussi au rafraîchissement du jeton (`eactes_wipe`) ; site : « Appareil perdu ou volé ? ».
+    effacement signalé aussi au rafraîchissement du jeton (`alex_wipe`) ; site : « Appareil perdu ou volé ? ».
   - Plugin : rotation automatique à l'ouverture du miroir quand elle est requise (y compris par le poste neuf rejoint
     par la phrase), miroir rouvert quand l'époque change, index local relu et réécrit sous la nouvelle clé,
     rechiffrement progressif (50 fichiers par relevé de 10 minutes, soit 7 200 par jour), « Postes reliés… » dans
@@ -247,7 +247,7 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
   - Essai de bout en bout en CI : poste retiré refusé aussitôt, écritures refusées avant la rotation, nouvel objet
     illisible avec l'ancienne clé, rechiffrement complet (coffre d'exemple : 6 fichiers en moins de 200 ms en local).
   - Trouvé par l'essai : un objet envoyé dont le commit est refusé (`HEAD_MOVED`) restait `AVAILABLE` sans fichier ;
-    ramassé par la tâche quotidienne de l'API (e-actes.app, PR suivante).
+    ramassé par la tâche quotidienne de l'API (alex-app.fr, PR suivante).
 
 ## Phase 7 — Espace du compte et offre
 
@@ -268,7 +268,7 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 **Fin de phase** : un compte de bêta voit sur le site l'état exact de sa sauvegarde et reçoit les alertes.
 
 - **Avancement** : phase 7 faite, sauf l'offre.
-  - API et site (e-actes.app #46) : `GET /api/account/backup` complet (coffre, espace, postes et leur état, empreintes,
+  - API et site (alex-app.fr #46) : `GET /api/account/backup` complet (coffre, espace, postes et leur état, empreintes,
     courbe sur 90 jours, journal, appairages en cours), bloc « La sauvegarde chiffrée » et lien « Appareil perdu ou
     volé ? » ; alertes par courriel (quota 80 % et 100 %, poste en retard, quarantaine, miroir remplacé, retour en
     arrière, suppression massive) ; lien de suppression du compte valable 30 minutes.
@@ -295,7 +295,7 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
 
 - **Avancement** :
   - Exploitation : sauvegarde quotidienne de la base et contrôle de restauration (voir plus bas), procédures écrites
-    dans le guide de déploiement de l'API (dépôt e-actes.app) (restauration de la base, fuite d'identifiants S3, effacement d'un compte) ; objets
+    dans le guide de déploiement de l'API (dépôt alex-app.fr) (restauration de la base, fuite d'identifiants S3, effacement d'un compte) ; objets
     envoyés mais jamais référencés ramassés (trouvé par l'essai de bout en bout).
   - Documentation : section « Sauvegarde chiffrée » de `GUIDE_UTILISATEUR.md` (activer, ajouter un poste, conflits,
     suppression massive, poste perdu ou volé, messages et que faire, remplacer) ; `openapi.yaml` à jour à chaque lot.
@@ -304,7 +304,7 @@ de la **bêta interne** (coffres fictifs, équipe e-actes).
     50 040 fichiers et 1,1 Go — envoi initial 181 s (276 fichiers/s), poste neuf reconstitué 133 s (375 fichiers/s),
     rechiffrement complet 668 s (au rythme de production, 50 fichiers par relevé : 7 jours, sous l'échéance de
     30 jours), base de 84 Mo pour 202 commits. La mesure a fait passer l'envoi de 60 à 276 fichiers/s : envois en
-    parallèle (4) et confirmation par lot côté API (e-actes.app #48), adoption cherchée dans S3 seulement pour un
+    parallèle (4) et confirmation par lot côté API (alex-app.fr #48), adoption cherchée dans S3 seulement pour un
     objet annoncé `known`. Ces chiffres mesurent le code ; le réseau, le stockage et les coûts de l'hébergeur retenu
     (coffre de 20 Gio) se mesurent chez lui.
   - **Reste, actions de production (décision de l'équipe)** : mesure de charge et de coûts chez l'hébergeur retenu
@@ -330,7 +330,7 @@ Chaque jalon donne lieu à une mise à jour de `BACKUP-SPEC.md` si la réalisati
 Mis en place dès la phase 2 (côté API) et la phase 3 (côté plugin), parce qu'il est impossible de l'ajouter après coup
 à des plugins déjà installés (`BACKUP-SPEC.md` §5.1) :
 
-- en-tête `X-Eactes-Client` à chaque requête, version minimale réglable (`EACTES_BACKUP_MIN_CLIENT_VERSION`), refus
+- en-tête `X-Alex-Client` à chaque requête, version minimale réglable (`ALEX_BACKUP_MIN_CLIENT_VERSION`), refus
   `426 CLIENT_TOO_OLD` sur toutes les routes, annonce d'une prochaine version minimale ;
 - `backup_vault.format_version`, format autorisé, refus `FORMAT_UNSUPPORTED` ; procédure de changement de format en deux
   temps écrite avant le premier changement.
@@ -342,8 +342,8 @@ Elle se sauvegarde elle-même sur S3, **chaque jour**, avec une **rotation stand
 **avant la bêta interne** (fin de phase 5), et non au lancement :
 
 - **API** : tâche planifiée quotidienne (3 h, heure de Paris) : `pg_dump -Fc` de toute la base, chiffré (`age`, clé
-  publique en configuration, clé privée hors de l'hébergement), envoyé dans un bucket dédié (`eactes-db-backup-prod`,
-  `-staging`) avec ses propres identifiants (`EACTES_DB_BACKUP_S3_*`) ; vérification après envoi (taille, somme de
+  publique en configuration, clé privée hors de l'hébergement), envoyé dans un bucket dédié (`alex-db-backup-prod`,
+  `-staging`) avec ses propres identifiants (`ALEX_DB_BACKUP_S3_*`) ; vérification après envoi (taille, somme de
   contrôle).
 - **Rotation** (grand-père, père, fils) : 7 quotidiennes, 4 hebdomadaires, 12 mensuelles ; effacement des plus
   anciennes après l'envoi réussi ; règle de cycle de vie de secours à 400 jours.
@@ -353,10 +353,10 @@ Elle se sauvegarde elle-même sur S3, **chaque jour**, avec une **rotation stand
   miroirs, republication par les appareils (`SERVICE_RESTORED`), réconciliation des objets inconnus.
 - **Tests** : restauration d'une sauvegarde de recette, deux appareils simulés qui republient leurs dernières
   modifications ; rotation simulée sur 400 jours (bons fichiers gardés).
-- **Avancement** : faite (e-actes.app #47), en retard sur l'échéance prévue : tâche de l'**hôte** plutôt que de l'API
+- **Avancement** : faite (alex-app.fr #47), en retard sur l'échéance prévue : tâche de l'**hôte** plutôt que de l'API
   (`deploy/db-backup.sh`, minuteur systemd ; l'image de l'API n'a pas `pg_dump`), chiffrement `age`, somme SHA-256
   vérifiée par S3, rotation 7/4/12 simulée sur 400 jours en CI, battement de cœur et alerte aux administrateurs à 6 h,
   restauration mensuelle automatique (workflow `restore-check.yaml`, inactif tant que les secrets ne sont pas posés),
-  procédure de restauration dans le guide de déploiement de l'API (dépôt e-actes.app). Essayé de bout en bout en local (sauvegarde, téléchargement,
+  procédure de restauration dans le guide de déploiement de l'API (dépôt alex-app.fr). Essayé de bout en bout en local (sauvegarde, téléchargement,
   déchiffrement, restauration, contrôle). **Reste** : créer le bucket, les clés et la paire `age` de production ;
   répéter la restauration sur la recette avec deux postes qui republient.

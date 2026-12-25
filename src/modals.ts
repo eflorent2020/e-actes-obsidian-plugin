@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import {
   agendaFolderFor,
   caseLink,
@@ -18,7 +18,7 @@ import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { ActionSuggest } from "./action-picker";
 import type { ActionType } from "./agenda";
 
-const defaultProc = (plugin: EActesPlugin, caseFolder: string | null): string | null =>
+const defaultProc = (plugin: AlexPlugin, caseFolder: string | null): string | null =>
   defaultProcedure(listProcedures(plugin.app, plugin.settings, caseFolder))?.folder ?? null;
 
 const CRITICITES = ["fatale", "importante", "interne"];
@@ -33,7 +33,7 @@ function dateInput(setting: Setting, value: string, onChange: (v: string) => voi
   return el as unknown as HTMLInputElement;
 }
 
-function caseDropdown(plugin: EActesPlugin, setting: Setting, value: string | null, onChange: (v: string | null) => void): void {
+function caseDropdown(plugin: AlexPlugin, setting: Setting, value: string | null, onChange: (v: string | null) => void): void {
   setting.addDropdown((d) => {
     d.addOption("", "Cabinet (hors dossier)");
     for (const c of listCases(plugin.app, plugin.settings)) d.addOption(c.folder, c.folder);
@@ -65,7 +65,7 @@ export class EcheanceModal extends Modal {
   private result: DeadlineResult | null = null;
   private body!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, caseFolder: string | null) {
+  constructor(private plugin: AlexPlugin, caseFolder: string | null) {
     super(plugin.app);
     this.caseFolder = caseFolder;
     this.procFolder = defaultProc(plugin, caseFolder);
@@ -275,7 +275,7 @@ export interface AudienceDefaults {
 export class AudienceModal extends Modal {
   private d: Required<Omit<AudienceDefaults, "renvoiDe">>;
 
-  constructor(private plugin: EActesPlugin, defaults: AudienceDefaults, private onCreated?: (file: TFile, date: string) => Promise<void>) {
+  constructor(private plugin: AlexPlugin, defaults: AudienceDefaults, private onCreated?: (file: TFile, date: string) => Promise<void>) {
     super(plugin.app);
     const procFolder = defaults.procFolder !== undefined ? defaults.procFolder : defaultProc(plugin, defaults.caseFolder);
     this.d = {

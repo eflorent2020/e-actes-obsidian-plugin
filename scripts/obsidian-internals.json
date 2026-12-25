@@ -73,17 +73,17 @@
     },
     {
       "needle": "workspace-drawer-vault-actions",
-      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban) ; clic Paramètres → onglet e-actes.app",
+      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban) ; clic Paramètres → onglet alex-app.fr",
       "where": "src/ui/sidebar-buttons.ts"
     },
     {
       "needle": "openTabById",
-      "feature": "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet e-actes.app",
+      "feature": "Icône Paramètres (en bas à gauche) : réglages ouverts sur l'onglet alex-app.fr",
       "where": "src/core/obsidian-internals.ts openSettingsTab (utilisé par src/ui/sidebar-buttons.ts hookSettings)"
     },
     {
       "needle": "lucide-settings",
-      "feature": "Bouton Paramètres natif repéré par son icône (sans libellé aria depuis Obsidian 1.15) : clic → onglet e-actes.app ; position du bouton pause",
+      "feature": "Bouton Paramètres natif repéré par son icône (sans libellé aria depuis Obsidian 1.15) : clic → onglet alex-app.fr ; position du bouton pause",
       "where": "src/ui/sidebar-buttons.ts settingsButton"
     },
     {
@@ -203,7 +203,7 @@
     },
     {
       "needle": "menu-separator",
-      "feature": "Clic droit : séparateur entre la section e-actes.app et les entrées d'Obsidian",
+      "feature": "Clic droit : séparateur entre la section alex-app.fr et les entrées d'Obsidian",
       "where": "src/ui/context-menu.ts separateOwnSection"
     }
   ]

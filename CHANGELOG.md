@@ -6,27 +6,27 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 - Retiré : accès direct à Légifrance et Judilibre (API PISTE) — identifiants PISTE, serveur MCP local
   `e-actes-droit` pour Claudian, vérification des références d'un acte, création de fiches depuis Judilibre,
-  jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.e-actes.app (compte e-actes.app).
+  jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.alex-app.fr (compte alex-app.fr).
 - Au démarrage : identifiants PISTE et réglages du serveur MCP effacés de `data.json`, entrée `e-actes-droit` retirée
   de `.mcp.json`, ancien cache `piste-cache.sqlite` supprimé.
-- Compte e-actes.app : connexion de l'appareil depuis les réglages (navigateur du système, sans mot de passe dans
+- Compte alex-app.fr : connexion de l'appareil depuis les réglages (navigateur du système, sans mot de passe dans
   Obsidian), un appareil par coffre, jetons DPoP par service renouvelés automatiquement, déconnexion.
-- OCR : par le compte e-actes.app au lieu de la clé d'API (retirée de `data.json`) ; réglage « OCR automatique des
+- OCR : par le compte alex-app.fr au lieu de la clé d'API (retirée de `data.json`) ; réglage « OCR automatique des
   nouvelles pièces ».
-- Claudian : outils juridiques de mcp.e-actes.app (serveur `e-actes` déclaré à Claude Code pour le coffre, sans
+- Claudian : outils juridiques de mcp.alex-app.fr (serveur `Alex` déclaré à Claude Code pour le coffre, sans
   secret) ; réglage « Outils juridiques pour Claudian », bouton « Connecter Claudian » (connexion dans le navigateur).
 - Fiches de jurisprudence : saisies à la main (référence, juridiction, date, numéro, lien) ; les fiches existantes
   sont conservées.
 - Configuration initiale du cabinet par l'assistant (onboarding) : tant qu'elle n'est pas terminée, Claudian s'ouvre
   comme une note au démarrage et suit les instructions cachées `.claude/AGENT-onboarding.md` (liste de contrôle :
-  identité du cabinet, avocat par défaut, messagerie, connexion au compte e-actes.app proposée, mot de passe
+  identité du cabinet, avocat par défaut, messagerie, connexion au compte alex-app.fr proposée, mot de passe
   d'anonymisation, réglages de Claudian). Il enregistre les réglages dans `data.json`, relu aussitôt par le plugin ;
   la restriction au bac à sable est suspendue pendant la configuration et rétablie quand l'assistant la marque
   terminée (`state.onboardingDone`), panneau replacé à son emplacement d'avant. Coffre existant : considéré
   configuré si tout est déjà renseigné. Réglage « Configuration initiale terminée » (décocher pour relancer).
 - Coffre neuf : modèle d'acte de départ dans `60 Documentation/Modèles/Actes/` (assignation en divorce devant le JAF,
   variables du client, de la partie adverse et de l'avocat du cabinet).
-- Installation pas à pas sur https://www.e-actes.app/demarrer (compte, Obsidian, coffre de départ, emplacement hors
+- Installation pas à pas sur https://www.alex-app.fr/demarrer (compte, Obsidian, coffre de départ, emplacement hors
   OneDrive, configuration, Claude Code pour l'assistant facultatif) ; `INSTALL.md` y renvoie.
 - Configuration initiale par un assistant du plugin (fenêtres classiques, sans Claudian) : coffre neuf ou
   restauration, connexion au compte (et jonction de la sauvegarde), avocat par défaut, identité du cabinet reprise de
@@ -34,7 +34,7 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   des fournisseurs courants, puis premier dossier. Commande « Configuration initiale… ». Claudian reste possible, en
   option. Le mot de passe des copies anonymisées est tiré au hasard et n'est plus affiché (ni demandé), sauf s'il
   protège déjà des copies.
-- Coffre de départ à télécharger, construit à chaque release (`e-actes-coffre.zip`) : e-actes.app, Templater et
+- Coffre de départ à télécharger, construit à chaque release (`alex-coffre.zip`) : alex-app.fr, Templater et
   Claudian déjà présents et activés (versions fixées, empreintes vérifiées), mode d'emploi et licences ; la structure
   du cabinet et la configuration initiale se lancent à la première ouverture.
 - Sauvegarde : les réglages du cabinet (avocat par défaut, rappels, honoraires, messagerie IMAP / SMTP avec son mot

@@ -40,7 +40,7 @@ const report = () => {
 async function main(): Promise<void> {
   const site = new Browser();
   await account(site);
-  sql(`UPDATE eactes.app_user SET backup_quota_bytes = ${(FILES * 8_000 + BIG_MB * 2_000_000) * 2} WHERE 'BACKUP_BETA' = ANY (roles)`);
+  sql(`UPDATE alex.app_user SET backup_quota_bytes = ${(FILES * 8_000 + BIG_MB * 2_000_000) * 2} WHERE 'BACKUP_BETA' = ANY (roles)`);
   const a = await device(site, "Poste A");
   const { mirror, words } = await createMirror(a.api, a.key, a.grantId);
   const A = await station(a, mirror);
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   const reenc = seconds(t0);
   console.log(`rechiffrement complet : ${reenc.toFixed(0)} s (${rate(total, reenc, "fichiers")}) ; au rythme de production : ${Math.ceil(total / 7200)} jour(s)`);
 
-  console.log(`base : ${sql("SELECT pg_size_pretty(pg_database_size(current_database()))")}, ${sql("SELECT count(*) FROM eactes.backup_commit")} commits`);
+  console.log(`base : ${sql("SELECT pg_size_pretty(pg_database_size(current_database()))")}, ${sql("SELECT count(*) FROM alex.backup_commit")} commits`);
   console.log("✔ mesure de charge faite");
 }
 

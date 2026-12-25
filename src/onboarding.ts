@@ -1,5 +1,5 @@
 import { Notice, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
 import { ONBOARDING_PATH, claudianReglagesValides } from "./onboarding-checklist";
 import { onboardingAllowRules } from "./vault-init/claude-permissions";
@@ -47,7 +47,7 @@ export class Onboarding {
   /** Surveillance de la fermeture du panneau : armée une fois le panneau ouvert par le plugin. */
   private armed = false;
 
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   /** À l'enregistrement du plugin : fermeture du panneau de Claudian pendant la configuration → configuration terminée. */
   watchPanel(): void {
@@ -65,7 +65,7 @@ export class Onboarding {
     p.state.onboardingDone = true;
     await p.saveSettings();
     await p.log("info", "onboarding", "panneau de l'assistant fermé : configuration initiale terminée");
-    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → e-actes.app → Claudian, « Configuration initiale terminée ».", 15000);
+    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → alex-app.fr → Claudian, « Configuration initiale terminée ».", 15000);
     await this.changed();
   }
 
@@ -90,7 +90,7 @@ export class Onboarding {
   }
 
   private get pluginDir(): string {
-    return this.plugin.manifest.dir ?? ".obsidian/plugins/e-actes";
+    return this.plugin.manifest.dir ?? ".obsidian/plugins/alex";
   }
 
   /** Règles allow de .claude/settings.json : seulement pendant la configuration initiale. */

@@ -1,5 +1,5 @@
 import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { ensureFolder, sanitizeFileName } from "./agenda";
 import { personBody } from "./annuaire";
 import { todayISO } from "./dates";
@@ -132,7 +132,7 @@ export interface PersonSpec {
 }
 
 /** Fiche personne existante (par nom) ou créée : propriétés du schéma `personne`, corps défini ici (le code fait foi). */
-export async function ensurePerson(plugin: EActesPlugin, spec: PersonSpec): Promise<{ created: boolean }> {
+export async function ensurePerson(plugin: AlexPlugin, spec: PersonSpec): Promise<{ created: boolean }> {
   const { app, settings: s } = plugin;
   if (app.metadataCache.getFirstLinkpathDest(spec.name, "")) return { created: false };
   const folder = sourceFolder(s, spec.from);
@@ -171,7 +171,7 @@ export function defaultAvocatCharge(current: unknown, defaultName: string, exist
   return name && exists(name) ? asLink(name) : "";
 }
 
-export async function createCase(plugin: EActesPlugin, v: NewCaseValues): Promise<TFile> {
+export async function createCase(plugin: AlexPlugin, v: NewCaseValues): Promise<TFile> {
   const { app, settings: s } = plugin;
   const numero = formatCaseNumber(v.year, v.number);
   const folderName = sanitizeFileName(`${numero} ${v.intitule}`);
@@ -218,7 +218,7 @@ export class NewCaseModal extends Modal {
   private numberInput: HTMLInputElement | null = null;
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
     for (const [key, f] of Object.entries(SCHEMA.dossier)) if (typeof f.default === "string") this.v[key] = f.default;
     this.v.ouverture = todayISO();

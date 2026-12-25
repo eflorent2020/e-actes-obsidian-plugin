@@ -24,7 +24,7 @@ import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPi
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import { pickAction } from "../action-picker";
 import { PerfModal } from "../ui/perf-modal";
 import { CATALOGUES, catalogueOf, openCreate, openRemove, updateLinkedViews } from "../catalogues";
@@ -50,7 +50,7 @@ function when<T>(id: string, name: string, test: () => T | null | false | undefi
   };
 }
 
-export function registerCommands(plugin: EActesPlugin): void {
+export function registerCommands(plugin: AlexPlugin): void {
   const p = plugin;
   const active = () => p.app.workspace.getActiveFile();
   const commands: Command[] = [
@@ -146,9 +146,9 @@ export function registerCommands(plugin: EActesPlugin): void {
       )
     ),
 
-    // compte e-actes.app (src/auth/) : aussi dans les réglages
-    when("compte-se-connecter", "Se connecter au compte e-actes.app", () => p.account.available && !p.account.inProgress, () => void p.account.signIn()),
-    { id: "compte-se-deconnecter", name: "Se déconnecter du compte e-actes.app", callback: () => void p.account.signOut() },
+    // compte alex-app.fr (src/auth/) : aussi dans les réglages
+    when("compte-se-connecter", "Se connecter au compte alex-app.fr", () => p.account.available && !p.account.inProgress, () => void p.account.signIn()),
+    { id: "compte-se-deconnecter", name: "Se déconnecter du compte alex-app.fr", callback: () => void p.account.signOut() },
     when("claudian-connecter-outils-juridiques", "Connecter Claudian aux outils juridiques (Légifrance, Judilibre)", () => p.claudianMcp.available && p.settings.assistantMcp && !p.claudianMcp.busy, () => void p.claudianMcp.login()),
   ];
   for (const c of commands) p.addCommand(c);

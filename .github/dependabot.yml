@@ -1,5 +1,5 @@
 version: 2
-# Gitflow : les mises à jour visent develop et partent avec la release suivante (comme e-actes.app, legi, openpaddle).
+# Gitflow : les mises à jour visent develop et partent avec la release suivante (comme alex-app.fr, legi, openpaddle).
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -1,5 +1,5 @@
 /**
- * Identité du cabinet (factures, Factur-X, identité de facturation du compte e-actes.app) : lue dans la fiche de
+ * Identité du cabinet (factures, Factur-X, identité de facturation du compte alex-app.fr) : lue dans la fiche de
  * l'avocat par défaut (réglage « Avocat par défaut », fiche de 40 Personnes/Avocats). Plus de réglages
  * « Facturation » d'identité (les anciens, cabinet*, sont retirés de data.json : src/core/store.ts OBSOLETE_KEYS).
  * Sans « obsidian » : fonctions pures, testées (test/cabinet.test.ts).

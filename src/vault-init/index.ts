@@ -1,5 +1,5 @@
 import { App, Notice, normalizePath } from "obsidian";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
 import { vocabTokens } from "../vocabulaire";
@@ -318,7 +318,7 @@ export async function ensureVaultStructure(app: App, s: LcmSettings): Promise<{ 
 
 /** Commande + lancement (appelé par main.ts après la réparation des réglages). */
 export class VaultInit {
-  constructor(private plugin: EActesPlugin) {}
+  constructor(private plugin: AlexPlugin) {}
 
   register(): void {
     this.plugin.addCommand({
@@ -406,9 +406,9 @@ export class VaultInit {
         config.changed.length ? `Réglage d'Obsidian activé :\n${config.changed.map((c) => `• ${c}`).join("\n")}` : "",
         failed.length ? `Non créé(s) :\n${failed.map((f) => `• ${f}`).join("\n")}` : "",
       ].filter(Boolean);
-      new Notice(`e-actes.app : structure du coffre\n${lines.join("\n")}`, failed.length ? 0 : 12000);
+      new Notice(`alex-app.fr : structure du coffre\n${lines.join("\n")}`, failed.length ? 0 : 12000);
     } else if (verbose) {
-      new Notice("e-actes.app : structure du coffre complète, rien à créer.");
+      new Notice("alex-app.fr : structure du coffre complète, rien à créer.");
     }
   }
 }

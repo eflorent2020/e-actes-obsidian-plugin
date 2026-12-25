@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseOfPath } from "./agenda";
 import { NewPersonModal } from "./annuaire";
 import { notesIn, sourceFolder } from "./dossier";
@@ -80,7 +80,7 @@ class PersonPickerModal extends Modal {
   private query = "";
   private listEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private note: TFile, private picker: PersonPicker, private names: string[], current: string[]) {
+  constructor(private plugin: AlexPlugin, private note: TFile, private picker: PersonPicker, private names: string[], current: string[]) {
     super(plugin.app);
     this.selected = current.slice();
   }
@@ -149,14 +149,14 @@ class PersonPickerModal extends Modal {
 }
 
 /** `_Dossier.md` de l'affaire où se trouve `path`, ou null. */
-export function caseNoteOf(app: App, plugin: EActesPlugin, path: string): TFile | null {
+export function caseNoteOf(app: App, plugin: AlexPlugin, path: string): TFile | null {
   const c = caseOfPath(path, plugin.settings);
   const f = c ? app.vault.getAbstractFileByPath(normalizePath(`${plugin.settings.casesFolder}/${c}/_Dossier.md`)) : null;
   return f instanceof TFile ? f : null;
 }
 
 /** Ouvre la fenêtre de choix pour une propriété de `_Dossier.md`. */
-export function openPersonPicker(plugin: EActesPlugin, note: TFile, key: string): void {
+export function openPersonPicker(plugin: AlexPlugin, note: TFile, key: string): void {
   const picker = pickerFor(key);
   if (!picker) return;
   const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
@@ -202,7 +202,7 @@ class ValuePickerModal extends SuggestModal<string> {
 }
 
 /** Rôle d'une fiche personne (40 Personnes) : liste du schéma (`personne.role`), choisie depuis le panneau Propriétés. */
-export function openRolePicker(plugin: EActesPlugin, note: TFile): void {
+export function openRolePicker(plugin: AlexPlugin, note: TFile): void {
   new ValuePickerModal(plugin.app, SCHEMA.personne.role.values ?? [], (v) => {
     void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
       fm.role = v;
@@ -211,7 +211,7 @@ export function openRolePicker(plugin: EActesPlugin, note: TFile): void {
 }
 
 /** Ouvre le choix d'une valeur (catalogue ou liste d'un réglage) pour une propriété de `_Dossier.md`. */
-export function openValuePicker(plugin: EActesPlugin, note: TFile, key: string): void {
+export function openValuePicker(plugin: AlexPlugin, note: TFile, key: string): void {
   const field = SCHEMA.dossier[key];
   const values = field ? proposedValues(plugin.app, plugin.settings, field) : null;
   if (!values) return;

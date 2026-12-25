@@ -1,4 +1,4 @@
-/* Styles du plugin e-actes.app */
+/* Styles du plugin alex-app.fr */
 
 .lcm-status { cursor: pointer; }
 .lcm-status-late { color: var(--text-error); font-weight: 600; }
@@ -81,7 +81,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-folder-icon { display: inline-flex; vertical-align: -2px; margin-right: 0.4em; color: var(--color-accent); }
 .lcm-folder-icon svg { width: var(--icon-s, 14px); height: var(--icon-s, 14px); }
 
-/* Context menu section "e-actes.app" */
+/* Context menu section "alex-app.fr" */
 .menu-item.lcm-menu-title { opacity: 1; }
 .menu-item.lcm-menu-title .menu-item-title { color: var(--color-accent); font-weight: 600; }
 .menu-item.lcm-menu-title .menu-item-icon,
@@ -188,7 +188,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-input-narrow { width: 5em; }
 
 /* Sauvegarde : les 12 mots de la phrase de récupération (src/backup/ui.ts) */
-.eactes-recovery-words {
+.alex-recovery-words {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--size-4-2) var(--size-4-4);
@@ -198,7 +198,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 }
 
 /* Sauvegarde : code d'appairage affiché sur le poste déjà relié (src/backup/ui-join.ts) */
-.eactes-pairing-code {
+.alex-pairing-code {
   font-family: var(--font-monospace);
   letter-spacing: 0.15em;
   text-align: center;

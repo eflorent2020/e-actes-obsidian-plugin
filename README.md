@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="e-actes.app — case management for law firms, inside Obsidian" width="100%">
+  <img src="assets/banner.svg" alt="alex-app.fr — case management for law firms, inside Obsidian" width="100%">
 </p>
 
-# e-actes.app
+# alex-app.fr
 
 An [Obsidian](https://obsidian.md) plugin that turns a vault into a case management system for a law firm,
 built around French legal practice: family court (JAF), written submissions (*conclusions*), exhibits and exhibit
@@ -17,11 +17,11 @@ reminders, calendar) up to date.
 
 Requires the **Claudian** and **Templater** plugins.
 
-**Installation (French): https://www.e-actes.app/demarrer**
+**Installation (French): https://www.alex-app.fr/demarrer**
 
 ## Your data stays yours
 
-> **No telemetry. No ads. No cloud for your case files.** An e-actes.app account is only needed for OCR and the
+> **No telemetry. No ads. No cloud for your case files.** An alex-app.fr account is only needed for OCR and the
 > legal tools.
 
 - **Your files, on your disk** – every case is plain Markdown in your Obsidian vault: readable without the plugin,
@@ -30,7 +30,7 @@ Requires the **Claudian** and **Templater** plugins.
 - **No server of ours** – the plugin runs entirely inside Obsidian on your computer. Nothing leaves it unless you
   use a feature that needs it, and only to the service that feature names:
   - your own mail server (IMAP / SMTP) or Outlook;
-  - the e-actes.app services (account, OCR, legal tools): only the document you choose to digitise, and only legal
+  - the alex-app.fr services (account, OCR, legal tools): only the document you choose to digitise, and only legal
     references and legal questions, never case content;
   - the official directory of the French administration (Service-Public.fr): only a court name or a département
     number, when you search or import courts.
@@ -52,7 +52,7 @@ firm's files exactly as a lawyer does, and every change stays visible, reviewabl
 - **Skills** – a *critique-conclusions* skill (review our submissions before filing, or prepare the answer to the
   opponent's): structure, references, contrary or more recent case law, consistency with the exhibit list and
   deadlines; the result is a note in the case's `Notes/` folder.
-- **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.e-actes.app` (see 4).
+- **Legal tools for the assistant** – Légifrance and Judilibre through `mcp.alex-app.fr` (see 4).
 - **Guard-rails** – by default the assistant can only read and write the anonymised sandbox and the
   documentation folder (permission rules written by the plugin), never the real case files.
 
@@ -72,7 +72,7 @@ assistant can work without seeing any client name.
 ### 3. OCR integration
 
 - Right-click an exhibit → **Optical character recognition**, or **Digitise all exhibits** of a case: scans and PDFs
-  are sent to the `ocr.e-actes.app` service (e-actes.app account required) and the recognised text, as Markdown, becomes the
+  are sent to the `ocr.alex-app.fr` service (alex-app.fr account required) and the recognised text, as Markdown, becomes the
   body of the exhibit's note — searchable, quotable, and readable by the assistant. A `numerise_a` property records
   when each exhibit was digitised; with the account signed in, new exhibits are recognised automatically (can be
   turned off).
@@ -83,8 +83,8 @@ assistant can work without seeing any client name.
 
 - **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (references, firm's comments),
   entered by hand; the assistant reads them before any outside search.
-- **For the assistant** – search and read Légifrance and Judilibre through the e-actes.app MCP service
-  (`mcp.e-actes.app`, e-actes.app account): the plugin declares the `e-actes` server in the vault's `.mcp.json`
+- **For the assistant** – search and read Légifrance and Judilibre through the alex-app.fr MCP service
+  (`mcp.alex-app.fr`, alex-app.fr account): the plugin declares the `Alex` server in the vault's `.mcp.json`
   (no secret) and Claudian signs in itself with `/mcp` (OAuth in the browser, its own device, legal tools only).
   The plugin no longer calls the PISTE APIs itself and no longer runs a local MCP server.
 
@@ -106,11 +106,11 @@ assistant can work without seeing any client name.
 - **Calendar export** – `agenda.ics` (RFC 5545) is regenerated on every change, with active deadlines and hearings
   (and those of the last 30 days) and **one alarm per reminder**: import or subscribe to it in any calendar app; its
   location is a setting and may be outside the vault (for example a synced folder, to see the agenda on a phone).
-  With **Outlook** (Windows), deadlines and hearings also become appointments of a dedicated *e-actes.app*
+  With **Outlook** (Windows), deadlines and hearings also become appointments of a dedicated *alex-app.fr*
   calendar, created, updated and removed automatically while Outlook is open, with the note's next reminder
   (9:00 on the day for an all-day deadline); other appointments are never touched. Dates are always changed in the
   notes, never in the calendar.
-- **Files from the desktop** – the plugin creates an `A classer e-actes` folder on the user's desktop (Windows,
+- **Files from the desktop** – the plugin creates an `A classer Alex` folder on the user's desktop (Windows,
   macOS, Linux; location and on/off in the settings). Files dropped there — scans, PDFs, photos, even in sub-folders
   — are imported, each as an **exhibit to file** in `00 A classer` (note with document date, metadata and SHA-256
   fingerprint), and **digitised** (OCR) — at the same time as the mail import, when `00 A classer` is opened. The
@@ -152,10 +152,10 @@ assistant can work without seeing any client name.
 
 The plugin is **desktop only** (Windows, macOS, Linux): it uses Node.js features of the Obsidian desktop app.
 
-- **Obsidian community plugins** (once published): Settings → Community plugins → Browse → *e-actes.app*.
-- **Manual install (zip)**: download `e-actes-X.Y.Z.zip` from the
+- **Obsidian community plugins** (once published): Settings → Community plugins → Browse → *alex-app.fr*.
+- **Manual install (zip)**: download `alex-plugin-X.Y.Z.zip` from the
   [latest release](https://github.com/eflorent2020/e-actes-obsidian-plugin/releases/latest) and unzip it into
-  `<vault>/.obsidian/plugins/` (it contains an `e-actes/` folder). Then enable **e-actes.app** in Settings →
+  `<vault>/.obsidian/plugins/` (it contains an `Alex/` folder). Then enable **alex-app.fr** in Settings →
   Community plugins.
 
 Everything is in `main.js`, including the anonymisation engine (WebAssembly build of
@@ -165,8 +165,8 @@ every system.
 
 ```bash
 cd <vault>/.obsidian/plugins
-git clone git@github.com:eflorent2020/e-actes-obsidian-plugin.git e-actes
-cd e-actes
+git clone git@github.com:eflorent2020/e-actes-obsidian-plugin.git Alex
+cd Alex
 npm install
 npm run build        # type check + tests + main.js
 ```
@@ -185,12 +185,12 @@ and releases: [`DEVELOPER.md`](DEVELOPER.md).
 
 As required by the Obsidian developer policies:
 
-- **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.e-actes.app`
-  (e-actes.app account, signed in from the settings through the system browser; documents are sent when the user
-  runs OCR, or for each new exhibit if automatic OCR is on); the account itself at `api.e-actes.app` (sign-in,
-  DPoP-bound tokens, no password stored); the legal tools at `mcp.e-actes.app`, used by Claudian (legal references
+- **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.alex-app.fr`
+  (alex-app.fr account, signed in from the settings through the system browser; documents are sent when the user
+  runs OCR, or for each new exhibit if automatic OCR is on); the account itself at `api.alex-app.fr` (sign-in,
+  DPoP-bound tokens, no password stored); the legal tools at `mcp.alex-app.fr`, used by Claudian (legal references
   only); the official court directory (Service-Public.fr); the user's own IMAP/SMTP mail server.
-- **Files outside the vault** — files dropped in the `A classer e-actes` folder on the user's desktop (or the folder
+- **Files outside the vault** — files dropped in the `A classer Alex` folder on the user's desktop (or the folder
   chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; the
   official directory of French administration (Service-Public.fr, no account) is queried with a court name or a
   département number only, when you search or import courts; Outlook

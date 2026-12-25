@@ -28,11 +28,11 @@ import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
 
 /**
- * Plugin « e-actes.app » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
+ * Plugin « alex-app.fr » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
  * « Organisation du code ») et expose aux autres modules une petite interface stable :
  * `settings`, `items`, `anomalies`, `log`, `scheduleSync`, `saveSettings`, `loadDelais`, `activateView`…
  */
-export default class EActesPlugin extends Plugin {
+export default class AlexPlugin extends Plugin {
   journal!: Journal;
   store!: Store;
   /** Réglages : objet unique de `store` (modifié sur place, enregistré par `saveSettings`). */
@@ -45,17 +45,17 @@ export default class EActesPlugin extends Plugin {
   ui = new UiControl(this);
   /** Dossiers système du coffre (src/vault-init/). */
   vaultInit = new VaultInit(this);
-  /** Panneau du plugin Claudian, dépendance de e-actes.app (src/claudian.ts). */
+  /** Panneau du plugin Claudian, dépendance de alex-app.fr (src/claudian.ts). */
   claudian = new Claudian(this);
   /** Configuration initiale du cabinet par l'assistant (src/onboarding.ts). */
   onboarding = new Onboarding(this);
   /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
-  /** Compte e-actes.app : connexion de l'appareil, jetons DPoP des services (src/auth/). */
+  /** Compte alex-app.fr : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
   /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
   backup = new BackupController(this);
-  /** Outils juridiques (mcp.e-actes.app) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
+  /** Outils juridiques (mcp.alex-app.fr) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
   claudianMcp = new ClaudianMcp(this);
 
   async onload(): Promise<void> {
@@ -80,7 +80,7 @@ export default class EActesPlugin extends Plugin {
     registerFileMenus(this);
     this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
-    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte e-actes.app (src/ocr.ts)
+    registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte alex-app.fr (src/ocr.ts)
     record("démarrage · onload", performance.now() - t0);
 
     this.app.workspace.onLayoutReady(async () => {
@@ -88,13 +88,13 @@ export default class EActesPlugin extends Plugin {
       const t1 = performance.now();
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
-      // compte e-actes.app : un rafraîchissement garde la connexion vivante (src/auth/)
+      // compte alex-app.fr : un rafraîchissement garde la connexion vivante (src/auth/)
       void this.account.keepAlive();
       // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
       window.setTimeout(() => void this.backup.rescan(), 10000);
       // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
-      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « e-actes » déclaré à Claude Code
-      // dossier « A classer e-actes » du Bureau (src/desktop-inbox.ts)
+      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « Alex » déclaré à Claude Code
+      // dossier « A classer Alex » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)

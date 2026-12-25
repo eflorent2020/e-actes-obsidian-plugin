@@ -1,5 +1,5 @@
 import { App, Modal, Setting, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { listCases } from "./agenda";
 import { LcmSettings } from "./settings";
 import { linkPathOf } from "./checks";
@@ -237,7 +237,7 @@ export function aggregatePieceLinks(entries: { acte: string; procedure: string |
  * Propriétés CALCULÉES `actes` / `procedures` de chaque pièce : les actes dont le bordereau (liste `pieces` de la note
  * d'acte) la référencent, et les procédures de ces actes. Réécrites si changement.
  */
-export async function syncPieceActes(plugin: EActesPlugin): Promise<void> {
+export async function syncPieceActes(plugin: AlexPlugin): Promise<void> {
   const { app, settings: s } = plugin;
   const entries: { acte: string; procedure: string | null; pieces: string[] }[] = [];
   for (const c of listCases(app, s)) {
@@ -282,7 +282,7 @@ export class NewBordereauModal extends Modal {
   private showAll = false;
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private acte: ActeRef) {
+  constructor(private plugin: AlexPlugin, private acte: ActeRef) {
     super(plugin.app);
   }
 

@@ -2,7 +2,7 @@ import { createServer, Server } from "http";
 import type { AddressInfo } from "net";
 
 /**
- * Adresse de bouclage du retour d'autorisation (DESIGN.md du dépôt e-actes.app, §1, étapes 3 et 5) : écoute sur
+ * Adresse de bouclage du retour d'autorisation (DESIGN.md du dépôt alex-app.fr, §1, étapes 3 et 5) : écoute sur
  * 127.0.0.1 (jamais localhost), port libre, chemin /callback ; une seule réponse attendue, puis fermeture.
  * Module http de Node (application de bureau seulement) ; sans « obsidian », testé.
  */

@@ -1,5 +1,5 @@
 import { Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { todayISO } from "./dates";
 import { FACTURATION_DIR, FACTURES_DIR, FACTURE_NOTE, NATURES_FACTURE, TEMPS_NOTE, asLink, renderFrontmatter } from "./schema";
@@ -162,10 +162,10 @@ export function appendTimeRow(content: string, row: string): string {
 
 // ---------------------------------------------------------------- dossier
 
-const facturationRoot = (plugin: EActesPlugin, caseFolder: string): string => normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${FACTURATION_DIR}`);
+const facturationRoot = (plugin: AlexPlugin, caseFolder: string): string => normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${FACTURATION_DIR}`);
 
 /** Propriétés du dossier (_Dossier.md) lues dans le cache. */
-function caseFrontmatter(plugin: EActesPlugin, caseFolder: string): Record<string, unknown> {
+function caseFrontmatter(plugin: AlexPlugin, caseFolder: string): Record<string, unknown> {
   const f = plugin.app.vault.getAbstractFileByPath(normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/_Dossier.md`));
   return (f instanceof TFile && plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {};
 }
@@ -180,7 +180,7 @@ export function caseClients(fm: Record<string, unknown>): string[] {
 }
 
 /** Note Temps passés.md du dossier, créée si elle manque (dossier neuf : src/dossier.ts ; dossiers plus anciens : à la saisie). */
-export async function ensureTimeNote(plugin: EActesPlugin, caseFolder: string): Promise<TFile> {
+export async function ensureTimeNote(plugin: AlexPlugin, caseFolder: string): Promise<TFile> {
   const { app } = plugin;
   const root = facturationRoot(plugin, caseFolder);
   const path = normalizePath(`${root}/${TEMPS_NOTE}`);
@@ -199,7 +199,7 @@ const sameNumber = (a: unknown, b: number): boolean => typeof a === "number" && 
  * Propriétés calculées de la facturation, réécrites seulement si elles changent : totaux des factures en brouillon
  * (une facture émise est figée), heures et montant non facturés de Temps passés.md.
  */
-export async function syncFacturation(plugin: EActesPlugin): Promise<void> {
+export async function syncFacturation(plugin: AlexPlugin): Promise<void> {
   const { app } = plugin;
   for (const c of listCases(app, plugin.settings)) {
     const root = facturationRoot(plugin, c.folder);
@@ -242,7 +242,7 @@ export class NewInvoiceModal extends Modal {
   private clients = new Set<string>();
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string) {
     super(plugin.app);
   }
 
@@ -311,7 +311,7 @@ export class TimeEntryModal extends Modal {
   private facturable = true;
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private caseFolder: string) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string) {
     super(plugin.app);
     this.avocat = linkTarget(caseFrontmatter(plugin, caseFolder).avocat_charge) || plugin.settings.avocatParDefaut.replace(/^\[\[|\]\]$/g, "");
   }

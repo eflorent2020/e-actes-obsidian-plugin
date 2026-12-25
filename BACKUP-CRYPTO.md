@@ -1,4 +1,4 @@
-# Protocole cryptographique — Sauvegarde et multi-appareil e-actes.app
+# Protocole cryptographique — Sauvegarde et multi-appareil alex-app.fr
 
 Version : 2.2 (relue ; sans phrase de passe, phrase de récupération BIP-39 ; formats précisés par l'implémentation de la phase 1, section 14 ; compression, section 5.3) — complète `BACKUP-SPEC.md` (v2.3), dont
 elle détaille la section 3.
@@ -285,7 +285,7 @@ Un nouvel appareil (nouveau poste, ou poste réinstallé) rejoint le coffre de l
 
 **Depuis un appareil déjà autorisé** (cas normal) :
 
-1. Le nouvel appareil se connecte au compte e-actes.app, tire sa paire (`DevPub`) et crée une demande d'appairage
+1. Le nouvel appareil se connecte au compte alex-app.fr, tire sa paire (`DevPub`) et crée une demande d'appairage
    (`requestId` aléatoire).
 2. Sur un appareil autorisé et ouvert, l'avocat accepte la demande : celui-ci affiche un **code d'appairage** à usage
    unique, 10 caractères d'un alphabet sans ambiguïté (50 bits, groupés par 5), valable 10 minutes.
@@ -419,7 +419,7 @@ Indispensables, et à garder **exhaustifs** : tout changement de format ou de ch
 Le fichier est produit par un **générateur indépendant** des deux implémentations (`scripts/backup-vectors.mjs` dans
 le dépôt du plugin : primitives de `node:crypto`, c'est-à-dire OpenSSL, encodages réécrits) et rangé dans
 `test/fixtures/backup-vectors-v1.json` ; le build du plugin vérifie qu'il est à jour (`--check`). Sa copie dans le
-dépôt `e-actes.app` (`backend/src/test/resources/backup-vectors/v1.json`) est comparée à celle du plugin par
+dépôt `alex-app.fr` (`backend/src/test/resources/backup-vectors/v1.json`) est comparée à celle du plugin par
 l'intégration continue de l'API. Trois implémentations doivent donc s'accorder : le générateur, le plugin (WebCrypto)
 et l'API (JCA).
 

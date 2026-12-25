@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { compareText } from "./locale";
 import { timed } from "./core/perf";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { LcmSettings, settingLines } from "./settings";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { FieldDef, NoteType, SCHEMA, renderFrontmatter } from "./schema";
@@ -50,15 +50,15 @@ export interface CatalogueDef {
   /** Libellés des boutons et commandes. */
   newLabel: string;
   /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
-  toolbarButtons?: { label: string; icon: string; run: (plugin: EActesPlugin) => void }[];
+  toolbarButtons?: { label: string; icon: string; run: (plugin: AlexPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
   /** Modèle de la vue `<dossier>.base` (`{{catalogueFolder}}` = le dossier ; autres variables : vault-init). */
   baseTemplate: string;
   /** Fenêtres propres au catalogue (sinon : fenêtres génériques ci-dessous). */
-  create?: (plugin: EActesPlugin) => void;
-  remove?: (plugin: EActesPlugin, file: TFile) => void;
+  create?: (plugin: AlexPlugin) => void;
+  remove?: (plugin: AlexPlugin, file: TFile) => void;
   /** Fenêtres génériques : champs de la création, dans l'ordre (clés du schéma ; `code` en premier) et leur libellé. */
   fields?: [key: string, label: string, desc?: string][];
   /** Fenêtres génériques : notes qui utilisent l'élément (chemins) et phrase d'avertissement de la suppression. */
@@ -118,7 +118,7 @@ export function withCatalogueViews(md: string, def: CatalogueDef): string {
 }
 
 /** Pose les vues liées dans toutes les notes des catalogues qui en ont (commande ; jamais automatiquement). */
-export async function updateLinkedViews(plugin: EActesPlugin): Promise<{ changed: number; total: number }> {
+export async function updateLinkedViews(plugin: AlexPlugin): Promise<{ changed: number; total: number }> {
   let changed = 0,
     total = 0;
   for (const def of CATALOGUES) {
@@ -138,13 +138,13 @@ export async function updateLinkedViews(plugin: EActesPlugin): Promise<{ changed
 }
 
 /** Ouvre la création d'un élément (fenêtre propre au catalogue, sinon générique). */
-export function openCreate(plugin: EActesPlugin, def: CatalogueDef): void {
+export function openCreate(plugin: AlexPlugin, def: CatalogueDef): void {
   if (def.create) def.create(plugin);
   else new NewCatalogueItemModal(plugin, def).open();
 }
 
 /** Ouvre la suppression d'un élément (fenêtre propre au catalogue, sinon générique). */
-export function openRemove(plugin: EActesPlugin, def: CatalogueDef, file: TFile): void {
+export function openRemove(plugin: AlexPlugin, def: CatalogueDef, file: TFile): void {
   if (def.remove) def.remove(plugin, file);
   else new DeleteCatalogueItemModal(plugin, def, file).open();
 }
@@ -388,7 +388,7 @@ export class NewCatalogueItemModal extends Modal {
   private values: Record<string, unknown> = {};
   private errorsEl!: HTMLElement;
 
-  constructor(private plugin: EActesPlugin, private def: CatalogueDef) {
+  constructor(private plugin: AlexPlugin, private def: CatalogueDef) {
     super(plugin.app);
     for (const [key] of def.fields ?? []) {
       const d = SCHEMA[def.type][key]?.default;
@@ -487,7 +487,7 @@ export class NewCatalogueItemModal extends Modal {
 
 /** Confirmation de suppression d'un élément (corbeille d'Obsidian), avec les notes qui l'utilisent. */
 export class DeleteCatalogueItemModal extends Modal {
-  constructor(private plugin: EActesPlugin, private def: CatalogueDef, private file: TFile) {
+  constructor(private plugin: AlexPlugin, private def: CatalogueDef, private file: TFile) {
     super(plugin.app);
   }
 

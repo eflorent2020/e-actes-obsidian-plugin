@@ -4,7 +4,7 @@ import { cabinetFromFiche } from "./cabinet";
 import { AvocatSuggest, NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
 import { STATUS_LABELS } from "./claudian-mcp";
@@ -139,26 +139,26 @@ export interface LcmSettings extends Arborescence {
   /** Nom du sous-calendrier Outlook (sous le calendrier par défaut). */
   outlookCalendarName: string;
   /**
-   * Compte e-actes.app : « production » ou « local » (pile docker compose des dépôts e-actes.app / mcp.e-actes.app ;
+   * Compte alex-app.fr : « production » ou « local » (pile docker compose des dépôts alex-app.fr / mcp.alex-app.fr ;
    * développement). Pas dans l'onglet des réglages : data.json (DEVELOPER.md).
    */
   authEnvironment: "production" | "local";
   /**
-   * OCR automatique des nouvelles pièces (src/ocr.ts registerAutoOcr) : avec le compte e-actes.app connecté, le
+   * OCR automatique des nouvelles pièces (src/ocr.ts registerAutoOcr) : avec le compte alex-app.fr connecté, le
    * fichier principal de chaque nouvelle pièce est envoyé au service. Les courriels sont toujours convertis sur le poste.
    */
   ocrAuto: boolean;
   /** Langue des documents envoyés à l'OCR (code de OCR_LANGUAGES, `fr` par défaut) ; modifiable à chaque envoi manuel. */
   ocrLanguage: string;
-  /** Dossier « A classer e-actes » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
+  /** Dossier « A classer Alex » du Bureau importé dans « 00 A classer » (src/desktop-inbox.ts). */
   desktopInboxEnabled: boolean;
-  /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer e-actes ». */
+  /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer Alex ». */
   desktopInboxPath: string;
   /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
   claudianSandboxOnly: boolean;
   /**
-   * Outils juridiques (mcp.e-actes.app) pour Claudian : serveur « e-actes » déclaré dans .mcp.json du coffre, sans
-   * secret ; Claudian s'y connecte avec le compte e-actes.app (src/vault-init/mcp-config.ts).
+   * Outils juridiques (mcp.alex-app.fr) pour Claudian : serveur « Alex » déclaré dans .mcp.json du coffre, sans
+   * secret ; Claudian s'y connecte avec le compte alex-app.fr (src/vault-init/mcp-config.ts).
    */
   assistantMcp: boolean;
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
@@ -211,7 +211,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   showAllCases: true,
   propertiesCollapsed: true,
   outlookCalendarSync: true,
-  outlookCalendarName: "e-actes.app",
+  outlookCalendarName: "alex-app.fr",
   authEnvironment: "production",
   ocrAuto: true,
   ocrLanguage: "fr",
@@ -287,7 +287,7 @@ export function lawyerChangeText(current: string, next: string, nextHasFiche: bo
 export class LcmSettingTab extends PluginSettingTab {
   private offAccount?: () => void;
   private offBackup?: () => void;
-  constructor(app: App, private plugin: EActesPlugin) {
+  constructor(app: App, private plugin: AlexPlugin) {
     super(app, plugin);
   }
 
@@ -300,7 +300,7 @@ export class LcmSettingTab extends PluginSettingTab {
       this.plugin.scheduleSync();
     };
 
-    // compte e-actes.app en premier : il donne accès aux services (OCR, outils juridiques)
+    // compte alex-app.fr en premier : il donne accès aux services (OCR, outils juridiques)
     this.accountSection(containerEl, save);
     // sauvegarde chiffrée du coffre (src/backup/ui.ts) : selon l'offre du compte et l'autorisation de ce poste
     this.offBackup?.();
@@ -362,10 +362,10 @@ export class LcmSettingTab extends PluginSettingTab {
 
     if (mailBackendOf(s) === "outlook") this.outlookCalendarSettings(save); // agenda Outlook : seulement avec Outlook local
 
-    new Setting(containerEl).setName("OCR (ocr.e-actes.app)").setHeading();
+    new Setting(containerEl).setName("OCR (ocr.alex-app.fr)").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "Reconnaissance de texte des documents (PDF, Word, images) par le service ocr.e-actes.app, avec le compte e-actes.app (section ci-dessus). Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, sans compte.",
+      text: "Reconnaissance de texte des documents (PDF, Word, images) par le service ocr.alex-app.fr, avec le compte alex-app.fr (section ci-dessus). Les courriels (.eml, .reml, .msg) sont convertis sur ce poste, sans compte.",
     });
     new Setting(containerEl)
       .setName("OCR automatique des nouvelles pièces")
@@ -395,7 +395,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Configuration initiale terminée")
       .setDesc(
-        "Tant qu'elle ne l'est pas, l'assistant guide la configuration du cabinet (identité, messagerie, compte e-actes.app…) : il s'ouvre comme une note au démarrage, peut modifier ces réglages, et la restriction au bac à sable est suspendue. Coché par l'assistant à la fin ; décocher pour relancer la configuration."
+        "Tant qu'elle ne l'est pas, l'assistant guide la configuration du cabinet (identité, messagerie, compte alex-app.fr…) : il s'ouvre comme une note au démarrage, peut modifier ces réglages, et la restriction au bac à sable est suspendue. Coché par l'assistant à la fin ; décocher pour relancer la configuration."
       )
       .addToggle((t) =>
         t.setValue(this.plugin.state.onboardingDone).onChange(async (v) => {
@@ -431,7 +431,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Outils juridiques pour Claudian (Légifrance, Judilibre)")
       .setDesc(
-        "Donne à Claudian le serveur « e-actes » (mcp.e-actes.app), déclaré à Claude Code pour ce coffre, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
+        "Donne à Claudian le serveur « Alex » (mcp.alex-app.fr), déclaré à Claude Code pour ce coffre, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
       )
       .addToggle((t) =>
         t.setValue(s.assistantMcp).onChange(async (v) => {
@@ -450,7 +450,7 @@ export class LcmSettingTab extends PluginSettingTab {
       if (m.busy) return void mcpRow.setDesc("Connexion en cours dans le navigateur…");
       mcpRow.setDesc("Vérification…");
       const st = await m.status();
-      mcpRow.setDesc(`${STATUS_LABELS[st]} Claudian a sa propre connexion au compte e-actes.app (un appareil « Assistant IA »), limitée aux outils juridiques.`);
+      mcpRow.setDesc(`${STATUS_LABELS[st]} Claudian a sa propre connexion au compte alex-app.fr (un appareil « Assistant IA »), limitée aux outils juridiques.`);
       if (st === "connected") mcpRow.addButton((b) => b.setButtonText("Déconnecter Claudian").onClick(async () => { await m.logout(); void renderMcp(); }));
       else if (st !== "no_cli")
         mcpRow.addButton((b) =>
@@ -490,7 +490,7 @@ export class LcmSettingTab extends PluginSettingTab {
       );
     new Setting(containerEl)
       .setName("Dossier surveillé")
-      .setDesc(`Chemin complet ; vide : ${watchedDir({ settings: { ...s, desktopInboxPath: "" } } as EActesPlugin)}`)
+      .setDesc(`Chemin complet ; vide : ${watchedDir({ settings: { ...s, desktopInboxPath: "" } } as AlexPlugin)}`)
       .addText((t) =>
         t
           .setPlaceholder(DESKTOP_INBOX_NAME)
@@ -541,7 +541,7 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
         })
       );
-    this.text("Nom du calendrier Outlook", "Sous-calendrier créé sous le calendrier par défaut. Seuls les rendez-vous créés par le plugin y sont modifiés ou retirés.", s.outlookCalendarName, (v) => (s.outlookCalendarName = v || "e-actes.app"), save);
+    this.text("Nom du calendrier Outlook", "Sous-calendrier créé sous le calendrier par défaut. Seuls les rendez-vous créés par le plugin y sont modifiés ou retirés.", s.outlookCalendarName, (v) => (s.outlookCalendarName = v || "alex-app.fr"), save);
   }
 
   private outlookMailSettings(save: () => Promise<void>): void {
@@ -700,13 +700,13 @@ export class LcmSettingTab extends PluginSettingTab {
       );
   }
 
-  /** Compte e-actes.app (src/auth/) : état, connexion dans le navigateur, déconnexion. */
+  /** Compte alex-app.fr (src/auth/) : état, connexion dans le navigateur, déconnexion. */
   private accountSection(containerEl: HTMLElement, save: () => Promise<void>): void {
     const account = this.plugin.account;
-    new Setting(containerEl).setName("Compte e-actes.app").setHeading();
+    new Setting(containerEl).setName("Compte alex-app.fr").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "Donne accès aux services e-actes.app (OCR, puis outils juridiques). La connexion se fait dans votre navigateur : ce poste y est enregistré comme un appareil du compte (un appareil par coffre), sans mot de passe enregistré dans Obsidian.",
+      text: "Donne accès aux services alex-app.fr (OCR, puis outils juridiques). La connexion se fait dans votre navigateur : ce poste y est enregistré comme un appareil du compte (un appareil par coffre), sans mot de passe enregistré dans Obsidian.",
     });
     this.defaultLawyer(containerEl, save);
     const row = new Setting(containerEl).setName("État").setDesc("…");
@@ -795,7 +795,7 @@ export class LcmSettingTab extends PluginSettingTab {
     });
     row.addButton((b) => {
       publishButton = b;
-      b.setButtonText("Publier").setTooltip("Envoyer l'identité de facturation au compte e-actes.app").onClick(() => void this.publishBilling(show));
+      b.setButtonText("Publier").setTooltip("Envoyer l'identité de facturation au compte alex-app.fr").onClick(() => void this.publishBilling(show));
     });
     const st = this.plugin.state;
     show(st.billingPublishedAt ? `Publiée sur le compte le ${st.billingPublishedAt}.` : "", !st.billingPublishedAt);
@@ -835,7 +835,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(this.containerEl)
       .setName("Facturation")
       .setHeading()
-      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte e-actes.app ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Le délai de paiement, les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés delai_paiement_jours, mentions_facture et message_relance.");
+      .setDesc("L'identité du cabinet imprimée sur chaque facture et reprise dans la facture électronique (Factur-X) vient de la fiche de l'avocat par défaut (section « Compte alex-app.fr ») : propriétés cabinet, adresse, code_postal, ville, siret, barreau, et tva_intracommunautaire pour une facture avec TVA ; iban et bic facultatifs. Le délai de paiement, les mentions de la facture et le message de relance sont dans le modèle de facture (60 Documentation/Modèles/Factures/Facture.md), propriétés delai_paiement_jours, mentions_facture et message_relance.");
     this.text("Dernier n° émis hors du coffre", "Ex. 2026-0439 : dernière facture émise par un autre logiciel (REDACTES) pendant la transition. La numérotation du coffre continue après ce numéro (et après toutes les factures du coffre).", s.dernierNumeroExterne, (v) => (s.dernierNumeroExterne = v), save);
     new Setting(this.containerEl)
       .setName("Modes d'honoraires")

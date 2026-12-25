@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { caseLinkFull, caseOfPath, ensureFolder, inFolder, linkText, listCases, q, sanitizeFileName } from "./agenda";
 import { mailFolderName } from "./imap-import";
 import { formatDate, todayISO } from "./dates";
@@ -210,7 +210,7 @@ export function outlookAvailable(): boolean {
  * application de bureau). Faux en mode IMAP : les commandes Outlook (préparer, vérifier, importer, synchroniser
  * l'agenda) disparaissent.
  */
-export function localOutlookEnabled(plugin: EActesPlugin): boolean {
+export function localOutlookEnabled(plugin: AlexPlugin): boolean {
   return mailBackendOf(plugin.settings) === "outlook" && outlookAvailable();
 }
 
@@ -220,7 +220,7 @@ interface Person {
   role: string;
 }
 
-function listPeople(plugin: EActesPlugin): Person[] {
+function listPeople(plugin: AlexPlugin): Person[] {
   const out: Person[] = [];
   for (const f of plugin.app.vault.getMarkdownFiles()) {
     if (!inFolder(f.path, plugin.settings.peopleFolder)) continue;
@@ -252,7 +252,7 @@ export interface ScriptResult {
   results?: ScriptResult[];
 }
 
-export function runScript<T = ScriptResult>(plugin: EActesPlugin, mode: ScriptMode, payload: unknown): Promise<T> {
+export function runScript<T = ScriptResult>(plugin: AlexPlugin, mode: ScriptMode, payload: unknown): Promise<T> {
   return runScriptRaw(plugin, mode, payload) as unknown as Promise<T>;
 }
 
@@ -261,7 +261,7 @@ export { isEmail, asList };
 /** Script Outlook livré avec le plugin, relatif au dossier du plugin. */
 export const BUNDLED_OUTLOOK_SCRIPT = "scripts/windows/outlook-envoi.ps1";
 
-async function runScriptRaw(plugin: EActesPlugin, mode: ScriptMode, payload: unknown): Promise<ScriptResult> {
+async function runScriptRaw(plugin: AlexPlugin, mode: ScriptMode, payload: unknown): Promise<ScriptResult> {
   const fs = require("fs") as typeof import("fs");
   const os = require("os") as typeof import("os");
   const path = require("path") as typeof import("path");
@@ -433,7 +433,7 @@ export function attachmentLinks(files: TFile[]): string[] {
   return files.map((x) => `[[${x.path}|${x.name}]]`);
 }
 
-export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promise<void> {
+export async function prepareInOutlook(plugin: AlexPlugin, file: TFile): Promise<void> {
   const { app, settings } = plugin;
   if (mailBackendOf(plugin.settings) !== "outlook") return void new Notice("Messagerie IMAP choisie dans les réglages : l'envoi via Outlook est désactivé.");
   if (!outlookAvailable()) return void new Notice("L'envoi via Outlook n'est disponible que sur Windows (Outlook classique).");
@@ -496,7 +496,7 @@ export async function prepareInOutlook(plugin: EActesPlugin, file: TFile): Promi
   await handleResult(plugin, file, res);
 }
 
-async function handleResult(plugin: EActesPlugin, file: TFile, res: ScriptResult): Promise<void> {
+async function handleResult(plugin: AlexPlugin, file: TFile, res: ScriptResult): Promise<void> {
   await plugin.log(res.status === "error" ? "error" : "info", "envoi outlook", `${file.path} : ${res.status}${res.message ? ` - ${res.message}` : ""}`);
   if (res.status === "sent" && res.sentOn) await markSent(plugin, file, res);
   else if (res.status === "not_sent")
@@ -511,7 +511,7 @@ async function handleResult(plugin: EActesPlugin, file: TFile, res: ScriptResult
   else if (res.status === "error") new Notice(`Outlook : ${res.message ?? "erreur inconnue"}`, 12000);
 }
 
-export async function markSent(plugin: EActesPlugin, file: TFile, res: Pick<ScriptResult, "sentOn" | "msgPath">): Promise<void> {
+export async function markSent(plugin: AlexPlugin, file: TFile, res: Pick<ScriptResult, "sentOn" | "msgPath">): Promise<void> {
   const { app } = plugin;
   const sentDate = (res.sentOn ?? "").slice(0, 10);
   const msgName = res.msgPath ? res.msgPath.split(/[\\/]/).pop() ?? "" : "";
@@ -539,7 +539,7 @@ export async function markSent(plugin: EActesPlugin, file: TFile, res: Pick<Scri
 }
 
 /** Looks in Outlook's Sent Items for prepared but unconfirmed emails. */
-export async function checkSent(plugin: EActesPlugin, manual: boolean): Promise<void> {
+export async function checkSent(plugin: AlexPlugin, manual: boolean): Promise<void> {
   if (!localOutlookEnabled(plugin)) return;
   const { app } = plugin;
   const todo: { file: TFile; id: string; since: string }[] = [];
@@ -612,7 +612,7 @@ export type OutgoingSupport = "email" | "courrier postal";
  * remis, texte intact, objet repris de la propriété `objet` s'il existe). Rien n'est envoyé.
  */
 export class OutgoingErrorsModal extends Modal {
-  constructor(private plugin: EActesPlugin, private file: TFile, private mail: Pick<OutgoingMail, "errors" | "repairable">) {
+  constructor(private plugin: AlexPlugin, private file: TFile, private mail: Pick<OutgoingMail, "errors" | "repairable">) {
     super(plugin.app);
   }
 
@@ -757,7 +757,7 @@ export async function copyLocalFilesInto(app: App, files: File[], dir: string): 
 }
 
 /** Courriel sortant non envoyé, dossier-correspondance d'une affaire : on peut y joindre des pièces. */
-export function canAttachPieces(plugin: EActesPlugin, file: TFile | null): file is TFile {
+export function canAttachPieces(plugin: AlexPlugin, file: TFile | null): file is TFile {
   return !!file && isOutgoingEmail(plugin.app, file) && !isSent(plugin.app, file) && isFolderNote(file) && !!caseOfPath(file.path, plugin.settings);
 }
 
@@ -769,7 +769,7 @@ export class AttachPiecesModal extends Modal {
   private selected: string[] = [];
   private local: File[] = [];
 
-  constructor(private plugin: EActesPlugin, private note: TFile) {
+  constructor(private plugin: AlexPlugin, private note: TFile) {
     super(plugin.app);
   }
 
@@ -869,7 +869,7 @@ export class NewMailModal extends Modal {
   private attachActe = false;
 
   constructor(
-    private plugin: EActesPlugin,
+    private plugin: AlexPlugin,
     caseFolder: string | null,
     private support: OutgoingSupport = "email",
     private reply: ReplyDraft | null = null,

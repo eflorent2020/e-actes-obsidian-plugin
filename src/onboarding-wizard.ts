@@ -1,5 +1,5 @@
 import { Modal, Notice, Platform, Setting, TFile, requestUrl } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
 import { executeCommand } from "./core/obsidian-internals";
@@ -10,7 +10,7 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : il ne dépend pas de Claudian.
  *
  *   1. coffre neuf ou restauration d'une sauvegarde ;
- *   2. connexion au compte e-actes.app ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
+ *   2. connexion au compte alex-app.fr ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
  *      fiches, modèles et réglages du cabinet reviennent (src/shared-settings.ts) ;
  *   3. avocat par défaut : choisi parmi les fiches, ou créé ;
  *   4. identité du cabinet dans sa fiche (coffre neuf) : recherche par SIREN / SIRET dans l'annuaire des entreprises
@@ -49,7 +49,7 @@ export class OnboardingWizard extends Modal {
   /** Propriétés de la fiche en cours de saisie. */
   private fiche: Record<string, string> = {};
 
-  constructor(private plugin: EActesPlugin) {
+  constructor(private plugin: AlexPlugin) {
     super(plugin.app);
   }
 
@@ -81,14 +81,14 @@ export class OnboardingWizard extends Modal {
   // ---------------------------------------------------------------- 1. neuf ou restauration
 
   private stepStart(): void {
-    const el = this.intro(1, "Bienvenue dans e-actes.app", "Quelques minutes pour préparer le cabinet. Chaque étape peut être faite plus tard (Ctrl+P → « Configuration initiale… »).");
+    const el = this.intro(1, "Bienvenue dans alex-app.fr", "Quelques minutes pour préparer le cabinet. Chaque étape peut être faite plus tard (Ctrl+P → « Configuration initiale… »).");
     new Setting(el)
       .setName("Ce coffre est nouveau")
       .setDesc("Premier poste du cabinet, ou nouveau départ.")
       .addButton((b) => b.setButtonText("Coffre neuf").setCta().onClick(() => ((this.mode = "neuf"), this.go(() => this.stepAccount()))));
     new Setting(el)
       .setName("Retrouver un coffre sauvegardé")
-      .setDesc("Nouvel ordinateur, poste remplacé, réinstallation : la sauvegarde e-actes.app ramène dossiers, fiches, modèles et réglages.")
+      .setDesc("Nouvel ordinateur, poste remplacé, réinstallation : la sauvegarde alex-app.fr ramène dossiers, fiches, modèles et réglages.")
       .addButton((b) => b.setButtonText("Restaurer").onClick(() => ((this.mode = "restauration"), this.go(() => this.stepAccount()))));
     if (isEnabled(this.app, CLAUDIAN_DEP.id))
       new Setting(el)
@@ -110,7 +110,7 @@ export class OnboardingWizard extends Modal {
     const restore = this.mode === "restauration";
     const el = this.intro(
       2,
-      "Compte e-actes.app",
+      "Compte alex-app.fr",
       restore
         ? "La restauration passe par votre compte : connectez ce poste, puis rejoignez la sauvegarde."
         : "Le compte donne la reconnaissance de texte des pièces, les outils juridiques de l'assistant et la sauvegarde chiffrée."

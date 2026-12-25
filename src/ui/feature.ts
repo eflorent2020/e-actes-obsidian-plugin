@@ -1,4 +1,4 @@
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 
 /**
  * Contrat commun des fonctions d'interface (dossier src/ui/). UiControl (ui/index.ts) les crée, puis :
@@ -8,7 +8,7 @@ import type EActesPlugin from "../main";
  * Chaque fonction lit `ctx.active` (interrupteur du code + pause) : inactive → elle se retire d'elle-même dans `apply()`.
  */
 export interface UiContext {
-  plugin: EActesPlugin;
+  plugin: AlexPlugin;
   /** Interface active : interrupteur UI_CONTROL_ENABLED et plugin pas en pause. */
   readonly active: boolean;
 }

@@ -1,5 +1,5 @@
 import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
-import type EActesPlugin from "./main";
+import type AlexPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
@@ -51,7 +51,7 @@ export const courtBody = (name: string): string =>
   `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- Parking :\n- Consignes :\n\n## Magistrats et usages\n\n${linkedViewSection(PROCEDURES_LIEES)}\n${linkedViewSection(AUDIENCES_A_VENIR)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
-export async function createPerson(plugin: EActesPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createPerson(plugin: AlexPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(personFileName(v.name, v.role));
   if (!name) throw new Error("Nom manquant.");
@@ -73,7 +73,7 @@ export function courtNames(app: App, s: LcmSettings): string[] {
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
-export async function createCourt(plugin: EActesPlugin, v: { name: string; values?: Record<string, unknown> }): Promise<TFile> {
+export async function createCourt(plugin: AlexPlugin, v: { name: string; values?: Record<string, unknown> }): Promise<TFile> {
   const { app, settings: s } = plugin;
   const name = sanitizeFileName(v.name.trim().replace(/\s+/g, " "));
   if (!name) throw new Error("Nom manquant.");
@@ -104,7 +104,7 @@ export function referencesTo(app: App, file: TFile): string[] {
 
 /** Confirmation (suppression non intégrée à Obsidian) puis mise à la corbeille, selon les réglages d'Obsidian. */
 export class DeleteCardModal extends Modal {
-  constructor(private plugin: EActesPlugin, private file: TFile, private kind: "personne" | "juridiction") {
+  constructor(private plugin: AlexPlugin, private file: TFile, private kind: "personne" | "juridiction") {
     super(plugin.app);
   }
 
@@ -156,7 +156,7 @@ abstract class FormModal extends Modal {
 
   /** `onCreated` : appelé avec la fiche créée, au lieu de l'ouvrir (création depuis un autre formulaire). */
   constructor(
-    protected plugin: EActesPlugin,
+    protected plugin: AlexPlugin,
     protected onCreated?: (file: TFile) => void
   ) {
     super(plugin.app);
@@ -208,7 +208,7 @@ export class NewPersonModal extends FormModal {
   private folder: string;
 
   /** `name` : nom proposé (ex. l'avocat par défaut saisi dans les réglages, sans fiche encore). */
-  constructor(plugin: EActesPlugin, folder: string | null, onCreated?: (file: TFile) => void, name?: string) {
+  constructor(plugin: AlexPlugin, folder: string | null, onCreated?: (file: TFile) => void, name?: string) {
     super(plugin, onCreated);
     if (name) this.values.name = name;
     this.folder = folder ?? "Clients";

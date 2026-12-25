@@ -1,7 +1,7 @@
 import { Notice, TFile } from "obsidian";
 import { AgendaItem, isActive } from "../agenda";
 import { diffDays, formatDate } from "../dates";
-import type EActesPlugin from "../main";
+import type AlexPlugin from "../main";
 
 /** Rappel à afficher. */
 export interface ReminderMessage {
@@ -67,7 +67,7 @@ export function dueReminders(
 }
 
 /** Affiche les rappels : une notice chacun (clic : la note), ou une notice regroupée s'il y en a beaucoup. */
-export function showReminders(plugin: EActesPlugin, messages: ReminderMessage[], manual: boolean): void {
+export function showReminders(plugin: AlexPlugin, messages: ReminderMessage[], manual: boolean): void {
   if (messages.length > MAX_SEPARATE_NOTICES) {
     const notice = new Notice(`⚖ ${messages.length} rappels d'agenda. Clique pour ouvrir l'agenda.`, 0);
     notice.messageEl.onclick = () => void plugin.activateView();

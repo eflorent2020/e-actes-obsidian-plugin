@@ -47,8 +47,8 @@ try {
   }
   garage("key", "import", "--yes", "-n", "api", "GK000000000000000000000e21", "e2".repeat(32));
   garage("key", "import", "--yes", "-n", "gc", "GK000000000000000000000e22", "e3".repeat(32));
-  garage("bucket", "create", "eactes-backup-e2e");
-  for (const k of ["GK000000000000000000000e21", "GK000000000000000000000e22"]) garage("bucket", "allow", "--read", "--write", "eactes-backup-e2e", "--key", k);
+  garage("bucket", "create", "alex-backup-e2e");
+  for (const k of ["GK000000000000000000000e21", "GK000000000000000000000e22"]) garage("bucket", "allow", "--read", "--write", "alex-backup-e2e", "--key", k);
   await waitFor("API", async () => (await fetch("http://localhost:39095/api/healthz/readiness")).ok, 180);
 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "e2e-backup-"));

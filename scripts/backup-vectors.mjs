@@ -28,7 +28,7 @@ const sha256 = (b) => crypto.createHash("sha256").update(b).digest();
 /** Aléa fixé : SHA-256 étendu en compteur. */
 function fixed(label, n) {
   const parts = [];
-  for (let i = 0; Buffer.concat(parts).length < n; i++) parts.push(sha256(Buffer.from(`e-actes backup vector ${label} ${i}`)));
+  for (let i = 0; Buffer.concat(parts).length < n; i++) parts.push(sha256(Buffer.from(`Alex backup vector ${label} ${i}`)));
   return Buffer.concat(parts).subarray(0, n);
 }
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
