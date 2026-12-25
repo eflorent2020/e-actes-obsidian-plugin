@@ -21,7 +21,6 @@ import { Claudian } from "./claudian";
 import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { removeLegacyMcp } from "./vault-init/mcp-config";
 import { ClaudianMcp } from "./claudian-mcp";
 import { Account } from "./auth";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
@@ -92,8 +91,7 @@ export default class AlexPlugin extends Plugin {
       void this.account.keepAlive();
       // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
       window.setTimeout(() => void this.backup.rescan(), 10000);
-      // ancien serveur MCP local (supprimé) : entrée de .mcp.json et cache PISTE retirés
-      void removeLegacyMcp(this).then(() => this.claudianMcp.apply()); // puis serveur « Alex » déclaré à Claude Code
+      void this.claudianMcp.apply(); // serveur « Alex » déclaré à Claude Code
       // dossier « A classer Alex » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
       // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;

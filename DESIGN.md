@@ -277,8 +277,7 @@ src/
                        fonctions pures testées
                        (test/claudian-mcp.test.ts)
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « Alex » (mcp.alex-app.fr,
-                       sans secret, client OAuth alex-assistant ; assistantMcpEntry testée) ; nettoyage de l'ancien serveur local
-                       « e-actes-droit » (Légifrance / Judilibre via PISTE, supprimé) et de son cache, au démarrage
+                       sans secret, client OAuth alex-assistant ; assistantMcpEntry testée)
   vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
