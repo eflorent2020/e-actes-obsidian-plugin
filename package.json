@@ -1,6 +1,6 @@
 {
   "name": "alex-plugin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat.",
   "main": "main.js",
   "scripts": {
