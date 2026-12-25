@@ -3,6 +3,7 @@ import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
 import { executeCommand } from "./core/obsidian-internals";
+import { STATUS_LABELS } from "./claudian-mcp";
 import { CLAUDIAN_DEP, isEnabled } from "./dependencies";
 import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
 
@@ -17,7 +18,8 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  *      (données publiques, seul le numéro est envoyé), complétée à la main ; Standard.docx et la signature des
  *      courriels sont remplis ensuite ;
  *   5. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
- *   6. fin : configuration terminée, premier dossier proposé ; Claudian présenté comme facultatif.
+ *   6. fin : outils juridiques de Claudian vérifiés (bouton de connexion au besoin), premier dossier proposé ; en
+ *      quittant cet écran, Claudian est démarré puis la configuration marquée terminée.
  *
  * Le mot de passe des copies anonymisées n'est jamais demandé : il est tiré au hasard (src/onboarding-data.ts,
  * Onboarding.ensureAnonymisationPassword) et revient avec les réglages du cabinet à la restauration.
@@ -48,6 +50,11 @@ export class OnboardingWizard extends Modal {
   private step: () => void | Promise<void> = () => this.stepStart();
   /** Propriétés de la fiche en cours de saisie. */
   private fiche: Record<string, string> = {};
+  /** Écran de fin affiché : en le quittant, Claudian est démarré puis la configuration marquée terminée. */
+  private atEnd = false;
+  private ended = false;
+  /** Premier dossier à ouvrir une fois la configuration terminée. */
+  private openDossier = false;
 
   constructor(private plugin: AlexPlugin) {
     super(plugin.app);
@@ -61,6 +68,7 @@ export class OnboardingWizard extends Modal {
 
   onClose(): void {
     this.contentEl.empty();
+    if (this.atEnd && !this.ended) void this.end();
   }
 
   /** Affiche une étape (et la retient pour une réouverture). */
@@ -380,16 +388,56 @@ export class OnboardingWizard extends Modal {
     ul.createEl("li", { text: s.avocatParDefaut ? `Avocat par défaut : ${s.avocatParDefaut}` : "Avocat par défaut : à choisir (réglages)" });
     ul.createEl("li", { text: s.mailBackend === "outlook" ? "Messagerie : Outlook sur ce poste" : s.smtpHost ? `Messagerie : ${s.mailUser}` : "Messagerie : à configurer (réglages)" });
     ul.createEl("li", { text: "Copies anonymisées : protégées par un mot de passe créé pour vous." });
-    el.createEl("p", { cls: "setting-item-description", text: "L'assistant Claudian (facultatif) aide à rédiger et à rechercher ; il demande Claude Code, à installer à part." });
-    void this.finish();
+    this.atEnd = true;
+    this.claudianBlock(el.createDiv());
     new Setting(el)
       .addButton((b) => b.setButtonText("Fermer").onClick(() => this.close()))
       .addButton((b) =>
         b.setButtonText("Ouvrir mon premier dossier").setCta().onClick(() => {
+          this.openDossier = true;
           this.close();
-          executeCommand(p.app, `${p.manifest.id}:nouveau-dossier`);
         })
       );
+  }
+
+  /** Outils juridiques de Claudian : état de la connexion, bouton « Connecter Claudian » tant qu'elle n'est pas faite. */
+  private claudianBlock(box: HTMLElement): void {
+    const p = this.plugin;
+    box.empty();
+    if (!isEnabled(this.app, CLAUDIAN_DEP.id)) {
+      box.createEl("p", {
+        cls: "setting-item-description",
+        text: "L'assistant Claudian aide à rédiger et à rechercher ; il demande le plugin Claudian et Claude Code, à installer à part.",
+      });
+      return;
+    }
+    const row = new Setting(box).setName("Outils juridiques de Claudian").setDesc("Vérification…");
+    void p.claudianMcp.status().then((status) => {
+      row.setDesc(STATUS_LABELS[status]);
+      if (status === "connected" || status === "no_cli") return;
+      row.addButton((b) =>
+        b.setButtonText("Connecter Claudian").setCta().onClick(async () => {
+          b.setDisabled(true);
+          await p.claudianMcp.login();
+          this.claudianBlock(box);
+        })
+      );
+    });
+  }
+
+  /** En quittant l'écran de fin : Claudian démarré (s'il est installé), puis configuration terminée, puis premier dossier. */
+  private async end(): Promise<void> {
+    this.ended = true;
+    const p = this.plugin;
+    const claudian = isEnabled(this.app, CLAUDIAN_DEP.id);
+    try {
+      if (claudian) await p.claudian.openPanel();
+      await this.finish();
+      if (claudian) await p.claudian.openPanel(); // la fin de la configuration peut avoir déplacé le panneau
+    } catch (e) {
+      await p.log("warn", "onboarding", "fin de la configuration initiale", e);
+    }
+    if (this.openDossier) executeCommand(p.app, `${p.manifest.id}:nouveau-dossier`);
   }
 
   /** Configuration terminée : restriction de Claudian rétablie, instructions retirées (Onboarding.changed). */
