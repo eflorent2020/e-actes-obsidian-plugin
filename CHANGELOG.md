@@ -5,9 +5,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 ## À venir
 
 - Retiré : accès direct à Légifrance et Judilibre (API PISTE) — identifiants PISTE, serveur MCP local
-  `e-actes-droit` pour Claudian, vérification des références d'un acte, création de fiches depuis Judilibre,
+  pour Claudian, vérification des références d'un acte, création de fiches depuis Judilibre,
   jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.alex-app.fr (compte alex-app.fr).
-- Au démarrage : identifiants PISTE et réglages du serveur MCP effacés de `data.json`, entrée `e-actes-droit` retirée
+- Au démarrage : identifiants PISTE et réglages du serveur MCP effacés de `data.json`, ancienne entrée retirée
   de `.mcp.json`, ancien cache `piste-cache.sqlite` supprimé.
 - Compte alex-app.fr : connexion de l'appareil depuis les réglages (navigateur du système, sans mot de passe dans
   Obsidian), un appareil par coffre, jetons DPoP par service renouvelés automatiquement, déconnexion.

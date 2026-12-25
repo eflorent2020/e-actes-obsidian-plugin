@@ -1,6 +1,6 @@
 # Plan — aligning the plugin with *.alex-app.fr (DPoP accounts)
 
-Contract: `../e-actes.app/DESIGN.md` §1 (desktop client), `../mcp.alex-app.fr/docs/MCP.md`,
+Contract: `DESIGN.md` §1 of the account API (desktop client), `../mcp.alex-app.fr/docs/MCP.md`,
 `../ocr.alex-app.fr/backend/README.md` (section on authorization).
 
 ## Decisions
@@ -56,13 +56,13 @@ Settings and state (`src/settings.ts`, `src/core/store.ts`):
 - remove `pisteClientId`, `pisteClientSecret`, `mcpEnabled`, `mcpPort` (interface, defaults, « API PISTE » section and
   « Serveur MCP pour Claudian » toggle / port in the settings tab) and `state.mcpToken`;
 - **load-time migration** (once): delete those keys from `data.json` (the PISTE secret was stored in clear), remove
-  the `e-actes-droit` entry from the vault's `.mcp.json` (other servers untouched, unreadable file never overwritten;
+  the former local server entry from the vault's `.mcp.json` (other servers untouched, unreadable file never overwritten;
   T8 adds the new entry),
   delete `piste-cache.sqlite*` / `piste-cache.json` from the plugin folder;
 - `.gitignore`: drop the `piste-cache*` lines.
 
 Vault templates (`src/vault-init/templates/`):
-- `AGENTS.md` rule 5 and `AGENTS-bac-a-sable.md`: no more `e-actes-droit` tools, `verifier_references`,
+- `AGENTS.md` rule 5 and `AGENTS-bac-a-sable.md`: no more local-server tools, `verifier_references`,
   `jurisprudence_locale`, `creer_fiche_jurisprudence`; point to the remote server name chosen in T8;
 - skill `critique-conclusions`: remove or rewrite (it relies on the removed tools and on PISTE quotas);
 - `vault-init/claude-permissions.ts`: drop rules about the removed tools, if any.
@@ -165,7 +165,7 @@ macOS and Windows untested. Original description, kept for the entry itself:
 
 ## Changes outside the plugin
 
-- **API + site (`../e-actes.app`, PR #31)**: clients list (`alex-desktop` DPoP; `alex-assistant` bearer, mcp
+- **API + site (account API repository, PR #31)**: clients list (`alex-desktop` DPoP; `alex-assistant` bearer, mcp
   only, localhost callback), default resource, `https://mcp.alex-app.fr/mcp` alias, `token_type` DPoP / Bearer,
   `V4__oauth_assistant.sql`; `/autoriser` without `dpop_jkt` / `resource`.
 - **mcp (`../mcp.alex-app.fr`, PR #38)**: `Authorization: Bearer` only for `alex-assistant` tokens without `cnf`
