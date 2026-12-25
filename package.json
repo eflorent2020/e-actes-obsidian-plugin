@@ -23,7 +23,7 @@
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.9.0",
-    "@types/node": "^20.11.0",
+    "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
     "builtin-modules": "^5.5.0",
     "esbuild": "^0.28.2",
