@@ -4,6 +4,51 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skill `dictee-correspondance` : liste des enregistrements Plaud, choix, dictée reprise mot pour mot (transcription
+  brute, toutes les pages), une correspondance sortante par enregistrement dans `00 A classer/Dictées/` (propriété
+  `dictee` : identifiant de l'enregistrement ; dossier suggéré pour « Classer dans un dossier… »). Avec Plaud activé,
+  `00 A classer/Dictées/` est ouvert à l'assistant malgré la restriction (le reste de « A classer » reste refusé).
+  Suppression d'un enregistrement : impossible par le serveur Plaud (lecture seule), renvoyée à l'application.
+- Skills de l'assistant : `analyser-pieces`, `construire-chronologie`, `preparer-entretien-client`, `controler-projet`,
+  adaptées au bac à sable (copie anonymisée, résultat en note de `Notes/` de la copie, restitué par « Dé-anonymiser »,
+  jetons recopiés à l'identique, pas d'agenda) depuis skills-avocats-fr (licence MIT, Gauthier Huguenin).
+- Assistant : enregistreur **Plaud** (réglage « Enregistreur Plaud », désactivé par défaut, partagé) : serveur MCP
+  officiel `https://mcp.plaud.ai/mcp` déclaré à Claude Code (portée locale) et à OpenCode (`mcp.servers.plaud`),
+  bouton « Connecter Plaud » dans la liste de vérification ; règles d'usage dans AGENTS.md (données non anonymisées).
+- Nouveau dossier : noms du client, de la partie adverse et de l'avocat adverse mis en forme (majuscule initiale,
+  civilité abrégée, particules gardées, formes de société en capitales) ; fiche créée aussi pour la partie adverse ;
+  `civilite`, `prenom` et `nom` remplis (fiche existante : seulement les propriétés vides).
+- Anonymisation : un dossier saisi en minuscules (« 2026-001 dupont c. durand », fiches « dupont », partie adverse
+  « durand ») n'était pas anonymisé (0 remplacement, noms et nom du dossier en clair) : les noms DÉCLARÉS (intitulé,
+  fiches liées, parties) sont désormais pris même sans majuscule ; les noms devinés par le moteur gardent la règle de
+  la majuscule.
+- Skills de l'assistant éditables dans Obsidian : `60 Documentation/Agent/Skills/<nom>/SKILL.md`. Le plugin les copie
+  dans `.claude/skills/` (lu par Claude Code et OpenCode, sans lien symbolique : tous systèmes et disques), au démarrage
+  et 10 s après une modification ; copie retirée si la skill est supprimée. Skills du plugin mises à jour tant que le
+  cabinet ne les a pas modifiées ; supprimées par le cabinet, jamais recréées (réglage `skillsRemoved`, partagé). L'ancienne copie de `critique-conclusions` dans `.claude/skills/` est reprise.
+- Coffre de départ : Copilot déjà réglé (`.obsidian/plugins/copilot/data.json`, sans secret) — agent OpenCode (téléchargé
+  par Copilot à la première ouverture), mode Auto, modèles gratuits d'OpenCode masqués. Agent par défaut du plugin :
+  OpenCode (modèle compatible OpenAI : Mistral…).
+- Assistant : choix en deux boutons, « Mistral / compatible OpenAI » ou « Claude », qui règlent aussi Copilot (rechargé) ;
+  bouton « Utiliser OpenCode / Claude » si Copilot utilise un autre agent. Modèles gratuits d'OpenCode (OpenCode Zen)
+  refusés dans `.opencode/opencode.json` (politique `provider.use`). OpenCode pas encore téléchargé : signalé, sans
+  bloquer.
+- Outils juridiques avec OpenCode : Copilot rechargé après la connexion (son processus `opencode acp` ne charge les
+  serveurs MCP qu'à son démarrage) ; plus besoin de redémarrer Obsidian.
+- Assistant : plus de consigne de quota pour Judilibre (AGENTS.md, skill critique-conclusions) : le quota de l'API
+  n'est pas une limite pour l'assistant.
+- AGENTS.md : l'assistant répond toujours en français ; outils juridiques non connectés : il explique comment les
+  connecter (Paramètres → alex-app.fr → Assistant → « Connecter l'assistant », puis nouvelle conversation).
+- Assistant : moins de demandes de permission. Bouton « Passer en mode Auto » (liste de vérification) : Copilot
+  démarre les conversations en mode Auto pour Claude Code et OpenCode (Copilot rechargé ; jamais « Bypass ») ; les
+  refus du cabinet restent appliqués dans tous les modes. Écriture dans le bac à sable, la documentation et les Notes
+  des dossiers, recherche web et outils juridiques permis sans demande (règles `allow` de `.claude/settings.json` et
+  `.opencode/opencode.json`) ; Bash et WebFetch restent soumis à demande.
+- Structure du coffre : plus de message « structure du coffre, N élément(s) créé(s) » au démarrage ; ce qui est
+  créé est seulement journalisé, les échecs restent signalés.
+- Configuration initiale : les champs (prénom, nom de l'avocat…) ne prenaient pas le clavier quand une autre fenêtre
+  était ouverte dessous (« Dépendances requises », accueil de Copilot) ; l'assistant attend désormais qu'elle soit
+  fermée, et le curseur est placé dans le prénom.
 - Assistant : le plugin **Copilot** (logancyang/obsidian-copilot), avec **Claude Code** comme agent, remplace
   Claudian. Les protections sont inchangées : règles de `.claude/settings.json` (restriction au bac à sable, Notes des
   dossiers, autorisations de la configuration initiale), AGENTS.md / CLAUDE.md, skills, outils juridiques

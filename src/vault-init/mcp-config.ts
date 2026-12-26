@@ -28,6 +28,17 @@ export function assistantMcpEntry(ep: AuthEndpoints): Record<string, unknown> {
   return { type: "http", url: ep.mcpEndpoint, oauth };
 }
 
+/**
+ * Serveur MCP de l'enregistreur Plaud (plaud.ai, officiel ; doc : https://docs.plaud.ai/plaud-mcp-cli/mcp) :
+ * enregistrements et transcriptions du cabinet, connexion OAuth au compte Plaud dans le navigateur. Réglage
+ * `plaudMcp` (désactivé par défaut : données des dossiers, NON anonymisées, hébergées par Plaud).
+ */
+export const PLAUD_SERVER = "plaud";
+export const PLAUD_URL = "https://mcp.plaud.ai/mcp";
+
+/** Entrée « plaud » pour Claude Code (portée locale). (fonction pure, testée) */
+export const plaudClaudeEntry = (): Record<string, unknown> => ({ type: "http", url: PLAUD_URL });
+
 export const MCP_CONFIG_PATH = ".mcp.json";
 
 /**

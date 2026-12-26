@@ -1,8 +1,10 @@
 ---
 name: critique-conclusions
 description: Critiquer des conclusions ou un autre acte de procédure du coffre — les nôtres avant dépôt, ou celles de l'adversaire pour préparer la réponse. Contrôle la structure, vérifie les références, cherche la jurisprudence contraire ou plus récente, vérifie la cohérence avec le dossier (pièces, délais) et rédige une note de critique dans Notes/ du dossier. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions, une assignation ou une requête, ou de préparer une réponse aux conclusions adverses.
+metadata:
+  copilot-enabled-agents: opencode, claude
 ---
-<!-- alex-app.fr : skill fournie par le plugin, réécrite à chaque mise à jour. Pour l'adapter, copiez ce dossier sous un autre nom (ex. critique-conclusions-cabinet) : votre copie ne sera jamais modifiée. -->
+<!-- Skill d'alex-app.fr, mise à jour avec le plugin tant que vous ne la modifiez pas. Modifiée, elle est conservée telle quelle (elle ne reçoit plus les améliorations). -->
 
 # Critiquer des conclusions
 
@@ -39,7 +41,7 @@ Pour chaque moyen important (pas tous : les plus décisifs) :
 5. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
 
 Pour chaque décision retenue, indique : la référence et l'identifiant (n° de pourvoi), la solution (cassation / rejet), la publication (Bulletin ou inédit), sa date, et ce qu'elle apporte au moyen. Signale une décision plus récente qui contredit une décision citée.
-Budget : une dizaine d'appels au plus pour une critique ; après une erreur de quota, ou si le serveur `Alex` n'est pas connecté, n'insiste pas et signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
+Fais autant de recherches que nécessaire pour vérifier les moyens décisifs. Si le serveur `Alex` n'est pas connecté, signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
 
 ## 5. Cohérence avec le dossier
 

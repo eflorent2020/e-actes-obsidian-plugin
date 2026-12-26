@@ -1,0 +1,70 @@
+---
+name: controler-projet
+description: Contrôler, avant validation par l'avocat, un projet rédigé avec l'assistant — courrier, note, consultation, trame d'écritures — dans une copie anonymisée du bac à sable : faits, pièces, dates, montants, citations, sources juridiques, demandes, omissions, faits contraires et lecture adverse, avec un verdict qui n'est jamais « prêt à envoyer ». À utiliser quand l'utilisateur demande de contrôler, vérifier ou relire un projet avant de le remettre, de l'envoyer ou de s'en servir (pour critiquer des conclusions, voir la skill critique-conclusions).
+metadata:
+  copilot-enabled-agents: opencode, claude
+---
+<!-- Skill d'alex-app.fr, mise à jour avec le plugin tant que vous ne la modifiez pas. Modifiée, elle est conservée telle quelle (elle ne reçoit plus les améliorations). -->
+
+# Contrôler un projet
+
+Cherche activement ce qui peut rendre le projet **faux, trompeur, incomplet, incohérent ou dangereux**. Ce n'est pas
+une relecture de style. La décision finale appartient à l'avocat.
+
+## Où travailler
+
+- Avec la restriction au bac à sable, sur la **copie anonymisée** (`15 Bac à sable/<numéro> … - anonymisé …/`) ; le
+  projet est une note de la copie (`Notes/`, ou un acte de `Actes/`). Sinon, demande à l'utilisateur d'anonymiser le
+  dossier (clic droit → « Anonymiser »).
+- Contrôle contre les pièces (`Pièces/<pièce>/_Piece.md`), le registre des faits et la chronologie s'ils existent
+  (`Notes/`), `_Dossier.md` et les fiches de `_Personnes liées/`.
+- Jetons des personnes (`DUP_1`) recopiés **à l'identique** ; identités jamais recherchées.
+- Ne modifie pas le projet : le rapport propose des corrections, l'avocat décide (un acte n'est jamais modifié sans
+  accord, règle 1 d'AGENTS.md).
+
+## Procédure
+
+1. Identifie la note contrôlée et sa date de modification.
+2. Contrôle chaque nom (jeton) et qualité, date, montant, pièce, citation et source juridique.
+3. Cherche les affirmations sans référence, et les références qui ne soutiennent pas l'affirmation.
+4. Confronte le projet aux faits contraires et aux contradictions du dossier ; vérifie que les réserves utiles n'ont
+   pas disparu à la rédaction.
+5. Vérifie demandes, délais (calcul refait, règle du catalogue `60 Documentation/Délais/`), concessions, engagements,
+   destinataires, pièces jointes réellement disponibles.
+6. Sources juridiques : rouvre chaque texte et chaque décision avec les outils `Alex` (Légifrance, Judilibre ;
+   références et notions seulement, jamais un fait du dossier — règle 6) ; une source qui ne s'ouvre pas est une
+   anomalie, jamais confirmée d'après le texte du projet. Signale une source défavorable pertinente passée sous silence.
+7. Lecture adverse : ambiguïtés et points faciles à contester.
+
+## Gravité et verdict
+
+- `bloquante` : source inventée ou introuvable, fait déterminant sans pièce, identité ou montant incertain,
+  contradiction masquée, demande non validée, divulgation sensible, conclusion incompatible avec les sources ;
+- `majeure` : formulation trop affirmative, portée juridique exagérée, pièce importante manquante, ambiguïté qui peut
+  changer le sens ;
+- `mineure` : forme, cohérence, précision sans effet probable sur le fond.
+
+Un seul verdict : `refusé` (au moins une anomalie bloquante), `à corriger` (au moins une majeure), `prêt pour
+validation par l'avocat` (aucune bloquante ni majeure connue). Jamais « validé », « conforme », « prêt à envoyer ».
+N'évalue pas les chances de succès ; ne minimise pas une anomalie parce que le projet paraît convaincant.
+
+## Résultat
+
+Une **nouvelle note** dans `Notes/` de la copie : `AAAA-MM-JJ Contrôle - <projet>.md`, propriétés `type: note` et
+`dossier` (le même lien vers `_Dossier.md` que les autres notes de la copie) :
+
+```markdown
+## Projet contrôlé
+## Verdict
+## Anomalies
+| ID | Gravité | Passage | Constat | Source de contrôle | Correction proposée | À valider |
+## Contrôles faits
+- [ ] Identités et qualités  - [ ] Dates et chronologie  - [ ] Montants et calculs  - [ ] Faits et pièces
+- [ ] Citations  - [ ] Sources juridiques  - [ ] Faits contraires  - [ ] Demandes et engagements  - [ ] Confidentialité
+## Points non contrôlables
+## À faire par l'avocat
+- [ ] Arbitrages de fond.  - [ ] Sources décisives relues.  - [ ] Version finale relue.
+```
+
+Rappelle que **« Dé-anonymiser »** (clic droit sur la copie) ramène le rapport (et le projet corrigé) dans le
+dossier, avec les vrais noms.

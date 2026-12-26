@@ -11,7 +11,8 @@
  *     THIRD-PARTY-NOTICES.md             licences des plugins tiers (texte complet, lien vers le code source exact)
  *
  * Rien d'autre : au premier démarrage, le plugin crée la structure du coffre (src/vault-init) et lance la
- * configuration initiale. Aucun réglage, aucun secret (pas de data.json).
+ * configuration initiale. Aucun secret ; seuls réglages : ceux d'un plugin tiers qui déclare `data` dans
+ * starter-vault.json (Copilot : agent OpenCode, mode Auto, modèles gratuits masqués), écrits tels quels dans son data.json.
  *
  * Options :
  *   --cache <dossier>       fichiers tiers lus dans <dossier>/<id>/ (sinon téléchargés), toujours vérifiés
@@ -80,8 +81,9 @@ Déjà une sauvegarde alex-app.fr (nouveau poste, poste remplacé) ? Répondez �
 
 Plugins inclus : alex-app.fr ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
 Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
-L'assistant (Copilot) travaille avec Claude Code (https://claude.com/claude-code) : la configuration initiale
-vous guide pour l'installer et le connecter (étape « Assistant IA »).
+L'assistant (Copilot) est réglé pour un modèle compatible OpenAI, comme Mistral Large, avec la clé API du cabinet
+(agent OpenCode, que Copilot télécharge à la première ouverture ; mode Auto ; modèles gratuits d'OpenCode masqués).
+Vous préférez Claude ? L'étape « Assistant IA » de la configuration initiale permet de choisir Claude Code.
 `;
 }
 
@@ -126,6 +128,7 @@ async function build() {
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
       if (manifest.id !== p.id || manifest.version !== p.tag) throw new Error(`${p.id} : manifeste ${manifest.id} ${manifest.version}, attendu ${p.id} ${p.tag}`);
       licenses.push(await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE")));
+      if (p.data) fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(p.data, null, 2) + "\n");
     }
     fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["alex", ...config.plugins.map((p) => p.id)], null, 2) + "\n");
     fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version));
@@ -143,7 +146,16 @@ async function build() {
   }
 }
 
-/** Contenu du zip : les fichiers attendus, rien de plus (pas de data.json). */
+/** Réglages de départ refusés s'ils ressemblent à un secret (clé, jeton, mot de passe). */
+const SECRET_KEY = /key|token|secret|password|license/i;
+function assertNoSecret(v, where) {
+  if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) {
+    if (SECRET_KEY.test(k)) throw new Error(`${where} : réglage « ${k} » refusé dans le coffre de départ (secret ?)`);
+    assertNoSecret(x, `${where}.${k}`);
+  }
+}
+
+/** Contenu du zip : les fichiers attendus, rien de plus (data.json : seulement les réglages déclarés, sans secret). */
 function check(zip) {
   const listed = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((l) => l && !l.endsWith("/"));
   const expected = [
@@ -153,9 +165,12 @@ function check(zip) {
     ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/alex/${f}`),
     ...config.plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
   ];
+  const presets = config.plugins.filter((p) => p.data).map((p) => `${VAULT}/.obsidian/plugins/${p.id}/data.json`);
+  for (const p of config.plugins) if (p.data) assertNoSecret(p.data, p.id);
+  expected.push(...presets);
   const missing = expected.filter((e) => !listed.includes(e));
   if (missing.length) throw new Error(`zip incomplet : ${missing.join(", ")}`);
-  const forbidden = listed.filter((l) => /(^|\/)data\.json$/.test(l));
+  const forbidden = listed.filter((l) => /(^|\/)data\.json$/.test(l) && !presets.includes(l));
   if (forbidden.length) throw new Error(`le zip ne doit contenir aucun réglage : ${forbidden.join(", ")}`);
 }
 

@@ -46,6 +46,17 @@ test("anonymisation : mots d'un nom (civilités, particules, politesse, initiale
   assert.deepEqual(nameTokens("Votre dévouée Sabine"), ["Sabine"]);
 });
 
+test("anonymisation : noms déclarés écrits en minuscules gardés (dossier « dupont c. durand »), pas les mots de liaison", () => {
+  assert.deepEqual(nameTokens("dupont"), [], "deviné : majuscule exigée");
+  assert.deepEqual(nameTokens("dupont", true), ["dupont"], "déclaré : gardé");
+  assert.deepEqual(nameTokens("jean-pierre dupont épouse martin", true), ["jean-pierre", "jean", "pierre", "dupont", "martin"]);
+  assert.deepEqual(nameTokens("Claire Dupont épouse Martin", true), ["Claire", "Dupont", "Martin"], "avec majuscules : règle inchangée");
+  assert.deepEqual(nameTokens("Durand et fils", true), ["Durand"]);
+  assert.deepEqual(nameTokens("sci les tilleuls", true), ["tilleuls"], "formes de société et particules retirées");
+  assert.deepEqual(intituleNames("2026-001 dupont c. durand"), ["dupont", "durand"]);
+  assert.deepEqual(uniqueTokens(["dupont", "lunettes"]).map((t) => t.t), ["lunettes", "dupont"]);
+});
+
 test("anonymisation : noms tirés du nom du dossier d'affaire", () => {
   assert.deepEqual(intituleNames("2026-014 Dupont c. Dupont"), ["Dupont", "Dupont"]);
   assert.deepEqual(intituleNames("2015-046 Monges c. Gillet Cour d'Appel"), ["Monges", "Gillet"]);

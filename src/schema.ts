@@ -499,6 +499,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     objet: h("text"),
     pieces_jointes: h("list", { optional: true }),
     en_reponse_a: h("link", { optional: true }), // facultatif : courriel d'origine (sa note _Correspondance) d'une réponse, posé par « Répondre »
+    dictee: h("text", { optional: true }), // facultatif : identifiant de l'enregistrement Plaud dicté (skill dictee-correspondance)
     envoye: p("checkbox"),
     outlook_id: p("text"),
     outlook_prepare_le: p("text"),

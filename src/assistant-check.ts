@@ -9,6 +9,8 @@ import type { AssistantMcpStatus } from "./assistant-mcp";
  *    configuré dans Copilot avec la clé API du cabinet.
  * Sans « obsidian » : fonctions pures, testées (test/assistant-check.test.ts).
  *
+ * Le mode Auto (élément « mode ») est facultatif : il ne compte pas pour « prêt ». OpenCode (élément « programme ») est
+ * téléchargé par Copilot à la première ouverture de l'assistant (un clic) : signalé, sans bloquer « prêt ».
  * Ordre : chaque élément dépend des précédents (programme introuvable : ni compte ni outils juridiques vérifiables).
  */
 
@@ -26,19 +28,24 @@ export interface AssistantState {
   models: string[];
   /** Agent choisi dans Copilot (« claude », « opencode »…), "" si inconnu. */
   backend: string;
+  /** Mode de départ des conversations de cet agent dans Copilot (« default » = Safe, « plan », « auto »), "" si non réglé. */
+  mode: string;
   /** Outils juridiques activés dans les réglages du plugin. */
   mcpEnabled: boolean;
   /** Connexion aux outils juridiques (src/assistant-mcp.ts, src/opencode-mcp.ts). */
   mcp: AssistantMcpStatus;
+  /** Enregistreur Plaud activé (réglage `plaudMcp`) et état de sa connexion. */
+  plaudEnabled?: boolean;
+  plaud?: AssistantMcpStatus;
 }
 
 export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
 
 /** Action proposée pour un élément (bouton). */
-export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "connect-mcp" | null;
+export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "open-assistant" | "connect-mcp" | "connect-plaud" | null;
 
 export interface CheckRow {
-  id: "copilot" | "programme" | "compte" | "agent" | "outils";
+  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils" | "plaud";
   label: string;
   state: CheckState;
   detail: string;
@@ -65,13 +72,13 @@ function programRow(s: AssistantState, copilotOk: boolean): CheckRow {
   return {
     id: "programme",
     label: "OpenCode",
-    state: s.cli ? "ok" : !copilotOk ? "blocked" : "todo",
+    state: s.cli ? "ok" : !copilotOk ? "blocked" : "warn",
     detail: s.cli
       ? `Trouvé : ${s.cli}`
       : !copilotOk
         ? "Après l'installation de Copilot."
-        : "Copilot le télécharge lui-même : Paramètres → Copilot → Agents → OpenCode → « Install », puis « Vérifier à nouveau ».",
-    action: s.cli || !copilotOk ? null : "copilot-settings",
+        : "Copilot le télécharge lui-même : ouvrez l'assistant et acceptez « Install » (un clic), puis « Vérifier à nouveau ».",
+    action: s.cli || !copilotOk ? null : "open-assistant",
   };
 }
 
@@ -132,8 +139,19 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
         ? "Après l'installation de Copilot."
         : agentOk
           ? protections
-          : `Agent actuel : ${s.backend || "inconnu"}. Choisir « ${s.agent === "claude" ? "Claude" : "OpenCode"} » dans Paramètres → Copilot → Agents. Avec un autre agent que Claude Code ou OpenCode, la restriction au bac à sable NE s'applique PAS.`,
-      action: copilotOk && !agentOk ? "copilot-settings" : null,
+          : `Agent actuel : ${s.backend || "inconnu"}. Avec un autre agent que Claude Code ou OpenCode, la restriction au bac à sable NE s'applique PAS. Le bouton règle Copilot (rechargé).`,
+      action: copilotOk && !agentOk ? "copilot-agent" : null,
+    },
+    {
+      id: "mode",
+      label: "Mode Auto (moins de demandes de permission)",
+      state: !copilotOk ? "blocked" : s.mode === "auto" ? "ok" : "warn",
+      detail: !copilotOk
+        ? "Après l'installation de Copilot."
+        : s.mode === "auto"
+          ? "Les conversations démarrent en mode Auto : l'assistant agit sans demander à chaque action ; les refus du cabinet (bac à sable) restent appliqués."
+          : "Facultatif. En mode Safe (par défaut), Copilot demande la permission avant chaque écriture ou commande. En mode Auto, l'assistant agit seul ; les refus du cabinet (bac à sable) restent appliqués. Copilot est rechargé (conversations ouvertes fermées).",
+      action: copilotOk && s.mode !== "auto" ? "copilot-auto" : null,
     },
     {
       id: "outils",
@@ -148,10 +166,26 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
             : "À connecter : la page d'autorisation alex-app.fr s'ouvre dans le navigateur.",
       action: s.mcpEnabled && s.cli && s.mcp !== "connected" ? "connect-mcp" : null,
     },
+    ...(s.plaudEnabled
+      ? [
+          {
+            id: "plaud" as const,
+            label: "Enregistreur Plaud",
+            state: (!s.cli ? "blocked" : s.plaud === "connected" ? "ok" : "todo") as CheckState,
+            detail: !s.cli
+              ? `Après l'installation de ${name}.`
+              : s.plaud === "connected"
+                ? "Connecté à votre compte Plaud : l'assistant lit vos enregistrements et transcriptions (non anonymisés)."
+                : "À connecter : la page de connexion Plaud s'ouvre dans le navigateur.",
+            action: (s.cli && s.plaud !== "connected" ? "connect-plaud" : null) as CheckAction,
+          },
+        ]
+      : []),
   ];
 }
 
 /** L'assistant est-il prêt (tout est fait, outils juridiques compris s'ils sont activés) ? (fonction pure, testée) */
-export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.state === "ok" || r.state === "off");
+export const assistantReady = (rows: CheckRow[]): boolean =>
+  rows.every((r) => r.id === "mode" || r.id === "plaud" || r.state === "ok" || r.state === "off" || (r.id === "programme" && r.state === "warn") || (r.id === "outils" && r.state === "blocked" && rows.some((x) => x.id === "programme" && x.state === "warn")));
 
 export const CHECK_ICONS: Record<CheckState, string> = { ok: "✅", todo: "⬜", warn: "⚠️", blocked: "⏳", off: "⏭" };

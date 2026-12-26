@@ -1,4 +1,5 @@
 import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { formatPersonName, missingIdentity, personIdentity } from "./person-name";
 import type AlexPlugin from "./main";
 import { ensureFolder, sanitizeFileName } from "./agenda";
 import { personBody } from "./annuaire";
@@ -131,15 +132,28 @@ export interface PersonSpec {
   role: string;
 }
 
-/** Fiche personne existante (par nom) ou créée : propriétés du schéma `personne`, corps défini ici (le code fait foi). */
-export async function ensurePerson(plugin: AlexPlugin, spec: PersonSpec): Promise<{ created: boolean }> {
+/**
+ * Fiche personne existante (par nom) ou créée : nom mis en forme (majuscule initiale : src/person-name.ts) et identité
+ * renseignée (`civilite`, `prenom`, `nom`) ; une fiche existante voit seulement ses propriétés d'identité VIDES
+ * complétées. Propriétés du schéma `personne`, corps défini ici (le code fait foi). Renvoie le nom de la fiche (lien).
+ */
+export async function ensurePerson(plugin: AlexPlugin, spec: PersonSpec): Promise<{ created: boolean; name: string }> {
   const { app, settings: s } = plugin;
-  if (app.metadataCache.getFirstLinkpathDest(spec.name, "")) return { created: false };
+  const name = sanitizeFileName(formatPersonName(spec.name));
+  const id = personIdentity(name, spec.role);
+  const existing = app.metadataCache.getFirstLinkpathDest(name, "");
+  if (existing) {
+    const missing = missingIdentity(app.metadataCache.getFileCache(existing)?.frontmatter, id);
+    if (Object.keys(missing).length) await app.fileManager.processFrontMatter(existing, (fm: Record<string, unknown>) => Object.assign(fm, missing));
+    return { created: false, name: existing.basename };
+  }
   const folder = sourceFolder(s, spec.from);
-  const content = `${renderFrontmatter("personne", { role: spec.role })}\n${personBody(spec.name)}`;
+  const values: Record<string, string> = { role: spec.role };
+  for (const k of ["civilite", "prenom", "nom"] as const) if (id[k]) values[k] = id[k];
+  const content = `${renderFrontmatter("personne", values)}\n${personBody(name)}`;
   await ensureFolder(app, folder);
-  await app.vault.create(normalizePath(`${folder}/${sanitizeFileName(spec.name)}.md`), content);
-  return { created: true };
+  await app.vault.create(normalizePath(`${folder}/${name}.md`), content);
+  return { created: true, name };
 }
 
 // ---------------------------------------------------------------- contenu des notes d'un dossier (le code fait foi, pas de modèle)
@@ -178,20 +192,21 @@ export async function createCase(plugin: AlexPlugin, v: NewCaseValues): Promise<
   const root = normalizePath(`${s.casesFolder}/${folderName}`);
   if (app.vault.getAbstractFileByPath(root)) throw new Error(`Le dossier « ${folderName} » existe déjà.`);
 
-  // personnes : client et avocat adverse en lien (fiche créée si absente) ; partie adverse en lien seulement si une fiche existe
+  // personnes : client, partie adverse et avocat adverse en lien, fiche créée si absente (nom mis en forme, identité
+  // renseignée : src/person-name.ts)
   const created: string[] = [];
   const fm: Record<string, unknown> = { ...v.values, numero_dossier: numero, intitule: v.intitule };
   for (const spec of [
     { key: "client", from: "clients", role: "client" },
+    { key: "partie_adverse", from: "adverses", role: "adverse" },
     { key: "avocat_adverse", from: "avocats", role: "avocat" },
   ] as const) {
-    const name = (v.values[spec.key] ?? "").trim();
-    if (!name) continue;
-    if ((await ensurePerson(plugin, { name, from: spec.from, role: spec.role })).created) created.push(name);
-    fm[spec.key] = asLink(name);
+    const typed = (v.values[spec.key] ?? "").trim().replace(/^\[\[|\]\]$/g, "");
+    if (!typed) continue;
+    const r = await ensurePerson(plugin, { name: typed, from: spec.from, role: spec.role });
+    if (r.created) created.push(r.name);
+    fm[spec.key] = asLink(r.name);
   }
-  const adv = (v.values.partie_adverse ?? "").trim();
-  fm.partie_adverse = adv && app.metadataCache.getFirstLinkpathDest(adv, "") ? asLink(adv) : adv;
   // avocat du cabinet en charge : réglage « Avocat par défaut », si sa fiche existe toujours
   fm.avocat_charge = defaultAvocatCharge(fm.avocat_charge, s.avocatParDefaut, (n) => !!app.metadataCache.getFirstLinkpathDest(n, ""));
 
@@ -265,7 +280,7 @@ export class NewCaseModal extends Modal {
       });
 
     this.personField(el, "client", "Client", "Fiche dans Personnes/Clients ; créée si elle n'existe pas.", () => notesIn(this.app, sourceFolder(s, "clients")));
-    this.personField(el, "partie_adverse", "Partie adverse", "Lien si une fiche existe, sinon texte simple.", () => notesIn(this.app, s.peopleFolder));
+    this.personField(el, "partie_adverse", "Partie adverse", "Fiche dans Personnes/Parties adverses ; créée si elle n'existe pas.", () => notesIn(this.app, s.peopleFolder));
     this.personField(el, "avocat_adverse", "Avocat adverse", "Ex. « Me Martin » ; fiche créée dans Personnes/Avocats si absente.", () =>
       notesIn(this.app, sourceFolder(s, "avocats"))
     );
@@ -303,6 +318,13 @@ export class NewCaseModal extends Modal {
           this.refreshIntitule();
         };
         t.onChange(set);
+        // en quittant le champ : majuscule initiale de chaque nom (« dupont » → « Dupont »), visible avant la création
+        t.inputEl.addEventListener("blur", () => {
+          const formatted = formatPersonName(t.inputEl.value);
+          if (formatted === t.inputEl.value) return;
+          t.setValue(formatted);
+          set(formatted);
+        });
         new NameSuggest(this.app, t.inputEl, names, set);
       });
   }

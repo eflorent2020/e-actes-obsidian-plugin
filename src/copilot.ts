@@ -1,7 +1,7 @@
 import { App, Notice, WorkspaceLeaf, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { COPILOT_DEP, isEnabled, isInstalled, storeUri } from "./dependencies";
-import { executeCommand, openSettingsTab, pluginManager } from "./core/obsidian-internals";
+import { executeCommand, hasPluginReload, openSettingsTab, pluginManager } from "./core/obsidian-internals";
 
 /**
  * Panneau de l'assistant : plugin Copilot for Obsidian (logancyang/obsidian-copilot, id « copilot »), dépendance de
@@ -12,8 +12,9 @@ import { executeCommand, openSettingsTab, pluginManager } from "./core/obsidian-
  * dans Copilot ; ses protections sont dans .opencode/opencode.json (src/vault-init/opencode-config.ts). Codex : aucune.
  *
  * La vérification de la dépendance au démarrage est dans src/dependencies.ts ; le reste de alex-app.fr fonctionne
- * sans Copilot. Les réglages de Copilot ne sont jamais modifiés par le plugin (Copilot ne relit pas son data.json et
- * l'écraserait) : ils sont seulement lus (agent choisi, chemin de Claude Code) pour guider l'utilisateur.
+ * sans Copilot. Les réglages de Copilot sont lus (agent choisi, chemins, modèles, mode) pour guider l'utilisateur ; une
+ * seule modification, à la demande (bouton « Passer en mode Auto ») : Copilot est alors déchargé, son data.json
+ * modifié, puis rechargé (il ne relit pas son fichier et l'écraserait).
  *
  * Bouton « robot » : ouvre / ferme le panneau, sans jamais désactiver le plugin.
  */
@@ -47,6 +48,47 @@ export interface CopilotConfig {
   opencodePaths: string[];
   /** Modèles activés pour l'agent OpenCode (« Mistral · Mistral Large »), dans l'ordre de Copilot. */
   opencodeModels: string[];
+  /** Mode de départ des conversations par agent (« default » = Safe, « plan », « auto ») ; "" si non réglé. */
+  modes: { claude: string; opencode: string };
+}
+
+/** Mode « Auto » de Copilot : l'agent agit sans demander à chaque action (les refus du cabinet restent appliqués). */
+export const AUTO_MODE = "auto";
+/** Variable d'environnement d'OpenCode qui masque ses modèles gratuits (OpenCode Zen). */
+export const OPENCODE_NO_FREE_MODELS = "OPENCODE_DISABLE_FREE_MODELS";
+
+/** Ce que le plugin règle dans Copilot. */
+export interface CopilotPatch {
+  /** Agent à utiliser (`agentMode.activeBackend`). */
+  backend?: string;
+  /** Mode de départ « Auto » pour Claude Code et OpenCode (`agentMode.backends.<agent>.defaultMode`). */
+  auto?: boolean;
+  /** Modèles gratuits d'OpenCode masqués (`agentMode.backends.opencode.envOverrides`). */
+  noFreeModels?: boolean;
+}
+
+/**
+ * Réglages de Copilot avec `patch` appliqué, tout le reste conservé ; null si rien ne change. Le niveau d'Auto de
+ * Claude (`autoModePermission`) n'est jamais touché : jamais « bypassPermissions » d'office. (fonction pure, testée)
+ */
+export function withAgentSettings(data: Record<string, unknown>, patch: CopilotPatch): Record<string, unknown> | null {
+  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const am = { ...obj(data.agentMode) };
+  const backends = { ...obj(am.backends) };
+  const claude = { ...obj(backends.claude) };
+  const opencode = { ...obj(backends.opencode) };
+  if (patch.backend) am.activeBackend = patch.backend;
+  if (patch.auto) {
+    claude.defaultMode = AUTO_MODE;
+    opencode.defaultMode = AUTO_MODE;
+  }
+  if (patch.noFreeModels) opencode.envOverrides = { ...obj(opencode.envOverrides), [OPENCODE_NO_FREE_MODELS]: "1" };
+  const before = { am: obj(data.agentMode), claude: obj(obj(obj(data.agentMode).backends).claude), opencode: obj(obj(obj(data.agentMode).backends).opencode) };
+  const unchanged =
+    (!patch.backend || before.am.activeBackend === patch.backend) &&
+    (!patch.auto || (before.claude.defaultMode === AUTO_MODE && before.opencode.defaultMode === AUTO_MODE)) &&
+    (!patch.noFreeModels || obj(before.opencode.envOverrides)[OPENCODE_NO_FREE_MODELS] === "1");
+  return unchanged ? null : { ...data, agentMode: { ...am, backends: { ...backends, claude, opencode } } };
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -80,7 +122,9 @@ export function copilotConfig(data: unknown): CopilotConfig {
     const provider = str(providers[str(m.providerId)]?.displayName);
     if (name) opencodeModels.push(provider ? `${provider} · ${name}` : name);
   }
-  return { backend, claudePaths: [...new Set(claudePaths)], opencodePaths: [...new Set(opencodePaths)], opencodeModels };
+  const backends = (am.backends && typeof am.backends === "object" ? am.backends : {}) as Record<string, { defaultMode?: unknown } | undefined>;
+  const modes = { claude: str(backends.claude?.defaultMode), opencode: str(backends.opencode?.defaultMode) };
+  return { backend, claudePaths: [...new Set(claudePaths)], opencodePaths: [...new Set(opencodePaths)], opencodeModels, modes };
 }
 
 export const isCopilotInstalled = (app: App): boolean => isInstalled(app, COPILOT_ID);
@@ -110,10 +154,78 @@ export class Copilot {
     return null;
   }
 
+  private get dataPath(): string {
+    return normalizePath(`${this.app.vault.configDir}/plugins/${COPILOT_ID}/data.json`);
+  }
+
+  /**
+   * Copilot rechargé (déchargé puis rechargé) : ses agents sont arrêtés (`agentSessionManager.shutdown`) et relancés.
+   * Nécessaire avec OpenCode après une connexion aux outils juridiques : Copilot garde un seul processus
+   * `opencode acp`, qui connecte ses serveurs MCP à son démarrage et ne voit pas une connexion faite à côté (Claude
+   * Code, lui, démarre un processus par conversation). Les conversations ouvertes sont fermées. false si impossible.
+   */
+  async reload(): Promise<boolean> {
+    const pm = pluginManager(this.app);
+    if (!isCopilotEnabled(this.app) || !pm?.plugins?.[COPILOT_ID] || !hasPluginReload(this.app)) return false;
+    try {
+      await pm.disablePlugin!(COPILOT_ID);
+      await pm.enablePlugin!(COPILOT_ID);
+      await this.plugin.log("info", "copilot", "Copilot rechargé (agents relancés)");
+      return true;
+    } catch (e) {
+      await this.plugin.log("error", "copilot", "rechargement de Copilot impossible", e);
+      return false;
+    }
+  }
+
+  /** Mode de départ « Auto » dans Copilot (Claude Code et OpenCode). Message d'échec, ou null. */
+  setAutoMode(): Promise<string | null> {
+    return this.updateSettings({ auto: true });
+  }
+
+  /** Agent de Copilot : Claude Code, ou OpenCode (modèles gratuits masqués). Message d'échec, ou null. */
+  setBackend(agent: "claude" | "opencode"): Promise<string | null> {
+    return this.updateSettings(agent === "opencode" ? { backend: OPENCODE_BACKEND, noFreeModels: true } : { backend: CLAUDE_BACKEND });
+  }
+
+  /**
+   * Réglages de Copilot modifiés (withAgentSettings). Copilot ne relit pas son data.json et l'écrase en enregistrant :
+   * s'il est chargé, il est déchargé, son data.json modifié, puis rechargé (les conversations ouvertes sont fermées).
+   * Renvoie un message d'échec, ou null si c'est fait (ou déjà fait).
+   */
+  async updateSettings(patch: CopilotPatch): Promise<string | null> {
+    const a = this.app.vault.adapter;
+    const path = this.dataPath;
+    try {
+      if (!isCopilotInstalled(this.app)) return "Copilot n'est pas installé.";
+      if (!(await a.exists(path))) return "Ouvrez Copilot une première fois, puis réessayez.";
+      const data = JSON.parse(await a.read(path)) as unknown;
+      if (!data || typeof data !== "object" || Array.isArray(data)) return "Réglages de Copilot illisibles.";
+      if (!withAgentSettings(data as Record<string, unknown>, patch)) return null;
+      const pm = pluginManager(this.app);
+      const loaded = isCopilotEnabled(this.app) && !!pm?.plugins?.[COPILOT_ID];
+      if (loaded && !hasPluginReload(this.app)) return "Impossible de recharger Copilot avec cette version d'Obsidian : faites le réglage dans Paramètres → Copilot → Agents.";
+      if (loaded) await pm!.disablePlugin!(COPILOT_ID);
+      try {
+        // relu après le déchargement : Copilot a pu enregistrer entre-temps
+        const fresh = JSON.parse(await a.read(path)) as Record<string, unknown>;
+        const next = withAgentSettings(fresh, patch);
+        if (next) await a.write(path, JSON.stringify(next, null, 2));
+      } finally {
+        if (loaded) await pm!.enablePlugin!(COPILOT_ID);
+      }
+      await this.plugin.log("info", "copilot", `réglages de Copilot modifiés : ${JSON.stringify(patch)}`);
+      return null;
+    } catch (e) {
+      await this.plugin.log("error", "copilot", "réglages de Copilot non modifiés", e);
+      return (e as Error).message;
+    }
+  }
+
   /** Réglages de Copilot lus dans son data.json (lecture seule) ; vides s'ils sont absents ou illisibles. */
   async config(): Promise<CopilotConfig> {
     const a = this.app.vault.adapter;
-    const path = normalizePath(`${this.app.vault.configDir}/plugins/${COPILOT_ID}/data.json`);
+    const path = this.dataPath;
     try {
       if (await a.exists(path)) return copilotConfig(JSON.parse(await a.read(path)));
     } catch {
