@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skill `raisonnement-juridique` : raisonner sur un litige civil comme le juge (prétentions / moyens / arguments,
+  syllogisme par demande, office du juge, jurisprudence pesée selon formation et publication, texte en version
+  applicable avec `legifrance_consulter`), adaptée au bac à sable et aux outils `Alex` depuis la skill d'Amaury Fouret
+  (licence MIT).
 - Skill `dictee-correspondance` : liste des enregistrements Plaud, choix, dictée reprise mot pour mot (transcription
   brute, toutes les pages), une correspondance sortante par enregistrement dans `00 A classer/Dictées/` (propriété
   `dictee` : identifiant de l'enregistrement ; dossier suggéré pour « Classer dans un dossier… »). Avec Plaud activé,

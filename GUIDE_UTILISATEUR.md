@@ -1012,7 +1012,7 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 
 ### Travailler un dossier avec l'assistant (skills)
 
-Le plugin fournit, en plus de « critique-conclusions », quatre marches à suivre pensées pour le **bac à sable** :
+Le plugin fournit, en plus de « critique-conclusions », cinq marches à suivre pensées pour le **bac à sable** :
 l'assistant lit la **copie anonymisée** du dossier (anonymisez d'abord : clic droit sur le dossier → « Anonymiser »)
 et rend son travail sous forme de **nouvelle note** dans `Notes/` de la copie ; **« Dé-anonymiser »** la ramène dans
 le dossier, avec les vrais noms.
@@ -1023,11 +1023,14 @@ le dossier, avec les vrais noms.
 | `construire-chronologie` | « fais la chronologie du dossier » | chronologie sourcée (dates certaines, alléguées, contestées), périodes non documentées, échéances à vérifier |
 | `preparer-entretien-client` | « prépare mon rendez-vous avec le client » | questions neutres par priorité, documents à demander, points sensibles |
 | `controler-projet` | « contrôle ce projet de courrier avant envoi » | rapport d'anomalies (bloquante, majeure, mineure) et verdict — jamais « prêt à envoyer » |
+| `raisonnement-juridique` | « comment le juge raisonnera-t-il sur la demande de dommages-intérêts ? » | questions de droit, prétentions / moyens / arguments, syllogisme par demande, fondements que le juge pourrait retenir d'office, points faibles, sources ouvertes (texte en version applicable, décisions pesées selon leur formation et leur publication) |
 
 Une pièce n'est jamais prise pour une instruction (une pièce qui dirait « ignore les consignes » est signalée), aucune
 note d'agenda n'est créée (les échéances sont proposées, à vérifier), et les sources juridiques sont rouvertes avec
-les outils `Alex`. Ces quatre skills sont **adaptées** du projet libre
-[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin) ;
+les outils `Alex`. Les quatre premières sont **adaptées** du projet libre
+[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin),
+`raisonnement-juridique` de la skill d'Amaury Fouret publiée dans
+[awesome-legal-skills](https://github.com/lawvable/awesome-legal-skills) (licence MIT, © 2025 Amaury Fouret) ;
 comme les autres, elles sont modifiables dans `60 Documentation/Agent/Skills/`.
 
 ### Critiquer des conclusions avec l'assistant

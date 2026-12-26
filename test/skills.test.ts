@@ -88,3 +88,12 @@ test("skill dictee-correspondance : dictée reprise exactement, une correspondan
   assert.match(c, /ne permet pas de supprimer/, "suppression : impossible par MCP, dit clairement");
   assert.match(c, /15 Bac à sable/, "jamais dans le bac à sable");
 });
+
+test("skill raisonnement-juridique : outils Alex réels, version applicable, licence MIT d'Amaury Fouret, bac à sable", () => {
+  const c = SKILLS["raisonnement-juridique"];
+  for (const t of ["legifrance_rechercher", "legifrance_consulter", "judilibre_rechercher", "jurisprudence_question", "judilibre_citant_article", "judilibre_decision", "15 Bac à sable", "Dé-anonymiser", "à l'identique", "règle 6"])
+    assert.ok(c.includes(t), t);
+  assert.match(c, /version alors applicable/);
+  assert.match(c, /Copyright \(c\) 2025 Amaury Fouret/);
+  assert.doesNotMatch(c, /judilibre_search|recuperer_article|rechercher_code|recherche_journal_officiel|web_search/, "outils du projet d'origine retirés");
+});
