@@ -71,7 +71,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   - `explorer-toolbar.ts` : barre de l'explorateur avant « Révéler automatiquement » : + Nouveau dossier (aussi
     « Créer un nouveau dossier » au clic droit sur « 10 Dossiers », file-menu.ts), recherche approchée (nom, client,
     partie adverse → `_Dossier.md`, puis volet de gauche ouvert et affaire dépliée : `expandFolder`), œil ;
-  - `sidebar-buttons.ts` : boutons pause et Claudian en bas du volet de gauche (ruban à défaut) ; deux boutons natifs
+  - `sidebar-buttons.ts` : boutons pause et assistant (Copilot) en bas du volet de gauche (ruban à défaut) ; deux boutons natifs
     de cette zone détournés (capture du clic ; en pause ou API absente : comportement natif) : Paramètres (engrenage,
     icône `lucide-settings`) → réglages sur l'onglet alex-app.fr (API interne `app.setting`) ; Aide (?, icône `help`) →
     guide utilisateur du plugin dans une fenêtre (`guide-modal.ts`, GUIDE_UTILISATEUR.md lu par l'adaptateur du coffre,
@@ -121,7 +121,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   `.docx` exportés et les `.msg`) : appliqués **une fois par coffre** au démarrage (`vaultConfigApplied` dans data.json :
   désactivé ensuite par l'utilisateur, il n'est pas réimposé) et **à chaque** commande ; API interne
   `vault.getConfig` / `setConfig` via `core/obsidian-internals.ts` (diagnostic `vault.config`, check-obsidian `setConfig`).
-- **Dépendances Claudian et Templater** (`src/dependencies.ts`, isolé, générique : liste `DEPENDENCIES`, une ligne par
+- **Dépendances Copilot et Templater** (`src/dependencies.ts`, isolé, générique : liste `DEPENDENCIES`, une ligne par
   dépendance) : au démarrage, si l'une manque ou est désactivée, **fenêtre de confirmation** : dépendance absente →
   sa page dans la boutique s'ouvre (`obsidian://show-plugin`), l'utilisateur l'installe lui-même (un plugin de la
   boutique ne doit pas installer ses dépendances : Developer policies d'Obsidian) ; dépendance désactivée →
@@ -130,8 +130,9 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   enregistré, 3 s) : dès que les deux sont opérationnelles, y compris après installation / activation manuelle, les
   avertissements sont retirés, la fenêtre fermée et la reprise journalisée. **Le plugin n'est jamais bloqué** : agenda,
   rappels, synchronisation et contrôles fonctionnent sans les dépendances ; en pause, aucune vérification au démarrage.
-  `src/claudian.ts` : bouton robot = ouverture / fermeture du panneau, jamais de désactivation (réactivation via le
-  gestionnaire si besoin). `src/templater.ts` : identifiant et vérifications. **Templater est obligatoire** : il sert
+  `src/copilot.ts` : bouton robot = ouverture / fermeture du panneau « Copilot Chat » (`copilot-agent-chat-view`),
+  jamais de désactivation (réactivation via le gestionnaire si besoin) ; réglages de Copilot lus seulement (agent
+  choisi, chemin de Claude Code : Copilot ne relit pas son data.json et l'écraserait). `src/templater.ts` : identifiant et vérifications. **Templater est obligatoire** : il sert
   aux modèles d'actes (ex. l'assignation, voir « Modèles d'actes ») ; les variables `{{…}}` des fiches y sont
   résolues par le plugin (assistant « baguette »).
 - **Modèles d'actes** (`src/modeles.ts` ; outil `ui/acte-header.ts`) : outil « baguette » (wand-2) dans l'en-tête
@@ -234,8 +235,12 @@ src/
   desktop-inbox.ts     dossier « A classer Alex » du Bureau : import de chaque fichier en pièce à classer dans
                        « 00 A classer » (numérisée), originaux déplacés dans « Importés », classement vers Pièces/ ;
                        desktop-inbox-path.ts (emplacement, sans dépendance : importé par les réglages)
-  dependencies.ts      dépendances Claudian / Templater (détection, installation, activation, surveillance ; isolé)
-  claudian.ts          panneau Claudian : bouton robot (isolé) ; dépendance vérifiée par dependencies.ts
+  dependencies.ts      dépendances Copilot / Templater (détection, installation, activation, surveillance ; isolé)
+  copilot.ts           panneau de l'assistant (Copilot, agent Claude Code) : bouton robot, ouverture dans un
+                       onglet pour la configuration initiale, lecture de l'agent choisi ; copilotConfig testée
+  assistant-check.ts   liste de vérification de l'assistant (Copilot, Claude Code, compte Claude, agent Claude,
+                       outils juridiques ; fonction pure testée) ; affichée par ui/assistant-panel.ts dans
+                       l'assistant de configuration (étape 6) et les réglages
   auth/                compte alex-app.fr (PLAN-auth.md) : config.ts (adresses production / locale, ressources ocr et
                        mcp, client alex-desktop), jose.ts (base64url, empreinte RFC 7638, ath, preuve DPoP ES256 par
                        WebCrypto), pkce.ts (PKCE S256, state, page de consentement, contrôle du retour),
@@ -269,16 +274,22 @@ src/
                        Tests : test/backup-*.test.ts contre un faux serveur (test/backup-fake.ts) ; essais réels
                        contre l'API, Postgres et Garage : `npm run e2e:backup` (scénario, en CI) et
                        `E2E_ENTRY=load npm run e2e:backup` (mesure de charge)
-  claudian-mcp.ts      outils juridiques de Claudian sans terminal : programme claude de Claudian
-                       (.claudian/claudian-settings.json, sinon PATH), serveur « Alex » déclaré dans la portée
-                       LOCALE de Claude Code (pas d'approbation, impossible dans Claudian), connexion par
+  opencode-mcp.ts      outils juridiques pour l'agent OpenCode (modèle compatible OpenAI : Mistral…) : programme
+                       opencode de Copilot, `opencode mcp auth alex` (pseudo-terminal / console), état par
+                       `opencode mcp list` ; fonctions pures testées (test/opencode-config.test.ts)
+  vault-init/opencode-config.ts  protections et serveur « Alex » pour OpenCode : .opencode/opencode.json (règles
+                       `permissions` d'OpenCode 2 à la racine et dans les agents build / copilot-build ; règles du
+                       plugin mémorisées dans state.opencodeRules ; fusion pure, testée)
+  assistant-mcp.ts     outils juridiques de l'assistant sans terminal : programme claude de Copilot
+                       (agentMode.claudeCli.path, sinon PATH), serveur « Alex » déclaré dans la portée
+                       LOCALE de Claude Code (pas d'approbation, impossible dans Copilot), connexion par
                        `claude mcp login` (exige un terminal : pseudo-terminal `script` sur Linux / macOS, adresse
                        ouverte par le plugin ; console `start /wait` sur Windows), état par `claude mcp get` ;
                        fonctions pures testées
-                       (test/claudian-mcp.test.ts)
+                       (test/assistant-mcp.test.ts) ; compte Claude par `claude auth status --json`
   vault-init/mcp-config.ts  serveurs MCP de .mcp.json (fusion pure, testée) : entrée « Alex » (mcp.alex-app.fr,
                        sans secret, client OAuth alex-assistant ; assistantMcpEntry testée)
-  vault-init/claude-permissions.ts  restriction de Claudian au bac à sable : règles deny de .claude/settings.json du
+  vault-init/claude-permissions.ts  restriction de l'assistant au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
   vault-init/skills.ts skills de l'assistant déposées dans .claude/skills/<nom>/SKILL.md du coffre (modèles :

@@ -38,7 +38,7 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
  *   catalogue-note-bar.ts  note d'un catalogue : barre retour à la liste / « Supprimer … »
  *   case-view.ts         « 10 Dossiers » : tri Z→A, dossier ouvert (déplié à l'ouverture d'une de ses notes), œil, repli
  *   explorer-toolbar.ts  barre de l'explorateur : + Nouveau dossier, recherche, œil
- *   sidebar-buttons.ts   boutons pause et Claudian en bas du volet de gauche ; Paramètres → onglet alex-app.fr, Aide (?) → guide
+ *   sidebar-buttons.ts   boutons pause et assistant en bas du volet de gauche ; Paramètres → onglet alex-app.fr, Aide (?) → guide
  *   guide-modal.ts       guide utilisateur (GUIDE_UTILISATEUR.md) dans une fenêtre (bouton Aide ?)
  *   properties-fold.ts   propriétés repliées (commande)
  *   main-file-suggest.ts  suggestion du fichier principal dans les propriétés d'une pièce

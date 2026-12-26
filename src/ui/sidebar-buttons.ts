@@ -7,7 +7,7 @@ import { openUserGuide } from "./guide-modal";
  * Boutons en bas du volet de gauche, à droite de Paramètres (zone interne `.workspace-drawer-vault-actions`) ;
  * dans le ruban si cette zone n'existe pas :
  *  - bouclier : pause / reprise du plugin ;
- *  - robot : ouvre / ferme le panneau de Claudian (claudian.ts). Disponible aussi en pause.
+ *  - robot : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts). Disponible aussi en pause.
  * Deux boutons natifs de cette zone sont détournés (en pause ou API absente : comportement natif intact) :
  *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet alex-app.fr (API interne app.setting) ;
  *  - Aide (?) : ouvre le guide utilisateur du plugin (guide-modal.ts) au lieu de l'aide d'Obsidian.
@@ -47,7 +47,7 @@ export class SidebarButtons implements UiFeature {
       this.hookSettings();
       this.hookHelp();
     });
-    // panneau Claudian ouvert / fermé ailleurs (onglet fermé, volet replié) : l'icône suit
+    // panneau de l'assistant ouvert / fermé ailleurs (onglet fermé, volet replié) : l'icône suit
     p.registerEvent(p.app.workspace.on("layout-change", () => this.updateRobot()));
   }
 
@@ -140,20 +140,20 @@ export class SidebarButtons implements UiFeature {
 
   private addRobot(): void {
     const run = async () => {
-      await this.ctx.plugin.claudian.togglePanel();
+      await this.ctx.plugin.copilot.togglePanel();
       this.updateRobot();
     };
-    this.robot = this.place("lcm-claudian-button", "bot", () => void run(), () => this.pause);
+    this.robot = this.place("lcm-assistant-button", "bot", () => void run(), () => this.pause);
     this.updateRobot();
   }
 
   private updateRobot(): void {
     const btn = this.robot;
     if (!btn) return;
-    const open = this.ctx.plugin.claudian.panelOpen;
+    const open = this.ctx.plugin.copilot.panelOpen;
     btn.empty();
     setIcon(btn, "bot");
-    btn.setAttr("aria-label", open ? "Fermer le panneau Claudian" : "Ouvrir le panneau Claudian");
+    btn.setAttr("aria-label", open ? "Fermer l'assistant (Copilot)" : "Ouvrir l'assistant (Copilot)");
     btn.toggleClass("is-active", open);
   }
 }

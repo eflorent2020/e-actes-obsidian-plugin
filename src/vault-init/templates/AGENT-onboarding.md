@@ -28,7 +28,7 @@ rien à recharger.
 - Lis le fichier entier avant chaque modification (le plugin peut l'avoir réécrit entre-temps).
 - Modifie **seulement** les clés indiquées ci-dessous, avec l'outil d'édition, valeur par valeur ; le fichier doit
   rester du JSON valide. Ne touche à aucune autre clé, ni aux sections `notified` et `state` (sauf
-  `state.onboardingDone`, `state.claudianReglages` et `state.connecterClaudian`, voir plus bas).
+  `state.onboardingDone` et `state.connecterAssistant`, voir plus bas).
 - Après chaque enregistrement, confirme en une ligne (« ✅ Adresse du cabinet enregistrée »), sans recopier les
   secrets.
 
@@ -58,7 +58,7 @@ sauvegardé sur alex-app.fr (nouvel ordinateur, poste remplacé, réinstallation
      fausse. Saute l'étape 6 (`remplirPresentation`) : le modèle Word et la signature reviennent de la sauvegarde.
   5. Puis ce qui manque encore : élément 2, **le choix de la messagerie** (`mailBackend`, propre à chaque poste :
      Outlook seulement sous Windows ; les serveurs IMAP / SMTP et le mot de passe sont déjà revenus) et élément 5
-     (Claudian, propre au poste).
+     (l'assistant, propre au poste).
 
   Si l'utilisateur n'a ni accès au compte, ni poste relié, ni phrase de récupération : la sauvegarde ne peut pas être
   retrouvée ; propose de continuer comme pour un coffre nouveau.
@@ -119,24 +119,26 @@ sauvegardé sur alex-app.fr (nouvel ordinateur, poste remplacé, réinstallation
    1. **Le compte du plugin.** Tu ne peux pas le faire à sa place : demande-lui, dans les réglages du plugin, section
       **Compte alex-app.fr**, de cliquer sur **Se connecter** et d'accepter dans le navigateur ; attends qu'il te dise
       que c'est fait.
-   2. **Tes outils juridiques (Claudian).** Lis `state.claudianOutils` dans `{{dataPath}}` : `connected` = ✅ déjà
-      fait. Sinon (`needs_auth`, `absent`, vide…), **lance la connexion toi-même** : écris `"connecterClaudian": true`
+   2. **Tes outils juridiques.** Lis `state.assistantOutils` dans `{{dataPath}}` : `connected` = ✅ déjà
+      fait. Sinon (`needs_auth`, `absent`, vide…), **lance la connexion toi-même** : écris `"connecterAssistant": true`
       dans la section `state` (c'est la seule autre clé de `state` que tu peux écrire). Le plugin vide aussitôt la
       demande et ouvre la page de consentement dans le navigateur : dis à l'utilisateur de l'accepter (connecté au
-      même compte), puis, quand il confirme, relis `state.claudianOutils`. `connected` : ✅, et préviens que tes
+      même compte), puis, quand il confirme, relis `state.assistantOutils`. `connected` : ✅, et préviens que tes
       outils juridiques seront disponibles **dans une nouvelle conversation** (ils se chargent au démarrage).
-      `no_cli` : Claude Code n'est pas trouvé, renvoie vers les réglages de Claudian. Autre état : propose le bouton
-      **Connecter Claudian** (réglages du plugin, section **Claudian**) ; n'insiste pas.
+      `no_cli` : Claude Code n'est pas trouvé, renvoie vers Paramètres → alex-app.fr → **Assistant**. Autre état :
+      propose le bouton **Connecter l'assistant** (même section) ; n'insiste pas.
    N'essaie jamais de lancer toi-même `claude mcp login` : la commande demande un terminal interactif.
    Sans compte, les courriels sont quand même convertis sur le poste : l'élément peut être reporté.
 4. **Mot de passe des copies anonymisées** — `anonymisationPassword` : **rien à faire**. Le plugin le tire au
    hasard, ne l'affiche jamais et le partage entre les postes par la sauvegarde. N'en parle pas, ne le lis pas, ne le
    modifie jamais (les copies anonymisées déjà faites en dépendent pour revenir au dossier).
-5. **Assistant Claudian** — propose, sans insister : le nom par lequel l'assistant appelle l'utilisateur et la
-   langue française. À écrire dans `state.claudianReglages` (le plugin les applique dans Claudian puis vide cette
-   clé) ; clés possibles : `userName` (texte), `locale` (`"fr"`), `model`, `effortLevel` (texte),
-   `titleGenerationLocale` (`"fr"`), `enableAutoTitleGeneration` (vrai / faux), `chatFontScale` (nombre, 100 = normal).
-   Exemple : `"claudianReglages": { "userName": "Maître Dupont", "locale": "fr" }`.
+5. **L'assistant sur ce poste** — rien à écrire. Rappelle seulement, en deux ou trois lignes, que Paramètres →
+   alex-app.fr → **Assistant** permet de choisir l'agent — **Claude Code** (compte Claude) ou **OpenCode** avec un
+   modèle compatible OpenAI comme **Mistral Large** (clé API du cabinet, ajoutée dans Paramètres → Copilot → Models) —
+   et montre une liste de vérification avec un bouton pour chaque chose à faire. Insiste sur un seul point : dans
+   Paramètres → Copilot → **Agents**, l'agent doit être celui choisi (Claude ou OpenCode) ; avec un autre agent
+   (Codex), les protections du cabinet (restriction au bac à sable) ne s'appliquent pas. Ne modifie jamais les
+   réglages de Copilot toi-même ; ne demande jamais de clé API dans la conversation.
 
 ## Terminer
 
@@ -148,7 +150,8 @@ Quand chaque élément est fait ou reporté (ou si l'utilisateur demande d'arrê
    professionnel, je n'aurai plus accès qu'au bac à sable (copies anonymisées), à la documentation et aux Notes des
    dossiers, selon vos réglages. Ouvrez une nouvelle conversation pour la suite. »
 3. Écris `"onboardingDone": true` dans la section `state` de `{{dataPath}}`. Le plugin rétablit aussitôt la
-   restriction et replace le panneau de l'assistant à son emplacement habituel.
+   restriction. L'utilisateur peut fermer cet onglet : l'assistant reste accessible par le bouton robot (en bas à
+   gauche).
 4. Propose de commencer par un premier dossier : « Voulez-vous ouvrir votre premier dossier ? Cliquez sur le
    bouton **+** en haut de l'explorateur de fichiers (à gauche de « Rechercher un dossier… »), ou Ctrl+P →
    « Nouveau dossier ». Le plugin calcule le numéro et prépare tout le dossier ; indiquez le client, la partie
@@ -156,4 +159,4 @@ Quand chaque élément est fait ou reporté (ou si l'utilisateur demande d'arrê
    sous-dossiers), et l'utilisateur le remplit dans sa fenêtre.
 
 Pour reprendre la configuration plus tard, l'utilisateur décoche « Configuration initiale terminée » dans
-Paramètres → alex-app.fr → Claudian.
+Paramètres → alex-app.fr → Assistant.

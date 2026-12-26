@@ -3,12 +3,12 @@ import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
 import { executeCommand } from "./core/obsidian-internals";
-import { STATUS_LABELS } from "./claudian-mcp";
-import { CLAUDIAN_DEP, isEnabled } from "./dependencies";
+import { COPILOT_DEP, isEnabled } from "./dependencies";
+import { renderAssistantCheck } from "./ui/assistant-panel";
 import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
 
 /**
- * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : il ne dépend pas de Claudian.
+ * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : il ne dépend pas de l'assistant IA.
  *
  *   1. coffre neuf ou restauration d'une sauvegarde ;
  *   2. connexion au compte alex-app.fr ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
@@ -18,8 +18,11 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  *      (données publiques, seul le numéro est envoyé), complétée à la main ; Standard.docx et la signature des
  *      courriels sont remplis ensuite ;
  *   5. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
- *   6. fin : outils juridiques de Claudian vérifiés (bouton de connexion au besoin), premier dossier proposé ; en
- *      quittant cet écran, Claudian est démarré puis la configuration marquée terminée.
+ *   6. assistant IA : choix de l'agent (Claude Code, ou OpenCode avec un modèle compatible OpenAI : Mistral…), puis
+ *      liste de vérification (src/assistant-check.ts) — plugin Copilot, programme de l'agent, compte Claude ou modèle,
+ *      agent choisi dans Copilot, outils juridiques — avec le bouton de chaque action ;
+ *   7. fin : récapitulatif, premier dossier proposé ; en quittant cet écran, l'assistant est ouvert (s'il est
+ *      installé) puis la configuration marquée terminée.
  *
  * Le mot de passe des copies anonymisées n'est jamais demandé : il est tiré au hasard (src/onboarding-data.ts,
  * Onboarding.ensureAnonymisationPassword) et revient avec les réglages du cabinet à la restauration.
@@ -50,7 +53,7 @@ export class OnboardingWizard extends Modal {
   private step: () => void | Promise<void> = () => this.stepStart();
   /** Propriétés de la fiche en cours de saisie. */
   private fiche: Record<string, string> = {};
-  /** Écran de fin affiché : en le quittant, Claudian est démarré puis la configuration marquée terminée. */
+  /** Écran de fin affiché : en le quittant, l'assistant est ouvert puis la configuration marquée terminée. */
   private atEnd = false;
   private ended = false;
   /** Premier dossier à ouvrir une fois la configuration terminée. */
@@ -80,7 +83,7 @@ export class OnboardingWizard extends Modal {
 
   private intro(n: number, title: string, text?: string): HTMLElement {
     const el = this.contentEl;
-    el.createEl("p", { cls: "lcm-muted", text: `Étape ${n} sur 5` });
+    el.createEl("p", { cls: "lcm-muted", text: `Étape ${n} sur 6` });
     el.createEl("h3", { text: title });
     if (text) el.createEl("p", { text });
     return el;
@@ -98,14 +101,14 @@ export class OnboardingWizard extends Modal {
       .setName("Retrouver un coffre sauvegardé")
       .setDesc("Nouvel ordinateur, poste remplacé, réinstallation : la sauvegarde alex-app.fr ramène dossiers, fiches, modèles et réglages.")
       .addButton((b) => b.setButtonText("Restaurer").onClick(() => ((this.mode = "restauration"), this.go(() => this.stepAccount()))));
-    if (isEnabled(this.app, CLAUDIAN_DEP.id))
+    if (isEnabled(this.app, COPILOT_DEP.id))
       new Setting(el)
-        .setName("Avec l'assistant Claudian")
-        .setDesc("Facultatif : la même configuration, en conversation (il peut lire le site du cabinet pour remplir son identité).")
+        .setName("En conversation avec l'assistant")
+        .setDesc("Facultatif : la même configuration, avec Copilot (agent Claude Code ou OpenCode) qui pose les questions et peut lire le site du cabinet pour remplir son identité.")
         .addButton((b) =>
-          b.setButtonText("Ouvrir Claudian").onClick(() => {
+          b.setButtonText("Ouvrir l'assistant").onClick(() => {
             this.close();
-            void this.plugin.onboarding.openClaudianForOnboarding();
+            void this.plugin.onboarding.openAssistantForOnboarding();
           })
         );
     new Setting(el).addButton((b) => b.setButtonText("Plus tard").onClick(() => this.close()));
@@ -297,20 +300,20 @@ export class OnboardingWizard extends Modal {
         b.setButtonText("Outlook sur ce poste").onClick(async () => {
           s.mailBackend = "outlook";
           await p.saveSettings();
-          this.go(() => this.stepEnd());
+          this.go(() => this.stepAssistant());
         })
       );
     choose.addButton((b) => b.setButtonText(restored ? "Garder" : "Autre messagerie (IMAP / SMTP)").setCta().onClick(() => (restored ? void this.useImap() : this.go(() => this.stepImap()))));
     if (restored) choose.addButton((b) => b.setButtonText("Modifier").onClick(() => this.go(() => this.stepImap())));
     new Setting(el)
       .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAvocat())))
-      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepEnd())));
+      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepAssistant())));
   }
 
   private async useImap(): Promise<void> {
     this.plugin.settings.mailBackend = "imap";
     await this.plugin.saveSettings();
-    this.go(() => this.stepEnd());
+    this.go(() => this.stepAssistant());
   }
 
   private stepImap(): void {
@@ -372,9 +375,31 @@ export class OnboardingWizard extends Modal {
             mailFrom: s.mailFrom || mailFromOf(this.fiche.prenom ?? "", this.fiche.nom ?? "", v.email),
           });
           await this.plugin.saveSettings();
-          this.go(() => this.stepEnd());
+          this.go(() => this.stepAssistant());
         })
       );
+  }
+
+  // ---------------------------------------------------------------- 6. assistant IA
+
+  private stepAssistant(): void {
+    const el = this.intro(
+      6,
+      "Assistant IA",
+      "Pour rédiger, résumer et rechercher (Légifrance, Judilibre) sans quitter le coffre : le plugin Copilot, avec au choix Claude Code (compte Claude) ou un modèle compatible OpenAI comme Mistral Large (clé API du cabinet). Tout est facultatif : le reste du cabinet fonctionne sans."
+    );
+    el.createEl("p", {
+      cls: "setting-item-description",
+      text: "Secret professionnel : une fois la configuration terminée, l'assistant ne lit que le bac à sable (copies anonymisées), la documentation et les Notes des dossiers (réglages de la section Assistant). Ce qu'il lit part chez le fournisseur du modèle (Anthropic, Mistral AI…).",
+    });
+    const box = el.createDiv({ cls: "lcm-assistant-check" });
+    const nav = new Setting(el).addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())));
+    let next: { setButtonText: (t: string) => unknown } | null = null;
+    nav.addButton((b) => {
+      next = b;
+      b.setButtonText("Plus tard").setCta().onClick(() => this.go(() => this.stepEnd()));
+    });
+    void renderAssistantCheck(this.plugin, box, () => next?.setButtonText("Continuer"));
   }
 
   // ---------------------------------------------------------------- fin
@@ -388,9 +413,14 @@ export class OnboardingWizard extends Modal {
     ul.createEl("li", { text: s.avocatParDefaut ? `Avocat par défaut : ${s.avocatParDefaut}` : "Avocat par défaut : à choisir (réglages)" });
     ul.createEl("li", { text: s.mailBackend === "outlook" ? "Messagerie : Outlook sur ce poste" : s.smtpHost ? `Messagerie : ${s.mailUser}` : "Messagerie : à configurer (réglages)" });
     ul.createEl("li", { text: "Copies anonymisées : protégées par un mot de passe créé pour vous." });
+    ul.createEl("li", {
+      text: isEnabled(this.app, COPILOT_DEP.id)
+        ? "Assistant : bouton robot en bas à gauche, ou Ctrl+P → « Copilot »."
+        : "Assistant : à installer plus tard (Paramètres → alex-app.fr → Assistant).",
+    });
     this.atEnd = true;
-    this.claudianBlock(el.createDiv());
     new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => ((this.atEnd = false), this.go(() => this.stepAssistant()))))
       .addButton((b) => b.setButtonText("Fermer").onClick(() => this.close()))
       .addButton((b) =>
         b.setButtonText("Ouvrir mon premier dossier").setCta().onClick(() => {
@@ -400,47 +430,20 @@ export class OnboardingWizard extends Modal {
       );
   }
 
-  /** Outils juridiques de Claudian : état de la connexion, bouton « Connecter Claudian » tant qu'elle n'est pas faite. */
-  private claudianBlock(box: HTMLElement): void {
-    const p = this.plugin;
-    box.empty();
-    if (!isEnabled(this.app, CLAUDIAN_DEP.id)) {
-      box.createEl("p", {
-        cls: "setting-item-description",
-        text: "L'assistant Claudian aide à rédiger et à rechercher ; il demande le plugin Claudian et Claude Code, à installer à part.",
-      });
-      return;
-    }
-    const row = new Setting(box).setName("Outils juridiques de Claudian").setDesc("Vérification…");
-    void p.claudianMcp.status().then((status) => {
-      row.setDesc(STATUS_LABELS[status]);
-      if (status === "connected" || status === "no_cli") return;
-      row.addButton((b) =>
-        b.setButtonText("Connecter Claudian").setCta().onClick(async () => {
-          b.setDisabled(true);
-          await p.claudianMcp.login();
-          this.claudianBlock(box);
-        })
-      );
-    });
-  }
-
-  /** En quittant l'écran de fin : Claudian démarré (s'il est installé), puis configuration terminée, puis premier dossier. */
+  /** En quittant l'écran de fin : configuration terminée, assistant ouvert (s'il est installé), puis premier dossier. */
   private async end(): Promise<void> {
     this.ended = true;
     const p = this.plugin;
-    const claudian = isEnabled(this.app, CLAUDIAN_DEP.id);
     try {
-      if (claudian) await p.claudian.openPanel();
       await this.finish();
-      if (claudian) await p.claudian.openPanel(); // la fin de la configuration peut avoir déplacé le panneau
+      if (isEnabled(this.app, COPILOT_DEP.id) && !this.openDossier) await p.copilot.openPanel();
     } catch (e) {
       await p.log("warn", "onboarding", "fin de la configuration initiale", e);
     }
     if (this.openDossier) executeCommand(p.app, `${p.manifest.id}:nouveau-dossier`);
   }
 
-  /** Configuration terminée : restriction de Claudian rétablie, instructions retirées (Onboarding.changed). */
+  /** Configuration terminée : restriction de l'assistant rétablie, instructions retirées (Onboarding.changed). */
   private async finish(): Promise<void> {
     const p = this.plugin;
     if (p.state.onboardingDone) return;

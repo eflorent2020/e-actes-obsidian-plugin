@@ -132,7 +132,7 @@ callback. API + site: eflorent2020/e-actes.app#31; mcp: eflorent2020/legi.e-acte
 
 Plugin, first try: entry in the vault's `.mcp.json` → in Claudian (non-interactive Claude Code) the server stays
 « Pending approval » and `/mcp` sign-in is impossible; a project cannot approve its own servers
-(`enabledMcpjsonServers` in `.claude/settings.json` is ignored). Fix (`src/claudian-mcp.ts`): declare it in Claude
+(`enabledMcpjsonServers` in `.claude/settings.json` is ignored). Fix (`src/assistant-mcp.ts`, formerly claudian-mcp.ts; the assistant is now Copilot + Claude Code): declare it in Claude
 Code's LOCAL scope for the vault folder (`claude mcp add-json --scope local`, no approval), sign in with a
 « Connecter Claudian » button (`claude mcp login Alex`, browser), status from `claude mcp get`; the `claude`
 program comes from Claudian's settings (`.claudian/claudian-settings.json`) or PATH; `.cmd` on Windows via cmd.exe

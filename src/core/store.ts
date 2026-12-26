@@ -28,22 +28,20 @@ export interface PluginState {
   claudeRules: string[];
   /** Règles allow posées par le plugin dans .claude/settings.json pendant la configuration initiale, pour les retirer. */
   claudeAllowRules: string[];
+  /** Règles posées par le plugin dans .opencode/opencode.json (JSON de chaque règle), pour les retirer. */
+  opencodeRules: string[];
   /**
    * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le
-   * réglage). Tant qu'elle ne l'est pas, la restriction de Claudian au bac à sable est suspendue. Absent de data.json :
+   * réglage). Tant qu'elle ne l'est pas, la restriction de l'assistant au bac à sable est suspendue. Absent de data.json :
    * calculé au chargement (terminée si tous les éléments de la liste sont renseignés).
    */
   onboardingDone: boolean;
-  /** Emplacement du panneau Claudian avant la configuration initiale (rétabli à la fin ; vide = non modifié). */
-  claudianPlacementBefore: string;
-  /** Réglages de Claudian demandés par l'assistant (data.json), appliqués par le plugin puis vidés (src/onboarding.ts). */
-  claudianReglages: Record<string, unknown>;
   /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
   remplirPresentation: boolean;
-  /** Connexion de Claudian aux outils juridiques demandée par l'assistant (data.json) : lancée par le plugin puis vidée. */
-  connecterClaudian: boolean;
-  /** Dernier état connu de cette connexion (src/claudian-mcp.ts, AssistantMcpStatus), lu par l'assistant. */
-  claudianOutils: string;
+  /** Connexion de l'assistant aux outils juridiques demandée par l'assistant (data.json) : lancée par le plugin puis vidée. */
+  connecterAssistant: boolean;
+  /** Dernier état connu de cette connexion (src/assistant-mcp.ts, AssistantMcpStatus), lu par l'assistant. */
+  assistantOutils: string;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -76,12 +74,11 @@ export const DEFAULT_STATE: PluginState = {
   authDeviceId: "",
   claudeRules: [],
   claudeAllowRules: [],
+  opencodeRules: [],
   onboardingDone: false,
-  claudianPlacementBefore: "",
-  claudianReglages: {},
   remplirPresentation: false,
-  connecterClaudian: false,
-  claudianOutils: "",
+  connecterAssistant: false,
+  assistantOutils: "",
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -112,7 +109,6 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const list = pick("vaultConfigApplied");
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  const reglages = st.claudianReglages;
   return {
     diagnosticSignature: str(pick("diagnosticSignature")),
     lastExportTemplate: str(pick("lastExportTemplate")),
@@ -122,12 +118,11 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
     claudeRules: strings(st.claudeRules),
     claudeAllowRules: strings(st.claudeAllowRules),
+    opencodeRules: strings(st.opencodeRules),
     onboardingDone: st.onboardingDone === true,
-    claudianPlacementBefore: str(st.claudianPlacementBefore),
-    claudianReglages: reglages && typeof reglages === "object" && !Array.isArray(reglages) ? { ...(reglages as Record<string, unknown>) } : {},
     remplirPresentation: st.remplirPresentation === true,
-    connecterClaudian: st.connecterClaudian === true,
-    claudianOutils: str(st.claudianOutils),
+    connecterAssistant: st.connecterAssistant === true,
+    assistantOutils: str(st.assistantOutils),
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",

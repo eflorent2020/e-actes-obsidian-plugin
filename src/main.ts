@@ -17,11 +17,12 @@ import { registerAutoOcr } from "./ocr";
 import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
-import { Claudian } from "./claudian";
+import { Copilot } from "./copilot";
 import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
-import { ClaudianMcp } from "./claudian-mcp";
+import { AssistantMcp } from "./assistant-mcp";
+import { OpencodeMcp } from "./opencode-mcp";
 import { Account } from "./auth";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
@@ -44,18 +45,20 @@ export default class AlexPlugin extends Plugin {
   ui = new UiControl(this);
   /** Dossiers système du coffre (src/vault-init/). */
   vaultInit = new VaultInit(this);
-  /** Panneau du plugin Claudian, dépendance de alex-app.fr (src/claudian.ts). */
-  claudian = new Claudian(this);
+  /** Panneau de l'assistant : plugin Copilot (agent Claude Code), dépendance de alex-app.fr (src/copilot.ts). */
+  copilot = new Copilot(this);
   /** Configuration initiale du cabinet par l'assistant (src/onboarding.ts). */
   onboarding = new Onboarding(this);
-  /** Dépendances Claudian et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
+  /** Dépendances Copilot et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
   /** Compte alex-app.fr : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
   /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
   backup = new BackupController(this);
-  /** Outils juridiques (mcp.alex-app.fr) pour Claudian : déclaration à Claude Code, connexion (src/claudian-mcp.ts). */
-  claudianMcp = new ClaudianMcp(this);
+  /** Outils juridiques (mcp.alex-app.fr) pour l'assistant : déclaration à Claude Code, connexion (src/assistant-mcp.ts). */
+  assistantMcp = new AssistantMcp(this);
+  /** Outils juridiques pour l'agent OpenCode de Copilot (modèle compatible OpenAI) : connexion (src/opencode-mcp.ts). */
+  opencodeMcp = new OpencodeMcp(this);
 
   async onload(): Promise<void> {
     // étapes du démarrage chronométrées (« démarrage · … » dans la commande « Mesures de performance »)
@@ -91,13 +94,13 @@ export default class AlexPlugin extends Plugin {
       void this.account.keepAlive();
       // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
       window.setTimeout(() => void this.backup.rescan(), 10000);
-      void this.claudianMcp.apply(); // serveur « Alex » déclaré à Claude Code
+      void this.assistantMcp.apply(); // serveur « Alex » déclaré à Claude Code
       // dossier « A classer Alex » du Bureau (src/desktop-inbox.ts)
       void ensureDesktopInbox(this);
-      // dépendances Claudian et Templater : fenêtre proposant installation / activation si besoin ;
+      // dépendances Copilot et Templater : fenêtre proposant installation / activation si besoin ;
       // le reste du plugin n'est pas bloqué (reprise automatique dès qu'elles sont opérationnelles)
       await timed("démarrage · dépendances", () => this.dependencies.ensure());
-      // configuration initiale non terminée : panneau de Claudian ouvert comme une note (src/onboarding.ts)
+      // configuration initiale non terminée : assistant de configuration ouvert (src/onboarding.ts)
       void this.onboarding.startup();
       // onglets résiduels d'anciennes versions : vue « Agenda — Aujourd'hui », tableau de bord dans le volet de droite
       this.app.workspace.detachLeavesOfType("lcm-today");
@@ -130,7 +133,7 @@ export default class AlexPlugin extends Plugin {
 
   /**
    * data.json modifié hors du plugin (l'assistant, pendant la configuration initiale) : relu, puis restriction,
-   * AGENTS.md et réglages de Claudian mis à jour (src/onboarding.ts).
+   * AGENTS.md et demandes de l'assistant appliqués (src/onboarding.ts).
    */
   async onExternalSettingsChange(): Promise<void> {
     const wasPending = this.onboarding.pending;

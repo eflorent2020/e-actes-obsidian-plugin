@@ -7,7 +7,7 @@ import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normaliz
 import type AlexPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
-import { STATUS_LABELS } from "./claudian-mcp";
+import { renderAssistantCheck } from "./ui/assistant-panel";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -22,6 +22,18 @@ export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
 ];
 
 /** Moyen de messagerie des réglages ; valeur inconnue (data.json modifié à la main) → Outlook. (fonction pure, testée) */
+/**
+ * Agent de l'assistant dans Copilot : Claude Code (compte Claude), ou OpenCode avec un modèle compatible OpenAI
+ * (Mistral Large, ou tout fournisseur au format OpenAI) configuré dans Copilot.
+ */
+export type AssistantAgent = "claude" | "opencode";
+export const ASSISTANT_AGENTS: { value: AssistantAgent; label: string }[] = [
+  { value: "claude", label: "Claude Code (compte Claude)" },
+  { value: "opencode", label: "Modèle compatible OpenAI : Mistral… (agent OpenCode)" },
+];
+/** Agent réglé, ou Claude Code si la valeur est inconnue. (fonction pure) */
+export const assistantAgentOf = (s: Pick<LcmSettings, "assistantAgent">): AssistantAgent => (s.assistantAgent === "opencode" ? "opencode" : "claude");
+
 export function mailBackendOf(s: Pick<LcmSettings, "mailBackend">): MailBackend {
   return MAIL_BACKENDS.some((b) => b.value === s.mailBackend) ? s.mailBackend : "outlook";
 }
@@ -154,14 +166,19 @@ export interface LcmSettings extends Arborescence {
   desktopInboxEnabled: boolean;
   /** Dossier surveillé, chemin absolu ; vide : « <Bureau>/A classer Alex ». */
   desktopInboxPath: string;
-  /** Restreint Claudian (Claude Code) au bac à sable : règles deny de .claude/settings.json (src/vault-init/claude-permissions.ts). */
+  /**
+   * Restreint l'assistant (Claude Code, lancé par Copilot) au bac à sable : règles deny de .claude/settings.json
+   * (src/vault-init/claude-permissions.ts). Nom de clé d'origine (assistant Claudian) gardé : data.json, sauvegarde.
+   */
   claudianSandboxOnly: boolean;
   /**
-   * Outils juridiques (mcp.alex-app.fr) pour Claudian : serveur « Alex » déclaré dans .mcp.json du coffre, sans
-   * secret ; Claudian s'y connecte avec le compte alex-app.fr (src/vault-init/mcp-config.ts).
+   * Outils juridiques (mcp.alex-app.fr) pour l'assistant : serveur « Alex » déclaré à Claude Code pour ce coffre, sans
+   * secret ; Claude Code s'y connecte avec le compte alex-app.fr (src/assistant-mcp.ts, src/vault-init/mcp-config.ts).
    */
   assistantMcp: boolean;
-  /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par Claudian. */
+  /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
+  assistantAgent: AssistantAgent;
+  /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par l'assistant. */
   claudianCaseNotes: boolean;
   /**
    * Mot de passe du dictionnaire des copies anonymisées (bac à sable), ENREGISTRÉ EN CLAIR dans data.json : tiré au
@@ -217,8 +234,9 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   ocrLanguage: "fr",
   desktopInboxEnabled: true,
   desktopInboxPath: "",
-  claudianSandboxOnly: true, // par défaut : Claudian limité aux copies anonymisées (secret professionnel)
+  claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
+  assistantAgent: "claude",
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",
 };
@@ -387,15 +405,17 @@ export class LcmSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(containerEl).setName("Claudian").setHeading();
+    new Setting(containerEl).setName("Assistant").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "Assistant Claudian (Claude Code dans le coffre) : ce à quoi il a accès.",
+      text: "Assistant IA : plugin Copilot, avec l'agent Claude Code (compte Claude) ou OpenCode (modèle compatible OpenAI : Mistral…). Les protections ci-dessous sont écrites pour ces deux agents (.claude/settings.json, .opencode/opencode.json) ; avec un autre agent de Copilot (Codex), elles ne s'appliquent pas.",
     });
+    const check = containerEl.createDiv({ cls: "lcm-assistant-check" });
+    void renderAssistantCheck(this.plugin, check);
     new Setting(containerEl)
       .setName("Configuration initiale terminée")
       .setDesc(
-        "Tant qu'elle ne l'est pas, l'assistant guide la configuration du cabinet (identité, messagerie, compte alex-app.fr…) : il s'ouvre comme une note au démarrage, peut modifier ces réglages, et la restriction au bac à sable est suspendue. Coché par l'assistant à la fin ; décocher pour relancer la configuration."
+        "Tant qu'elle ne l'est pas, l'assistant de configuration s'ouvre au démarrage ; l'assistant IA peut aussi la mener en conversation et modifier ces réglages, et la restriction au bac à sable est suspendue. Décocher pour relancer la configuration."
       )
       .addToggle((t) =>
         t.setValue(this.plugin.state.onboardingDone).onChange(async (v) => {
@@ -405,9 +425,9 @@ export class LcmSettingTab extends PluginSettingTab {
         })
       );
     new Setting(containerEl)
-      .setName("Restreindre Claudian au bac à sable")
+      .setName("Restreindre l'assistant au bac à sable")
       .setDesc(
-        "Claudian ne peut plus lire ni modifier que 15 Bac à sable (copies anonymisées) et 60 Documentation (Bash et la recherche web restent permis ; AGENTS.md lui interdit Bash pour lire ailleurs). Règles écrites dans .claude/settings.json du coffre (vos propres règles sont conservées). Ouvrir une nouvelle conversation Claudian après un changement."
+        "L'assistant ne peut plus lire ni modifier que 15 Bac à sable (copies anonymisées) et 60 Documentation (Bash et la recherche web restent permis ; AGENTS.md lui interdit Bash pour lire ailleurs). Règles écrites dans .claude/settings.json (Claude Code) et .opencode/opencode.json (OpenCode : lecture refusée, écriture au moins demandée) ; vos propres règles sont conservées. Ouvrir une nouvelle conversation dans Copilot après un changement."
       )
       .addToggle((t) =>
         t.setValue(s.claudianSandboxOnly).onChange(async (v) => {
@@ -419,7 +439,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Autoriser les Notes des dossiers")
       .setDesc(
-        "Avec la restriction : Claudian peut aussi lire et écrire dans 10 Dossiers/<dossier>/Notes/ (notes NON anonymisées). Le reste des dossiers (_Dossier.md, actes, pièces, correspondance, agenda) reste refusé. Ouvrir une nouvelle conversation Claudian après un changement."
+        "Avec la restriction : l'assistant peut aussi lire et écrire dans 10 Dossiers/<dossier>/Notes/ (notes NON anonymisées). Le reste des dossiers (_Dossier.md, actes, pièces, correspondance, agenda) reste refusé. Ouvrir une nouvelle conversation dans Copilot après un changement."
       )
       .addToggle((t) =>
         t.setValue(s.claudianCaseNotes).onChange(async (v) => {
@@ -429,40 +449,27 @@ export class LcmSettingTab extends PluginSettingTab {
         })
       );
     new Setting(containerEl)
-      .setName("Outils juridiques pour Claudian (Légifrance, Judilibre)")
+      .setName("Outils juridiques pour l'assistant (Légifrance, Judilibre)")
       .setDesc(
-        "Donne à Claudian le serveur « Alex » (mcp.alex-app.fr), déclaré à Claude Code pour ce coffre, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). Ouvrir une nouvelle conversation Claudian après un changement."
+        "Donne à l'assistant le serveur « Alex » (mcp.alex-app.fr), déclaré pour ce coffre à Claude Code et à OpenCode, sans mot de passe ni jeton dans le coffre. Seules des références et des questions de droit y sont envoyées (AGENTS.md, règle 6). L'assistant a sa propre connexion au compte alex-app.fr (un appareil « Assistant IA »), limitée aux outils juridiques."
       )
       .addToggle((t) =>
         t.setValue(s.assistantMcp).onChange(async (v) => {
           s.assistantMcp = v;
           await save();
-          await this.plugin.claudianMcp.apply();
-          void renderMcp();
+          await this.plugin.assistantMcp.apply();
+          await this.plugin.vaultInit.applyOpencodeMcp();
+          void renderAssistantCheck(this.plugin, check);
         })
       );
-    const mcpRow = new Setting(containerEl).setName("Connexion de Claudian").setDesc("…");
-    const renderMcp = async () => {
-      const m = this.plugin.claudianMcp;
-      mcpRow.controlEl.empty();
-      if (!m.available) return void mcpRow.setDesc("Application de bureau seulement.");
-      if (!s.assistantMcp) return void mcpRow.setDesc("Outils juridiques désactivés.");
-      if (m.busy) return void mcpRow.setDesc("Connexion en cours dans le navigateur…");
-      mcpRow.setDesc("Vérification…");
-      const st = await m.status();
-      mcpRow.setDesc(`${STATUS_LABELS[st]} Claudian a sa propre connexion au compte alex-app.fr (un appareil « Assistant IA »), limitée aux outils juridiques.`);
-      if (st === "connected") mcpRow.addButton((b) => b.setButtonText("Déconnecter Claudian").onClick(async () => { await m.logout(); void renderMcp(); }));
-      else if (st !== "no_cli")
-        mcpRow.addButton((b) =>
-          b.setButtonText("Connecter Claudian").setCta().onClick(async () => {
-            const p = m.login();
-            void renderMcp();
-            await p;
-            void renderMcp();
-          })
-        );
-    };
-    void renderMcp();
+    const mcpRow = new Setting(containerEl).setName("Déconnecter l'assistant des outils juridiques");
+    mcpRow.addButton((b) =>
+      b.setButtonText("Déconnecter").onClick(async () => {
+        if (assistantAgentOf(s) === "opencode") await this.plugin.opencodeMcp.logout();
+        else await this.plugin.assistantMcp.logout();
+        void renderAssistantCheck(this.plugin, check);
+      })
+    );
 
     // mot de passe des copies anonymisées : tiré au hasard, jamais affiché (Onboarding.ensureAnonymisationPassword)
 

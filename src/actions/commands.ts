@@ -149,7 +149,7 @@ export function registerCommands(plugin: AlexPlugin): void {
     // compte alex-app.fr (src/auth/) : aussi dans les réglages
     when("compte-se-connecter", "Se connecter au compte alex-app.fr", () => p.account.available && !p.account.inProgress, () => void p.account.signIn()),
     { id: "compte-se-deconnecter", name: "Se déconnecter du compte alex-app.fr", callback: () => void p.account.signOut() },
-    when("claudian-connecter-outils-juridiques", "Connecter Claudian aux outils juridiques (Légifrance, Judilibre)", () => p.claudianMcp.available && p.settings.assistantMcp && !p.claudianMcp.busy, () => void p.claudianMcp.login()),
+    when("assistant-connecter-outils-juridiques", "Connecter l'assistant aux outils juridiques (Légifrance, Judilibre)", () => p.assistantMcp.available && p.settings.assistantMcp && !p.assistantMcp.busy, () => void p.assistantMcp.login()),
   ];
   for (const c of commands) p.addCommand(c);
 }

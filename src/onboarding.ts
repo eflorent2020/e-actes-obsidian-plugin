@@ -1,7 +1,7 @@
 import { Notice, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
-import { ONBOARDING_PATH, claudianReglagesValides } from "./onboarding-checklist";
+import { ONBOARDING_PATH } from "./onboarding-checklist";
 import { onboardingAllowRules } from "./vault-init/claude-permissions";
 import { avocatFile } from "./annuaire";
 import { fillPresentationDocx, fillSignatureNote, identiteFromFiche } from "./presentation-identite";
@@ -10,31 +10,32 @@ import { OnboardingWizard } from "./onboarding-wizard";
 import { needsAnonymisationPassword, randomAnonymisationPassword } from "./onboarding-data";
 import { ANON_NOTE } from "./anonymisation/core";
 import { inFolder } from "./agenda";
+import { assistantAgentOf } from "./settings";
 
 /**
  * Configuration initiale du cabinet (onboarding) : assistant du plugin (src/onboarding-wizard.ts, fenêtres classiques,
- * ouvert au démarrage tant qu'elle n'est pas terminée, ou par la commande « Configuration initiale… »). Claudian peut
- * aussi la mener (facultatif), avec les instructions ci-dessous.
+ * ouvert au démarrage tant qu'elle n'est pas terminée, ou par la commande « Configuration initiale… »). L'assistant
+ * (Copilot avec l'agent Claude Code, src/copilot.ts) peut aussi la mener (facultatif), avec les instructions ci-dessous.
  *
  * Tant que `state.onboardingDone` est faux (coffre neuf, ou coffre existant dont la liste n'est pas complète,
  * src/onboarding-checklist.ts) :
- *  - la restriction de Claudian au bac à sable est suspendue, et des règles `allow` lui permettent de lire les
- *    instructions et de modifier data.json sans demande de permission (src/vault-init/claude-permissions.ts) ;
+ *  - la restriction de l'assistant au bac à sable est suspendue, et des règles `allow` permettent à Claude Code de lire
+ *    les instructions et de modifier data.json sans demande de permission (src/vault-init/claude-permissions.ts) ;
  *  - les instructions sont écrites dans `.claude/AGENT-onboarding.md` (caché : dossier non indexé par Obsidian) et
- *    AGENTS.md y renvoie (src/vault-init/agents.ts) ;
- *  - au démarrage, le panneau de Claudian est placé dans la zone principale (comme une note) et ouvert.
+ *    AGENTS.md (lu par Copilot et par Claude Code) y renvoie (src/vault-init/agents.ts) ;
+ *  - choisie depuis l'assistant du plugin, la conversation s'ouvre dans un onglet de la zone principale (comme une note).
  *
  * L'assistant enregistre les réglages directement dans data.json : Obsidian appelle alors `onExternalSettingsChange`
  * (main.ts), le plugin relit le fichier (Store.reload) puis `afterExternalChange` applique les conséquences. Quand
- * l'assistant écrit `state.onboardingDone: true`, la restriction est rétablie, les instructions supprimées et le
- * panneau replacé à son emplacement d'avant. Le réglage « Configuration initiale terminée » fait de même (ou relance
- * la configuration). Fermer le panneau de Claudian ouvert pour la configuration la termine aussi (`watchPanel`) :
+ * l'assistant écrit `state.onboardingDone: true`, la restriction est rétablie et les instructions supprimées. Le réglage
+ * « Configuration initiale terminée » fait de même (ou relance la configuration). Fermer le panneau de l'assistant
+ * ouvert pour la configuration la termine aussi (`watchPanel`) :
  * la restriction ne reste pas suspendue parce que l'assistant n'a pas écrit `onboardingDone`.
  */
 
 /**
  * Panneau de l'assistant fermé pendant la configuration : la terminer ? Seulement si la surveillance est armée (panneau
- * ouvert par le plugin, hors déplacement du panneau par le plugin lui-même). (fonction pure, testée)
+ * ouvert par le plugin pour la configuration). (fonction pure, testée)
  */
 export const endsOnboarding = (armed: boolean, pending: boolean, panelPresent: boolean): boolean => armed && pending && !panelPresent;
 
@@ -49,11 +50,11 @@ export class Onboarding {
 
   constructor(private plugin: AlexPlugin) {}
 
-  /** À l'enregistrement du plugin : fermeture du panneau de Claudian pendant la configuration → configuration terminée. */
+  /** À l'enregistrement du plugin : fermeture du panneau de l'assistant pendant la configuration → configuration terminée. */
   watchPanel(): void {
     this.plugin.registerEvent(
       this.plugin.app.workspace.on("layout-change", () => {
-        if (!endsOnboarding(this.armed, this.pending, this.plugin.claudian.present)) return;
+        if (!endsOnboarding(this.armed, this.pending, this.plugin.copilot.present)) return;
         this.armed = false;
         void this.finishOnPanelClose();
       })
@@ -65,19 +66,18 @@ export class Onboarding {
     p.state.onboardingDone = true;
     await p.saveSettings();
     await p.log("info", "onboarding", "panneau de l'assistant fermé : configuration initiale terminée");
-    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → alex-app.fr → Claudian, « Configuration initiale terminée ».", 15000);
+    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → alex-app.fr → Assistant, « Configuration initiale terminée ».", 15000);
     await this.changed();
   }
 
   /**
-   * Configuration menée par Claudian (facultatif, depuis l'assistant du plugin) : panneau ouvert comme une note ; la
-   * surveillance de sa fermeture est armée s'il est bien là.
+   * Configuration menée par l'assistant (facultatif, depuis l'assistant du plugin) : conversation ouverte comme une
+   * note ; la surveillance de sa fermeture est armée si elle est bien là.
    */
-  async openClaudianForOnboarding(): Promise<void> {
-    this.armed = false; // le déplacement du panneau (claudianToMain) le ferme puis le rouvre
-    await this.claudianToMain();
-    await this.plugin.claudian.openPanel();
-    this.armed = this.plugin.claudian.present;
+  async openAssistantForOnboarding(): Promise<void> {
+    this.armed = false;
+    await this.plugin.copilot.openPanel(true);
+    this.armed = this.plugin.copilot.present;
   }
 
   get pending(): boolean {
@@ -113,7 +113,7 @@ export class Onboarding {
     }
   }
 
-  /** Démarrage (interface prête, dépendances vérifiées) : panneau de Claudian ouvert dans la zone principale. Jamais d'exception. */
+  /** Démarrage (interface prête, dépendances vérifiées) : assistant de configuration ouvert si besoin. Jamais d'exception. */
   async startup(): Promise<void> {
     try {
       await this.openAtStartup();
@@ -124,14 +124,13 @@ export class Onboarding {
 
   private async openAtStartup(): Promise<void> {
     await this.ensureAnonymisationPassword();
-    await this.applyClaudianReglages();
     await this.applyPresentation();
     if (!this.pending) return;
-    await this.recordClaudianOutils();
+    await this.recordAssistantOutils();
     this.openWizard();
   }
 
-  /** Assistant de configuration du cabinet (fenêtres du plugin, sans Claudian : src/onboarding-wizard.ts). */
+  /** Assistant de configuration du cabinet (fenêtres du plugin : src/onboarding-wizard.ts). */
   openWizard(): void {
     new OnboardingWizard(this.plugin).open();
   }
@@ -151,13 +150,12 @@ export class Onboarding {
 
   /** data.json relu après une modification extérieure : `wasPending` / `wasRestricted` = état d'avant la relecture. */
   async afterExternalChange(wasPending: boolean, wasRestricted: boolean): Promise<void> {
-    await this.applyClaudianReglages();
     await this.applyPresentation();
-    await this.applyConnecterClaudian();
+    await this.applyConnecterAssistant();
     if (wasPending !== this.pending || wasRestricted !== this.restricted) await this.changed();
   }
 
-  /** Configuration terminée ou relancée (assistant, réglage) : permissions, AGENTS.md, instructions, panneau. */
+  /** Configuration terminée ou relancée (assistant, réglage) : permissions, AGENTS.md, instructions. */
   async changed(): Promise<void> {
     const p = this.plugin;
     this.armed = false;
@@ -166,68 +164,40 @@ export class Onboarding {
       this.openWizard();
       return;
     }
-    const before = p.state.claudianPlacementBefore;
-    if (before) {
-      await p.claudian.setPlacement(before);
-      p.state.claudianPlacementBefore = "";
-      await p.saveSettings();
-    }
     await p.log("info", "onboarding", "configuration initiale terminée");
     new Notice("Configuration du cabinet terminée.", 8000);
   }
 
-  /** Panneau de Claudian dans la zone principale ; l'emplacement d'avant est retenu pour la fin. */
-  private async claudianToMain(): Promise<void> {
-    const p = this.plugin;
-    const current = p.claudian.placement;
-    if (!current || current === "main-tab") return;
-    if (await p.claudian.setPlacement("main-tab")) {
-      p.state.claudianPlacementBefore = current;
-      await p.saveSettings();
-    }
-  }
-
-  /** Réglages de Claudian demandés par l'assistant (state.claudianReglages) : appliqués puis vidés. */
-  private async applyClaudianReglages(): Promise<void> {
-    const p = this.plugin;
-    const asked = p.state.claudianReglages;
-    if (!Object.keys(asked).length) return;
-    const values = claudianReglagesValides(asked);
-    if (Object.keys(values).length && !(await p.claudian.applySettings(values))) return; // Claudian absent : réessayé plus tard
-    const ignored = Object.keys(asked).filter((k) => !(k in values));
-    p.state.claudianReglages = {};
-    await p.saveSettings();
-    await p.log("info", "onboarding", `réglages de Claudian appliqués : ${Object.keys(values).join(", ") || "aucun"}${ignored.length ? ` ; ignorés : ${ignored.join(", ")}` : ""}`);
-  }
-
   /**
-   * Connexion de Claudian aux outils juridiques demandée par l'assistant (state.connecterClaudian) : la demande est
-   * vidée, puis la même connexion que le bouton « Connecter Claudian » (page de consentement dans le navigateur,
-   * src/claudian-mcp.ts) ; l'état obtenu est écrit dans state.claudianOutils, que l'assistant relit. Jamais d'exception.
+   * Connexion de l'assistant aux outils juridiques demandée par l'assistant (state.connecterAssistant) : la demande
+   * est vidée, puis la même connexion que le bouton « Connecter l'assistant » (page de consentement dans le
+   * navigateur, src/assistant-mcp.ts) ; l'état obtenu est écrit dans state.assistantOutils, que l'assistant relit.
+   * Jamais d'exception.
    */
-  private async applyConnecterClaudian(): Promise<void> {
+  private async applyConnecterAssistant(): Promise<void> {
     const p = this.plugin;
-    if (!p.state.connecterClaudian) return;
-    p.state.connecterClaudian = false;
+    if (!p.state.connecterAssistant) return;
+    p.state.connecterAssistant = false;
     await p.saveSettings();
     try {
-      await p.claudianMcp.login();
+      if (assistantAgentOf(p.settings) === "opencode") await p.opencodeMcp.login();
+      else await p.assistantMcp.login();
     } catch (e) {
-      await p.log("warn", "onboarding", "connexion de Claudian demandée par l'assistant", e);
+      await p.log("warn", "onboarding", "connexion aux outils juridiques demandée par l'assistant", e);
     }
-    await this.recordClaudianOutils();
+    await this.recordAssistantOutils();
   }
 
-  /** État de la connexion de Claudian aux outils juridiques, écrit dans state.claudianOutils s'il a changé. */
-  private async recordClaudianOutils(): Promise<void> {
+  /** État de la connexion de l'assistant aux outils juridiques, écrit dans state.assistantOutils s'il a changé. */
+  async recordAssistantOutils(): Promise<void> {
     const p = this.plugin;
     try {
-      const status = await p.claudianMcp.status();
-      if (p.state.claudianOutils === status) return;
-      p.state.claudianOutils = status;
+      const status = assistantAgentOf(p.settings) === "opencode" ? await p.opencodeMcp.status() : await p.assistantMcp.status();
+      if (p.state.assistantOutils === status) return;
+      p.state.assistantOutils = status;
       await p.saveSettings();
     } catch (e) {
-      await p.log("warn", "onboarding", "état de la connexion de Claudian", e);
+      await p.log("warn", "onboarding", "état de la connexion de l'assistant aux outils juridiques", e);
     }
   }
 

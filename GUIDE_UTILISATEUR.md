@@ -5,7 +5,7 @@ Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 ## Installation : le coffre de départ
 
 Le plus simple : téléchargez le **coffre de départ** `alex-coffre.zip` (dernière release, lien sur alex-app.fr).
-Il contient alex-app.fr, Templater et Claudian, déjà présents et activés.
+Il contient alex-app.fr, Templater et Copilot (l'assistant), déjà présents et activés.
 
 1. Installez Obsidian (https://obsidian.md).
 2. Décompressez le dossier à un emplacement **non synchronisé** par OneDrive, Dropbox, iCloud ou Google Drive, par
@@ -13,7 +13,8 @@ Il contient alex-app.fr, Templater et Claudian, déjà présents et activés.
 3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
 
 La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
-ensuite à jour depuis Obsidian. L'assistant Claudian demande aussi Claude Code, à installer à part.
+ensuite à jour depuis Obsidian. L'assistant travaille avec Claude Code : l'étape « Assistant IA » de la configuration
+vous guide pour l'installer.
 
 ## Configuration initiale
 
@@ -31,11 +32,30 @@ initiale… ») ; chaque étape peut être passée :
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-Le dernier écran vérifie les **outils juridiques de Claudian** (Légifrance, Judilibre) : s'ils ne sont pas encore
-connectés, **Connecter Claudian** ouvre la page d'autorisation dans le navigateur. En quittant cet écran (**Fermer** ou
-**Ouvrir mon premier dossier**), Claudian est démarré, puis la configuration est marquée terminée. Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
-crée au hasard et le garde pour vous (il revient avec la sauvegarde). L'assistant Claudian peut aussi mener cette
-configuration en conversation (bouton « Ouvrir Claudian » de la première étape), s'il est installé.
+6. **Assistant IA** (facultatif) : choisissez d'abord l'**agent** — **Claude Code** (votre compte Claude) ou un
+   **modèle compatible OpenAI** comme **Mistral Large** (agent OpenCode, avec la clé API du cabinet ; voir « Assistant
+   avec Mistral » plus bas) —, puis suivez la liste de vérification, avec un bouton pour chaque chose à faire. Avec
+   Claude Code :
+   - **Plugin Copilot** : « Installer Copilot » (boutique d'Obsidian) ou « Activer Copilot » ;
+   - **Claude Code** : s'il n'est pas trouvé, la commande d'installation s'affiche, avec **Copier la commande** :
+     collez-la dans PowerShell (Windows) ou le Terminal (macOS, Linux), puis redémarrez Obsidian. Copilot sait aussi
+     l'installer (Paramètres → Copilot → Agents → Claude) ;
+   - **Compte Claude** : Claude Code doit être connecté à votre compte Claude (abonnement Pro ou Max) : **Réglages de
+     Copilot** → Agents → Claude → *Sign in* ;
+   - **Copilot utilise Claude Code** : dans les réglages de Copilot, onglet **Agents**, choisissez **Claude** (bouton
+     *Auto-detect*). **Important** : les protections du cabinet (restriction au bac à sable) sont des règles de
+     Claude Code ; avec un autre agent de Copilot (OpenCode, Codex), elles ne s'appliquent pas ;
+   - **Outils juridiques** (Légifrance, Judilibre) : **Connecter l'assistant** ouvre la page d'autorisation dans le
+     navigateur.
+   Avec Mistral (ou un autre modèle compatible OpenAI) : plugin Copilot, programme **OpenCode** (Copilot le
+   télécharge), **modèle** ajouté dans Copilot, Copilot réglé sur l'agent **OpenCode**, outils juridiques.
+   Après chaque action, **Vérifier à nouveau**. La même liste est dans Paramètres → alex-app.fr → **Assistant**.
+
+En quittant le dernier écran (**Fermer** ou **Ouvrir mon premier dossier**), la configuration est marquée terminée et
+l'assistant s'ouvre (s'il est installé). Le **mot de passe des copies anonymisées** n'est jamais demandé : le plugin le
+crée au hasard et le garde pour vous (il revient avec la sauvegarde). L'assistant peut aussi mener cette
+configuration en conversation (bouton « Ouvrir l'assistant » de la première étape), si Copilot est installé : la
+conversation s'ouvre dans un onglet, comme une note.
 
 ## Structure du coffre (dossiers système)
 
@@ -55,7 +75,7 @@ L'arborescence est installée au premier lancement:
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
 `AGENTS.md` donne à l'assistant les règles du coffre (classement, propriétés, actes, bac à sable…). Les adapter au
-cabinet : voir « Claudian » → « Adapter les instructions de l'assistant ».
+cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'assistant ».
 
 
 ## Dossier:  Procédure, Actes et Pièces
@@ -189,44 +209,72 @@ La documentation fait office de catalogue, de Thesaurus.
 
 
 
-## Claudian (plugin recommandé)
+## Assistant (Copilot)
 
-alex-app.fr vous propose d'utiliser le plugin **Claudian** assistant AI. Vous utiliserez alors votre propre clé d'API sur le modèle (LLM) de votre choix.
+alex-app.fr vous propose comme assistant IA le plugin **Copilot** ([documentation](https://docs.obsidiancopilot.com)),
+avec l'un de ces deux agents (Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant ») :
+
+- **Claude Code** : travaille dans le coffre avec votre compte Claude (abonnement Pro ou Max) ;
+- **OpenCode avec un modèle compatible OpenAI** : **Mistral Large** (Mistral AI), ou tout fournisseur qui suit le
+  format d'OpenAI, avec la clé API du cabinet (voir « Assistant avec Mistral »).
+
+Les deux lisent `AGENTS.md` (les règles du cabinet) et reçoivent les protections ci-dessous. Copilot propose aussi
+Codex : avec lui, ces protections **ne s'appliquent pas**. La liste de vérification de Paramètres → alex-app.fr →
+**Assistant** indique ce qui manque.
+
+### Assistant avec Mistral (ou un autre modèle compatible OpenAI)
+
+1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Modèle compatible OpenAI : Mistral…**.
+2. Clé API : sur https://console.mistral.ai → **API Keys** → créez une clé (elle n'est montrée qu'une fois).
+3. Paramètres → **Copilot** → **Models** : ajoutez le fournisseur **Mistral**, collez la clé, choisissez **Mistral
+   Large** et activez-le pour **OpenCode**. Autre fournisseur compatible OpenAI (hébergeur du cabinet, OVHcloud AI
+   Endpoints, serveur interne…) : fournisseur **OpenAI Format**, avec son adresse (se termine en général par `/v1`),
+   sa clé et le nom du modèle. La clé est gardée par Copilot dans le trousseau d'Obsidian, pas dans le coffre.
+4. Paramètres → **Copilot** → **Agents** : choisissez **OpenCode** (Copilot le télécharge au besoin : « Install »).
+5. Revenez dans la section **Assistant** du plugin : **Vérifier à nouveau**, puis **Connecter l'assistant** pour les
+   outils juridiques.
+
+Protections avec OpenCode (fichier `.opencode/opencode.json` du coffre, écrit par le plugin ; vos propres réglages y
+sont conservés) : la **lecture** hors du bac à sable, de la documentation et des Notes des dossiers est **refusée** ;
+une **écriture** hors de ces dossiers est refusée ou, au moins, **vous est demandée** (Copilot demande toujours avant
+d'écrire en mode *Safe*) : refusez-la. Ce que l'assistant lit part chez le fournisseur du modèle.
 
 ### Boutons en bas du volet de gauche
 
-- **Robot** : **ouvre ou ferme le panneau** de Claudian (en couleur d'accent quand il est ouvert ; il ne désactive
-  jamais Claudian). Si Claudian n'est pas installé, il ouvre sa page dans la boutique.
+- **Robot** : **ouvre ou ferme le panneau** de l'assistant, Copilot Chat (en couleur d'accent quand il est ouvert ; il
+  ne désactive jamais Copilot). Si Copilot n'est pas installé, il ouvre sa page dans la boutique.
 - **Paramètres** (engrenage) : ouvre les réglages **directement sur l'onglet alex-app.fr**.
 - **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
 - Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
 
-### Restreindre Claudian au bac à sable
+### Restreindre l'assistant au bac à sable
 
-Réglages → alex-app.fr → section **Claudian** → **« Restreindre Claudian au bac à sable »**, **activé par défaut**.
-Après un changement, ouvrir une **nouvelle conversation** dans Claudian. Quand il est activé :
+Réglages → alex-app.fr → section **Assistant** → **« Restreindre l'assistant au bac à sable »**, **activé par défaut**.
+Après un changement, ouvrir une **nouvelle conversation** dans Copilot. Quand il est activé :
 
-- Claudian ne peut plus **lire ni modifier** que `15 Bac à sable/` (copies anonymisées) et `60 Documentation/` ; tout
+- l'assistant ne peut plus **lire ni modifier** que `15 Bac à sable/` (copies anonymisées) et `60 Documentation/` ; tout
   le reste (`10 Dossiers`, `00 A classer`, agenda, personnes, juridictions, archives, réglages d'Obsidian dont les
-  mots de passe) lui est refusé. C'est Claude Code qui applique ce refus (règles du fichier `.claude/settings.json` du
-  coffre ; vos propres règles y sont conservées, et celles du plugin retirées si vous désactivez le réglage).
-- **Notes des dossiers** (réglage **« Autoriser les Notes des dossiers »**, activé par défaut) : Claudian peut aussi
+  mots de passe) lui est refusé. C'est l'agent qui applique ce refus : Claude Code (règles de `.claude/settings.json`)
+  ou OpenCode (règles de `.opencode/opencode.json`) ; vos propres règles y sont conservées, et celles du plugin
+  retirées si vous désactivez le réglage.
+- **Notes des dossiers** (réglage **« Autoriser les Notes des dossiers »**, activé par défaut) : l'assistant peut aussi
   **lire et écrire** dans `10 Dossiers/<dossier>/Notes/` (comptes rendus, notes de recherche…). Ces notes ne sont pas
-  anonymisées. Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé. Claudian peut
+  anonymisées. Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé. L'assistant peut
   aussi voir les noms des dossiers (en listant `10 Dossiers`). Désactivez le réglage pour revenir au bac à sable seul.
 - Une section « Mode bac à sable » est ajoutée à `AGENTS.md` : l'assistant y apprend la restriction et **l'interdiction
   d'utiliser Bash pour lire ailleurs**.
 - **Limites** : Bash, la recherche web et WebFetch restent permis. L'interdiction de lire par Bash est une consigne,
   pas une barrière : un assistant qui ne la respecterait pas pourrait lire un dossier avec une commande. De même, une
-  commande tapée par **vous** avec `!` dans Claudian (si Claudian le propose) s'exécute sans ces règles. Pour
-  travailler sur un dossier, anonymisez-le (clic droit → « Anonymiser ») et donnez la copie à Claudian.
+  commande que **vous** approuvez en mode *Auto* ou *Bypass permissions* de Copilot peut aller plus loin : gardez le
+  mode *Safe* par défaut. Pour travailler sur un dossier, anonymisez-le (clic droit → « Anonymiser ») et donnez la
+  copie à l'assistant.
 
 ### Adapter les instructions de l'assistant (AGENTS.md, skills)
 
 L'assistant suit deux sortes d'instructions, rangées dans le coffre : `AGENTS.md` (les règles, toujours lues) et les
 **skills** (des marches à suivre pour une tâche précise, lues quand la tâche se présente). Le plugin fournit les
 siennes et les met à jour ; le cabinet ajoute les siennes **sans jamais être écrasé**. Après une modification, ouvrir
-une **nouvelle conversation** dans Claudian.
+une **nouvelle conversation** dans Copilot.
 
 **`AGENTS.md`** (racine du coffre) est en deux parties, séparées par deux marques `<!-- alex-app.fr : … -->` :
 
@@ -246,10 +294,10 @@ une **nouvelle conversation** dans Claudian.
 Un `AGENTS.md` écrit avant l'installation du plugin est conservé sous les règles de l'éditeur ; une ancienne version
 de l'éditeur remplacée est gardée dans `AGENTS.precedent.md` (dossier du plugin). `CLAUDE.md` (racine du coffre)
 renvoie vers `AGENTS.md` ; créé s'il manque, il n'est jamais réécrit : on peut y ajouter des consignes propres à
-Claudian.
+Claude Code.
 
 **Skills** : un dossier par skill dans `.claude/skills/`, contenant un fichier `SKILL.md`. Le dossier `.claude` est
-masqué dans Obsidian : l'ouvrir avec l'explorateur de fichiers de l'ordinateur, ou demander à Claudian de créer ou
+masqué dans Obsidian : l'ouvrir avec l'explorateur de fichiers de l'ordinateur, ou demander à l'assistant de créer ou
 modifier la skill.
 
 - **Adapter une skill du plugin** (ex. `critique-conclusions`) : copier son dossier sous un autre nom
@@ -278,7 +326,7 @@ modifier la skill.
 alex-app.fr utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), **obligatoire** :
 il sert aux **modèles d'actes** (`Documentation/Modèles/Actes/`, ex. l'assignation en divorce).
 
-- **Claudian ou Templater non installé ou désactivé** : au démarrage, une fenêtre propose d'ouvrir sa page dans la
+- **Copilot ou Templater non installé ou désactivé** : au démarrage, une fenêtre propose d'ouvrir sa page dans la
   boutique d'Obsidian (pour l'installer et l'activer) ou de l'activer s'il est déjà installé ; « Plus tard » : notice
   persistante (clic : page de la boutique). Reprise automatique dès qu'il est opérationnel.
 - Sans Templater, les modèles d'actes ne sont pas pris en charge ; le reste de alex-app.fr (agenda, rappels,
@@ -875,24 +923,24 @@ pas effacer la sauvegarde.
 ## Légifrance et Judilibre
 
 Le plugin n'interroge pas lui-même Légifrance ni Judilibre (API PISTE) : l'accès passe par le serveur MCP
-mcp.alex-app.fr, déclaré à Claudian sous le nom « alex ».
+mcp.alex-app.fr, déclaré à Claude Code sous le nom « alex ».
 
-### Légifrance et Judilibre dans Claudian
+### Légifrance et Judilibre dans l'assistant
 
-L'assistant **Claudian** cherche et lit lui-même les textes et la jurisprudence par le service **mcp.alex-app.fr**
+L'assistant (Copilot avec Claude Code) cherche et lit lui-même les textes et la jurisprudence par le service **mcp.alex-app.fr**
 (compte alex-app.fr avec abonnement), pour vérifier ce qu'il cite. Rien à installer :
 
-1. le plugin déclare le serveur `Alex` à Claude Code pour ce coffre (réglages → section **Claudian** →
-   **Outils juridiques pour Claudian**, activé par défaut), sans mot de passe ni jeton dans le coffre ;
-2. même section, **Connecter Claudian** (ou Ctrl+P → « Connecter Claudian aux outils juridiques ») : la page
-   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ; l'état
-   passe à « Claudian est connecté » ;
-3. ouvrez une **nouvelle conversation** Claudian et demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
+1. le plugin déclare le serveur `Alex` à Claude Code pour ce coffre (réglages → section **Assistant** →
+   **Outils juridiques pour l'assistant**, activé par défaut), sans mot de passe ni jeton dans le coffre ;
+2. même section, **Connecter l'assistant** (ou Ctrl+P → « Connecter l'assistant aux outils juridiques ») : la page
+   d'autorisation s'ouvre dans le navigateur ; acceptez (l'appareil s'appelle « Assistant IA — <système> ») ; la
+   ligne « Outils juridiques » passe à ✅ ;
+3. ouvrez une **nouvelle conversation** dans Copilot et demandez simplement, par exemple « vérifie l'article 1240 du Code civil » ou « trouve des arrêts de la chambre
    sociale sur l'inaptitude publiés au Bulletin ».
 
-- Le plugin utilise le programme `claude` de Claudian (chemin des réglages de Claudian, sinon emplacements
-  habituels) ; s'il est introuvable, l'état l'indique. **Déconnecter Claudian** efface ses jetons.
-- C'est une connexion **distincte** de celle du plugin (section « Compte alex-app.fr ») : Claudian garde ses propres
+- Le plugin utilise le programme `claude` de Copilot (chemin des réglages de Copilot, sinon emplacements
+  habituels) ; s'il est introuvable, la liste l'indique. **Déconnecter** efface ses jetons.
+- C'est une connexion **distincte** de celle du plugin (section « Compte alex-app.fr ») : Claude Code garde ses propres
   jetons, limités aux outils juridiques (jamais l'OCR). Elle apparaît comme un second appareil du compte, qu'on peut
   retirer sur le site.
 - **Confidentialité** : l'assistant a pour consigne (AGENTS.md, règle 6) de n'y envoyer que des références et des
@@ -911,9 +959,9 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 - Les fiches créées par une version précédente depuis Judilibre sont conservées telles quelles.
 - L'assistant consulte ces fiches **avant** toute recherche extérieure.
 
-### Critiquer des conclusions avec Claudian
+### Critiquer des conclusions avec l'assistant
 
-Le plugin fournit à Claudian une marche à suivre, **« critique-conclusions »** (fichier
+Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
 `.claude/skills/critique-conclusions/SKILL.md` du coffre, mis à jour avec le plugin). Il suffit de demander, par
 exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
 
@@ -933,7 +981,7 @@ nom : votre copie n'est jamais réécrite.
 ## Après une mise à jour d'Obsidian
 
 Certaines fonctions de l'interface (tri et œil de `10 Dossiers`, repli, barre de l'explorateur, propriétés
-repliées, boutons pause / Claudian, icône Paramètres → onglet alex-app.fr, bouton Aide (?) → ce guide, masquage du
+repliées, boutons pause / assistant, icône Paramètres → onglet alex-app.fr, bouton Aide (?) → ce guide, masquage du
 clic droit) reposent sur des éléments **internes** d'Obsidian, qui peuvent changer sans prévenir. Deux contrôles le détectent.
 
 Quelques secondes après l'ouverture d'Obsidian, le plugin vérifie que ces éléments sont toujours là.

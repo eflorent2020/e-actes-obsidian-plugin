@@ -15,7 +15,7 @@ reminders, calendar) up to date.
 
 > The user interface and the in-depth documentation are in **French**.
 
-Requires the **Claudian** and **Templater** plugins.
+Requires the **Copilot** (with the Claude Code agent) and **Templater** plugins.
 
 **Installation (French): https://www.alex-app.fr/demarrer**
 
@@ -47,8 +47,10 @@ firm's files exactly as a lawyer does, and every change stays visible, reviewabl
 
 - **Assistant-ready vault** – the plugin maintains `AGENTS.md` / `CLAUDE.md` at the vault root: the firm's rules
   (never modify a filed act, never renumber an exhibit, never invent case law, professional secrecy…), the folder
-  layout and the property schema, so that an assistant such as [Claudian](https://github.com/YishenTu/claudian)
-  (Claude Code inside Obsidian) works by the firm's conventions from the first message.
+  layout and the property schema, so that the assistant — [Copilot](https://github.com/logancyang/obsidian-copilot)
+  with the Claude Code agent, or the OpenCode agent with an OpenAI-compatible model such as Mistral Large — works by
+  the firm's conventions from the first message. The sandbox restriction is written for both agents
+  (`.claude/settings.json`, `.opencode/opencode.json`); it does not apply to Copilot's other agents (Codex).
 - **Skills** – a *critique-conclusions* skill (review our submissions before filing, or prepare the answer to the
   opponent's): structure, references, contrary or more recent case law, consistency with the exhibit list and
   deadlines; the result is a note in the case's `Notes/` folder.
@@ -84,8 +86,9 @@ assistant can work without seeing any client name.
 - **Case-law notes** – one note per decision in `60 Documentation/Jurisprudence/` (references, firm's comments),
   entered by hand; the assistant reads them before any outside search.
 - **For the assistant** – search and read Légifrance and Judilibre through the alex-app.fr MCP service
-  (`mcp.alex-app.fr`, alex-app.fr account): the plugin declares the `Alex` server in the vault's `.mcp.json`
-  (no secret) and Claudian signs in itself with `/mcp` (OAuth in the browser, its own device, legal tools only).
+  (`mcp.alex-app.fr`, alex-app.fr account): the plugin declares the `Alex` server to Claude Code for the vault
+  (local scope, no secret) and signs it in with `claude mcp login` (OAuth in the browser, its own device, legal
+  tools only).
   The plugin no longer calls the PISTE APIs itself and no longer runs a local MCP server.
 
 ### Case management
@@ -188,7 +191,7 @@ As required by the Obsidian developer policies:
 - **Network use** — only when the corresponding feature is configured or used: the OCR service `ocr.alex-app.fr`
   (alex-app.fr account, signed in from the settings through the system browser; documents are sent when the user
   runs OCR, or for each new exhibit if automatic OCR is on); the account itself at `api.alex-app.fr` (sign-in,
-  DPoP-bound tokens, no password stored); the legal tools at `mcp.alex-app.fr`, used by Claudian (legal references
+  DPoP-bound tokens, no password stored); the legal tools at `mcp.alex-app.fr`, used by the assistant (legal references
   only); the official court directory (Service-Public.fr); the user's own IMAP/SMTP mail server.
 - **Files outside the vault** — files dropped in the `A classer Alex` folder on the user's desktop (or the folder
   chosen in the settings) are imported into the vault and the originals moved to its `Importés` sub-folder; the
@@ -196,7 +199,7 @@ As required by the Obsidian developer policies:
   département number only, when you search or import courts; Outlook
   integration (Windows) runs PowerShell scripts shipped with the plugin;
   Word/PDF export may call LibreOffice or Word if installed; temporary files are written to the system temp folder.
-- **Other plugins** — requires Claudian and Templater; cleans its former entry from `.mcp.json`, writes `.claude/` settings and `AGENTS.md`
+- **Other plugins** — requires Copilot (Claude Code agent) and Templater; cleans its former entry from `.mcp.json`, writes `.claude/` settings and `AGENTS.md`
   in the vault for the assistant.
 - **No telemetry, no ads.** Settings, including passwords and API keys, are stored in the plugin's `data.json`.
 

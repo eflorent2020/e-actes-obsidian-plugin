@@ -1,6 +1,6 @@
 import { App, MarkdownView, Menu, Modal, Notice, Platform, apiVersion } from "obsidian";
 import type AlexPlugin from "../main";
-import { isClaudianInstalled } from "../claudian";
+import { isCopilotInstalled } from "../copilot";
 import { getVaultConfig, hasElectronRemote, hasPropertyTypes, hasEnablePluginAndSave, hasEnabledPlugins, hasExecuteCommand, hasLocalStorage, hasMenuInternals, hasPluginManifests, hasSettingsModal, hasVaultConfig } from "../core/obsidian-internals";
 import { isTemplaterInstalled } from "../templater";
 import { BASES_TOOLBAR, HIDDEN_TOOLBAR_ITEMS } from "./agenda-filter-button";
@@ -79,7 +79,7 @@ const PROBES: Probe[] = [
   },
   {
     id: "drawer.vault-actions",
-    feature: "Boutons pause et Claudian en bas du volet de gauche ; clic Paramètres → onglet alex-app.fr",
+    feature: "Boutons pause et assistant en bas du volet de gauche ; clic Paramètres → onglet alex-app.fr",
     run: () => (document.querySelector(".workspace-drawer-vault-actions") ? "ok" : ["absent", "boutons placés dans le ruban à la place"]),
   },
   {
@@ -108,27 +108,27 @@ const PROBES: Probe[] = [
   },
   {
     id: "plugins.manifests",
-    feature: "Détection des dépendances installées (Claudian, Templater)",
+    feature: "Détection des dépendances installées (Copilot, Templater)",
     run: (app) => (hasPluginManifests(app) ? "ok" : "absent"),
   },
   {
     id: "plugins.enabledPlugins",
-    feature: "Détection des dépendances activées (Claudian, Templater)",
+    feature: "Détection des dépendances activées (Copilot, Templater)",
     run: (app) => (hasEnabledPlugins(app) ? "ok" : "absent"),
   },
   {
     id: "plugins.enablePluginAndSave",
-    feature: "Activation de Claudian et Templater (dépendances)",
+    feature: "Activation de Copilot et Templater (dépendances)",
     run: (app) => {
       // les deux dépendances absentes : signalées par leur vérification de dépendance
-      if (!isClaudianInstalled(app) && !isTemplaterInstalled(app)) return "non vérifiable";
+      if (!isCopilotInstalled(app) && !isTemplaterInstalled(app)) return "non vérifiable";
       return hasEnablePluginAndSave(app) ? "ok" : "absent";
     },
   },
   {
     id: "commands.executeCommandById",
-    feature: "Bouton Claudian (ouverture du panneau)",
-    run: (app) => (!isClaudianInstalled(app) ? "non vérifiable" : hasExecuteCommand(app) ? "ok" : "absent"),
+    feature: "Bouton robot (panneau de l'assistant Copilot)",
+    run: (app) => (!isCopilotInstalled(app) ? "non vérifiable" : hasExecuteCommand(app) ? "ok" : "absent"),
   },
   {
     id: "electron.remote",

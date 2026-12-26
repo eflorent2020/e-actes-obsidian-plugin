@@ -4,6 +4,27 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Assistant : le plugin **Copilot** (logancyang/obsidian-copilot), avec **Claude Code** comme agent, remplace
+  Claudian. Les protections sont inchangées : règles de `.claude/settings.json` (restriction au bac à sable, Notes des
+  dossiers, autorisations de la configuration initiale), AGENTS.md / CLAUDE.md, skills, outils juridiques
+  (serveur `Alex` déclaré à Claude Code pour le coffre). Elles ne valent qu'avec l'agent Claude Code : la liste de
+  vérification le signale si Copilot utilise un autre agent (OpenCode, Codex).
+- Configuration initiale : nouvelle étape « Assistant IA », liste de vérification avec un bouton pour chaque chose à
+  faire — plugin Copilot (installer / activer), Claude Code (commande d'installation à copier), compte Claude
+  (`claude auth status`), Copilot réglé sur l'agent Claude (réglages de Copilot ouverts), outils juridiques
+  (connexion dans le navigateur). La même liste est dans Paramètres → alex-app.fr → Assistant. La configuration
+  « en conversation » s'ouvre dans un onglet de Copilot.
+- Retiré avec Claudian : réglages de Claudian demandés par l'assistant (`state.claudianReglages`), déplacement du
+  panneau pendant la configuration. Clés de `state` renommées : `connecterAssistant`, `assistantOutils`. Commande
+  « Connecter l'assistant aux outils juridiques » (nouvel identifiant : raccourci clavier à refaire).
+- Coffre de départ : Copilot 4.2.0 au lieu de Claudian.
+- Assistant avec un **modèle compatible OpenAI** (Mistral Large, ou tout fournisseur au format OpenAI) : réglage
+  « Agent de l'assistant » (Claude Code ou OpenCode), choisi à l'étape « Assistant IA » de la configuration ; la
+  liste de vérification suit l'agent (OpenCode téléchargé par Copilot, modèle activé pour OpenCode dans Copilot →
+  Models). Protections pour OpenCode dans `.opencode/opencode.json` (règles `permissions` d'OpenCode 2 : lecture et
+  écriture refusées hors bac à sable, Notes des dossiers, configuration initiale), serveur `alex` des outils
+  juridiques (`mcp.servers.alex`, client `alex-assistant`), connexion par `opencode mcp auth alex`.
+
 - Retiré : accès direct à Légifrance et Judilibre (API PISTE) — identifiants PISTE, serveur MCP local
   pour Claudian, vérification des références d'un acte, création de fiches depuis Judilibre,
   jurisprudence locale, contrôle des fondements des délais. L'accès passera par mcp.alex-app.fr (compte alex-app.fr).

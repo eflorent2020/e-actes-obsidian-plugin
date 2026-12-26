@@ -3,7 +3,7 @@ import type AlexPlugin from "./main";
 import { PluginManager, pluginManager } from "./core/obsidian-internals";
 
 /**
- * Dépendances de alex-app.fr : Claudian (assistant) et Templater (modèles d'actes).
+ * Dépendances de alex-app.fr : Copilot (assistant, avec l'agent Claude Code) et Templater (modèles d'actes).
  *
  * Obsidian n'a pas de mécanisme de dépendance entre plugins : on le simule ici, dans un module générique
  * (liste DEPENDENCIES ; ajouter une dépendance = une ligne, sans toucher au reste du plugin).
@@ -30,9 +30,9 @@ export interface Dependency {
   repo: string;
 }
 
-export const CLAUDIAN_DEP: Dependency = { id: "realclaudian", name: "Claudian", repo: "YishenTu/claudian" };
+export const COPILOT_DEP: Dependency = { id: "copilot", name: "Copilot", repo: "logancyang/obsidian-copilot" };
 export const TEMPLATER_DEP: Dependency = { id: "templater-obsidian", name: "Templater", repo: "SilentVoid13/Templater" };
-export const DEPENDENCIES: Dependency[] = [CLAUDIAN_DEP, TEMPLATER_DEP];
+export const DEPENDENCIES: Dependency[] = [COPILOT_DEP, TEMPLATER_DEP];
 
 /** Page du plugin dans la boutique d'Obsidian (URI officielle obsidian://show-plugin). */
 export const storeUri = (id: string): string => `obsidian://show-plugin?id=${id}`;
@@ -207,8 +207,8 @@ export class DependencyManager {
     this.hideNotices();
     this.modal?.close();
     this.modal = null;
-    await this.plugin.log("info", "dependencies", "dépendances opérationnelles (Claudian, Templater)");
-    new Notice("alex-app.fr : les dépendances (Claudian, Templater) sont opérationnelles.");
+    await this.plugin.log("info", "dependencies", "dépendances opérationnelles (Copilot, Templater)");
+    new Notice("alex-app.fr : les dépendances (Copilot, Templater) sont opérationnelles.");
   }
 }
 
@@ -226,7 +226,7 @@ class DependencyModal extends Modal {
     c.empty();
     c.createEl("h2", { text: "Dépendances requises" });
     c.createEl("p", {
-      text: "alex-app.fr utilise les plugins Claudian (assistant) et Templater (modèles d'actes). Rien n'est bloqué : l'agenda, les rappels et les contrôles fonctionnent même sans eux.",
+      text: "alex-app.fr utilise les plugins Copilot (assistant, avec Claude Code) et Templater (modèles d'actes). Rien n'est bloqué : l'agenda, les rappels et les contrôles fonctionnent même sans eux.",
     });
     const t = c.createEl("table", { cls: "lcm-diagnostic" });
     const head = t.createEl("tr");

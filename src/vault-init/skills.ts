@@ -3,7 +3,7 @@ import critiqueConclusions from "./templates/skills/critique-conclusions.md";
 
 /**
  * Skills de l'assistant fournies par le plugin, dans le coffre : `.claude/skills/<nom>/SKILL.md`, lues par Claude
- * Code et donc par Claudian (qui le lance dans le coffre). Au démarrage et par « Initialiser la structure du coffre » :
+ * Code et donc par l'assistant (Copilot le lance dans le coffre). Au démarrage et par « Initialiser la structure du coffre » :
  *  - absente : créée ;
  *  - avec la marque de l'éditeur : remplacée par la version de ce plugin si elle diffère ;
  *  - sans la marque (modifiée par le cabinet) : jamais touchée (signalé dans le journal).
