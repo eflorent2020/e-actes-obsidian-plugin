@@ -78,3 +78,12 @@ test("claudeInstallCommand : installateur officiel selon le système", () => {
   assert.match(claudeInstallCommand("linux"), /install\.sh \| bash$/);
   assert.equal(claudeInstallCommand("darwin"), claudeInstallCommand("linux"));
 });
+
+test("assistantChecklist : enregistreur Plaud seulement s'il est activé, facultatif", () => {
+  assert.ok(!assistantChecklist(ready).some((r) => r.id === "plaud"), "désactivé : pas de ligne");
+  const rows = assistantChecklist({ ...ready, plaudEnabled: true, plaud: "needs_auth" });
+  const plaud = rows.find((r) => r.id === "plaud")!;
+  assert.equal(plaud.action, "connect-plaud");
+  assert.equal(assistantReady(rows), true, "ne bloque pas « prêt »");
+  assert.equal(assistantChecklist({ ...ready, plaudEnabled: true, plaud: "connected" }).find((r) => r.id === "plaud")!.state, "ok");
+});

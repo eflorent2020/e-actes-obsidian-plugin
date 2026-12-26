@@ -34,15 +34,18 @@ export interface AssistantState {
   mcpEnabled: boolean;
   /** Connexion aux outils juridiques (src/assistant-mcp.ts, src/opencode-mcp.ts). */
   mcp: AssistantMcpStatus;
+  /** Enregistreur Plaud activé (réglage `plaudMcp`) et état de sa connexion. */
+  plaudEnabled?: boolean;
+  plaud?: AssistantMcpStatus;
 }
 
 export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
 
 /** Action proposée pour un élément (bouton). */
-export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "open-assistant" | "connect-mcp" | null;
+export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "open-assistant" | "connect-mcp" | "connect-plaud" | null;
 
 export interface CheckRow {
-  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils";
+  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils" | "plaud";
   label: string;
   state: CheckState;
   detail: string;
@@ -163,11 +166,26 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
             : "À connecter : la page d'autorisation alex-app.fr s'ouvre dans le navigateur.",
       action: s.mcpEnabled && s.cli && s.mcp !== "connected" ? "connect-mcp" : null,
     },
+    ...(s.plaudEnabled
+      ? [
+          {
+            id: "plaud" as const,
+            label: "Enregistreur Plaud",
+            state: (!s.cli ? "blocked" : s.plaud === "connected" ? "ok" : "todo") as CheckState,
+            detail: !s.cli
+              ? `Après l'installation de ${name}.`
+              : s.plaud === "connected"
+                ? "Connecté à votre compte Plaud : l'assistant lit vos enregistrements et transcriptions (non anonymisés)."
+                : "À connecter : la page de connexion Plaud s'ouvre dans le navigateur.",
+            action: (s.cli && s.plaud !== "connected" ? "connect-plaud" : null) as CheckAction,
+          },
+        ]
+      : []),
   ];
 }
 
 /** L'assistant est-il prêt (tout est fait, outils juridiques compris s'ils sont activés) ? (fonction pure, testée) */
 export const assistantReady = (rows: CheckRow[]): boolean =>
-  rows.every((r) => r.id === "mode" || r.state === "ok" || r.state === "off" || (r.id === "programme" && r.state === "warn") || (r.id === "outils" && r.state === "blocked" && rows.some((x) => x.id === "programme" && x.state === "warn")));
+  rows.every((r) => r.id === "mode" || r.id === "plaud" || r.state === "ok" || r.state === "off" || (r.id === "programme" && r.state === "warn") || (r.id === "outils" && r.state === "blocked" && rows.some((x) => x.id === "programme" && x.state === "warn")));
 
 export const CHECK_ICONS: Record<CheckState, string> = { ok: "✅", todo: "⬜", warn: "⚠️", blocked: "⏳", off: "⏭" };

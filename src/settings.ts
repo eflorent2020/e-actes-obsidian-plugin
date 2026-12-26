@@ -174,6 +174,11 @@ export interface LcmSettings extends Arborescence {
   assistantMcp: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
+  /**
+   * Enregistreur Plaud (plaud.ai) pour l'assistant : serveur MCP « plaud » déclaré à Claude Code et OpenCode. Désactivé
+   * par défaut : les enregistrements sont des données des dossiers, NON anonymisées, hébergées par Plaud.
+   */
+  plaudMcp: boolean;
   /** Skills du plugin supprimées par le cabinet : jamais recréées (src/vault-init/skills.ts ; partagé entre les postes). */
   skillsRemoved: string[];
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par l'assistant. */
@@ -236,6 +241,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   assistantMcp: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   skillsRemoved: [],
+  plaudMcp: false,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",
 };
@@ -455,6 +461,20 @@ export class LcmSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.assistantMcp).onChange(async (v) => {
           s.assistantMcp = v;
+          await save();
+          await this.plugin.assistantMcp.apply();
+          await this.plugin.vaultInit.applyOpencodeMcp();
+          void renderAssistantCheck(this.plugin, check);
+        })
+      );
+    new Setting(containerEl)
+      .setName("Enregistreur Plaud (plaud.ai)")
+      .setDesc(
+        "Donne à l'assistant vos enregistrements et transcriptions Plaud (serveur MCP officiel mcp.plaud.ai, connexion à votre compte Plaud). Attention : ce sont des conversations du cabinet, NON anonymisées, hébergées par Plaud ; l'assistant y accède même avec la restriction au bac à sable, et ce qu'il lit part chez le fournisseur du modèle. Ouvrir une nouvelle conversation après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.plaudMcp).onChange(async (v) => {
+          s.plaudMcp = v;
           await save();
           await this.plugin.assistantMcp.apply();
           await this.plugin.vaultInit.applyOpencodeMcp();

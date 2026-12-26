@@ -5,6 +5,7 @@ import { COPILOT_DEP, dependencyState, isEnabled, isInstalled, storeUri } from "
 import { COPILOT_ID } from "../copilot";
 import { AssistantAgent, assistantAgentOf } from "../settings";
 import type { AssistantMcpStatus } from "../assistant-mcp";
+import { PLAUD_SERVER } from "../vault-init/mcp-config";
 
 /**
  * Liste de vérification de l'assistant (src/assistant-check.ts) dans un conteneur : une ligne par élément, avec le
@@ -50,16 +51,20 @@ export async function renderAssistantCheck(plugin: AlexPlugin, box: HTMLElement,
   let cli: string | null;
   let claudeSignedIn: boolean | null = null;
   let mcp: AssistantMcpStatus = "unknown";
+  let plaud: AssistantMcpStatus = "unknown";
+  const plaudOn = plugin.settings.plaudMcp;
   if (agent === "claude") {
     cli = await plugin.assistantMcp.claudeCli();
     if (cli) await plugin.assistantMcp.apply(); // serveur « Alex » déclaré dès que Claude Code est là
-    [claudeSignedIn, mcp] = await Promise.all([
+    [claudeSignedIn, mcp, plaud] = await Promise.all([
       cli ? plugin.assistantMcp.claudeSignedIn() : Promise.resolve(null),
       cli && mcpOn ? plugin.assistantMcp.status() : Promise.resolve("unknown" as const),
+      cli && plaudOn ? plugin.assistantMcp.status(PLAUD_SERVER) : Promise.resolve("unknown" as const),
     ]);
   } else {
     cli = await plugin.opencodeMcp.opencodeCli();
     if (cli && mcpOn) mcp = await plugin.opencodeMcp.status();
+    if (cli && plaudOn) plaud = await plugin.opencodeMcp.status(PLAUD_SERVER);
   }
   wait.remove();
   const rows = assistantChecklist({
@@ -72,6 +77,8 @@ export async function renderAssistantCheck(plugin: AlexPlugin, box: HTMLElement,
     mode: config.modes[agent],
     mcpEnabled: mcpOn,
     mcp,
+    plaudEnabled: plaudOn,
+    plaud,
   });
 
   for (const r of rows) {
@@ -109,6 +116,14 @@ function addAction(plugin: AlexPlugin, row: Setting, action: Exclude<CheckAction
       return; // aide affichée sous la ligne (installHelp)
     case "copilot-settings":
       row.addButton((b) => b.setButtonText("Réglages de Copilot").onClick(() => plugin.copilot.openSettings()));
+      return;
+    case "connect-plaud":
+      row.addButton((b) => b.setButtonText("Connecter Plaud").setCta().onClick(async () => {
+        b.setDisabled(true);
+        if (assistantAgentOf(plugin.settings) === "opencode") await plugin.opencodeMcp.login(PLAUD_SERVER);
+        else await plugin.assistantMcp.login(PLAUD_SERVER);
+        refresh();
+      }));
       return;
     case "copilot-agent":
       row.addButton((b) => b.setButtonText(assistantAgentOf(plugin.settings) === "opencode" ? "Utiliser OpenCode" : "Utiliser Claude").setCta().onClick(async () => {

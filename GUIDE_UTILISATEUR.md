@@ -256,6 +256,22 @@ d'écrire en mode *Safe*) : refusez-la. Ce que l'assistant lit part chez le four
 - **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
 - Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
 
+### Enregistreur Plaud
+
+L'assistant peut lire vos enregistrements **Plaud** (plaud.ai : enregistrements, transcriptions, résumés) par le
+serveur MCP officiel de Plaud (`https://mcp.plaud.ai/mcp`), avec Claude Code comme avec OpenCode :
+
+1. Paramètres → alex-app.fr → **Assistant** → activez **Enregistreur Plaud (plaud.ai)** (désactivé par défaut) ;
+2. dans la liste de vérification, **Connecter Plaud** : la page de connexion de Plaud s'ouvre dans le navigateur,
+   connectez-vous à votre compte Plaud et acceptez (avec OpenCode, Copilot est ensuite rechargé) ;
+3. ouvrez une nouvelle conversation, par exemple : « fais le compte rendu de mon enregistrement d'hier avec le
+   client du dossier 2026-014 ».
+
+**Attention** : ce sont des conversations du cabinet, **non anonymisées**, hébergées par Plaud (aux États-Unis selon
+Plaud). L'assistant y accède même avec la restriction au bac à sable, et ce qu'il lit part chez le fournisseur du
+modèle. `AGENTS.md` lui interdit d'en recopier le contenu vers un service extérieur ou dans le bac à sable ; il
+propose ses comptes rendus dans les `Notes/` du dossier. N'activez ce réglage que si le cabinet l'accepte.
+
 ### Moins de demandes de permission (mode Auto)
 
 Par défaut (mode *Safe*), Copilot demande la permission avant chaque écriture ou commande. Deux réglages réduisent

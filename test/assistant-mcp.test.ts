@@ -113,7 +113,7 @@ test("loginCommand : pseudo-terminal sur Linux / macOS, fenêtre de console sur 
   assert.deepEqual(loginCommand("darwin", "/opt/homebrew/bin/claude"), { cmd: "/usr/bin/script", args: ["-q", "/dev/null", "/opt/homebrew/bin/claude", "mcp", "login", "--no-browser", "alex"], readsUrl: true });
   const win = loginCommand("win32", "C:\\Users\\a b\\AppData\\Roaming\\npm\\claude.cmd");
   assert.equal(win.cmd, "cmd.exe");
-  assert.deepEqual(win.args.slice(0, 5), ["/d", "/c", "start", "Assistant - connexion Alex", "/wait"]);
+  assert.deepEqual(win.args.slice(0, 5), ["/d", "/c", "start", "Assistant - connexion alex", "/wait"]);
   assert.equal(win.readsUrl, false, "Claude Code ouvre lui-même le navigateur dans la console");
   assert.throws(() => loginCommand("linux", "/home/o'brien/claude"), /apostrophe/);
 });

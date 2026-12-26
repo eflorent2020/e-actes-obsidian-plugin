@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Assistant : enregistreur **Plaud** (réglage « Enregistreur Plaud », désactivé par défaut, partagé) : serveur MCP
+  officiel `https://mcp.plaud.ai/mcp` déclaré à Claude Code (portée locale) et à OpenCode (`mcp.servers.plaud`),
+  bouton « Connecter Plaud » dans la liste de vérification ; règles d'usage dans AGENTS.md (données non anonymisées).
 - Nouveau dossier : noms du client, de la partie adverse et de l'avocat adverse mis en forme (majuscule initiale,
   civilité abrégée, particules gardées, formes de société en capitales) ; fiche créée aussi pour la partie adverse ;
   `civilite`, `prenom` et `nom` remplis (fiche existante : seulement les propriétés vides).

@@ -3,7 +3,7 @@ import type AlexPlugin from "./main";
 import { runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
 import { MCP_SERVER } from "./vault-init/mcp-config";
-import { AssistantMcpStatus, authorizeUrlFrom, stripAnsi, terminalCommand } from "./assistant-mcp";
+import { AssistantMcpStatus, SERVER_LABELS, authorizeUrlFrom, stripAnsi, terminalCommand } from "./assistant-mcp";
 
 /**
  * Outils juridiques (mcp.alex-app.fr) pour l'agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…).
@@ -16,10 +16,10 @@ import { AssistantMcpStatus, authorizeUrlFrom, stripAnsi, terminalCommand } from
  */
 
 /** État du serveur « alex » d'après la sortie de `opencode mcp list`. (fonction pure, testée) */
-export function parseOpencodeMcpList(output: string): AssistantMcpStatus {
+export function parseOpencodeMcpList(output: string, server = MCP_SERVER): AssistantMcpStatus {
   const line = stripAnsi(output)
     .split(/\r?\n/)
-    .find((l) => new RegExp(`(^|[^A-Za-z0-9_-])${MCP_SERVER}([^A-Za-z0-9_-]|$)`).test(l));
+    .find((l) => new RegExp(`(^|[^A-Za-z0-9_-])${server}([^A-Za-z0-9_-]|$)`).test(l));
   if (!line) return "absent"; // serveur non listé (fichier de projet pas encore lu, ou outils désactivés)
   if (/needs?[ _-]?auth|unauthori[sz]ed|not authenticated|login required/i.test(line)) return "needs_auth";
   if (/fail|error/i.test(line)) return "failed";
@@ -72,29 +72,30 @@ export class OpencodeMcp {
     return this.cli;
   }
 
-  /** État du serveur « Alex » dans OpenCode, pour ce coffre. */
-  async status(): Promise<AssistantMcpStatus> {
+  /** État d'un serveur (« alex » par défaut, « plaud ») dans OpenCode, pour ce coffre. */
+  async status(server = MCP_SERVER): Promise<AssistantMcpStatus> {
     if (!this.available) return "unknown";
     const cli = await this.opencodeCli();
     const cwd = vaultBasePath(this.plugin.app);
     if (!cli || !cwd) return "no_cli";
     await this.plugin.vaultInit.applyOpencodeMcp();
     const r = await runProcess(cli, ["mcp", "list"], { cwd, timeoutMs: 60_000, stdout: true });
-    return parseOpencodeMcpList(`${r.stdout ?? ""}\n${r.stderr}`);
+    return parseOpencodeMcpList(`${r.stdout ?? ""}\n${r.stderr}`, server);
   }
 
   /** Connexion : `opencode mcp auth alex` (page de consentement dans le navigateur), 5 minutes au plus. */
-  async login(): Promise<boolean> {
+  async login(server = MCP_SERVER): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
-    const notice = new Notice("Assistant (OpenCode) : connexion aux outils juridiques dans le navigateur…", 0);
+    const label = SERVER_LABELS[server] ?? server;
+    const notice = new Notice(`Assistant (OpenCode) : connexion (${label}) dans le navigateur…`, 0);
     try {
       await this.plugin.vaultInit.applyOpencodeMcp();
       const cli = await this.opencodeCli();
       const cwd = vaultBasePath(this.plugin.app);
       if (!cli || !cwd) throw new Error("programme « opencode » introuvable (Paramètres → Copilot → Agents → OpenCode)");
       const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
-      const { cmd, args, readsUrl } = terminalCommand(platform, cli, ["mcp", "auth", MCP_SERVER], "Assistant - connexion Alex");
+      const { cmd, args, readsUrl } = terminalCommand(platform, cli, ["mcp", "auth", server], `Assistant - connexion ${server}`);
       let output = "";
       let shown = false;
       const r = await runProcess(cmd, args, {
@@ -105,7 +106,7 @@ export class OpencodeMcp {
           if (!readsUrl || shown) return;
           output += chunk;
           const url = authorizeUrlFrom(output, "");
-          if (url && url.startsWith(`${this.plugin.account.endpoints.consentPage}?`)) {
+          if (url && (server !== MCP_SERVER || url.startsWith(`${this.plugin.account.endpoints.consentPage}?`))) {
             shown = true; // OpenCode ouvre lui-même le navigateur ; lien de secours
             const n = new Notice("Le navigateur ne s'est pas ouvert ? Cliquez ici pour la page d'autorisation.", 60_000);
             n.messageEl.onclick = () => window.open(url);
@@ -113,19 +114,19 @@ export class OpencodeMcp {
         },
       });
       if (r.code !== 0) throw new Error(r.timedOut ? "délai dépassé" : stripAnsi(r.stderr || r.stdout || `code ${r.code}`).split("\n").filter((l) => l.trim()).slice(-2).join(" "));
-      await this.plugin.log("info", "mcp", "OpenCode connecté aux outils juridiques (mcp.alex-app.fr)");
+      await this.plugin.log("info", "mcp", `OpenCode connecté : ${label} (${server})`);
       // le processus OpenCode de Copilot ne voit la connexion qu'après redémarrage : Copilot rechargé
       const reloaded = await this.plugin.copilot.reload();
       new Notice(
         reloaded
-          ? "L'assistant (OpenCode) est connecté aux outils juridiques. Copilot a été rechargé : ouvrez une nouvelle conversation."
-          : "L'assistant (OpenCode) est connecté aux outils juridiques. Redémarrez Obsidian pour que Copilot les charge.",
+          ? `L'assistant (OpenCode) est connecté (${label}). Copilot a été rechargé : ouvrez une nouvelle conversation.`
+          : `L'assistant (OpenCode) est connecté (${label}). Redémarrez Obsidian pour que Copilot le charge.`,
         10000
       );
       return true;
     } catch (e) {
-      await this.plugin.log("warn", "mcp", `connexion d'OpenCode : ${(e as Error).message}`, e);
-      new Notice(`Assistant (OpenCode) : connexion impossible (${(e as Error).message}).`, 10000);
+      await this.plugin.log("warn", "mcp", `connexion d'OpenCode (${server}) : ${(e as Error).message}`, e);
+      new Notice(`Assistant (OpenCode) : connexion impossible (${label} : ${(e as Error).message}).`, 10000);
       return false;
     } finally {
       notice.hide();
@@ -133,11 +134,11 @@ export class OpencodeMcp {
     }
   }
 
-  async logout(): Promise<void> {
+  async logout(server = MCP_SERVER): Promise<void> {
     const cli = await this.opencodeCli();
     const cwd = vaultBasePath(this.plugin.app);
     if (!cli || !cwd) return;
-    const r = await runProcess(cli, ["mcp", "logout", MCP_SERVER], { cwd, timeoutMs: 60_000, stdout: true });
-    new Notice(r.code === 0 ? "OpenCode est déconnecté des outils juridiques." : `OpenCode : déconnexion impossible (${stripAnsi(r.stderr || r.stdout || "")}).`);
+    const r = await runProcess(cli, ["mcp", "logout", server], { cwd, timeoutMs: 60_000, stdout: true });
+    new Notice(r.code === 0 ? `OpenCode est déconnecté (${SERVER_LABELS[server] ?? server}).` : `OpenCode : déconnexion impossible (${stripAnsi(r.stderr || r.stdout || "")}).`);
   }
 }

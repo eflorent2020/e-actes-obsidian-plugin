@@ -18,6 +18,15 @@ Lis ce fichier au début de chaque session et applique-le chaque fois que tu cr�
 9. **Délais : ne jamais marquer une échéance comme `fait` ou `caduc`, ni modifier sa date, sans l'accord de l'utilisateur.** Ne jamais retirer `date_a_verifier: true` toi-même : seul l'utilisateur confirme une date calculée. Si tu repères un délai qui découle d'un document (signification, calendrier de procédure, convocation), propose de créer la note d'agenda.
 10. **Courriels : tu peux rédiger une note de courriel sortant, jamais l'envoyer.** La messagerie est choisie dans les réglages du plugin : « Outlook local » ou « IMAP / SMTP ». Ne lance pas le script Outlook du plugin (`.obsidian/plugins/alex/scripts/windows/outlook-envoi.ps1`), n'automatise pas Outlook (ni les courriels, ni la synchronisation de l'agenda : c'est le plugin qui la fait), ne te connecte pas toi-même aux serveurs IMAP / SMTP (ni avec les identifiants des réglages, ni autrement), et ne mets jamais `envoye: true` à la main. C'est l'utilisateur qui prépare l'envoi depuis Obsidian et clique lui-même sur Envoyer.
 
+## Enregistreur Plaud (si ses outils sont disponibles)
+
+Le cabinet peut donner accès à ses enregistrements Plaud (serveur MCP `plaud` : enregistrements, transcriptions, résumés). Ce sont des **conversations du cabinet, non anonymisées, couvertes par le secret professionnel**.
+
+- Ne recopie jamais leur contenu (noms, faits, propos) vers un service extérieur — outils `Alex` (règle 6), recherche web — ni dans `15 Bac à sable/`.
+- Pour exploiter un enregistrement, demande d'abord à quel dossier il se rapporte, puis propose un compte rendu dans `10 Dossiers/<dossier>/Notes/AAAA-MM-JJ Compte rendu - <objet>.md` (propriétés d'une note : `type: note`, `dossier`) si tu as accès à ce sous-dossier `Notes/` ; sinon, donne le compte rendu dans la conversation.
+- Ne supprime ni ne modifie jamais un enregistrement chez Plaud.
+- Si les outils `plaud` sont absents ou demandent une connexion : Paramètres → alex-app.fr → section **Assistant** → réglage **Enregistreur Plaud**, puis **Connecter Plaud**, et une nouvelle conversation.
+
 ## Arborescence
 
 ```

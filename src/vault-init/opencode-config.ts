@@ -1,7 +1,7 @@
 import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 import type { AuthEndpoints } from "../auth/config";
-import { ASSISTANT_CLIENT_ID, MCP_SERVER } from "./mcp-config";
+import { ASSISTANT_CLIENT_ID, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
 
 /**
  * Agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…) : configuration de projet
@@ -12,6 +12,7 @@ import { ASSISTANT_CLIENT_ID, MCP_SERVER } from "./mcp-config";
  *   règle qui correspond l'emporte ; `*` traverse les `/`) : `read` et `edit` refusés dans les dossiers du coffre
  *   hors 15 Bac à sable et 60 Documentation, l'export agenda.ics et .obsidian ; exception pour Notes/ des dossiers ;
  * - **configuration initiale** : `edit` permis sur data.json du plugin et la fiche de l'avocat ;
+ * - **enregistreur Plaud** (réglage `plaudMcp`, désactivé par défaut) : serveur `mcp.servers.plaud` ;
  * - **outils juridiques** : serveur `mcp.servers.alex` (mcp.alex-app.fr, client OAuth `alex-assistant`, sans secret) ;
  * - **modèles gratuits d'OpenCode refusés** : politique `provider.use` `opencode` `deny` (OpenCode Zen : modèles gratuits,
  *   conditions d'utilisation des données inconnues du cabinet) ; seuls les fournisseurs configurés dans Copilot
@@ -80,6 +81,9 @@ export function opencodeOnboardingRules(pluginDir: string, peopleFolder: string)
   ];
 }
 
+/** Serveur « plaud » pour OpenCode (enregistreur Plaud ; OAuth découvert par OpenCode). (fonction pure, testée) */
+export const opencodePlaudEntry = (): Record<string, unknown> => ({ type: "remote", url: PLAUD_URL });
+
 /** Serveur « Alex » pour OpenCode (mcp.servers.alex). (fonction pure, testée) */
 export function opencodeMcpEntry(ep: AuthEndpoints): Record<string, unknown> {
   const metadata = `${ep.issuer}/.well-known/oauth-authorization-server`;
@@ -108,7 +112,13 @@ function mergeRules(current: unknown, add: OpencodeRule[], remove: Set<string>):
  * le reste conservé. null si rien ne change (ou rien à écrire sans fichier). Lève une erreur si le fichier existant
  * n'est pas un objet JSON (il n'est pas écrasé). (fonction pure, testée)
  */
-export function mergeOpencodeConfig(current: string | null, rules: OpencodeRule[], previous: string[], mcp: Record<string, unknown> | null): string | null {
+export function mergeOpencodeConfig(
+  current: string | null,
+  rules: OpencodeRule[],
+  previous: string[],
+  mcp: Record<string, unknown> | null,
+  plaud: Record<string, unknown> | null = null
+): string | null {
   const d: Record<string, unknown> = current?.trim() ? JSON.parse(current) : {};
   if (!isObj(d)) throw new Error(`${OPENCODE_CONFIG_PATH} n'est pas un objet JSON`);
   const before = JSON.stringify(d);
@@ -138,6 +148,8 @@ export function mergeOpencodeConfig(current: string | null, rules: OpencodeRule[
   const servers: Record<string, unknown> = isObj(mcpObj.servers) ? { ...(mcpObj.servers as Record<string, unknown>) } : {};
   if (mcp) servers[MCP_SERVER] = mcp;
   else delete servers[MCP_SERVER];
+  if (plaud) servers[PLAUD_SERVER] = plaud;
+  else delete servers[PLAUD_SERVER];
   if (Object.keys(servers).length) mcpObj.servers = servers;
   else delete mcpObj.servers;
   if (Object.keys(mcpObj).length) next.mcp = mcpObj;
@@ -156,12 +168,12 @@ export async function ensureOpencodeConfig(
   app: App,
   s: LcmSettings,
   previous: string[],
-  opts: { restricted: boolean; onboarding: boolean; pluginDir: string; mcp: Record<string, unknown> | null }
+  opts: { restricted: boolean; onboarding: boolean; pluginDir: string; mcp: Record<string, unknown> | null; plaud?: Record<string, unknown> | null }
 ): Promise<{ rules: string[]; changed: boolean }> {
   const rules = [...(opts.restricted ? opencodeSandboxRules(s) : []), ...(opts.onboarding ? opencodeOnboardingRules(opts.pluginDir, s.peopleFolder) : [])];
   const a = app.vault.adapter;
   const current = (await a.exists(OPENCODE_CONFIG_PATH)) ? await a.read(OPENCODE_CONFIG_PATH) : null;
-  const next = mergeOpencodeConfig(current, rules, previous, opts.mcp);
+  const next = mergeOpencodeConfig(current, rules, previous, opts.mcp, opts.plaud ?? null);
   if (next !== null) {
     if (!(await a.exists(".opencode"))) await a.mkdir(".opencode");
     await a.write(OPENCODE_CONFIG_PATH, next);

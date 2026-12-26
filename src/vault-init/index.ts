@@ -22,7 +22,7 @@ import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { seedSkills, skillsFolder, syncSkills } from "./skills";
 import { ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
-import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry } from "./opencode-config";
+import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry } from "./opencode-config";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -386,6 +386,7 @@ export class VaultInit {
         onboarding: p.onboarding.pending,
         pluginDir: p.manifest.dir ?? ".obsidian/plugins/alex",
         mcp: p.settings.assistantMcp ? opencodeMcpEntry(p.account.endpoints) : null,
+        plaud: p.settings.plaudMcp ? opencodePlaudEntry() : null,
       });
       if (JSON.stringify(r.rules) !== JSON.stringify(p.state.opencodeRules)) {
         p.state.opencodeRules = r.rules;

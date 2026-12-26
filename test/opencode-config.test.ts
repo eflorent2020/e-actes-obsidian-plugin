@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
-import { OPENCODE_CALLBACK_PORT, mergeOpencodeConfig, opencodeMcpEntry, opencodeOnboardingRules, opencodeSandboxRules } from "../src/vault-init/opencode-config";
+import { OPENCODE_CALLBACK_PORT, mergeOpencodeConfig, opencodeMcpEntry, opencodeOnboardingRules, opencodePlaudEntry, opencodeSandboxRules } from "../src/vault-init/opencode-config";
+import { PLAUD_URL, plaudClaudeEntry } from "../src/vault-init/mcp-config";
+import { loginCommand } from "../src/assistant-mcp";
 import { opencodeCliCandidates, parseOpencodeMcpList } from "../src/opencode-mcp";
 import { terminalCommand } from "../src/assistant-mcp";
 
@@ -94,4 +96,17 @@ test("terminalCommand : opencode mcp auth sous pseudo-terminal ou console, argum
   assert.deepEqual(terminalCommand("linux", "/usr/bin/opencode", ["mcp", "auth", "alex"], "t"), { cmd: "script", args: ["-qfec", "'/usr/bin/opencode' mcp auth alex", "/dev/null"], readsUrl: true });
   assert.equal(terminalCommand("win32", "C:\\oc\\opencode.exe", ["mcp", "auth", "alex"], "t").cmd, "cmd.exe");
   assert.throws(() => terminalCommand("linux", "/usr/bin/opencode", ["a;b"], "t"), /argument/);
+});
+
+test("Plaud : serveur MCP officiel déclaré à OpenCode et Claude Code seulement si activé, puis retiré", () => {
+  assert.equal(PLAUD_URL, "https://mcp.plaud.ai/mcp");
+  assert.deepEqual(plaudClaudeEntry(), { type: "http", url: PLAUD_URL });
+  assert.deepEqual(opencodePlaudEntry(), { type: "remote", url: PLAUD_URL });
+  const on = JSON.parse(mergeOpencodeConfig(null, [], [], opencodeMcpEntry(ep), opencodePlaudEntry())!);
+  assert.ok(on.mcp.servers.alex && on.mcp.servers.plaud);
+  const off = JSON.parse(mergeOpencodeConfig(JSON.stringify(on), [], [], opencodeMcpEntry(ep), null)!);
+  assert.ok(off.mcp.servers.alex && !off.mcp.servers.plaud);
+  assert.equal(parseOpencodeMcpList("⚠ alex   needs authentication\n✓ plaud  connected", "plaud"), "connected");
+  assert.equal(parseOpencodeMcpList("⚠ alex   needs authentication\n✓ plaud  connected"), "needs_auth");
+  assert.deepEqual(loginCommand("linux", "/usr/bin/claude", "plaud").args, ["-qfec", "'/usr/bin/claude' mcp login --no-browser plaud", "/dev/null"]);
 });

@@ -48,6 +48,7 @@ export const SHARED_KEYS = [
   "assistantMcp",
   "assistantAgent",
   "skillsRemoved",
+  "plaudMcp",
 ] as const satisfies readonly (keyof LcmSettings)[];
 
 /** Contenu du fichier partagé (clés dans l'ordre de SHARED_KEYS, stable). (fonction pure, testée) */
