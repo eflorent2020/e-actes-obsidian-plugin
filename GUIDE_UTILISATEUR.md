@@ -97,6 +97,12 @@ cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'as
   - acte hors procédure (mise en demeure, convention, amiable…) : rangé dans `Actes/<acte>/` du dossier.
 - Chaque nouvelle procédure a son dossier `Actes`. « Nouvel acte » range l'acte d'après la procédure choisie dans la
   fenêtre ; clic droit sur une procédure (ou son dossier `Actes`) : la procédure est pré-remplie.
+- **Commissaire de justice** (facultatif) : la propriété `commissaire_justice` de l'acte (ligne vide dans les nouveaux
+  actes) désigne celui qui signifie ou dresse l'acte. Le bouton de la ligne (ou Ctrl+P → « Acte : choisir le
+  commissaire de justice… », aussi pour un acte plus ancien sans cette ligne) ouvre une saisie avec suggestions au fil
+  de la frappe parmi les fiches de `40 Personnes/Experts et intervenants` de rôle « commissaire de justice » (sans tenir
+  compte des accents) ; un nom inconnu crée la fiche (rôle commissaire de justice, civilité Maître) ; « (aucun) »
+  vide la propriété.
 - Un acte resté dans `Actes/` du dossier alors que sa propriété `procedure` est remplie est signalé : déplacez son
   dossier dans le dossier `Actes` de sa procédure (le plugin ne déplace jamais un acte lui-même).
 

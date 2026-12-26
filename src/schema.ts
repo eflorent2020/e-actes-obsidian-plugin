@@ -37,6 +37,11 @@ export interface FieldDef {
   onlyWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
+  /**
+   * Avec `optional` : écrite VIDE dans les nouvelles notes (sa ligne est dans le panneau Propriétés, prête à remplir),
+   * sans être exigée des notes existantes (ex. `commissaire_justice` d'un acte).
+   */
+  seeded?: boolean;
   pattern?: RegExp;
   patternHint?: string;
   /** Lien : un texte simple est aussi accepté (ex. partie adverse sans fiche, `nous`, adresse email). */
@@ -344,6 +349,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date_communication: h("date"), // notification RPVA, signification, dépôt
     mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
     modele: h("link", { optional: true, from: "modeles" }), // facultatif : modèle du cabinet appliqué au corps (baguette) ; le modèle affiche ses actes (« Actes liés »)
+    // facultatif : commissaire de justice (ex-huissier) qui signifie ou dresse l'acte — fiche de 40 Personnes/Experts et
+    // intervenants (rôle « commissaire de justice »), choisie par autocomplétion (person-picker.ts)
+    commissaire_justice: h("link", { optional: true, seeded: true, from: "intervenants" }),
     tags: TAGS,
   },
   /**
@@ -866,7 +874,7 @@ export function renderFrontmatter(type: NoteType, values: Record<string, unknown
   for (const [key, f] of fieldsOf(type)) {
     known.add(key);
     const v = values[key] !== undefined ? values[key] : f.default;
-    if ((f.optional || !appliesTo(f, values)) && isEmpty(v)) continue;
+    if (((f.optional && !f.seeded) || !appliesTo(f, values)) && isEmpty(v)) continue;
     emit(key, v, f.kind);
   }
   for (const [key, v] of Object.entries(values)) if (!known.has(key) && !isEmpty(v)) emit(key, v, "text");

@@ -1,7 +1,8 @@
 import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { caseOfPath } from "./agenda";
-import { NewPersonModal } from "./annuaire";
+import { NewPersonModal, createPerson } from "./annuaire";
+import { formatPersonName, personIdentity } from "./person-name";
 import { notesIn, sourceFolder } from "./dossier";
 import { appLocale } from "./locale";
 import { SCHEMA, type FieldDef } from "./schema";
@@ -221,4 +222,109 @@ export function openValuePicker(plugin: AlexPlugin, note: TFile, key: string): v
       fm[key] = v;
     });
   }).open();
+}
+
+// ---------------------------------------------------------------- commissaire de justice d'un acte (autocomplétion)
+
+/** Rôle des fiches proposées pour la propriété `commissaire_justice` d'un acte. */
+export const COMMISSAIRE_ROLE = "commissaire de justice";
+
+/** Texte comparé sans casse ni accents (« Étude Dupré » ≈ « etude dupre »). */
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+/**
+ * Fiches proposées : celles de rôle « commissaire de justice », triées ; aucune → tous les intervenants (fiches sans
+ * rôle ou d'avant). (fonction pure, testée)
+ */
+export function commissaireCandidates(cards: { name: string; role: unknown }[]): string[] {
+  const sort = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b, appLocale()));
+  const own = cards.filter((c) => fold(String(c.role ?? "")) === fold(COMMISSAIRE_ROLE)).map((c) => c.name);
+  return sort(own.length ? own : cards.map((c) => c.name));
+}
+
+/**
+ * Autocomplétion : noms qui contiennent la saisie (sans casse ni accents), ceux dont un mot COMMENCE par la saisie
+ * d'abord ; saisie vide → tous. (fonction pure, testée)
+ */
+export function suggestNames(names: string[], query: string): string[] {
+  const q = fold(query);
+  if (!q) return names;
+  const starts = (n: string) => fold(n).split(/[\s'’-]+/).some((w) => w.startsWith(q)) || fold(n).startsWith(q);
+  return [...names.filter((n) => starts(n)), ...names.filter((n) => !starts(n) && fold(n).includes(q))];
+}
+
+type CommissaireChoice = { kind: "fiche"; name: string } | { kind: "nouveau"; name: string } | { kind: "aucun" };
+
+/** Saisie au clavier avec suggestions au fil de la frappe ; Entrée sur un nom inconnu crée la fiche. */
+class CommissaireSuggestModal extends SuggestModal<CommissaireChoice> {
+  constructor(private plugin: AlexPlugin, private note: TFile, private names: string[]) {
+    super(plugin.app);
+    this.setPlaceholder("Commissaire de justice : tapez un nom…");
+    this.setInstructions([
+      { command: "↑↓", purpose: "choisir" },
+      { command: "↵", purpose: "enregistrer" },
+      { command: "échap", purpose: "annuler" },
+    ]);
+  }
+
+  getSuggestions(query: string): CommissaireChoice[] {
+    const out: CommissaireChoice[] = suggestNames(this.names, query).map((name) => ({ kind: "fiche", name }));
+    const typed = formatPersonName(query);
+    if (typed && !this.names.some((n) => fold(n) === fold(typed))) out.push({ kind: "nouveau", name: typed });
+    out.push({ kind: "aucun" });
+    return out;
+  }
+
+  renderSuggestion(c: CommissaireChoice, el: HTMLElement): void {
+    if (c.kind === "fiche") el.setText(c.name);
+    else if (c.kind === "nouveau") el.setText(`+ Nouvelle fiche « ${c.name} » (commissaire de justice)`);
+    else {
+      el.setText("(aucun)");
+      el.addClass("lcm-muted");
+    }
+  }
+
+  onChooseSuggestion(c: CommissaireChoice): void {
+    void this.save(c);
+  }
+
+  private async save(c: CommissaireChoice): Promise<void> {
+    const p = this.plugin;
+    try {
+      let value = "";
+      if (c.kind === "fiche") value = `[[${c.name}]]`;
+      if (c.kind === "nouveau") {
+        const id = personIdentity(c.name, COMMISSAIRE_ROLE);
+        const values: Record<string, string> = {};
+        for (const k of ["civilite", "prenom", "nom"] as const) if (id[k]) values[k] = id[k];
+        const f = await createPerson(p, { name: c.name, role: COMMISSAIRE_ROLE, folder: "Experts et intervenants", values });
+        value = `[[${f.basename}]]`;
+        new Notice(`Fiche créée : ${f.basename} (complétez l'adresse et les coordonnées de l'étude).`);
+      }
+      await p.app.fileManager.processFrontMatter(this.note, (fm: Record<string, unknown>) => {
+        fm.commissaire_justice = value;
+      });
+    } catch (e) {
+      new Notice(`Commissaire de justice : ${(e as Error).message}`);
+    }
+  }
+}
+
+/** Fiches de 40 Personnes/Experts et intervenants, avec leur rôle. */
+function intervenantCards(plugin: AlexPlugin): { name: string; role: unknown }[] {
+  const folder = sourceFolder(plugin.settings, "intervenants");
+  return plugin.app.vault
+    .getMarkdownFiles()
+    .filter((f) => f.path.startsWith(`${folder}/`))
+    .map((f) => ({ name: f.basename, role: plugin.app.metadataCache.getFileCache(f)?.frontmatter?.role }));
+}
+
+/** Choix du commissaire de justice d'un acte (_Acte.md), par autocomplétion. */
+export function openCommissairePicker(plugin: AlexPlugin, note: TFile): void {
+  new CommissaireSuggestModal(plugin, note, commissaireCandidates(intervenantCards(plugin))).open();
+}
+
+/** Note d'acte (`_Acte.md`, type acte) ? */
+export function isActeNote(app: App, f: TFile | null): boolean {
+  return !!f && f.name === "_Acte.md" && app.metadataCache.getFileCache(f)?.frontmatter?.type === "acte";
 }

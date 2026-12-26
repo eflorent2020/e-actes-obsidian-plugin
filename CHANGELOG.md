@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Acte : commissaire de justice facultatif (`commissaire_justice`, lien vers une fiche de 40 Personnes/Experts et
+  intervenants, rôle « commissaire de justice ») ; ligne vide dans les nouveaux actes (option de schéma `seeded`), jamais
+  exigée des actes existants ; saisie par autocomplétion (bouton de la ligne, commande « Acte : choisir le commissaire
+  de justice… »), création de la fiche pour un nom inconnu.
 - Skills `preparer-audience` (fiche d'audience : moyens forts et pièces du bordereau, points faibles, moyens adverses,
   questions du juge) et `point-client` (point d'étape au client en termes simples, en correspondance sortante dans la
   copie, jamais envoyée), dans le bac à sable, en s'appuyant sur les autres skills sans les refaire.

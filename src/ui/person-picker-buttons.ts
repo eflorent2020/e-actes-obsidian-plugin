@@ -1,5 +1,5 @@
 import { MarkdownView, TFile, setIcon } from "obsidian";
-import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, openPersonPicker, openRolePicker, openValuePicker } from "../person-picker";
+import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, isActeNote, openCommissairePicker, openPersonPicker, openRolePicker, openValuePicker } from "../person-picker";
 import { caseOfPath } from "../agenda";
 import { annuaireCardKind } from "../annuaire";
 import type AlexPlugin from "../main";
@@ -10,7 +10,8 @@ import type { UiContext, UiFeature } from "./feature";
  * autres_adverses, tiers, avocat_charge : DOSSIER_PERSON_PICKERS) du panneau Propriétés d'un `_Dossier.md` : ouvre
  * la fenêtre de choix dans la rubrique de l'annuaire (src/person-picker.ts) ; même bouton pour les propriétés choisies
  * dans une liste des réglages (mode_honoraires : DOSSIER_VALUE_PICKERS). Sur une fiche personne (40 Personnes) :
- * bouton de la ligne `role`, liste des rôles du schéma (openRolePicker).
+ * bouton de la ligne `role`, liste des rôles du schéma (openRolePicker). Sur une note d'acte (`_Acte.md`) : bouton de
+ * la ligne `commissaire_justice`, autocomplétion parmi les commissaires de justice (openCommissairePicker).
  *
  * Repère : attribut interne `data-property-key` de `.metadata-property` (déjà utilisé et vérifié par diagnostic.ts,
  * scripts/obsidian-internals.json ; absent → pas de bouton, les commandes « Dossier : choisir … » restent).
@@ -63,10 +64,11 @@ export class PersonPickerButtons implements UiFeature {
     }
   }
 
-  /** Note décorée : `_Dossier.md` d'une affaire, ou fiche personne de 40 Personnes ; sinon null. */
-  private kindOf(file: TFile): "dossier" | "personne" | null {
+  /** Note décorée : `_Dossier.md` d'une affaire, note d'acte, ou fiche personne de 40 Personnes ; sinon null. */
+  private kindOf(file: TFile): "dossier" | "acte" | "personne" | null {
     const p = this.ctx.plugin;
     if (file.name === "_Dossier.md") return caseOfPath(file.path, p.settings) !== null ? "dossier" : null;
+    if (isActeNote(p.app, file)) return "acte";
     return file.extension === "md" && annuaireCardKind(p.app, p.settings, file) === "personne" ? "personne" : null;
   }
 
@@ -79,7 +81,9 @@ export class PersonPickerButtons implements UiFeature {
     const buttons: { key: string; label: string; icon: string; open: (p: AlexPlugin, f: TFile, key: string) => void }[] =
       kind === "personne"
         ? [{ key: "role", label: "Rôle", icon: "list", open: (pl, f) => openRolePicker(pl, f) }]
-        : [
+        : kind === "acte"
+          ? [{ key: "commissaire_justice", label: "Commissaire de justice", icon: "user", open: (pl, f) => openCommissairePicker(pl, f) }]
+          : [
             ...DOSSIER_PERSON_PICKERS.map((pk) => ({ key: pk.key, label: pk.label, icon: pk.multiple ? "users" : "user", open: openPersonPicker })),
             ...DOSSIER_VALUE_PICKERS.map((vp) => ({ key: vp.key, label: vp.label, icon: "list", open: openValuePicker })),
           ];

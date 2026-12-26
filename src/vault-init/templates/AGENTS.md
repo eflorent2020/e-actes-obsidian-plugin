@@ -208,6 +208,7 @@ date: 2026-03-12
 date_communication: 2026-03-12      # notification RPVA, signification, dépôt
 mode_communication: RPVA            # RPVA | signification | LRAR | remise au greffe | courriel | audience
 modele:                             # facultatif : modèle du cabinet appliqué au corps (60 Documentation/Modèles/Actes/), posé par « Appliquer un modèle à l'acte » ; le modèle affiche ses actes (section « Actes liés », en direct)
+commissaire_justice:                # facultatif : lien vers la fiche du commissaire de justice (ex-huissier) qui signifie ou dresse l'acte, dans 40 Personnes/Experts et intervenants (rôle « commissaire de justice ») ; présent vide dans les nouveaux actes
 tags: []
 ---
 ```

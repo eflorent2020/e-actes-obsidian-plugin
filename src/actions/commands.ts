@@ -20,7 +20,7 @@ import { NewPaymentModal, SettleModal, emittedInvoiceOf, remindInvoice, unpaidIn
 import { ExportModal } from "../facturation-export";
 import { einvoiceTargetOf, generateCii } from "../facturx";
 import { CreditNoteModal, ProvisionModal, creditableInvoiceOf, provisionTargetOf } from "../facturation-avoirs";
-import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPicker, openValuePicker } from "../person-picker";
+import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, isActeNote, openCommissairePicker, openPersonPicker, openValuePicker } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
@@ -80,6 +80,8 @@ export function registerCommands(plugin: AlexPlugin): void {
     ...DOSSIER_VALUE_PICKERS.map((vp) =>
       when(`dossier-choisir-${vp.key}`, `Dossier : choisir ${vp.command}`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
     ),
+    // _Acte.md : commissaire de justice (autocomplétion ; aussi bouton de la ligne commissaire_justice des Propriétés)
+    when("acte-choisir-commissaire", "Acte : choisir le commissaire de justice…", () => { const f = active(); return f && isActeNote(p.app, f) ? f : null; }, (f) => openCommissairePicker(p, f)),
     when("emettre-facture", "Émettre la facture (numéro, PDF, registre)", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && draftInvoiceOf(p, f.path); }, (f) => void emitInvoice(p, f)),
     when("facturer-temps", "Facturer le temps non facturé du dossier", () => activeCase(p), (c) => void invoiceUnbilledTime(p, c)),
     when("nouveau-reglement", "Nouveau règlement (dossier, ou facture ouverte)", () => activeCase(p), (c) => { const f = active(); new NewPaymentModal(p, c, f ? emittedInvoiceOf(p, f.path) : null).open(); }),

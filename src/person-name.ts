@@ -64,7 +64,7 @@ export function personIdentity(raw: string, role: string): PersonIdentity {
   const words = formatPersonName(raw).split(" ").filter(Boolean);
   let civilite = "";
   if (words.length > 1 && CIVILITES[key(words[0])]) civilite = CIVILITES[key(words.shift()!)].civilite;
-  if (!civilite && role === "avocat") civilite = "Maître";
+  if (!civilite && (role === "avocat" || role === "commissaire de justice")) civilite = "Maître";
   if (!words.length) return { civilite, prenom: "", nom: "" };
   if (SOCIETES.has(key(words[0])) || words.length === 1) return { civilite: SOCIETES.has(key(words[0])) ? "" : civilite, prenom: "", nom: words.join(" ") };
   const caps = words.filter((w) => w.length > 1 && w === w.toLocaleUpperCase("fr") && /\p{L}/u.test(w));
