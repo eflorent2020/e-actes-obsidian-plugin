@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skills de l'assistant : `analyser-pieces`, `construire-chronologie`, `preparer-entretien-client`, `controler-projet`,
+  adaptées au bac à sable (copie anonymisée, résultat en note de `Notes/` de la copie, restitué par « Dé-anonymiser »,
+  jetons recopiés à l'identique, pas d'agenda) depuis skills-avocats-fr (licence MIT, Gauthier Huguenin).
 - Assistant : enregistreur **Plaud** (réglage « Enregistreur Plaud », désactivé par défaut, partagé) : serveur MCP
   officiel `https://mcp.plaud.ai/mcp` déclaré à Claude Code (portée locale) et à OpenCode (`mcp.servers.plaud`),
   bouton « Connecter Plaud » dans la liste de vérification ; règles d'usage dans AGENTS.md (données non anonymisées).

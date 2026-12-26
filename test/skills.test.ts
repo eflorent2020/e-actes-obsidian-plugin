@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import critique from "../src/vault-init/templates/skills/critique-conclusions.md";
-import { SKILL_MARK, contentHash, legacyIntact, seedDecision, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
+import { SKILLS, SKILL_MARK, contentHash, legacyIntact, seedDecision, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { mergeSharedSettings, sharedSettingsJson } from "../src/shared-settings";
 
@@ -58,4 +58,24 @@ test("skillsRemoved : partagé entre les postes (tableau de textes)", () => {
   assert.deepEqual(other.skillsRemoved, ["critique-conclusions"]);
   const bad = JSON.stringify({ version: 1, settings: { skillsRemoved: [1, 2] } });
   assert.equal(mergeSharedSettings({ ...DEFAULT_SETTINGS }, bad).includes("skillsRemoved"), false, "nombres refusés");
+});
+
+test("skills du plugin : format valide pour Copilot / Claude Code / OpenCode, bac à sable, licence des skills adaptées", () => {
+  for (const [name, content] of Object.entries(SKILLS)) {
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(content)?.[1] ?? "";
+    assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/, name);
+    assert.equal(/^name: (.+)$/m.exec(fm)?.[1], name, `${name} : name = dossier`);
+    const description = /^description: (.+)$/m.exec(fm)?.[1] ?? "";
+    assert.ok(description.length > 50 && description.length <= 1024, `${name} : description (${description.length})`);
+    assert.match(fm, /copilot-enabled-agents: opencode, claude/, name);
+    assert.equal(legacyIntact(content), false, name);
+  }
+  for (const name of ["analyser-pieces", "construire-chronologie", "preparer-entretien-client", "controler-projet"]) {
+    const c = SKILLS[name];
+    assert.match(c, /Copyright \(c\) 2026 Gauthier Huguenin/, `${name} : licence MIT`);
+    assert.match(c, /15 Bac à sable/, `${name} : bac à sable`);
+    assert.match(c, /Dé-anonymiser/, `${name} : restitution`);
+    assert.match(c, /à l'identique/, `${name} : jetons`);
+    assert.doesNotMatch(c, /\{\{|P-xxx|registre-faits\.md|assets\//, `${name} : plus de références au pack d'origine`);
+  }
 });

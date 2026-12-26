@@ -1,5 +1,9 @@
 import { App, DataAdapter, normalizePath } from "obsidian";
 import critiqueConclusions from "./templates/skills/critique-conclusions.md";
+import analyserPieces from "./templates/skills/analyser-pieces.md";
+import construireChronologie from "./templates/skills/construire-chronologie.md";
+import preparerEntretien from "./templates/skills/preparer-entretien-client.md";
+import controlerProjet from "./templates/skills/controler-projet.md";
 
 /**
  * Skills de l'assistant, éditables dans Obsidian : source unique `60 Documentation/Agent/Skills/<nom>/` (un SKILL.md,
@@ -39,8 +43,37 @@ export const skillsFolder = (delaisFolder: string): string => {
   return normalizePath(`${p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : p}/Agent/Skills`);
 };
 
+/**
+ * Mention de la licence MIT des skills adaptées de « skills-avocats-fr » (Gauthier Huguenin) : obligatoire dans toute
+ * copie, ajoutée à la fin de la skill. (fonction pure, testée)
+ */
+export function adaptedFrom(original: string): string {
+  return `
+<!-- Adapté de « skills-avocats-fr » (${original}), https://github.com/Gauthier-Huguenin/skills-avocats-fr
+MIT License — Copyright (c) 2026 Gauthier Huguenin.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. -->
+`;
+}
+
+/**
+ * Skills fournies par le plugin. Les quatre dernières sont adaptées, pour le bac à sable (copie anonymisée, résultat
+ * en note de `Notes/` de la copie, restituée par « Dé-anonymiser »), de « skills-avocats-fr » (licence MIT).
+ */
 export const SKILLS: Record<string, string> = {
   "critique-conclusions": critiqueConclusions,
+  "analyser-pieces": analyserPieces + adaptedFrom("analyser-pieces"),
+  "construire-chronologie": construireChronologie + adaptedFrom("construire-chronologie"),
+  "preparer-entretien-client": preparerEntretien + adaptedFrom("preparer-entretien-client"),
+  "controler-projet": controlerProjet + adaptedFrom("controler-livrable"),
 };
 
 export const skillPath = (folder: string, name: string) => normalizePath(`${folder}/${name}/SKILL.md`);

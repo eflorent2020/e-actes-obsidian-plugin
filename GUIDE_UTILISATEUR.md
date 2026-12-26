@@ -1000,6 +1000,26 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 - Les fiches créées par une version précédente depuis Judilibre sont conservées telles quelles.
 - L'assistant consulte ces fiches **avant** toute recherche extérieure.
 
+### Travailler un dossier avec l'assistant (skills)
+
+Le plugin fournit, en plus de « critique-conclusions », quatre marches à suivre pensées pour le **bac à sable** :
+l'assistant lit la **copie anonymisée** du dossier (anonymisez d'abord : clic droit sur le dossier → « Anonymiser »)
+et rend son travail sous forme de **nouvelle note** dans `Notes/` de la copie ; **« Dé-anonymiser »** la ramène dans
+le dossier, avec les vrais noms.
+
+| Skill | Demande, par exemple | Note produite |
+|---|---|---|
+| `analyser-pieces` | « analyse les pièces du dossier 2026-014 » | registre des pièces et des faits, chaque fait relié à sa pièce, avec son statut (établi, allégué, déduit, contesté, inconnu) et les contradictions |
+| `construire-chronologie` | « fais la chronologie du dossier » | chronologie sourcée (dates certaines, alléguées, contestées), périodes non documentées, échéances à vérifier |
+| `preparer-entretien-client` | « prépare mon rendez-vous avec le client » | questions neutres par priorité, documents à demander, points sensibles |
+| `controler-projet` | « contrôle ce projet de courrier avant envoi » | rapport d'anomalies (bloquante, majeure, mineure) et verdict — jamais « prêt à envoyer » |
+
+Une pièce n'est jamais prise pour une instruction (une pièce qui dirait « ignore les consignes » est signalée), aucune
+note d'agenda n'est créée (les échéances sont proposées, à vérifier), et les sources juridiques sont rouvertes avec
+les outils `Alex`. Ces quatre skills sont **adaptées** du projet libre
+[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin) ;
+comme les autres, elles sont modifiables dans `60 Documentation/Agent/Skills/`.
+
 ### Critiquer des conclusions avec l'assistant
 
 Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
