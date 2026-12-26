@@ -7,7 +7,7 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 - Skills de l'assistant éditables dans Obsidian : `60 Documentation/Agent/Skills/<nom>/SKILL.md`. Le plugin les copie
   dans `.claude/skills/` (lu par Claude Code et OpenCode, sans lien symbolique : tous systèmes et disques), au démarrage
   et 10 s après une modification ; copie retirée si la skill est supprimée. Skills du plugin mises à jour tant que le
-  cabinet ne les a pas modifiées. L'ancienne copie de `critique-conclusions` dans `.claude/skills/` est reprise.
+  cabinet ne les a pas modifiées ; supprimées par le cabinet, jamais recréées (réglage `skillsRemoved`, partagé). L'ancienne copie de `critique-conclusions` dans `.claude/skills/` est reprise.
 - Coffre de départ : Copilot déjà réglé (`.obsidian/plugins/copilot/data.json`, sans secret) — agent OpenCode (téléchargé
   par Copilot à la première ouverture), mode Auto, modèles gratuits d'OpenCode masqués. Agent par défaut du plugin :
   OpenCode (modèle compatible OpenAI : Mistral…).

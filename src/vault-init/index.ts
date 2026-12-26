@@ -455,9 +455,10 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
-    const skills = await seedSkills(p.app, skillsFolder(p.settings.delaisFolder), p.state.skillHashes);
-    if (JSON.stringify(skills.hashes) !== JSON.stringify(p.state.skillHashes)) {
+    const skills = await seedSkills(p.app, skillsFolder(p.settings.delaisFolder), p.state.skillHashes, p.settings.skillsRemoved);
+    if (JSON.stringify(skills.hashes) !== JSON.stringify(p.state.skillHashes) || JSON.stringify(skills.removed) !== JSON.stringify(p.settings.skillsRemoved)) {
       p.state.skillHashes = skills.hashes;
+      p.settings.skillsRemoved = skills.removed;
       await p.saveSettings();
     }
     const copies = await syncSkills(p.app, skillsFolder(p.settings.delaisFolder));

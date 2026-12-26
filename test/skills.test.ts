@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import critique from "../src/vault-init/templates/skills/critique-conclusions.md";
-import { SKILL_MARK, contentHash, legacyIntact, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
+import { SKILL_MARK, contentHash, legacyIntact, seedDecision, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
+import { DEFAULT_SETTINGS } from "../src/settings";
+import { mergeSharedSettings, sharedSettingsJson } from "../src/shared-settings";
 
 // Skills éditables dans 60 Documentation/Agent/Skills, copiées pour Claude Code et OpenCode.
 
@@ -39,4 +41,21 @@ test("skill du plugin : format des skills (nom = dossier), pour Claude Code et O
   assert.match(critique, /\nmetadata:\n  copilot-enabled-agents: opencode, claude\n---\n/);
   assert.equal(legacyIntact(critique), false, "la marque désigne désormais les anciennes copies de .claude/skills/");
   assert.equal(legacyIntact(`x\n${SKILL_MARK}, réécrite… -->`), true);
+});
+
+test("seedDecision : skill du plugin supprimée par le cabinet mémorisée, jamais recréée, sauf si le cabinet la remet", () => {
+  assert.equal(seedDecision(false, false, false), "normal", "jamais écrite (coffre neuf, nouvelle skill) : créée");
+  assert.equal(seedDecision(false, false, true), "marquer-supprimee", "écrite puis absente : supprimée par le cabinet");
+  assert.equal(seedDecision(false, true, false), "supprimee", "mémorisée : pas recréée (autre poste, sans empreinte)");
+  assert.equal(seedDecision(true, true, false), "retablie", "remise par le cabinet");
+  assert.equal(seedDecision(true, false, true), "normal");
+});
+
+test("skillsRemoved : partagé entre les postes (tableau de textes)", () => {
+  const s = { ...DEFAULT_SETTINGS, skillsRemoved: ["critique-conclusions"] };
+  const other = { ...DEFAULT_SETTINGS };
+  assert.deepEqual(mergeSharedSettings(other, sharedSettingsJson(s)).includes("skillsRemoved"), true);
+  assert.deepEqual(other.skillsRemoved, ["critique-conclusions"]);
+  const bad = JSON.stringify({ version: 1, settings: { skillsRemoved: [1, 2] } });
+  assert.equal(mergeSharedSettings({ ...DEFAULT_SETTINGS }, bad).includes("skillsRemoved"), false, "nombres refusés");
 });

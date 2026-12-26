@@ -19,7 +19,9 @@ import critiqueConclusions from "./templates/skills/critique-conclusions.md";
  *  - absente : créée (coffre neuf, ou nouvelle skill du plugin) ;
  *  - intacte (identique à ce que le plugin a écrit, empreinte dans l'état `skillHashes`) : remplacée par la version de
  *    ce plugin si elle diffère ;
- *  - modifiée par le cabinet : jamais touchée.
+ *  - modifiée par le cabinet : jamais touchée ;
+ *  - supprimée par le cabinet : jamais recréée (réglage `skillsRemoved`, partagé entre les postes par la sauvegarde),
+ *    sauf si le cabinet la remet.
  * Ancien emplacement (versions précédentes : `.claude/skills/<nom>/` réel, sans marque) : retiré s'il était intact,
  * repris comme source s'il avait été modifié par le cabinet.
  */
@@ -63,6 +65,18 @@ export function skillAction(current: string | null, editor: string, writtenHash:
   if (current === null) return "cree";
   if (contentHash(current) === contentHash(editor)) return "inchange";
   return writtenHash !== undefined && contentHash(current) === writtenHash ? "mis-a-jour" : "personnalise";
+}
+
+export type SeedDecision = "normal" | "supprimee" | "marquer-supprimee" | "retablie";
+
+/**
+ * Skill du plugin face aux suppressions du cabinet (réglage `skillsRemoved`) : absente alors que le plugin l'avait
+ * écrite (empreinte connue) → supprimée par le cabinet, à mémoriser ; mémorisée supprimée → jamais recréée, sauf si
+ * le cabinet la remet (fichier présent : rétablie). (fonction pure, testée)
+ */
+export function seedDecision(exists: boolean, removed: boolean, written: boolean): SeedDecision {
+  if (removed) return exists ? "retablie" : "supprimee";
+  return !exists && written ? "marquer-supprimee" : "normal";
 }
 
 /** Ancienne skill de .claude/skills/ intacte (fournie par le plugin, avec sa marque). (fonction pure, testée) */
@@ -143,11 +157,17 @@ async function targetSkills(a: DataAdapter, agentDir: string): Promise<Map<strin
  * Skills du plugin écrites dans la source (et reprise de l'ancien emplacement) ; `hashes` (état `skillHashes`) mis à
  * jour. Jamais d'exception.
  */
-export async function seedSkills(app: App, folder: string, hashes: Record<string, string>): Promise<{ changed: string[]; failed: string[]; kept: string[]; hashes: Record<string, string> }> {
+export async function seedSkills(
+  app: App,
+  folder: string,
+  hashes: Record<string, string>,
+  removed: string[] = []
+): Promise<{ changed: string[]; failed: string[]; kept: string[]; hashes: Record<string, string>; removed: string[] }> {
   const changed: string[] = [];
   const failed: string[] = [];
   const kept: string[] = [];
   const next = { ...hashes };
+  const gone = new Set(removed.filter((n) => typeof n === "string"));
   const a = app.vault.adapter;
   for (const [name, editor] of Object.entries(SKILLS)) {
     const path = skillPath(folder, name);
@@ -162,7 +182,20 @@ export async function seedSkills(app: App, folder: string, hashes: Record<string
         }
         await a.rmdir(legacy, true);
       }
-      const current = (await a.exists(path)) ? await a.read(path) : null;
+      const exists = await a.exists(path);
+      const decision = seedDecision(exists, gone.has(name), hashes[path] !== undefined);
+      if (decision === "supprimee") continue;
+      if (decision === "marquer-supprimee") {
+        gone.add(name);
+        delete next[path];
+        changed.push(`${path} : skill supprimée par le cabinet, ne sera plus recréée`);
+        continue;
+      }
+      if (decision === "retablie") {
+        gone.delete(name);
+        changed.push(`${path} : skill remise par le cabinet`);
+      }
+      const current = exists ? await a.read(path) : null;
       const action = skillAction(current, editor, hashes[path]);
       if (action === "personnalise") {
         kept.push(path);
@@ -177,7 +210,7 @@ export async function seedSkills(app: App, folder: string, hashes: Record<string
       failed.push(`${path} (${(e as Error).message})`);
     }
   }
-  return { changed, failed, kept, hashes: next };
+  return { changed, failed, kept, hashes: next, removed: [...gone].sort() };
 }
 
 /** Copies des skills de la source chez chaque agent (SYNC_MARK) ; copies orphelines retirées. Jamais d'exception. */

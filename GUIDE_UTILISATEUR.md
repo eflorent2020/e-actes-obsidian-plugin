@@ -323,8 +323,9 @@ conversation suivante.
 
 - **Adapter une skill du plugin** (ex. `critique-conclusions`) : modifiez-la directement. Tant que vous ne la
   modifiez pas, le plugin la met à jour avec ses nouvelles versions ; une fois modifiée, elle est conservée telle
-  quelle (et ne reçoit plus les améliorations). Une skill supprimée par le cabinet est recréée au démarrage suivant :
-  pour s'en passer, videz plutôt sa description.
+  quelle (et ne reçoit plus les améliorations). **Supprimée**, elle n'est plus jamais recréée, sur aucun poste du
+  cabinet (le choix revient avec la sauvegarde) ; pour la retrouver, recréez son dossier et sa note `SKILL.md` (le
+  plugin la reprend alors et la met de nouveau à jour tant que vous ne la modifiez pas).
 - **Créer une skill** : un dossier dans `60 Documentation/Agent/Skills/` (nom en minuscules et tirets, ex.
   `courrier-client`) et une note `SKILL.md` qui commence par un nom (le même que le dossier) et une **description** —
   c'est elle qui dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
