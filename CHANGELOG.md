@@ -11,7 +11,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   bouton « Utiliser OpenCode / Claude » si Copilot utilise un autre agent. Modèles gratuits d'OpenCode (OpenCode Zen)
   refusés dans `.opencode/opencode.json` (politique `provider.use`). OpenCode pas encore téléchargé : signalé, sans
   bloquer.
-- AGENTS.md : l'assistant répond toujours en français.
+- AGENTS.md : l'assistant répond toujours en français ; outils juridiques non connectés : il explique comment les
+  connecter (Paramètres → alex-app.fr → Assistant → « Connecter l'assistant », puis nouvelle conversation).
 - Assistant : moins de demandes de permission. Bouton « Passer en mode Auto » (liste de vérification) : Copilot
   démarre les conversations en mode Auto pour Claude Code et OpenCode (Copilot rechargé ; jamais « Bypass ») ; les
   refus du cabinet restent appliqués dans tous les modes. Écriture dans le bac à sable, la documentation et les Notes
