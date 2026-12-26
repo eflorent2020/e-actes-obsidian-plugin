@@ -13,6 +13,12 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # Les types Node doivent décrire le runtime d'Obsidian (Electron, Node génération 20/22),
+      # pas le dernier Node : les majors cassent le build (lib ES2018 volontaire, cf. PR #61).
+      # Les patchs/minors 20.x continuent d'arriver.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # outils de build et de test : une seule pull request
       dev-dependencies:
