@@ -1,30 +1,60 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { DOSSIER_PERSON_PICKERS, candidateNames, chosenNames, linkTargetName, pickedValue } from "../src/person-picker";
+import { MIN_ENUM, candidateNames, chosenNames, labelOf, linkTargetName, pickedValue, roleCandidates, suggestFields, suggestNames } from "../src/person-picker";
 import { sourceFolder } from "../src/dossier";
 import { SCHEMA } from "../src/schema";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 // _Dossier.md : clients associés, autres parties adverses, tiers, avocat en charge choisis dans l'annuaire (src/person-picker.ts).
 
-test("rubriques de l'annuaire : une par propriété, cohérentes avec le schéma", () => {
+test("autocomplétion déduite du schéma : personnes du dossier, mêmes rubriques et nature (liste ou lien)", () => {
   const s = { ...DEFAULT_SETTINGS };
+  const persons = suggestFields("dossier").filter((f) => f.source === "notes");
   assert.deepEqual(
-    DOSSIER_PERSON_PICKERS.map((p) => [p.key, sourceFolder(s, p.from), p.multiple]),
+    persons.map((f) => [f.key, sourceFolder(s, f.from!), f.multiple]),
     [
+      ["avocat_charge", "40 Personnes/Avocats", false],
       ["client", "40 Personnes/Clients", false],
+      ["clients_associes", "40 Personnes/Clients", true],
       ["partie_adverse", "40 Personnes/Parties adverses", false],
       ["avocat_adverse", "40 Personnes/Avocats", false],
-      ["clients_associes", "40 Personnes/Clients", true],
       ["autres_adverses", "40 Personnes/Parties adverses", true],
       ["tiers", "40 Personnes/Experts et intervenants", true],
-      ["avocat_charge", "40 Personnes/Avocats", false],
     ]
   );
-  for (const p of DOSSIER_PERSON_PICKERS) {
-    assert.equal(SCHEMA.dossier[p.key].from, p.from, p.key);
-    assert.equal(SCHEMA.dossier[p.key].kind, p.multiple ? "list" : "link", p.key);
-  }
+  assert.equal(persons.find((f) => f.key === "clients_associes")?.exclude, "client");
+  assert.equal(persons.find((f) => f.key === "autres_adverses")?.exclude, "partie_adverse");
+  assert.equal(persons.find((f) => f.key === "client")?.create, "person");
+  assert.equal(persons.find((f) => f.key === "tiers")?.create, undefined, "rôle inconnu : pas de création de fiche");
+});
+
+test("autocomplétion déduite du schéma : nouveaux cas couverts sans code (juridictions, échéance, facture, commissaire de justice)", () => {
+  const keys = (t: Parameters<typeof suggestFields>[0]) => suggestFields(t).map((f) => f.key);
+  assert.ok(keys("procedure").includes("juridiction") && keys("procedure").includes("avocat_adverse"));
+  assert.equal(suggestFields("procedure").find((f) => f.key === "juridiction")?.create, "court");
+  assert.ok(keys("audience").includes("juridiction"));
+  assert.ok(keys("juridiction").includes("juridiction_parente") && keys("juridiction").includes("cour_appel"));
+  assert.ok(keys("echeance").includes("action"));
+  assert.ok(keys("facture").includes("clients") && suggestFields("facture").find((f) => f.key === "clients")?.multiple);
+  assert.ok(keys("reglement").includes("payeur") && suggestFields("reglement").find((f) => f.key === "payeur")?.allowText);
+  const cj = suggestFields("acte").find((f) => f.key === "commissaire_justice")!;
+  assert.deepEqual([cj.role, cj.create, cj.label], ["commissaire de justice", "person", "Commissaire de justice"]);
+  assert.ok(keys("dossier").includes("matiere") && keys("dossier").includes("mode_honoraires"), "catalogue et réglage");
+  assert.ok(keys("personne").includes("role"), "liste longue du schéma");
+  assert.ok(!keys("echeance").includes("criticite") && !keys("correspondance").includes("sens"), `moins de ${MIN_ENUM} valeurs : pas de suggestion`);
+  assert.ok(!keys("dossier").includes("dossier") && !keys("correspondance").includes("a"), "liens sans rubrique : pas de suggestion");
+  assert.equal(labelOf("avocat_adverse"), "Avocat adverse");
+  assert.equal(labelOf("role_client"), "Rôle du client");
+});
+
+test("suggestNames / roleCandidates : sans casse ni accents, début de mot d'abord ; fiches du rôle, sinon toutes", () => {
+  const names = ["Me Élodie Martin", "SCP Dupré et Associés", "Étude Lamartine"];
+  assert.deepEqual(suggestNames(names, "mar"), ["Me Élodie Martin", "Étude Lamartine"]);
+  assert.deepEqual(suggestNames(names, "dupre"), ["SCP Dupré et Associés"]);
+  assert.deepEqual(suggestNames(names, ""), names);
+  const cards = [{ name: "B", role: "Commissaire de justice" }, { name: "A", role: "commissaire de justice" }, { name: "C", role: "expert" }];
+  assert.deepEqual(roleCandidates(cards, "commissaire de justice"), ["A", "B"]);
+  assert.deepEqual(roleCandidates([{ name: "X", role: undefined }], "commissaire de justice"), ["X"]);
 });
 
 test("linkTargetName / chosenNames : liens (chemin, alias), texte, liste ou valeur seule, doublons", () => {
@@ -56,7 +86,6 @@ test("candidateNames : fiches de la rubrique sans la personne déjà rattachée 
 
 // ---------------------------------------------------------------- mode_honoraires : liste des réglages
 
-import { DOSSIER_VALUE_PICKERS } from "../src/person-picker";
 import { settingLines } from "../src/settings";
 import { checkLinks } from "../src/checks";
 import { fakeVault } from "./helpers";
@@ -152,7 +181,8 @@ test("matiere : prise dans le catalogue des matières (code ou nom de la note) ;
   assert.deepEqual(bad[0].choices?.map((c) => c.value), ["divorce", "garde"]);
   assert.equal(SCHEMA.dossier.matiere.valuesCatalogue, "matieres");
   assert.equal(SCHEMA.dossier.matiere.values, undefined, "plus de liste figée dans le schéma");
-  assert.deepEqual(DOSSIER_VALUE_PICKERS.map((v) => v.key), ["matiere", "mode_honoraires"]);
+  const values = suggestFields("dossier").filter((f) => f.source === "values").map((v) => v.key);
+  assert.ok(values.includes("matiere") && values.includes("mode_honoraires"), "catalogue des matières et réglage « Modes d'honoraires »");
 });
 
 test("propriétés numériques du schéma : type « nombre » dans Obsidian, seulement celles qui ne l'ont pas", () => {

@@ -20,7 +20,7 @@ import { NewPaymentModal, SettleModal, emittedInvoiceOf, remindInvoice, unpaidIn
 import { ExportModal } from "../facturation-export";
 import { einvoiceTargetOf, generateCii } from "../facturx";
 import { CreditNoteModal, ProvisionModal, creditableInvoiceOf, provisionTargetOf } from "../facturation-avoirs";
-import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, caseNoteOf, openPersonPicker, openValuePicker } from "../person-picker";
+import { caseNoteOf, noteTypeOf, openFieldChooser, openPropertySuggest, suggestFields } from "../person-picker";
 import { pdfAvailable } from "../export/pdf";
 import { NewMeetingNoteModal } from "../notes";
 import { NewProcedureModal, updateProcedureViews } from "../procedure";
@@ -73,13 +73,13 @@ export function registerCommands(plugin: AlexPlugin): void {
     when("appliquer-modele", "Appliquer un modèle à l'acte (remplace le corps)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => openActeWizard(p, f)),
     when("exporter-acte-docx", "Exporter l'acte en Word (.docx)", () => { const f = active(); return f && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "docx")),
     when("exporter-acte-pdf", "Exporter l'acte en PDF", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && acteNoteOf(p.app, p.settings, f); }, (f) => exportActe(p, f, "pdf")),
-    // _Dossier.md : personnes choisies dans l'annuaire (aussi bouton du panneau Propriétés, ui/person-picker-buttons.ts)
-    ...DOSSIER_PERSON_PICKERS.map((pk) =>
-      when(`dossier-choisir-${pk.key}`, `Dossier : choisir ${pk.label.toLowerCase()}…`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openPersonPicker(p, note, pk.key))
+    // autocomplétion d'une propriété de la note active (aussi bouton du panneau Propriétés, ui/person-picker-buttons.ts)
+    when("choisir-valeur", "Choisir une valeur… (autocomplétion d'une propriété)", () => { const f = active(); const t = f && noteTypeOf(p.app, f); return t && suggestFields(t).length ? { f, t } : null; }, ({ f, t }) => openFieldChooser(p, f!, suggestFields(t))),
+    // anciennes commandes « Dossier : choisir … » (mêmes identifiants : raccourcis gardés), depuis n'importe quelle note de l'affaire
+    ...suggestFields("dossier").map((field) =>
+      when(`dossier-choisir-${field.key}`, `Dossier : choisir ${field.label.toLowerCase()}…`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openPropertySuggest(p, note, field))
     ),
-    ...DOSSIER_VALUE_PICKERS.map((vp) =>
-      when(`dossier-choisir-${vp.key}`, `Dossier : choisir ${vp.command}`, () => { const f = active(); return f && caseNoteOf(p.app, p, f.path); }, (note) => openValuePicker(p, note, vp.key))
-    ),
+    when("acte-choisir-commissaire", "Acte : choisir le commissaire de justice…", () => { const f = active(); return f && noteTypeOf(p.app, f) === "acte" ? f : null; }, (f) => openPropertySuggest(p, f, suggestFields("acte").find((x) => x.key === "commissaire_justice")!)),
     when("emettre-facture", "Émettre la facture (numéro, PDF, registre)", () => { const f = active(); return f && pdfAvailable(p.settings.sofficePath) && draftInvoiceOf(p, f.path); }, (f) => void emitInvoice(p, f)),
     when("facturer-temps", "Facturer le temps non facturé du dossier", () => activeCase(p), (c) => void invoiceUnbilledTime(p, c)),
     when("nouveau-reglement", "Nouveau règlement (dossier, ou facture ouverte)", () => activeCase(p), (c) => { const f = active(); new NewPaymentModal(p, c, f ? emittedInvoiceOf(p, f.path) : null).open(); }),

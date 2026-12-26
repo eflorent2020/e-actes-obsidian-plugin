@@ -84,11 +84,11 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     l'attribut interne `data-property-key` de `.metadata-property` (panneau) — vérifié par diagnostic.ts / check-obsidian ;
   - `acte-header.ts` : outils de l'en-tête des notes d'acte, dans l'ordre [Word] [PDF] [baguette] (export, `src/export/` ;
     modèles d'actes, `src/modeles.ts`) — une seule fonction car `addAction` ajoute à gauche : ordre stable ;
-  - `person-picker-buttons.ts` : `_Dossier.md`, bouton sur les lignes client / partie_adverse / avocat_adverse /
-    clients_associes / autres_adverses / tiers / avocat_charge, et matiere (catalogue des matières, champ
-    `valuesCatalogue`) / mode_honoraires (réglage « Modes d'honoraires », champ `valuesSetting`) — listes contrôlées
-    par checks.ts (`proposedValues`, catalogues.ts) — du panneau Propriétés → fenêtre de choix dans la rubrique de l'annuaire (`src/person-picker.ts` ; aussi
-    commandes « Dossier : choisir … ») ; observateur limité au bloc Propriétés (redessiné par Obsidian) ;
+  - `person-picker-buttons.ts` : bouton d'autocomplétion sur chaque ligne du panneau Propriétés dont la propriété
+    renvoie à des fiches (`from`), à un catalogue (`valuesCatalogue`), à un réglage (`valuesSetting`) ou à une liste
+    d'au moins 5 valeurs — liste DÉDUITE DU SCHÉMA (`suggestFields`, `src/person-picker.ts` : une seule fenêtre de
+    suggestions, exceptions dans `OPTIONS` : rôle filtré, exclusion, création de fiche) ; toute note de type connu ;
+    commandes « Choisir une valeur… » et « Dossier : choisir … » ; observateur limité au bloc Propriétés ;
   - `acte-folder-click.ts` : clic sur un dossier d'acte de l'explorateur → `_Acte.md` ouvert et dossier déplié
     (Ctrl+clic : nouvel onglet ; la flèche replie / déplie comme d'habitude) ;
   - `diagnostic.ts` : vérification des éléments internes au démarrage (voir ci-dessous) ;
@@ -293,6 +293,10 @@ src/
   vault-init/claude-permissions.ts  restriction de l'assistant au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
+  suggest.ts           autocomplétion commune : recherche (suggestNames, sans casse ni accents, début de mot
+                       d'abord), champ texte (ListSuggest) et champ de choix à la place d'une liste déroulante longue
+                       (addSuggestField) : dossier (nouvelle procédure, courriel, classement), nature d'acte, acte type,
+                       matière, juridiction, rôle du client ; fonctions pures testées
   vault-init/skills.ts skills de l'assistant : source éditable 60 Documentation/Agent/Skills/<nom>/ (skills du
                        plugin, modèles vault-init/templates/skills/, mises à jour tant qu'intactes : state.skillHashes),
                        copiées dans .claude/skills/ (lu par Claude Code et OpenCode ; marque .alex-app-copie, copies

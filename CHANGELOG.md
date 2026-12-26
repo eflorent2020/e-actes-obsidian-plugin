@@ -4,6 +4,45 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Modèles d'actes du CNB (cnb.avocat.fr/modeles) : 25 modèles dans `Modèles/Actes/CNB/<année>/<acte>/` — chacun avec sa
+  note `_Notes.md` (mode d'emploi, avertissements et commentaires du CNB, notes du cabinet ; jamais proposée ni copiée
+  par la baguette) : assignations, constitutions, requête, déclaration d'appel, actes d'avocat et procédure
+  participative (2020), conclusions pénales (2023, 2024), clauses d'extranéité du divorce par consentement mutuel
+  (2023), conventions d'instruction simplifiée, de désignation d'un technicien et d'honoraires (2026). Texte du CNB,
+  blancs remplacés par les variables du plugin quand le dossier connaît la valeur. Créés dans tous les coffres, mis à
+  jour tant qu'intacts, jamais recréés une fois supprimés (réglage partagé `modelesRemoved`). Natures d'acte
+  ajoutées : « acte d'avocat », « convention », « convention d'honoraires ».
+- Nouvelles variables des modèles d'actes : procédure et juridiction (`juridiction`, `juridiction_ville`,
+  `juridiction_adresse`, `chambre`, `numero_rg`), prochaine audience (`audience_date`, `audience_heure`,
+  `audience_salle`), acte (`date_acte`, `commissaire_justice`, `commissaire_justice_adresse`), avocat du cabinet
+  (`avocat_structure`, `avocat_adresse`, `avocat_vestiaire`), personne morale (`forme_juridique`, `rcs_ville`,
+  `representant`, `siren`). Propriétés ajoutées aux fiches : `vestiaire` (avocat), `forme_juridique`, `rcs_ville`,
+  `representant` (personne morale) — facultatives, présentes vides dans les nouvelles fiches concernées.
+- Autocomplétion à la place des listes déroulantes longues : choix du dossier (nouvelle procédure, nouveau courriel ou
+  courrier, « Classer dans un dossier… », dossiers reconnus d'abord), nature de l'acte (nouvel acte, modèles), acte
+  type, juridiction / nature / rôle du client d'une procédure (plus de « Autre… » : la saisie libre est permise quand
+  la liste est ouverte), matière d'un nouveau dossier. Une seule recherche dans tout le plugin (`src/suggest.ts`) ;
+  `NameSuggest` et `AvocatSuggest` fusionnés. Les listes courtes (civilité, partie, support…) restent déroulantes.
+- Autocomplétion générique, déduite du schéma : toute propriété qui renvoie à des fiches, à un catalogue, à un réglage
+  ou à une liste longue a son bouton dans le panneau Propriétés, dans toutes les notes (procédure, audience, échéance,
+  facture, règlement, juridiction, personne, acte, dossier…) ; une seule fenêtre de suggestions au fil de la frappe
+  (sans accents, choix multiple au clavier, création de fiche pour un nom inconnu) ; commande « Choisir une
+  valeur… ». Remplace les fenêtres de choix du dossier (cases à cocher), des listes et du commissaire de justice.
+- Acte : commissaire de justice facultatif (`commissaire_justice`, lien vers une fiche de 40 Personnes/Experts et
+  intervenants, rôle « commissaire de justice ») ; ligne vide dans les nouveaux actes (option de schéma `seeded`), jamais
+  exigée des actes existants ; saisie par autocomplétion (bouton de la ligne, commande « Acte : choisir le commissaire
+  de justice… »), création de la fiche pour un nom inconnu.
+- Skills `preparer-audience` (fiche d'audience : moyens forts et pièces du bordereau, points faibles, moyens adverses,
+  questions du juge) et `point-client` (point d'étape au client en termes simples, en correspondance sortante dans la
+  copie, jamais envoyée), dans le bac à sable, en s'appuyant sur les autres skills sans les refaire.
+- Skills sans doublon : `raisonnement-juridique` porte seule la méthode des sources (versions applicables, poids des
+  décisions, juridictions du fond) ; `critique-conclusions` (actes de procédure) adaptée au bac à sable — elle lisait
+  le vrai dossier, refusé à l'assistant — avec anomalies classées et verdict ; `controler-projet` limitée aux
+  courriers, courriels, notes et consultations.
+- Skill `raisonnement-juridique` : raisonner sur un litige civil comme le juge (prétentions / moyens / arguments,
+  syllogisme par demande, office du juge, jurisprudence pesée selon formation et publication, texte en version
+  applicable avec `legifrance_consulter`), adaptée au bac à sable et aux outils `Alex` depuis la skill d'Amaury Fouret
+  (licence MIT).
 - Skill `dictee-correspondance` : liste des enregistrements Plaud, choix, dictée reprise mot pour mot (transcription
   brute, toutes les pages), une correspondance sortante par enregistrement dans `00 A classer/Dictées/` (propriété
   `dictee` : identifiant de l'enregistrement ; dossier suggéré pour « Classer dans un dossier… »). Avec Plaud activé,

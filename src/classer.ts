@@ -1,4 +1,5 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField } from "./suggest";
 import type AlexPlugin from "./main";
 import { caseLinkFull, ensureFolder, inFolder, listCases } from "./agenda";
 import { formatDate, normalizeDate } from "./dates";
@@ -234,17 +235,23 @@ class ClassementModal extends Modal {
     new Setting(el)
       .setName("Dossier")
       .setDesc(m ? `${who} : ${m.reason}.` : this.matches.length ? "" : `${who} inconnu dans les dossiers : choisis le dossier.`)
-      .addDropdown((d) => {
-        d.addOption("", "— choisir —");
-        const matched = new Set(this.matches.map((x) => x.folder));
-        for (const x of this.matches) d.addOption(x.folder, `★ ${x.folder} · ${x.reason}`);
-        for (const c of listCases(this.app, this.plugin.settings)) if (!matched.has(c.folder)) d.addOption(c.folder, c.folder);
-        d.setValue(this.caseFolder ?? "").onChange((v) => {
-          this.caseFolder = v || null;
-          this.applyPartie();
-          this.render();
-        });
-      });
+      .then((setting) =>
+        // dossiers reconnus d'après l'expéditeur / les destinataires d'abord, puis tous les autres
+        addSuggestField(this.app, setting, {
+          values: () => {
+            const matched = this.matches.map((x) => x.folder);
+            return [...matched, ...listCases(this.app, this.plugin.settings).map((c) => c.folder).filter((f) => !matched.includes(f))];
+          },
+          value: this.caseFolder ?? "",
+          placeholder: "Numéro ou nom du dossier…",
+          onChange: (v) => {
+            if ((v || null) === this.caseFolder) return;
+            this.caseFolder = v || null;
+            this.applyPartie();
+            this.render();
+          },
+        })
+      );
     const n = this.b.attachments.length;
     el.createDiv({
       cls: "lcm-muted",

@@ -120,6 +120,10 @@ test("identityValues : identité complète du client (accord « né le », régi
     domicile_adresse_ligne1: "14 rue des remparts d'Ainay",
     domicile_code_postal: "69002",
     domicile_ville: "LYON",
+    forme_juridique: "",
+    rcs_ville: "",
+    representant: "",
+    siren: "",
     date_mariage: "",
     lieu_mariage: "",
     regime_matrimonial: "",
@@ -148,7 +152,7 @@ test("identityValues : champs nettoyés ; absents ou invalides → vides ; fiche
   assert.equal(v.ne_le, ""); // pas de civilité → pas d'accord
   assert.equal(v.date_naissance, ""); // format non ISO
   const vide = identityValues(null);
-  assert.equal(Object.values(vide).length, 22);
+  assert.equal(Object.values(vide).length, 26, "22 + personne morale (forme, RCS, représentant, SIREN)");
   assert.ok(Object.values(vide).every((x) => x === ""));
 });
 
@@ -266,6 +270,6 @@ test("avocatAdverseValues : « Prénom NOM » et barreau de la fiche ; fiche abs
 });
 
 test("avocatChargeValues : avocat du cabinet « Prénom NOM » et barreau ; fiche absente → vides", () => {
-  assert.deepEqual(avocatChargeValues({ civilite: "Maître", prenom: "Anne", nom: "DURAND", barreau: "Lyon" }), { avocat: "Anne DURAND", avocat_barreau: "Lyon" });
-  assert.deepEqual(avocatChargeValues(undefined), { avocat: "", avocat_barreau: "" });
+  assert.deepEqual(avocatChargeValues({ civilite: "Maître", prenom: "Anne", nom: "DURAND", barreau: "Lyon" }), { avocat: "Anne DURAND", avocat_barreau: "Lyon", avocat_structure: "", avocat_adresse: "", avocat_vestiaire: "" });
+  assert.deepEqual(avocatChargeValues(undefined), { avocat: "", avocat_barreau: "", avocat_structure: "", avocat_adresse: "", avocat_vestiaire: "" });
 });

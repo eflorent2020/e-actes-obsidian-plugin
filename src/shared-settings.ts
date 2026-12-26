@@ -48,6 +48,7 @@ export const SHARED_KEYS = [
   "assistantMcp",
   "assistantAgent",
   "skillsRemoved",
+  "modelesRemoved",
   "plaudMcp",
 ] as const satisfies readonly (keyof LcmSettings)[];
 
@@ -58,7 +59,7 @@ export function sharedSettingsJson(s: LcmSettings): string {
 }
 
 /** Tableaux de textes (les autres tableaux sont des nombres : rappels). */
-const STRING_ARRAYS = new Set<string>(["skillsRemoved"]);
+const STRING_ARRAYS = new Set<string>(["skillsRemoved", "modelesRemoved"]);
 
 /** Même type que la valeur par défaut (tableau de nombres pour les rappels, de textes pour STRING_ARRAYS). */
 function sameType(key: (typeof SHARED_KEYS)[number], v: unknown): boolean {

@@ -1,48 +1,103 @@
-import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
+import { App, Notice, SuggestModal, TFile, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { caseOfPath } from "./agenda";
-import { NewPersonModal } from "./annuaire";
+import { createCourt, createPerson } from "./annuaire";
+import { formatPersonName, personIdentity } from "./person-name";
 import { notesIn, sourceFolder } from "./dossier";
 import { appLocale } from "./locale";
-import { SCHEMA, type FieldDef } from "./schema";
+import { SCHEMA, type FieldDef, type NoteType } from "./schema";
 import { proposedValues } from "./catalogues";
+import { MIN_ENUM, fold, suggestNames } from "./suggest";
+
+export { MIN_ENUM, suggestNames };
 
 /**
- * Choix de personnes pour les propriétés de `_Dossier.md` qui renvoient à l'annuaire : client, partie adverse,
- * avocat adverse, clients associés, autres parties adverses, tiers, avocat en charge. La liste proposée vient de la rubrique de `40 Personnes` correspondante.
- * Points d'entrée : bouton sur la ligne de la propriété dans le panneau Propriétés (ui/person-picker-buttons.ts) et
- * commandes « Dossier : choisir … » (actions/commands.ts).
- * Valeurs écrites : liens « [[Nom de la fiche]] » (liste, ou un seul lien) ; pour la partie adverse, un nom sans fiche
- * (texte simple, accepté par le schéma) reste du texte.
+ * Autocomplétion des propriétés, générique et DÉDUITE DU SCHÉMA : toute propriété qui renvoie à des fiches (`from` :
+ * personnes, juridictions, catalogues), à un catalogue ou à une liste des réglages, ou à une liste d'au moins
+ * MIN_ENUM valeurs, se choisit dans une seule fenêtre de suggestions au fil de la frappe (sans casse ni accents, début
+ * de mot d'abord). Ajouter une telle propriété au schéma suffit : bouton dans le panneau Propriétés
+ * (ui/person-picker-buttons.ts) et commande « Choisir une valeur… » (actions/commands.ts).
+ *
+ * Exceptions dans OPTIONS : libellé, rôle filtré (commissaire de justice), personne déjà rattachée exclue (clients
+ * associés), création d'une fiche pour un nom inconnu. Valeurs écrites : liens « [[Nom de la fiche]] » (une liste
+ * pour une propriété liste) ; un texte libre si le schéma l'accepte (`allowText`, liste ouverte).
  */
 
-export interface PersonPicker {
+// ---------------------------------------------------------------- champs (logique pure, testée)
+
+
+/** Rubrique de 40 Personnes → rôle d'une fiche créée depuis l'autocomplétion. */
+const ROLE_OF_FROM: Partial<Record<NonNullable<FieldDef["from"]>, string>> = { clients: "client", adverses: "adverse", avocats: "avocat" };
+
+export interface SuggestField {
+  type: NoteType;
   key: string;
-  /** Libellé (titre de la fenêtre, bulle du bouton, commande). */
   label: string;
-  /** Rubrique de 40 Personnes. */
-  from: NonNullable<FieldDef["from"]>;
-  /** Plusieurs personnes (liste) ou une seule (lien). */
+  /** Propriété liste : plusieurs valeurs. */
   multiple: boolean;
-  /** Propriété du dossier dont la personne est exclue de la liste (déjà rattachée autrement : client, partie adverse). */
+  /** Fiches d'une rubrique (`from`), ou valeurs (liste du schéma, catalogue, réglage). */
+  source: "notes" | "values";
+  from?: NonNullable<FieldDef["from"]>;
+  /** Texte libre accepté (nom sans fiche, valeur hors liste). */
+  allowText: boolean;
+  /** Fiches de ce rôle seulement (et rôle de la fiche créée). */
+  role?: string;
+  /** Propriété de la même note dont les valeurs sont exclues (déjà rattachées autrement). */
   exclude?: string;
-  /** Un nom sans fiche (texte simple) est accepté et gardé tel quel (partie adverse). */
-  allowText?: boolean;
+  /** Fiche créée pour un nom inconnu : personne (avec son rôle) ou juridiction. */
+  create?: "person" | "court";
 }
 
-export const DOSSIER_PERSON_PICKERS: PersonPicker[] = [
-  { key: "client", label: "Client", from: "clients", multiple: false },
-  { key: "partie_adverse", label: "Partie adverse", from: "adverses", multiple: false, allowText: true },
-  { key: "avocat_adverse", label: "Avocat adverse", from: "avocats", multiple: false },
-  { key: "clients_associes", label: "Clients associés", from: "clients", multiple: true, exclude: "client" },
-  { key: "autres_adverses", label: "Autres parties adverses", from: "adverses", multiple: true, exclude: "partie_adverse" },
-  { key: "tiers", label: "Tiers", from: "intervenants", multiple: true },
-  { key: "avocat_charge", label: "Avocat en charge", from: "avocats", multiple: false },
-];
+/** Exceptions, par « type.clé ». */
+const OPTIONS: Record<string, Partial<SuggestField>> = {
+  "dossier.clients_associes": { exclude: "client" },
+  "dossier.autres_adverses": { exclude: "partie_adverse" },
+  "acte.commissaire_justice": { role: "commissaire de justice", create: "person" },
+};
 
-export const pickerFor = (key: string): PersonPicker | undefined => DOSSIER_PERSON_PICKERS.find((p) => p.key === key);
+/** Libellés qui ne se déduisent pas du nom de la clé (accents, apostrophes). */
+const LABELS: Record<string, string> = {
+  matiere: "Matière",
+  role: "Rôle",
+  role_client: "Rôle du client",
+  mode_honoraires: "Mode d'honoraires",
+  mode_communication: "Mode de communication",
+  type_juridiction: "Type de juridiction",
+  juridiction_parente: "Juridiction parente",
+  cour_appel: "Cour d'appel",
+  acte_type: "Acte type",
+  modele: "Modèle",
+  mode: "Mode de règlement",
+  criticite: "Criticité",
+  commissaire_justice: "Commissaire de justice",
+};
 
-// ---------------------------------------------------------------- logique pure (testée)
+/** Libellé d'une clé : « avocat_adverse » → « Avocat adverse ». (fonction pure, testée) */
+export const labelOf = (key: string): string => LABELS[key] ?? (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, " ");
+
+/** Propriétés d'un type de note proposées à l'autocomplétion, dans l'ordre du schéma. (fonction pure, testée) */
+export function suggestFields(type: NoteType): SuggestField[] {
+  const out: SuggestField[] = [];
+  for (const [key, f] of Object.entries(SCHEMA[type] ?? {})) {
+    if (f.owner === "P") continue; // propriété tenue par le plugin
+    const opt = OPTIONS[`${type}.${key}`] ?? {};
+    const base = { type, key, label: labelOf(key), multiple: f.kind === "list" };
+    if ((f.kind === "link" || f.kind === "list") && f.from) {
+      const create = f.from === "courts" ? "court" : ROLE_OF_FROM[f.from] ? "person" : undefined;
+      out.push({ ...base, source: "notes", from: f.from, allowText: !!f.allowText, create, ...opt });
+    } else if (f.kind === "enum" && (f.valuesCatalogue || f.valuesSetting || (f.values?.length ?? 0) >= MIN_ENUM)) {
+      out.push({ ...base, source: "values", allowText: !!f.open, ...opt });
+    }
+  }
+  return out;
+}
+
+/** Fiches d'un rôle donné (sans casse ni accents) ; aucune → toutes (fiches sans rôle, d'avant). Triées. (fonction pure, testée) */
+export function roleCandidates(cards: { name: string; role: unknown }[], role: string): string[] {
+  const sort = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b, appLocale()));
+  const own = cards.filter((c) => fold(String(c.role ?? "")) === fold(role)).map((c) => c.name);
+  return sort(own.length ? own : cards.map((c) => c.name));
+}
 
 /** Nom de la fiche désignée par une valeur `[[chemin/Nom|alias]]` (ou le texte tel quel s'il ne s'agit pas d'un lien). */
 export function linkTargetName(v: string): string {
@@ -51,101 +106,153 @@ export function linkTargetName(v: string): string {
   return target.slice(target.lastIndexOf("/") + 1).replace(/\.md$/, "");
 }
 
-/** Personnes déjà choisies : valeur de la propriété (liste ou texte) → noms de fiche, sans doublon. (fonction pure, testée) */
+/** Valeurs déjà choisies : valeur de la propriété (liste ou texte) → noms de fiche, sans doublon. (fonction pure, testée) */
 export function chosenNames(value: unknown): string[] {
   const list = Array.isArray(value) ? value : value === null || value === undefined || value === "" ? [] : [value];
   return [...new Set(list.map((x) => linkTargetName(String(x))).filter(Boolean))];
 }
 
 /**
- * Valeur à écrire : liste de liens, ou un seul lien (vide si aucun). `isCard` : le nom a une fiche ; sinon, si
- * `allowText`, il est écrit en texte simple (partie adverse sans fiche). (fonction pure, testée)
+ * Valeur à écrire : liste ou valeur seule (vide si aucune). Fiches : liens `[[Nom]]` ; un nom sans fiche (`isCard`
+ * faux) reste en texte si `allowText`. Valeurs d'une liste : texte. (fonction pure, testée)
  */
-export function pickedValue(names: string[], multiple: boolean, allowText = false, isCard: (name: string) => boolean = () => true): string[] | string {
-  const values = names.map((n) => (allowText && !isCard(n) ? n : `[[${n}]]`));
+export function pickedValue(names: string[], multiple: boolean, allowText = false, isCard: (name: string) => boolean = () => true, asLinks = true): string[] | string {
+  const values = names.map((n) => (!asLinks || (allowText && !isCard(n)) ? n : `[[${n}]]`));
   return multiple ? values : values[0] ?? "";
 }
 
-/** Noms proposés : fiches de la rubrique, sans celle déjà rattachée par `exclude`, ni doublon ; triés. (fonction pure, testée) */
+/** Noms proposés : sans ceux déjà rattachés par `exclude`, ni doublon ; triés. (fonction pure, testée) */
 export function candidateNames(folderNotes: string[], excludeValue: unknown): string[] {
   const excluded = new Set(chosenNames(excludeValue));
   return [...new Set(folderNotes)].filter((n) => !excluded.has(n)).sort((a, b) => a.localeCompare(b, appLocale()));
 }
 
-// ---------------------------------------------------------------- fenêtre
+// ---------------------------------------------------------------- candidats (coffre)
 
-/** Fenêtre de choix : recherche, cases à cocher (plusieurs) ou choix unique, « Enregistrer ». */
-class PersonPickerModal extends Modal {
-  private selected: string[];
-  private query = "";
-  private listEl!: HTMLElement;
+/** Valeurs proposées pour un champ d'une note (fiches de la rubrique, ou liste du schéma / catalogue / réglage). */
+function candidatesFor(plugin: AlexPlugin, field: SuggestField, fm: Record<string, unknown>): string[] {
+  const { app, settings: s } = plugin;
+  const def = SCHEMA[field.type][field.key];
+  if (field.source === "values") return proposedValues(app, s, def) ?? def.values ?? [];
+  const folder = sourceFolder(s, field.from!);
+  if (field.role) {
+    const cards = app.vault
+      .getMarkdownFiles()
+      .filter((f) => f.path.startsWith(`${folder}/`))
+      .map((f) => ({ name: f.basename, role: app.metadataCache.getFileCache(f)?.frontmatter?.role }));
+    return roleCandidates(cards, field.role);
+  }
+  return candidateNames(notesIn(app, folder), field.exclude ? fm[field.exclude] : undefined);
+}
 
-  constructor(private plugin: AlexPlugin, private note: TFile, private picker: PersonPicker, private names: string[], current: string[]) {
+// ---------------------------------------------------------------- fenêtre (une seule pour tous les champs)
+
+type Item = { kind: "value"; value: string } | { kind: "new"; value: string } | { kind: "text"; value: string } | { kind: "none" };
+
+/**
+ * Suggestions au fil de la frappe. Choix unique : Entrée enregistre. Liste : Entrée ajoute ou retire la valeur
+ * (✓ devant les valeurs choisies), la fenêtre se rouvre ; Échap termine.
+ */
+class PropertySuggestModal extends SuggestModal<Item> {
+  constructor(private plugin: AlexPlugin, private note: TFile, private field: SuggestField, private names: string[], private selected: string[]) {
     super(plugin.app);
-    this.selected = current.slice();
+    this.setPlaceholder(`${field.label} : tapez pour chercher…`);
+    this.setInstructions([
+      { command: "↑↓", purpose: "choisir" },
+      { command: "↵", purpose: field.multiple ? "ajouter / retirer" : "enregistrer" },
+      { command: "échap", purpose: field.multiple ? "terminer" : "annuler" },
+    ]);
   }
 
-  onOpen(): void {
-    const { contentEl } = this;
-    this.titleEl.setText(this.picker.label);
-    const search = contentEl.createEl("input", { type: "search", placeholder: "Rechercher…", cls: "fk-picker-search" });
-    search.addEventListener("input", () => {
-      this.query = search.value.toLowerCase().trim();
-      this.renderList();
-    });
-    this.listEl = contentEl.createDiv({ cls: "fk-picker-list" });
-    this.renderList();
-    const sub = sourceFolder(this.plugin.settings, this.picker.from);
-    new Setting(contentEl)
-      .addButton((b) =>
-        b.setButtonText("Nouvelle personne …").onClick(() => {
-          this.close();
-          new NewPersonModal(this.plugin, sub.slice(sub.lastIndexOf("/") + 1)).open();
-        })
-      )
-      .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
-      .addButton((b) => b.setButtonText("Enregistrer").setCta().onClick(() => void this.save()));
-    window.setTimeout(() => search.focus(), 0);
-  }
-
-  private toggle(name: string, on: boolean): void {
-    if (!this.picker.multiple) this.selected = on ? [name] : [];
-    else if (on && !this.selected.includes(name)) this.selected.push(name);
-    else if (!on) this.selected = this.selected.filter((n) => n !== name);
-    this.renderList();
-  }
-
-  private renderList(): void {
-    this.listEl.empty();
-    // les personnes choisies d'abord, puis les autres ; les choisies hors rubrique (fiche déplacée…) restent affichées
+  getSuggestions(query: string): Item[] {
     const all = [...this.selected.filter((n) => !this.names.includes(n)), ...this.names];
-    const shown = all.filter((n) => !this.query || n.toLowerCase().includes(this.query));
-    if (!shown.length) this.listEl.createDiv({ cls: "lcm-muted", text: this.names.length ? "Aucune fiche ne correspond." : "Aucune fiche dans cette rubrique." });
-    for (const name of shown) {
-      const row = this.listEl.createEl("label", { cls: "fk-picker-row" });
-      const box = row.createEl("input", { type: this.picker.multiple ? "checkbox" : "radio" });
-      box.name = "fk-picker";
-      box.checked = this.selected.includes(name);
-      box.addEventListener("change", () => this.toggle(name, box.checked));
-      row.createSpan({ text: name });
+    const out: Item[] = suggestNames(all, query).map((value) => ({ kind: "value", value }));
+    const typed = this.field.source === "notes" ? formatPersonName(query) : query.trim();
+    if (typed && !all.some((n) => fold(n) === fold(typed))) {
+      if (this.field.create) out.push({ kind: "new", value: typed });
+      else if (this.field.allowText) out.push({ kind: "text", value: typed });
+    }
+    if (!this.field.multiple) out.push({ kind: "none" });
+    return out;
+  }
+
+  renderSuggestion(item: Item, el: HTMLElement): void {
+    if (item.kind === "value") el.setText(`${this.selected.includes(item.value) ? "✓ " : ""}${item.value}`);
+    else if (item.kind === "new") el.setText(`+ Nouvelle fiche « ${item.value} »${this.field.role ? ` (${this.field.role})` : ""}`);
+    else if (item.kind === "text") el.setText(`Utiliser « ${item.value} »`);
+    else {
+      el.setText("(aucun)");
+      el.addClass("lcm-muted");
     }
   }
 
-  private async save(): Promise<void> {
-    const value = pickedValue(this.selected, this.picker.multiple, !!this.picker.allowText, (n) => this.names.includes(n));
+  onChooseSuggestion(item: Item): void {
+    void this.choose(item);
+  }
+
+  private async choose(item: Item): Promise<void> {
     try {
+      let name = item.kind === "none" ? "" : item.value;
+      if (item.kind === "new") name = await this.createCard(item.value);
+      const isCard = (n: string) => item.kind !== "text" || n !== name;
+      if (!this.field.multiple) this.selected = name ? [name] : [];
+      else if (name) this.selected = this.selected.includes(name) ? this.selected.filter((n) => n !== name) : [...this.selected, name];
+      const asLinks = this.field.source === "notes";
+      const value = pickedValue(this.selected, this.field.multiple, this.field.allowText, isCard, asLinks);
       await this.plugin.app.fileManager.processFrontMatter(this.note, (fm: Record<string, unknown>) => {
-        fm[this.picker.key] = value;
+        fm[this.field.key] = value;
       });
-      this.close();
+      if (this.field.multiple) new PropertySuggestModal(this.plugin, this.note, this.field, item.kind === "new" ? [...this.names, name] : this.names, this.selected).open();
     } catch (e) {
-      new Notice(`${this.picker.label} : enregistrement impossible (${(e as Error).message})`);
+      new Notice(`${this.field.label} : ${(e as Error).message}`);
     }
   }
 
-  onClose(): void {
-    this.contentEl.empty();
+  /** Fiche créée pour un nom inconnu : personne (rôle, civilité, prénom, nom) ou juridiction. Renvoie son nom. */
+  private async createCard(typed: string): Promise<string> {
+    const p = this.plugin;
+    if (this.field.create === "court") return (await createCourt(p, { name: typed })).basename;
+    const role = this.field.role ?? ROLE_OF_FROM[this.field.from!] ?? "autre";
+    const id = personIdentity(typed, role);
+    const values: Record<string, string> = {};
+    for (const k of ["civilite", "prenom", "nom"] as const) if (id[k]) values[k] = id[k];
+    const folder = sourceFolder(p.settings, this.field.from!);
+    const f = await createPerson(p, { name: typed, role, folder: folder.slice(folder.lastIndexOf("/") + 1), values });
+    new Notice(`Fiche créée : ${f.basename} (à compléter).`);
+    return f.basename;
   }
+}
+
+/** Ouvre l'autocomplétion d'une propriété d'une note (champ de suggestFields du type de la note). */
+export function openPropertySuggest(plugin: AlexPlugin, note: TFile, field: SuggestField): void {
+  const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+  const names = candidatesFor(plugin, field, fm);
+  if (!names.length && !field.create && !field.allowText) {
+    return void new Notice(field.source === "values" ? `${field.label} : liste vide (catalogue ou réglages du plugin).` : `${field.label} : aucune fiche dans ${sourceFolder(plugin.settings, field.from!)}.`);
+  }
+  new PropertySuggestModal(plugin, note, field, names, chosenNames(fm[field.key])).open();
+}
+
+/** Type d'une note du coffre (propriété `type` connue du schéma), ou null. */
+export function noteTypeOf(app: App, file: TFile | null): NoteType | null {
+  const t = file ? app.metadataCache.getFileCache(file)?.frontmatter?.type : null;
+  return typeof t === "string" && t in SCHEMA ? (t as NoteType) : null;
+}
+
+/** Choix de la propriété à remplir (commande « Choisir une valeur… »), puis son autocomplétion. */
+export function openFieldChooser(plugin: AlexPlugin, note: TFile, fields: SuggestField[]): void {
+  new (class extends SuggestModal<SuggestField> {
+    getSuggestions(q: string): SuggestField[] {
+      const labels = suggestNames(fields.map((f) => f.label), q);
+      return labels.map((l) => fields.find((f) => f.label === l)!);
+    }
+    renderSuggestion(f: SuggestField, el: HTMLElement): void {
+      el.setText(f.label);
+    }
+    onChooseSuggestion(f: SuggestField): void {
+      openPropertySuggest(plugin, note, f);
+    }
+  })(plugin.app).open();
 }
 
 /** `_Dossier.md` de l'affaire où se trouve `path`, ou null. */
@@ -153,72 +260,4 @@ export function caseNoteOf(app: App, plugin: AlexPlugin, path: string): TFile | 
   const c = caseOfPath(path, plugin.settings);
   const f = c ? app.vault.getAbstractFileByPath(normalizePath(`${plugin.settings.casesFolder}/${c}/_Dossier.md`)) : null;
   return f instanceof TFile ? f : null;
-}
-
-/** Ouvre la fenêtre de choix pour une propriété de `_Dossier.md`. */
-export function openPersonPicker(plugin: AlexPlugin, note: TFile, key: string): void {
-  const picker = pickerFor(key);
-  if (!picker) return;
-  const fm = plugin.app.metadataCache.getFileCache(note)?.frontmatter ?? {};
-  const names = candidateNames(notesIn(plugin.app, sourceFolder(plugin.settings, picker.from)), picker.exclude ? fm[picker.exclude] : undefined);
-  new PersonPickerModal(plugin, note, picker, names, chosenNames(fm[key])).open();
-}
-
-// ---------------------------------------------------------------- valeurs d'une liste des réglages (mode_honoraires…)
-
-/** Propriété de `_Dossier.md` choisie dans une liste des réglages (champ `valuesSetting` du schéma). */
-export interface ValuePicker {
-  key: string;
-  label: string;
-  /** Fin du nom de la commande « Dossier : choisir … ». */
-  command: string;
-}
-
-/** Propriétés choisies dans une liste : du catalogue (matière) ou d'un réglage (mode d'honoraires). */
-export const DOSSIER_VALUE_PICKERS: ValuePicker[] = [
-  { key: "matiere", label: "Matière", command: "la matière…" },
-  { key: "mode_honoraires", label: "Mode d'honoraires", command: "le mode d'honoraires…" },
-];
-
-const NONE = "(aucun)";
-
-/** Choix d'une valeur dans la liste, ou « (aucun) » pour vider la propriété. */
-class ValuePickerModal extends SuggestModal<string> {
-  constructor(app: App, private values: string[], private onPick: (v: string) => void) {
-    super(app);
-    this.setPlaceholder("Choisir…");
-  }
-  getSuggestions(query: string): string[] {
-    const q = query.toLowerCase().trim();
-    return [...this.values, NONE].filter((v) => !q || v.toLowerCase().includes(q));
-  }
-  renderSuggestion(v: string, el: HTMLElement): void {
-    el.setText(v);
-    if (v === NONE) el.addClass("lcm-muted");
-  }
-  onChooseSuggestion(v: string): void {
-    this.onPick(v === NONE ? "" : v);
-  }
-}
-
-/** Rôle d'une fiche personne (40 Personnes) : liste du schéma (`personne.role`), choisie depuis le panneau Propriétés. */
-export function openRolePicker(plugin: AlexPlugin, note: TFile): void {
-  new ValuePickerModal(plugin.app, SCHEMA.personne.role.values ?? [], (v) => {
-    void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
-      fm.role = v;
-    });
-  }).open();
-}
-
-/** Ouvre le choix d'une valeur (catalogue ou liste d'un réglage) pour une propriété de `_Dossier.md`. */
-export function openValuePicker(plugin: AlexPlugin, note: TFile, key: string): void {
-  const field = SCHEMA.dossier[key];
-  const values = field ? proposedValues(plugin.app, plugin.settings, field) : null;
-  if (!values) return;
-  if (!values.length) return void new Notice(field.valuesCatalogue ? "Catalogue vide : ajoute des notes dans le dossier du catalogue." : "Liste vide : complète-la dans les réglages du plugin (Dossiers).");
-  new ValuePickerModal(plugin.app, values, (v) => {
-    void plugin.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
-      fm[key] = v;
-    });
-  }).open();
 }

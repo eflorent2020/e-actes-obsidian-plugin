@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { formatPersonName, missingIdentity, personIdentity } from "./person-name";
 import type AlexPlugin from "./main";
 import { ensureFolder, sanitizeFileName } from "./agenda";
@@ -9,6 +9,7 @@ import { LcmSettings } from "./settings";
 import { DOSSIER_SUBFOLDERS, FieldDef, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { catalogueCodes } from "./catalogues";
+import { ListSuggest, MIN_ENUM, addSuggestField } from "./suggest";
 import { ensureTimeNote } from "./facturation";
 
 // ---------------------------------------------------------------- dossiers sources des listes
@@ -49,25 +50,6 @@ export function notesIn(app: App, folder: string): string[] {
   };
   walk(root);
   return out.sort((a, b) => a.localeCompare(b, appLocale()));
-}
-
-/** Autocomplétion d'un champ texte sur une liste de noms (fiches personnes, juridictions…). */
-export class NameSuggest extends AbstractInputSuggest<string> {
-  constructor(app: App, private input: HTMLInputElement, private names: () => string[], private onPick: (v: string) => void) {
-    super(app, input);
-  }
-  protected getSuggestions(query: string): string[] {
-    const q = query.toLowerCase().trim();
-    return this.names().filter((n) => n.toLowerCase().includes(q)).slice(0, 50);
-  }
-  renderSuggestion(value: string, el: HTMLElement): void {
-    el.setText(value);
-  }
-  selectSuggestion(value: string): void {
-    this.input.value = value;
-    this.onPick(value);
-    this.close();
-  }
 }
 
 // ---------------------------------------------------------------- numérotation
@@ -325,14 +307,21 @@ export class NewCaseModal extends Modal {
           t.setValue(formatted);
           set(formatted);
         });
-        new NameSuggest(this.app, t.inputEl, names, set);
+        new ListSuggest(this.app, t.inputEl, names, set);
       });
   }
 
-  /** Liste déroulante sur les valeurs du schéma ; « Autre… » si la liste est ouverte (`open`). */
+  /**
+   * Choix sur les valeurs du schéma : autocomplétion à partir de MIN_ENUM valeurs (matière : catalogue), saisie libre
+   * si la liste est ouverte (`open`) ; liste déroulante pour une liste courte (statut).
+   */
   private enumField(el: HTMLElement, key: string, name: string, values: string[]): void {
     const f = SCHEMA.dossier[key];
     const setting = new Setting(el).setName(name);
+    if (values.length >= MIN_ENUM) {
+      addSuggestField(this.app, setting, { values: () => values, value: this.v[key] ?? "", free: !!f.open, onChange: (v) => (this.v[key] = v) });
+      return;
+    }
     let other: HTMLInputElement | null = null;
     setting.addDropdown((d) => {
       if (!f.required) d.addOption("", "—");

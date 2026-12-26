@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField } from "./suggest";
 import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, listCases, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
@@ -235,10 +236,12 @@ export class NewActeModal extends Modal {
       t.inputEl.type = "date";
       t.setValue(this.date).onChange((v) => (this.date = v));
     });
-    new Setting(el).setName("Nature *").addDropdown((d) => {
-      d.addOption("", "— choisir —");
-      for (const n of NATURES_ACTE) d.addOption(n, n);
-      d.setValue(this.nature).onChange((v) => (this.nature = v));
+    addSuggestField(this.app, new Setting(el).setName("Nature *"), {
+      values: () => NATURES_ACTE,
+      value: this.nature,
+      placeholder: "Assignation, conclusions… (tapez pour chercher)",
+      free: !!SCHEMA.acte.nature.open,
+      onChange: (v) => (this.nature = v),
     });
     new Setting(el).setName("Numéro").setDesc("Facultatif (conclusions n°…).").addText((t) => {
       t.inputEl.type = "number";
