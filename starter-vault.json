@@ -7,7 +7,10 @@
       "repo": "SilentVoid13/Templater",
       "tag": "2.27.0",
       "spdx": "AGPL-3.0",
-      "license": { "path": "LICENSE.TXT", "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef" },
+      "license": {
+        "path": "LICENSE.TXT",
+        "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
+      },
       "files": {
         "main.js": "0b4a22e7a3871f929e18656d9f3c7defd8588c9dc5845620b9a16e0adb7c9a2f",
         "manifest.json": "a9d10df447b9ce60e72df775cea66f246dacaac1f2e508b023585552f08be900",
@@ -15,16 +18,19 @@
       }
     },
     {
-      "id": "realclaudian",
-      "name": "Claudian",
-      "repo": "YishenTu/claudian",
-      "tag": "2.3.64",
-      "spdx": "MIT",
-      "license": { "path": "LICENSE", "sha256": "0eef3258701c3138b6d4b47ac01bea3567e131ad2b66294ee3cc9c4ab3d89253" },
+      "id": "copilot",
+      "name": "Copilot",
+      "repo": "logancyang/obsidian-copilot",
+      "tag": "4.2.0",
+      "spdx": "AGPL-3.0",
+      "license": {
+        "path": "LICENSE",
+        "sha256": "4df3c306dddaaf4baffdff5ca820cc679ac8cd6dc263c6a74517783e42fa7a3b"
+      },
       "files": {
-        "main.js": "f4efcb483b6a6324db3cd6400562cb3f697a74fd95a3aeedafca9cc2cf91ed6e",
-        "manifest.json": "eecd5553c6289dc16aed35566ce8ec8350308c1ce92eab012883516f03df33ee",
-        "styles.css": "b21606769b1620a0b9bda164cc09b61f55af2ba27b84f4b90b4c2b714611fc83"
+        "main.js": "51fa785759251de46d07bc942aeccaee76efbc9c3edae4d8a5ed74e1efe8cf21",
+        "manifest.json": "1e5fb5c45b7440487bbbafc6888986abfa16f193f17cff460accd2a29b2e98f9",
+        "styles.css": "82a505b63ad71b7bb1bfd7eeae8200f6a44961a7e6438ee924b0a87f6bf0781d"
       }
     }
   ]

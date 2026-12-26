@@ -46,7 +46,7 @@ accord, mais ses jetons doivent être redemandés avec les nouvelles ressources.
 | Avant | Après | Où |
 |---|---|---|
 | `alex-desktop` | **`alex-desktop`** | le plugin : `CLIENT_ID` (src/auth/config.ts), tests, test/e2e/harness.ts |
-| `alex-assistant` | **`alex-assistant`** | assistants MCP (Claudian, Claude Code) : src/claudian-mcp.ts, src/vault-init/mcp-config.ts, scripts/smoke-auth.mjs, tests |
+| `alex-assistant` | **`alex-assistant`** | assistants MCP (Copilot + Claude Code) : src/assistant-mcp.ts, src/vault-init/mcp-config.ts, scripts/smoke-auth.mjs, tests |
 
 Le serveur de compte (alex-app.fr, PR #72) ne connaît plus que les nouveaux identifiants, et la base repart de
 zéro : tous les appareils doivent être reliés à nouveau. Les configurations MCP déjà écrites dans les coffres
@@ -67,7 +67,7 @@ membre n'est plus envoyé : sans ce changement, un appareil révoqué garderait 
 
 ## 4. Configuration MCP écrite dans le coffre
 
-src/claudian-mcp.ts, src/vault-init/mcp-config.ts : l'URL du serveur (`https://mcp.alex-app.fr/mcp`) et la
+src/assistant-mcp.ts, src/vault-init/mcp-config.ts : l'URL du serveur (`https://mcp.alex-app.fr/mcp`) et la
 ressource demandée par les assistants (`https://mcp.alex-app.fr`). Prévoir la réécriture des configurations
 déjà générées dans les coffres existants (ancienne URL `https://mcp.alex-app.fr/mcp`, qui ne répond plus).
 
@@ -88,6 +88,6 @@ chemins du coffre (`~/Alex/Cabinet`, `C:\Alex\Cabinet`), le dépôt `eflorent202
 
 ## 6. Tests et outillage
 
-test/auth.test.ts, test/claudian-mcp.test.ts, test/vault-init.test.ts, test/e2e/harness.ts,
+test/auth.test.ts, test/assistant-mcp.test.ts, test/vault-init.test.ts, test/e2e/harness.ts,
 scripts/smoke-auth.mjs, scripts/e2e-backup/compose.yml : mêmes remplacements. La pile locale (src/auth/config.ts,
 « Pile locale ») garde ses adresses `localhost`.

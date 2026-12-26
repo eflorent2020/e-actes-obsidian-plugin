@@ -3,7 +3,7 @@
   "name": "Alex",
   "version": "0.3.1",
   "minAppVersion": "1.9.0",
-  "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat. Nécessite les plugins Claudian et Templater.",
+  "description": "Outils de gestion de dossiers pour un coffre de cabinet d'avocat. Nécessite les plugins Copilot (avec Claude Code) et Templater.",
   "author": "Emmanuel Florent",
   "isDesktopOnly": true,
   "authorUrl": "https://github.com/eflorent2020"

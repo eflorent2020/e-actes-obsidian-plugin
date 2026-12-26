@@ -5,10 +5,12 @@ import { vaultBasePath } from "./core/paths";
 import { MCP_CONFIG_PATH, MCP_SERVER, assistantMcpEntry, mergeMcpConfig } from "./vault-init/mcp-config";
 
 /**
- * Outils juridiques (mcp.alex-app.fr) pour Claudian, sans terminal (PLAN-auth.md, T8).
+ * Outils juridiques (mcp.alex-app.fr) pour l'assistant (Copilot avec l'agent Claude Code), sans terminal
+ * (PLAN-auth.md, T8).
  *
- * Claudian lance Claude Code en mode non interactif : il ne peut ni approuver un serveur de `.mcp.json` ni ouvrir
- * le navigateur pour la connexion. Le plugin le fait à sa place avec le programme `claude` (celui de Claudian) :
+ * Copilot lance Claude Code (Claude Agent SDK) dans le coffre, sans terminal : il ne peut ni approuver un serveur de
+ * `.mcp.json` ni ouvrir le navigateur pour la connexion. Le plugin le fait à sa place avec le programme `claude`
+ * (celui que Copilot utilise) :
  * - déclaration du serveur « Alex » dans la portée LOCALE de Claude Code pour le dossier du coffre
  *   (`claude mcp add-json --scope local`, enregistrée par Claude Code hors du coffre) : pas d'approbation ;
  * - connexion : `claude mcp login alex` ouvre la page de consentement dans le navigateur ; jetons gardés par
@@ -21,12 +23,12 @@ export type AssistantMcpStatus = "connected" | "needs_auth" | "pending" | "faile
 
 /** Libellés de l'état pour les réglages. */
 export const STATUS_LABELS: Record<AssistantMcpStatus, string> = {
-  connected: "Claudian est connecté aux outils juridiques.",
-  needs_auth: "Connexion requise : bouton « Connecter Claudian ».",
+  connected: "L'assistant est connecté aux outils juridiques.",
+  needs_auth: "Connexion requise : bouton « Connecter l'assistant ».",
   pending: "Serveur en attente d'approbation dans Claude Code.",
   failed: "Serveur injoignable ou connexion refusée (journal de Claude Code).",
   absent: "Serveur pas encore déclaré à Claude Code.",
-  no_cli: "Programme « claude » introuvable : installer Claude Code, ou indiquer son chemin dans les réglages de Claudian.",
+  no_cli: "Programme « claude » introuvable : installer Claude Code, ou indiquer son chemin dans Paramètres → Copilot → Agents → Claude.",
   unknown: "État inconnu.",
 };
 
@@ -48,26 +50,33 @@ export const declaredUrl = (output: string): string | null => output.match(/^\s*
 export const declaredScope = (output: string): string | null => output.match(/^\s*Scope:\s*(.+)$/m)?.[1]?.trim() ?? null;
 
 /**
- * Chemins possibles du programme `claude`, dans l'ordre : réglage de Claudian (`providerConfigs.claude.cliPath`,
- * puis ses chemins par poste), puis emplacements habituels d'installation. (fonction pure, testée)
+ * Chemins possibles du programme `claude`, dans l'ordre : chemins indiqués dans Copilot (`configured`, voir
+ * copilotConfig), puis PATH et emplacements habituels d'installation (les mêmes que la détection de Copilot).
+ * (fonction pure, testée)
  */
-export function claudeCliCandidates(claudianSettings: unknown, platform: "win32" | "darwin" | "linux", env: Record<string, string | undefined>, home: string): string[] {
-  const out: string[] = [];
-  const claude = (claudianSettings as { providerConfigs?: { claude?: { cliPath?: unknown; cliPathsByHost?: unknown } } } | null)?.providerConfigs?.claude;
-  if (typeof claude?.cliPath === "string" && claude.cliPath.trim()) out.push(claude.cliPath.trim());
-  if (claude?.cliPathsByHost && typeof claude.cliPathsByHost === "object") {
-    for (const p of Object.values(claude.cliPathsByHost as Record<string, unknown>)) if (typeof p === "string" && p.trim()) out.push(p.trim());
-  }
+export function claudeCliCandidates(configured: string[], platform: "win32" | "darwin" | "linux", env: Record<string, string | undefined>, home: string): string[] {
+  const out: string[] = configured.map((p) => p.trim()).filter(Boolean);
   const sep = platform === "win32" ? "\\" : "/";
   const names = platform === "win32" ? ["claude.exe", "claude.cmd"] : ["claude"];
   for (const dir of (env.PATH ?? env.Path ?? "").split(platform === "win32" ? ";" : ":").filter(Boolean)) for (const n of names) out.push(`${dir}${sep}${n}`);
   if (platform === "win32") {
     if (env.APPDATA) out.push(`${env.APPDATA}\\npm\\claude.cmd`);
-    out.push(`${home}\\.local\\bin\\claude.exe`);
+    out.push(`${home}\\.local\\bin\\claude.exe`, `${home}\\.claude\\local\\claude.exe`);
+    out.push(`${env.LOCALAPPDATA ?? `${home}\\AppData\\Local`}\\Claude\\claude.exe`);
   } else {
     out.push(`${home}/.local/bin/claude`, `${home}/.claude/local/claude`, "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude");
   }
   return [...new Set(out)];
+}
+
+/** Compte Claude de Claude Code d'après `claude auth status --json` : connecté, non connecté, inconnu. (fonction pure, testée) */
+export function parseClaudeAuth(stdout: string): boolean | null {
+  try {
+    const v = (JSON.parse(stdout.trim()) as { loggedIn?: unknown })?.loggedIn;
+    return typeof v === "boolean" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -79,24 +88,37 @@ export function claudeCliCandidates(claudianSettings: unknown, platform: "win32"
  * (fonction pure, testée)
  */
 export function loginCommand(platform: "win32" | "darwin" | "linux", cli: string): { cmd: string; args: string[]; readsUrl: boolean } {
-  const login = ["mcp", "login", MCP_SERVER];
-  if (platform === "win32") return { cmd: "cmd.exe", args: ["/d", "/c", "start", "Claudian - connexion Alex", "/wait", cli, ...login], readsUrl: false };
-  if (platform === "darwin") return { cmd: "/usr/bin/script", args: ["-q", "/dev/null", cli, "mcp", "login", "--no-browser", MCP_SERVER], readsUrl: true };
-  if (cli.includes("'")) throw new Error("chemin du programme claude non pris en charge (apostrophe)");
-  return { cmd: "script", args: ["-qfec", `'${cli}' mcp login --no-browser ${MCP_SERVER}`, "/dev/null"], readsUrl: true };
+  return platform === "win32"
+    ? terminalCommand(platform, cli, ["mcp", "login", MCP_SERVER], "Assistant - connexion Alex")
+    : terminalCommand(platform, cli, ["mcp", "login", "--no-browser", MCP_SERVER], "");
+}
+
+/**
+ * Programme interactif lancé sans terminal : sous un pseudo-terminal (`script`) sur Linux / macOS, sortie lisible
+ * (`readsUrl`) ; dans une fenêtre de console (`start /wait`, titre `title`) sur Windows. Chemin cité ; refusé s'il
+ * contient une apostrophe (Linux : ligne de commande de `script`) ; arguments : lettres, chiffres, `-` seulement.
+ * (fonction pure, testée)
+ */
+export function terminalCommand(platform: "win32" | "darwin" | "linux", cli: string, args: string[], title: string): { cmd: string; args: string[]; readsUrl: boolean } {
+  if (args.some((a) => !/^[A-Za-z0-9-]+$/.test(a))) throw new Error("argument non pris en charge");
+  if (platform === "win32") return { cmd: "cmd.exe", args: ["/d", "/c", "start", title, "/wait", cli, ...args], readsUrl: false };
+  if (platform === "darwin") return { cmd: "/usr/bin/script", args: ["-q", "/dev/null", cli, ...args], readsUrl: true };
+  if (cli.includes("'")) throw new Error("chemin du programme non pris en charge (apostrophe)");
+  return { cmd: "script", args: ["-qfec", `'${cli}' ${args.join(" ")}`, "/dev/null"], readsUrl: true };
 }
 
 /** Adresse d'autorisation dans la sortie de `claude mcp login --no-browser` (couleurs et liens OSC 8 ignorés). (fonction pure, testée) */
-export function authorizeUrlFrom(output: string): string | null {
-  const at = output.indexOf("Visit this URL");
+export function authorizeUrlFrom(output: string, after = "Visit this URL"): string | null {
+  const at = after ? output.indexOf(after) : 0;
   if (at < 0) return null;
   return output.slice(at).match(/https:\/\/[^\s\x1b\x07]+/)?.[0] ?? null;
 }
 
-const CLAUDIAN_SETTINGS = ".claudian/claudian-settings.json";
+/** Sortie d'un programme sans couleurs ni liens OSC 8. (fonction pure, testée) */
+export const stripAnsi = (s: string): string => s.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "");
 
-export class ClaudianMcp {
-  private cli: string | null | undefined;
+export class AssistantMcp {
+  private cli: string | null = null;
   /** Connexion en cours (`claude mcp login`). */
   busy = false;
 
@@ -106,27 +128,29 @@ export class ClaudianMcp {
     return Platform.isDesktopApp;
   }
 
-  /** Programme `claude` : réglage de Claudian, sinon PATH et emplacements habituels ; mémorisé. */
+  /** Programme `claude` : chemin indiqué dans Copilot, sinon PATH et emplacements habituels ; mémorisé s'il est trouvé. */
   async claudeCli(): Promise<string | null> {
-    if (this.cli !== undefined) return this.cli;
+    if (this.cli) return this.cli;
     const fs = require("fs") as typeof import("fs");
     const os = require("os") as typeof import("os");
-    let settings: unknown = null;
-    try {
-      const a = this.plugin.app.vault.adapter;
-      if (await a.exists(CLAUDIAN_SETTINGS)) settings = JSON.parse(await a.read(CLAUDIAN_SETTINGS));
-    } catch {
-      /* réglages de Claudian illisibles : emplacements habituels */
-    }
+    const { claudePaths } = await this.plugin.copilot.config();
     const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
-    const found = claudeCliCandidates(settings, platform, process.env, os.homedir()).find((p) => {
+    const found = claudeCliCandidates(claudePaths, platform, process.env, os.homedir()).find((p) => {
       try {
         return fs.statSync(p).isFile();
       } catch {
         return false;
       }
     });
-    return (this.cli = found ?? null);
+    this.cli = found ?? null;
+    return this.cli;
+  }
+
+  /** Claude Code est-il connecté à un compte Claude ? null : inconnu (programme absent, version trop ancienne). */
+  async claudeSignedIn(): Promise<boolean | null> {
+    if (!this.available) return null;
+    const r = await this.claude(["auth", "status", "--json"], 30_000);
+    return r ? parseClaudeAuth(r.stdout ?? "") : null;
   }
 
   private async claude(args: string[], timeoutMs: number) {
@@ -155,7 +179,7 @@ export class ClaudianMcp {
     const entry = assistantMcpEntry(this.plugin.account.endpoints);
     try {
       const get = await this.claude(["mcp", "get", MCP_SERVER], 60_000);
-      if (!get) return void (await this.plugin.log("warn", "mcp", "programme « claude » introuvable : outils juridiques de Claudian non déclarés"));
+      if (!get) return void (await this.plugin.log("warn", "mcp", "programme « claude » introuvable : outils juridiques de l'assistant non déclarés"));
       const out = `${get.stdout ?? ""}\n${get.stderr}`;
       const local = /local/i.test(declaredScope(out) ?? "");
       const declared = get.code === 0 && local;
@@ -167,7 +191,7 @@ export class ClaudianMcp {
       if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "ancienne déclaration Alex retirée");
       await this.run(["mcp", "add-json", "--scope", "local", MCP_SERVER, JSON.stringify(entry)], `serveur Alex déclaré à Claude Code (${entry.url})`);
     } catch (e) {
-      await this.plugin.log("warn", "mcp", `outils juridiques de Claudian : ${(e as Error).message}`, e);
+      await this.plugin.log("warn", "mcp", `outils juridiques de l'assistant : ${(e as Error).message}`, e);
     }
   }
 
@@ -193,13 +217,13 @@ export class ClaudianMcp {
   }
 
   /**
-   * Connexion de Claudian : page de consentement dans le navigateur (`claude mcp login` sous un pseudo-terminal,
+   * Connexion de l'assistant : page de consentement dans le navigateur (`claude mcp login` sous un pseudo-terminal,
    * voir loginCommand), 5 minutes au plus.
    */
   async login(): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
-    const notice = new Notice("Claudian : connexion aux outils juridiques dans le navigateur…", 0);
+    const notice = new Notice("Assistant : connexion aux outils juridiques dans le navigateur…", 0);
     try {
       await this.apply();
       const cli = await this.claudeCli();
@@ -224,15 +248,15 @@ export class ClaudianMcp {
         },
       });
       if (r.code !== 0 || (readsUrl && !opened)) {
-        const why = r.timedOut ? "délai dépassé" : (r.stderr || r.stdout || `code ${r.code}`).replace(/\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "");
+        const why = r.timedOut ? "délai dépassé" : stripAnsi(r.stderr || r.stdout || `code ${r.code}`);
         throw new Error(why.split("\n").filter((l) => l.trim()).slice(-2).join(" "));
       }
-      await this.plugin.log("info", "mcp", "Claudian connecté aux outils juridiques (mcp.alex-app.fr)");
-      new Notice("Claudian est connecté aux outils juridiques. Ouvrez une nouvelle conversation.", 8000);
+      await this.plugin.log("info", "mcp", "assistant connecté aux outils juridiques (mcp.alex-app.fr)");
+      new Notice("L'assistant est connecté aux outils juridiques. Ouvrez une nouvelle conversation dans Copilot.", 8000);
       return true;
     } catch (e) {
-      await this.plugin.log("warn", "mcp", `connexion de Claudian : ${(e as Error).message}`, e);
-      new Notice(`Claudian : connexion impossible (${(e as Error).message}).`, 10000);
+      await this.plugin.log("warn", "mcp", `connexion de l'assistant : ${(e as Error).message}`, e);
+      new Notice(`Assistant : connexion impossible (${(e as Error).message}).`, 10000);
       return false;
     } finally {
       notice.hide();
@@ -240,13 +264,13 @@ export class ClaudianMcp {
     }
   }
 
-  /** Déconnexion de Claudian (jetons effacés par Claude Code ; l'appareil reste listé sur le site jusqu'au retrait). */
+  /** Déconnexion de l'assistant (jetons effacés par Claude Code ; l'appareil reste listé sur le site jusqu'au retrait). */
   async logout(): Promise<void> {
     try {
-      await this.run(["mcp", "logout", MCP_SERVER], "Claudian déconnecté des outils juridiques");
-      new Notice("Claudian est déconnecté des outils juridiques.");
+      await this.run(["mcp", "logout", MCP_SERVER], "assistant déconnecté des outils juridiques");
+      new Notice("L'assistant est déconnecté des outils juridiques.");
     } catch (e) {
-      new Notice(`Claudian : déconnexion impossible (${(e as Error).message}).`, 10000);
+      new Notice(`Assistant : déconnexion impossible (${(e as Error).message}).`, 10000);
     }
   }
 }

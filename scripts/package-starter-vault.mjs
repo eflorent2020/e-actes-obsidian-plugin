@@ -4,7 +4,7 @@
  * (et release/alex-coffre.zip, nom stable pour le lien « dernière release » du site).
  *
  *   alex-coffre/
- *     .obsidian/community-plugins.json   Alex, Templater, Claudian activés
+ *     .obsidian/community-plugins.json   Alex, Templater, Copilot activés
  *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
  *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
  *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
@@ -80,7 +80,8 @@ Déjà une sauvegarde alex-app.fr (nouveau poste, poste remplacé) ? Répondez �
 
 Plugins inclus : alex-app.fr ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
 Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
-L'assistant Claudian demande aussi Claude Code (https://claude.com/claude-code), à installer à part.
+L'assistant (Copilot) travaille avec Claude Code (https://claude.com/claude-code) : la configuration initiale
+vous guide pour l'installer et le connecter (étape « Assistant IA »).
 `;
 }
 

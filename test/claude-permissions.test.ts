@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { mergeDenyRules, sandboxDenyRules } from "../src/vault-init/claude-permissions";
 import { editorContent } from "../src/vault-init/agents";
 
-test("restriction Claudian : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
+test("restriction de l'assistant : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
   const rules = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }); // Notes : test suivant
   for (const f of ["00 A classer", "10 Dossiers", "20 Tableaux de bord", "30 Agenda Cabinet", "40 Personnes", "50 Juridictions", "70 Archives"]) {
     assert.ok(rules.includes(`Read(./${f}/**)`), f);
@@ -16,7 +16,7 @@ test("restriction Claudian : tous les dossiers sauf 15 Bac à sable et 60 Docume
   assert.equal(new Set(rules).size, rules.length, "sans doublon");
 });
 
-test("restriction Claudian : règles du cabinet conservées, celles du plugin posées puis retirées proprement", () => {
+test("restriction de l'assistant : règles du cabinet conservées, celles du plugin posées puis retirées proprement", () => {
   const rules = ["Bash", "Read(./10 Dossiers/**)"];
   const mine = JSON.stringify({ model: "opus", permissions: { allow: ["Read(./x)"], deny: ["Read(./secret)"] } });
   const on = JSON.parse(mergeDenyRules(mine, rules, [])!);
@@ -36,7 +36,7 @@ test("restriction Claudian : règles du cabinet conservées, celles du plugin po
   assert.throws(() => mergeDenyRules("{pas du json", rules, []));
 });
 
-test("restriction Claudian : section « Mode bac à sable » ajoutée à AGENTS.md seulement si active", () => {
+test("restriction de l'assistant : section « Mode bac à sable » ajoutée à AGENTS.md seulement si active", () => {
   assert.doesNotMatch(editorContent(false), /Mode bac à sable \(restriction active\)/);
   const on = editorContent(true);
   assert.match(on, /## Mode bac à sable \(restriction active\)/);
@@ -44,11 +44,11 @@ test("restriction Claudian : section « Mode bac à sable » ajoutée à AGENTS.
   assert.ok(on.startsWith(editorContent(false).trim()), "contenu de l'éditeur inchangé, section ajoutée à la fin");
 });
 
-test("restriction Claudian : activée par défaut pour un nouveau coffre", () => {
+test("restriction de l'assistant : activée par défaut pour un nouveau coffre", () => {
   assert.equal(DEFAULT_SETTINGS.claudianSandboxOnly, true);
 });
 
-test("restriction Claudian : Notes des dossiers ouvertes (exception vérifiée avec Claude Code), réglage désactivable", () => {
+test("restriction de l'assistant : Notes des dossiers ouvertes (exception vérifiée avec Claude Code), réglage désactivable", () => {
   const on = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: true });
   for (const r of ["Read(10 Dossiers/*/*)", "Read(!10 Dossiers/*/Notes)", "Edit(10 Dossiers/*/*)", "Edit(!10 Dossiers/*/Notes)"]) assert.ok(on.includes(r), r);
   assert.ok(!on.includes("Read(./10 Dossiers/**)"), "un refus de tout l'arbre empêcherait l'exception");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import {
-  CLAUDIAN_DEP,
+  COPILOT_DEP,
   DEPENDENCIES,
   TEMPLATER_DEP,
   actionFor,
@@ -13,11 +13,11 @@ import {
 } from "../src/dependencies";
 
 test("dépendances : identifiants des manifestes et dépôts GitHub", () => {
-  assert.equal(CLAUDIAN_DEP.id, "realclaudian");
-  assert.equal(CLAUDIAN_DEP.repo, "YishenTu/claudian");
+  assert.equal(COPILOT_DEP.id, "copilot");
+  assert.equal(COPILOT_DEP.repo, "logancyang/obsidian-copilot");
   assert.equal(TEMPLATER_DEP.id, "templater-obsidian");
   assert.equal(TEMPLATER_DEP.repo, "SilentVoid13/Templater");
-  assert.deepEqual(DEPENDENCIES.map((d) => d.id), ["realclaudian", "templater-obsidian"]);
+  assert.deepEqual(DEPENDENCIES.map((d) => d.id), ["copilot", "templater-obsidian"]);
 });
 
 test("état d'une dépendance : installé / activé", () => {
@@ -36,12 +36,12 @@ test("action proposée selon l'état", () => {
 
 test("plan d'installation : seulement les dépendances non opérationnelles", () => {
   const rows = [
-    { dep: CLAUDIAN_DEP, state: "missing" as const },
+    { dep: COPILOT_DEP, state: "missing" as const },
     { dep: TEMPLATER_DEP, state: "ready" as const },
   ];
-  assert.deepEqual(installPlan(rows), [{ dep: CLAUDIAN_DEP, action: "install" }]);
-  assert.deepEqual(installPlan([{ dep: CLAUDIAN_DEP, state: "disabled" }]), [{ dep: CLAUDIAN_DEP, action: "enable" }]);
-  assert.deepEqual(installPlan([{ dep: CLAUDIAN_DEP, state: "ready" }, { dep: TEMPLATER_DEP, state: "ready" }]), []);
+  assert.deepEqual(installPlan(rows), [{ dep: COPILOT_DEP, action: "install" }]);
+  assert.deepEqual(installPlan([{ dep: COPILOT_DEP, state: "disabled" }]), [{ dep: COPILOT_DEP, action: "enable" }]);
+  assert.deepEqual(installPlan([{ dep: COPILOT_DEP, state: "ready" }, { dep: TEMPLATER_DEP, state: "ready" }]), []);
 });
 
 test("libellés d'état et d'action (fenêtre et notices)", () => {
@@ -54,5 +54,5 @@ test("libellés d'état et d'action (fenêtre et notices)", () => {
 });
 
 test("URL : dernière release, manifeste du tag (pas HEAD), boutique", () => {
-  assert.equal(storeUri("realclaudian"), "obsidian://show-plugin?id=realclaudian");
+  assert.equal(storeUri("copilot"), "obsidian://show-plugin?id=copilot");
 });

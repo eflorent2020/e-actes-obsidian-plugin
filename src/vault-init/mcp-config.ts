@@ -2,13 +2,13 @@ import type AlexPlugin from "../main";
 import type { AuthEndpoints } from "../auth/config";
 
 /**
- * Serveurs MCP déclarés dans `.mcp.json` (racine du coffre), lu par Claude Code et donc par Claudian (qui lance
- * Claude Code dans le coffre). Les autres serveurs déclarés dans le fichier ne sont jamais touchés.
+ * Serveurs MCP déclarés dans `.mcp.json` (racine du coffre), lu par Claude Code (que Copilot lance dans le
+ * coffre). Les autres serveurs déclarés dans le fichier ne sont jamais touchés.
  *
- * - Serveur « Alex » : https://mcp.alex-app.fr/mcp (Légifrance, Judilibre) pour Claudian, sans secret, client
+ * - Serveur « Alex » : https://mcp.alex-app.fr/mcp (Légifrance, Judilibre) pour l'assistant, sans secret, client
  *   OAuth `alex-assistant` (jetons bearer, mcp seulement ; PLAN-auth.md, T8) : entrée décrite ici
- *   (assistantMcpEntry), déclarée à Claude Code dans sa portée locale par src/claudian-mcp.ts (une entrée de
- *   .mcp.json demanderait une approbation que Claudian ne peut pas donner).
+ *   (assistantMcpEntry), déclarée à Claude Code dans sa portée locale par src/assistant-mcp.ts (une entrée de
+ *   .mcp.json demanderait une approbation que Copilot ne peut pas donner).
  */
 
 /** Nom du serveur dans .mcp.json (préfixe des outils côté assistant : mcp__alex__…). */

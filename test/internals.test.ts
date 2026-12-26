@@ -37,8 +37,8 @@ test("gestionnaire des plugins : présent / absent", () => {
 test("executeCommand : lance la commande (avec le bon this) ; API absente → false", () => {
   const ran: string[] = [];
   const commands = { prefix: "ok:", executeCommandById(this: { prefix: string }, id: string) { ran.push(this.prefix + id); return true; } };
-  assert.equal(executeCommand(app({ commands }), "claudian:toggle"), true);
-  assert.deepEqual(ran, ["ok:claudian:toggle"]);
+  assert.equal(executeCommand(app({ commands }), "copilot:agent-chat-toggle-window"), true);
+  assert.deepEqual(ran, ["ok:copilot:agent-chat-toggle-window"]);
   assert.ok(hasExecuteCommand(app({ commands })));
   assert.equal(executeCommand(app({}), "x"), false);
   assert.ok(!hasExecuteCommand(app({})));
