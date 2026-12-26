@@ -30,6 +30,8 @@ export interface PluginState {
   claudeAllowRules: string[];
   /** Règles posées par le plugin dans .opencode/opencode.json (JSON de chaque règle), pour les retirer. */
   opencodeRules: string[];
+  /** Skills du plugin : chemin → empreinte de ce qu'il a écrit (mise à jour seulement si intacte ; src/vault-init/skills.ts). */
+  skillHashes: Record<string, string>;
   /**
    * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le
    * réglage). Tant qu'elle ne l'est pas, la restriction de l'assistant au bac à sable est suspendue. Absent de data.json :
@@ -75,6 +77,7 @@ export const DEFAULT_STATE: PluginState = {
   claudeRules: [],
   claudeAllowRules: [],
   opencodeRules: [],
+  skillHashes: {},
   onboardingDone: false,
   remplirPresentation: false,
   connecterAssistant: false,
@@ -119,6 +122,10 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     claudeRules: strings(st.claudeRules),
     claudeAllowRules: strings(st.claudeAllowRules),
     opencodeRules: strings(st.opencodeRules),
+    skillHashes:
+      st.skillHashes && typeof st.skillHashes === "object" && !Array.isArray(st.skillHashes)
+        ? Object.fromEntries(Object.entries(st.skillHashes as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
+        : {},
     onboardingDone: st.onboardingDone === true,
     remplirPresentation: st.remplirPresentation === true,
     connecterAssistant: st.connecterAssistant === true,

@@ -47,6 +47,8 @@ export const SHARED_KEYS = [
   "claudianCaseNotes",
   "assistantMcp",
   "assistantAgent",
+  "skillsRemoved",
+  "plaudMcp",
 ] as const satisfies readonly (keyof LcmSettings)[];
 
 /** Contenu du fichier partagé (clés dans l'ordre de SHARED_KEYS, stable). (fonction pure, testée) */
@@ -55,10 +57,13 @@ export function sharedSettingsJson(s: LcmSettings): string {
   return JSON.stringify({ version: 1, settings }, null, 2) + "\n";
 }
 
-/** Même type que la valeur par défaut (tableau de nombres pour les rappels). */
+/** Tableaux de textes (les autres tableaux sont des nombres : rappels). */
+const STRING_ARRAYS = new Set<string>(["skillsRemoved"]);
+
+/** Même type que la valeur par défaut (tableau de nombres pour les rappels, de textes pour STRING_ARRAYS). */
 function sameType(key: (typeof SHARED_KEYS)[number], v: unknown): boolean {
   const d = DEFAULT_SETTINGS[key];
-  if (Array.isArray(d)) return Array.isArray(v) && v.every((x) => typeof x === "number");
+  if (Array.isArray(d)) return Array.isArray(v) && v.every((x) => typeof x === (STRING_ARRAYS.has(key) ? "string" : "number"));
   return typeof v === typeof d;
 }
 

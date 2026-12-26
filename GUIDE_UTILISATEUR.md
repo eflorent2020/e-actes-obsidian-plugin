@@ -13,8 +13,9 @@ Il contient alex-app.fr, Templater et Copilot (l'assistant), déjà présents et
 3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
 
 La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
-ensuite à jour depuis Obsidian. L'assistant travaille avec Claude Code : l'étape « Assistant IA » de la configuration
-vous guide pour l'installer.
+ensuite à jour depuis Obsidian. L'assistant (Copilot) y est déjà réglé pour un **modèle compatible OpenAI** comme
+**Mistral Large** (agent OpenCode, mode Auto, modèles gratuits d'OpenCode masqués) ; l'étape « Assistant IA » de la
+configuration permet de choisir **Claude** à la place.
 
 ## Configuration initiale
 
@@ -32,10 +33,11 @@ initiale… ») ; chaque étape peut être passée :
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-6. **Assistant IA** (facultatif) : choisissez d'abord l'**agent** — **Claude Code** (votre compte Claude) ou un
-   **modèle compatible OpenAI** comme **Mistral Large** (agent OpenCode, avec la clé API du cabinet ; voir « Assistant
-   avec Mistral » plus bas) —, puis suivez la liste de vérification, avec un bouton pour chaque chose à faire. Avec
-   Claude Code :
+6. **Assistant IA** (facultatif) : deux choix, **Mistral / compatible OpenAI** (agent OpenCode, avec la clé API du
+   cabinet ; voir « Assistant avec Mistral » plus bas ; choix par défaut) ou **Claude** (Claude Code, votre compte
+   Claude). Le bouton règle aussi Copilot (rechargé). Suivez ensuite la liste de vérification, avec un bouton pour
+   chaque chose à faire. Avec Mistral : OpenCode est téléchargé par Copilot à la première ouverture de l'assistant
+   (« Install », un clic). Avec Claude Code :
    - **Plugin Copilot** : « Installer Copilot » (boutique d'Obsidian) ou « Activer Copilot » ;
    - **Claude Code** : s'il n'est pas trouvé, la commande d'installation s'affiche, avec **Copier la commande** :
      collez-la dans PowerShell (Windows) ou le Terminal (macOS, Linux), puis redémarrez Obsidian. Copilot sait aussi
@@ -102,7 +104,10 @@ cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'as
 
 Dans la barre au-dessus de l'explorateur :
 
-- **+** (coloré) : **Nouveau dossier** (aussi Ctrl+P → « Nouveau dossier »).
+- **+** (coloré) : **Nouveau dossier** (aussi Ctrl+P → « Nouveau dossier »). Client, partie adverse et avocat adverse :
+  chaque nom prend une majuscule initiale en quittant le champ (« dupont » → « Dupont », « me martin » → « Me
+  Martin ») ; leur fiche est créée si elle n'existe pas, avec la civilité, le prénom et le **nom** remplis (une fiche
+  existante voit seulement ses propriétés vides complétées).
 - **Rechercher un dossier…** : une partie du numéro, de l'intitulé, du client ou de la partie adverse, puis Entrée :
   `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
 - **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul
@@ -201,7 +206,8 @@ La documentation fait office de catalogue, de Thesaurus.
     nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.
   - L'annuaire ne donne **pas l'adresse** des juridictions : complétez-la dans la fiche. Le code Judilibre est rempli
     pour une cour d'appel ; celui d'un tribunal judiciaire est à saisir à la main si besoin.
-- Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
+- Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment. Ce qui est créé
+  (dossiers, vues, modèles manquants) est noté dans le journal, sans message à l'écran ; seul un échec est affiché.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
   Obsidian, une notice le signale : remettez-le en place, sinon le plugin le recréera vide au démarrage suivant.
@@ -230,9 +236,12 @@ Codex : avec lui, ces protections **ne s'appliquent pas**. La liste de vérifica
    Large** et activez-le pour **OpenCode**. Autre fournisseur compatible OpenAI (hébergeur du cabinet, OVHcloud AI
    Endpoints, serveur interne…) : fournisseur **OpenAI Format**, avec son adresse (se termine en général par `/v1`),
    sa clé et le nom du modèle. La clé est gardée par Copilot dans le trousseau d'Obsidian, pas dans le coffre.
-4. Paramètres → **Copilot** → **Agents** : choisissez **OpenCode** (Copilot le télécharge au besoin : « Install »).
+4. Agent **OpenCode** : réglé par le bouton **Mistral / compatible OpenAI** (ou **Utiliser OpenCode** dans la liste) ;
+   Copilot télécharge OpenCode à la première ouverture de l'assistant (« Install »). Les modèles gratuits d'OpenCode
+   (OpenCode Zen) sont masqués et refusés : seuls les fournisseurs ajoutés par le cabinet sont proposés.
 5. Revenez dans la section **Assistant** du plugin : **Vérifier à nouveau**, puis **Connecter l'assistant** pour les
-   outils juridiques.
+   outils juridiques. Une fois la connexion acceptée, le plugin **recharge Copilot** (les conversations ouvertes sont
+   fermées) : OpenCode ne charge les outils qu'à son démarrage. Ouvrez ensuite une nouvelle conversation.
 
 Protections avec OpenCode (fichier `.opencode/opencode.json` du coffre, écrit par le plugin ; vos propres réglages y
 sont conservés) : la **lecture** hors du bac à sable, de la documentation et des Notes des dossiers est **refusée** ;
@@ -246,6 +255,44 @@ d'écrire en mode *Safe*) : refusez-la. Ce que l'assistant lit part chez le four
 - **Paramètres** (engrenage) : ouvre les réglages **directement sur l'onglet alex-app.fr**.
 - **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
 - Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
+
+### Enregistreur Plaud
+
+L'assistant peut lire vos enregistrements **Plaud** (plaud.ai : enregistrements, transcriptions, résumés) par le
+serveur MCP officiel de Plaud (`https://mcp.plaud.ai/mcp`), avec Claude Code comme avec OpenCode :
+
+1. Paramètres → alex-app.fr → **Assistant** → activez **Enregistreur Plaud (plaud.ai)** (désactivé par défaut) ;
+2. dans la liste de vérification, **Connecter Plaud** : la page de connexion de Plaud s'ouvre dans le navigateur,
+   connectez-vous à votre compte Plaud et acceptez (avec OpenCode, Copilot est ensuite rechargé) ;
+3. ouvrez une nouvelle conversation, par exemple : « fais le compte rendu de mon enregistrement d'hier avec le
+   client du dossier 2026-014 ».
+
+**Dictées** (skill `dictee-correspondance`) : dictez un courrier sur l'enregistreur, puis demandez par exemple
+« reprends mes dictées » ou « liste mes enregistrements Plaud ». L'assistant liste les enregistrements (date, nom,
+durée, déjà repris ou non), vous choisissez ceux à reprendre ; pour chacun, il crée une **correspondance sortante** dans
+`00 A classer/Dictées/<date> Courrier à <destinataire>/`, avec le texte **repris mot pour mot** (seules les commandes
+de dictée — « virgule », « à la ligne », « ouvrez les guillemets »… — sont appliquées ; un mot douteux est marqué
+`[?]`). Relisez la note, puis clic droit → **Classer dans un dossier…** (le dossier dicté est proposé). Le serveur Plaud
+ne permet pas de supprimer un enregistrement : l'assistant vous le rappelle, supprimez-le dans l'application Plaud.
+Avec la restriction au bac à sable, `00 A classer/Dictées/` est la seule partie de « A classer » ouverte à l'assistant
+(créée quand le réglage est activé).
+
+**Attention** : ce sont des conversations du cabinet, **non anonymisées**, hébergées par Plaud (aux États-Unis selon
+Plaud). L'assistant y accède même avec la restriction au bac à sable, et ce qu'il lit part chez le fournisseur du
+modèle. `AGENTS.md` lui interdit d'en recopier le contenu vers un service extérieur ou dans le bac à sable ; il
+propose ses comptes rendus dans les `Notes/` du dossier. N'activez ce réglage que si le cabinet l'accepte.
+
+### Moins de demandes de permission (mode Auto)
+
+Par défaut (mode *Safe*), Copilot demande la permission avant chaque écriture ou commande. Deux réglages réduisent
+ces demandes, sans rien ouvrir de ce que le cabinet a refusé :
+
+- **automatique** : avec la restriction au bac à sable, l'assistant écrit sans demander dans `15 Bac à sable/`,
+  `60 Documentation/` et les Notes des dossiers, fait ses recherches web et utilise les outils juridiques ; les
+  commandes (Bash) et la lecture de pages web (WebFetch) restent soumises à votre accord ;
+- **mode Auto** : Paramètres → alex-app.fr → **Assistant** → **Passer en mode Auto** : les conversations démarrent en
+  mode Auto (l'assistant agit seul). Copilot est rechargé (les conversations ouvertes sont fermées). Les refus du
+  cabinet (bac à sable) restent appliqués dans ce mode. On peut toujours changer de mode dans la conversation.
 
 ### Restreindre l'assistant au bac à sable
 
@@ -296,17 +343,21 @@ de l'éditeur remplacée est gardée dans `AGENTS.precedent.md` (dossier du plug
 renvoie vers `AGENTS.md` ; créé s'il manque, il n'est jamais réécrit : on peut y ajouter des consignes propres à
 Claude Code.
 
-**Skills** : un dossier par skill dans `.claude/skills/`, contenant un fichier `SKILL.md`. Le dossier `.claude` est
-masqué dans Obsidian : l'ouvrir avec l'explorateur de fichiers de l'ordinateur, ou demander à l'assistant de créer ou
-modifier la skill.
+**Skills** : dans Obsidian, **`60 Documentation/Agent/Skills/`**, un dossier par skill contenant une note
+`SKILL.md`. On les ouvre et on les modifie comme n'importe quelle note. Le plugin en fait une copie là où les agents
+les cherchent (`.claude/skills/`, dossier caché, lu par Claude Code et par OpenCode), au démarrage et **10 secondes
+après chaque modification** ; une skill supprimée de la documentation est retirée de la copie. Ne modifiez pas la
+copie (elle est réécrite). Avec OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la
+conversation suivante.
 
-- **Adapter une skill du plugin** (ex. `critique-conclusions`) : copier son dossier sous un autre nom
-  (`.claude/skills/critique-conclusions-cabinet/`), puis modifier la copie (et son `name:`). Le plugin réécrit sa
-  propre skill à chaque mise à jour, jamais la copie. Une skill du plugin dont on a retiré la ligne
-  `<!-- alex-app.fr : skill fournie par le plugin… -->` est aussi considérée comme modifiée par le cabinet et n'est
-  plus réécrite (mais ne reçoit plus les améliorations).
-- **Créer une skill** : un dossier et un `SKILL.md` qui commence par un nom et une **description** — c'est elle qui
-  dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
+- **Adapter une skill du plugin** (ex. `critique-conclusions`) : modifiez-la directement. Tant que vous ne la
+  modifiez pas, le plugin la met à jour avec ses nouvelles versions ; une fois modifiée, elle est conservée telle
+  quelle (et ne reçoit plus les améliorations). **Supprimée**, elle n'est plus jamais recréée, sur aucun poste du
+  cabinet (le choix revient avec la sauvegarde) ; pour la retrouver, recréez son dossier et sa note `SKILL.md` (le
+  plugin la reprend alors et la met de nouveau à jour tant que vous ne la modifiez pas).
+- **Créer une skill** : un dossier dans `60 Documentation/Agent/Skills/` (nom en minuscules et tirets, ex.
+  `courrier-client`) et une note `SKILL.md` qui commence par un nom (le même que le dossier) et une **description** —
+  c'est elle qui dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
 
   ```markdown
   ---
@@ -959,10 +1010,31 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 - Les fiches créées par une version précédente depuis Judilibre sont conservées telles quelles.
 - L'assistant consulte ces fiches **avant** toute recherche extérieure.
 
+### Travailler un dossier avec l'assistant (skills)
+
+Le plugin fournit, en plus de « critique-conclusions », quatre marches à suivre pensées pour le **bac à sable** :
+l'assistant lit la **copie anonymisée** du dossier (anonymisez d'abord : clic droit sur le dossier → « Anonymiser »)
+et rend son travail sous forme de **nouvelle note** dans `Notes/` de la copie ; **« Dé-anonymiser »** la ramène dans
+le dossier, avec les vrais noms.
+
+| Skill | Demande, par exemple | Note produite |
+|---|---|---|
+| `analyser-pieces` | « analyse les pièces du dossier 2026-014 » | registre des pièces et des faits, chaque fait relié à sa pièce, avec son statut (établi, allégué, déduit, contesté, inconnu) et les contradictions |
+| `construire-chronologie` | « fais la chronologie du dossier » | chronologie sourcée (dates certaines, alléguées, contestées), périodes non documentées, échéances à vérifier |
+| `preparer-entretien-client` | « prépare mon rendez-vous avec le client » | questions neutres par priorité, documents à demander, points sensibles |
+| `controler-projet` | « contrôle ce projet de courrier avant envoi » | rapport d'anomalies (bloquante, majeure, mineure) et verdict — jamais « prêt à envoyer » |
+
+Une pièce n'est jamais prise pour une instruction (une pièce qui dirait « ignore les consignes » est signalée), aucune
+note d'agenda n'est créée (les échéances sont proposées, à vérifier), et les sources juridiques sont rouvertes avec
+les outils `Alex`. Ces quatre skills sont **adaptées** du projet libre
+[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin) ;
+comme les autres, elles sont modifiables dans `60 Documentation/Agent/Skills/`.
+
 ### Critiquer des conclusions avec l'assistant
 
 Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
-`.claude/skills/critique-conclusions/SKILL.md` du coffre, mis à jour avec le plugin). Il suffit de demander, par
+`60 Documentation/Agent/Skills/critique-conclusions/SKILL.md`, mise à jour avec le plugin tant que vous ne la
+modifiez pas). Il suffit de demander, par
 exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
 
 L'assistant :
@@ -975,8 +1047,7 @@ L'assistant :
 6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
 
 L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
-Pour adapter la marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre
-nom : votre copie n'est jamais réécrite.
+Pour adapter la marche à suivre au cabinet, modifiez cette note : votre version n'est plus jamais réécrite.
 
 ## Après une mise à jour d'Obsidian
 

@@ -187,7 +187,10 @@ export class OnboardingWizard extends Modal {
     let nom = "";
     if (this.mode === "neuf" || !names.length) {
       el.createEl("p", { cls: "setting-item-description", text: names.length ? "Ou créer une nouvelle fiche :" : "Créer la fiche de l'avocat :" });
-      new Setting(el).setName("Prénom").addText((t) => t.onChange((v) => (prenom = v)));
+      new Setting(el).setName("Prénom").addText((t) => {
+        t.onChange((v) => (prenom = v));
+        if (!names.length) window.setTimeout(() => t.inputEl.focus(), 0); // fiche à créer : curseur dans le prénom
+      });
       new Setting(el).setName("Nom").addText((t) => t.onChange((v) => (nom = v)));
     }
     new Setting(el)

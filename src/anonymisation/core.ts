@@ -34,6 +34,8 @@ const CIVILITES = new Set(["monsieur", "madame", "mademoiselle", "m", "mme", "ml
 /** Mots de liaison d'un nom, jamais remplacés seuls. */
 const PARTICULES = new Set(["de", "du", "des", "la", "le", "les", "d", "l", "van", "von", "der", "den", "y", "épouse", "epouse", "ép", "ep", "née", "nee", "veuve", "vve", "et"]);
 /** Mots d'un intitulé de dossier qui ne sont pas des noms (« Chadet - Dettes », « Accueil »). */
+/** Mots de liaison d'un nom écrit en minuscules (« dupont épouse martin », « durand et fils ») : jamais des noms. */
+const LIAISONS = new Set(["et", "ou", "c", "contre", "épouse", "epouse", "époux", "epoux", "veuve", "veuf", "née", "nee", "né", "ne", "dit", "dite", "fils", "fille", "consorts"]);
 const NON_NOMS = new Set(["accueil", "succession", "dettes", "divorce", "location", "bureau", "sci", "sarl", "sas", "sa", "eurl", "syndicat", "cour", "appel"]);
 /** Formules et fonctions que stella prend parfois pour un nom (« Bien cordialement », « Votre dévouée »). */
 const POLITESSE = new Set([
@@ -45,13 +47,26 @@ const POLITESSE = new Set([
 /**
  * Mots d'un nom de personne à remplacer partout : « Me Jean-Pierre de La Tour » → Jean-Pierre, Jean, Pierre, Tour
  * (civilités, particules, formules de politesse et initiales retirées ; un mot composé donne aussi ses parties ;
- * un mot doit commencer par une majuscule). (fonction pure, testée)
+ * un mot doit commencer par une majuscule). `sure` : nom DÉCLARÉ par le dossier (intitulé, fiche, partie), pas deviné :
+ * écrit tout en minuscules (« dupont c. durand », fiche « dupont »), ses mots sont gardés quand même — sinon le nom
+ * passerait en clair ; un nom qui a des majuscules garde la règle (« épouse » dans « Claire Dupont épouse Martin »
+ * n'est pas un nom). (fonction pure, testée)
  */
-export function nameTokens(fullName: string): string[] {
+export function nameTokens(fullName: string, sure = false): string[] {
   const out: string[] = [];
+  const words = fullName.split(/[\s,;()"«»]+/).map((raw) => raw.replace(/^[.'’-]+|[.'’-]+$/g, ""));
+  const lowercaseOnly = sure && !words.some((w) => /^\p{Lu}/u.test(w));
   const keep = (w: string) => {
     const low = w.toLowerCase();
-    return w.length >= 2 && !CIVILITES.has(low) && !PARTICULES.has(low) && !POLITESSE.has(low) && /^\p{Lu}/u.test(w) && /^[\p{L}'’-]+$/u.test(w);
+    return (
+      w.length >= 2 &&
+      !CIVILITES.has(low) &&
+      !PARTICULES.has(low) &&
+      !POLITESSE.has(low) &&
+      !(lowercaseOnly && (LIAISONS.has(low) || NON_NOMS.has(low))) &&
+      (lowercaseOnly || /^\p{Lu}/u.test(w)) &&
+      /^[\p{L}'’-]+$/u.test(w)
+    );
   };
   for (const raw of fullName.split(/[\s,;()"«»]+/)) {
     const w = raw.replace(/^[.'’-]+|[.'’-]+$/g, "");
@@ -71,7 +86,7 @@ export function intituleNames(caseFolderName: string): string[] {
   const parts = /\s+c\.\s+/i.test(intitule) ? intitule.split(/\s+c\.\s+/i) : [intitule.split(/\s+-\s+/)[0]];
   const out: string[] = [];
   for (const part of parts) {
-    const first = nameTokens(part)[0];
+    const first = nameTokens(part, true)[0];
     if (first && !NON_NOMS.has(first.toLowerCase())) out.push(first);
   }
   return out;
@@ -113,7 +128,7 @@ export interface NameToken {
 /** Mots uniques des noms connus (`sure`) et devinés (`guessed`), les plus longs d'abord. (fonction pure, testée) */
 export function uniqueTokens(sure: Iterable<string>, guessed: Iterable<string> = []): NameToken[] {
   const map = new Map<string, NameToken>();
-  for (const n of sure) for (const t of nameTokens(n)) map.set(t.toLowerCase(), { t, sur: true });
+  for (const n of sure) for (const t of nameTokens(n, true)) map.set(t.toLowerCase(), { t, sur: true });
   for (const n of guessed)
     for (const t of nameTokens(n)) {
       const k = t.toLowerCase();

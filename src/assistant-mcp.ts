@@ -2,7 +2,7 @@ import { Notice, Platform, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
-import { MCP_CONFIG_PATH, MCP_SERVER, assistantMcpEntry, mergeMcpConfig } from "./vault-init/mcp-config";
+import { MCP_CONFIG_PATH, MCP_SERVER, PLAUD_SERVER, assistantMcpEntry, mergeMcpConfig, plaudClaudeEntry } from "./vault-init/mcp-config";
 
 /**
  * Outils juridiques (mcp.alex-app.fr) pour l'assistant (Copilot avec l'agent Claude Code), sans terminal
@@ -87,11 +87,14 @@ export function parseClaudeAuth(stdout: string): boolean | null {
  * Le chemin du programme est cité ; refusé s'il contient une apostrophe (Linux : ligne de commande de `script`).
  * (fonction pure, testée)
  */
-export function loginCommand(platform: "win32" | "darwin" | "linux", cli: string): { cmd: string; args: string[]; readsUrl: boolean } {
+export function loginCommand(platform: "win32" | "darwin" | "linux", cli: string, server = MCP_SERVER): { cmd: string; args: string[]; readsUrl: boolean } {
   return platform === "win32"
-    ? terminalCommand(platform, cli, ["mcp", "login", MCP_SERVER], "Assistant - connexion Alex")
-    : terminalCommand(platform, cli, ["mcp", "login", "--no-browser", MCP_SERVER], "");
+    ? terminalCommand(platform, cli, ["mcp", "login", server], `Assistant - connexion ${server}`)
+    : terminalCommand(platform, cli, ["mcp", "login", "--no-browser", server], "");
 }
+
+/** Libellés des serveurs MCP du plugin (notices, journal). */
+export const SERVER_LABELS: Record<string, string> = { [MCP_SERVER]: "outils juridiques", [PLAUD_SERVER]: "enregistreur Plaud" };
 
 /**
  * Programme interactif lancé sans terminal : sous un pseudo-terminal (`script`) sur Linux / macOS, sortie lisible
@@ -160,10 +163,10 @@ export class AssistantMcp {
     return runProcess(cli, args, { cwd, timeoutMs, stdout: true });
   }
 
-  /** État du serveur « Alex » dans Claude Code, pour ce coffre. */
-  async status(): Promise<AssistantMcpStatus> {
+  /** État d'un serveur (« alex » par défaut, « plaud ») dans Claude Code, pour ce coffre. */
+  async status(server = MCP_SERVER): Promise<AssistantMcpStatus> {
     if (!this.available) return "unknown";
-    const r = await this.claude(["mcp", "get", MCP_SERVER], 60_000);
+    const r = await this.claude(["mcp", "get", server], 60_000);
     if (!r) return "no_cli";
     return parseMcpStatus(`${r.stdout ?? ""}\n${r.stderr}`, r.code);
   }
@@ -175,23 +178,28 @@ export class AssistantMcp {
   async apply(): Promise<void> {
     if (!this.available) return;
     await this.removeFromMcpJson();
-    const on = this.plugin.settings.assistantMcp;
-    const entry = assistantMcpEntry(this.plugin.account.endpoints);
+    const s = this.plugin.settings;
+    await this.declare(MCP_SERVER, s.assistantMcp, assistantMcpEntry(this.plugin.account.endpoints));
+    await this.declare(PLAUD_SERVER, s.plaudMcp, plaudClaudeEntry());
+  }
+
+  /** Un serveur déclaré (`on`) ou retiré dans la portée locale de Claude Code ; sans effet s'il est déjà bon. */
+  private async declare(server: string, on: boolean, entry: Record<string, unknown>): Promise<void> {
     try {
-      const get = await this.claude(["mcp", "get", MCP_SERVER], 60_000);
-      if (!get) return void (await this.plugin.log("warn", "mcp", "programme « claude » introuvable : outils juridiques de l'assistant non déclarés"));
+      const get = await this.claude(["mcp", "get", server], 60_000);
+      if (!get) return void (await this.plugin.log("warn", "mcp", `programme « claude » introuvable : serveur ${server} non déclaré`));
       const out = `${get.stdout ?? ""}\n${get.stderr}`;
       const local = /local/i.test(declaredScope(out) ?? "");
       const declared = get.code === 0 && local;
       if (!on) {
-        if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "serveur Alex retiré de Claude Code");
+        if (declared) await this.run(["mcp", "remove", server, "-s", "local"], `serveur ${server} retiré de Claude Code`);
         return;
       }
       if (declared && declaredUrl(out) === entry.url) return;
-      if (declared) await this.run(["mcp", "remove", MCP_SERVER, "-s", "local"], "ancienne déclaration Alex retirée");
-      await this.run(["mcp", "add-json", "--scope", "local", MCP_SERVER, JSON.stringify(entry)], `serveur Alex déclaré à Claude Code (${entry.url})`);
+      if (declared) await this.run(["mcp", "remove", server, "-s", "local"], `ancienne déclaration ${server} retirée`);
+      await this.run(["mcp", "add-json", "--scope", "local", server, JSON.stringify(entry)], `serveur ${server} déclaré à Claude Code (${entry.url})`);
     } catch (e) {
-      await this.plugin.log("warn", "mcp", `outils juridiques de l'assistant : ${(e as Error).message}`, e);
+      await this.plugin.log("warn", "mcp", `serveur ${server} de l'assistant : ${(e as Error).message}`, e);
     }
   }
 
@@ -220,17 +228,18 @@ export class AssistantMcp {
    * Connexion de l'assistant : page de consentement dans le navigateur (`claude mcp login` sous un pseudo-terminal,
    * voir loginCommand), 5 minutes au plus.
    */
-  async login(): Promise<boolean> {
+  async login(server = MCP_SERVER): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
-    const notice = new Notice("Assistant : connexion aux outils juridiques dans le navigateur…", 0);
+    const label = SERVER_LABELS[server] ?? server;
+    const notice = new Notice(`Assistant : connexion (${label}) dans le navigateur…`, 0);
     try {
       await this.apply();
       const cli = await this.claudeCli();
       const cwd = vaultBasePath(this.plugin.app);
       if (!cli || !cwd) throw new Error("programme « claude » introuvable");
       const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
-      const { cmd, args, readsUrl } = loginCommand(platform, cli);
+      const { cmd, args, readsUrl } = loginCommand(platform, cli, server);
       let output = "";
       let opened = false;
       const r = await runProcess(cmd, args, {
@@ -241,7 +250,8 @@ export class AssistantMcp {
           if (!readsUrl || opened) return;
           output += chunk;
           const url = authorizeUrlFrom(output);
-          if (url && url.startsWith(`${this.plugin.account.endpoints.consentPage}?`)) {
+          // alex : seulement la page de consentement du site ; Plaud : l'adresse que Claude Code affiche
+          if (url && (server !== MCP_SERVER || url.startsWith(`${this.plugin.account.endpoints.consentPage}?`))) {
             opened = true;
             window.open(url);
           }
@@ -251,12 +261,12 @@ export class AssistantMcp {
         const why = r.timedOut ? "délai dépassé" : stripAnsi(r.stderr || r.stdout || `code ${r.code}`);
         throw new Error(why.split("\n").filter((l) => l.trim()).slice(-2).join(" "));
       }
-      await this.plugin.log("info", "mcp", "assistant connecté aux outils juridiques (mcp.alex-app.fr)");
-      new Notice("L'assistant est connecté aux outils juridiques. Ouvrez une nouvelle conversation dans Copilot.", 8000);
+      await this.plugin.log("info", "mcp", `assistant connecté : ${label} (${server})`);
+      new Notice(`L'assistant est connecté (${label}). Ouvrez une nouvelle conversation dans Copilot.`, 8000);
       return true;
     } catch (e) {
-      await this.plugin.log("warn", "mcp", `connexion de l'assistant : ${(e as Error).message}`, e);
-      new Notice(`Assistant : connexion impossible (${(e as Error).message}).`, 10000);
+      await this.plugin.log("warn", "mcp", `connexion de l'assistant (${server}) : ${(e as Error).message}`, e);
+      new Notice(`Assistant : connexion impossible (${label} : ${(e as Error).message}).`, 10000);
       return false;
     } finally {
       notice.hide();
@@ -265,10 +275,11 @@ export class AssistantMcp {
   }
 
   /** Déconnexion de l'assistant (jetons effacés par Claude Code ; l'appareil reste listé sur le site jusqu'au retrait). */
-  async logout(): Promise<void> {
+  async logout(server = MCP_SERVER): Promise<void> {
+    const label = SERVER_LABELS[server] ?? server;
     try {
-      await this.run(["mcp", "logout", MCP_SERVER], "assistant déconnecté des outils juridiques");
-      new Notice("L'assistant est déconnecté des outils juridiques.");
+      await this.run(["mcp", "logout", server], `assistant déconnecté : ${label}`);
+      new Notice(`L'assistant est déconnecté (${label}).`);
     } catch (e) {
       new Notice(`Assistant : déconnexion impossible (${(e as Error).message}).`, 10000);
     }

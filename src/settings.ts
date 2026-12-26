@@ -27,12 +27,8 @@ export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
  * (Mistral Large, ou tout fournisseur au format OpenAI) configuré dans Copilot.
  */
 export type AssistantAgent = "claude" | "opencode";
-export const ASSISTANT_AGENTS: { value: AssistantAgent; label: string }[] = [
-  { value: "claude", label: "Claude Code (compte Claude)" },
-  { value: "opencode", label: "Modèle compatible OpenAI : Mistral… (agent OpenCode)" },
-];
-/** Agent réglé, ou Claude Code si la valeur est inconnue. (fonction pure) */
-export const assistantAgentOf = (s: Pick<LcmSettings, "assistantAgent">): AssistantAgent => (s.assistantAgent === "opencode" ? "opencode" : "claude");
+/** Agent réglé ; OpenCode (agent par défaut du coffre de départ) si la valeur est inconnue. (fonction pure) */
+export const assistantAgentOf = (s: Pick<LcmSettings, "assistantAgent">): AssistantAgent => (s.assistantAgent === "claude" ? "claude" : "opencode");
 
 export function mailBackendOf(s: Pick<LcmSettings, "mailBackend">): MailBackend {
   return MAIL_BACKENDS.some((b) => b.value === s.mailBackend) ? s.mailBackend : "outlook";
@@ -178,6 +174,13 @@ export interface LcmSettings extends Arborescence {
   assistantMcp: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
+  /**
+   * Enregistreur Plaud (plaud.ai) pour l'assistant : serveur MCP « plaud » déclaré à Claude Code et OpenCode. Désactivé
+   * par défaut : les enregistrements sont des données des dossiers, NON anonymisées, hébergées par Plaud.
+   */
+  plaudMcp: boolean;
+  /** Skills du plugin supprimées par le cabinet : jamais recréées (src/vault-init/skills.ts ; partagé entre les postes). */
+  skillsRemoved: string[];
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par l'assistant. */
   claudianCaseNotes: boolean;
   /**
@@ -236,7 +239,9 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
-  assistantAgent: "claude",
+  assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
+  skillsRemoved: [],
+  plaudMcp: false,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",
 };
@@ -459,6 +464,20 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
           await this.plugin.assistantMcp.apply();
           await this.plugin.vaultInit.applyOpencodeMcp();
+          void renderAssistantCheck(this.plugin, check);
+        })
+      );
+    new Setting(containerEl)
+      .setName("Enregistreur Plaud (plaud.ai)")
+      .setDesc(
+        "Donne à l'assistant vos enregistrements et transcriptions Plaud (serveur MCP officiel mcp.plaud.ai, connexion à votre compte Plaud). Attention : ce sont des conversations du cabinet, NON anonymisées, hébergées par Plaud ; l'assistant y accède même avec la restriction au bac à sable, et ce qu'il lit part chez le fournisseur du modèle. Ouvrir une nouvelle conversation après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.plaudMcp).onChange(async (v) => {
+          s.plaudMcp = v;
+          await save();
+          await this.plugin.assistantMcp.apply();
+          await this.plugin.vaultInit.run(false); // dossier des dictées, règles d'accès (Claude Code, OpenCode)
           void renderAssistantCheck(this.plugin, check);
         })
       );

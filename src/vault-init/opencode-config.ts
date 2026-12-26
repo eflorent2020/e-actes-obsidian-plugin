@@ -1,7 +1,8 @@
 import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 import type { AuthEndpoints } from "../auth/config";
-import { ASSISTANT_CLIENT_ID, MCP_SERVER } from "./mcp-config";
+import { ASSISTANT_CLIENT_ID, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
+import { dicteesFolder } from "./claude-permissions";
 
 /**
  * Agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…) : configuration de projet
@@ -12,7 +13,11 @@ import { ASSISTANT_CLIENT_ID, MCP_SERVER } from "./mcp-config";
  *   règle qui correspond l'emporte ; `*` traverse les `/`) : `read` et `edit` refusés dans les dossiers du coffre
  *   hors 15 Bac à sable et 60 Documentation, l'export agenda.ics et .obsidian ; exception pour Notes/ des dossiers ;
  * - **configuration initiale** : `edit` permis sur data.json du plugin et la fiche de l'avocat ;
- * - **outils juridiques** : serveur `mcp.servers.alex` (mcp.alex-app.fr, client OAuth `alex-assistant`, sans secret).
+ * - **enregistreur Plaud** (réglage `plaudMcp`, désactivé par défaut) : serveur `mcp.servers.plaud` ;
+ * - **outils juridiques** : serveur `mcp.servers.alex` (mcp.alex-app.fr, client OAuth `alex-assistant`, sans secret) ;
+ * - **modèles gratuits d'OpenCode refusés** : politique `provider.use` `opencode` `deny` (OpenCode Zen : modèles gratuits,
+ *   conditions d'utilisation des données inconnues du cabinet) ; seuls les fournisseurs configurés dans Copilot
+ *   (Mistral…) restent proposés. Copilot masque aussi ces modèles (variable OPENCODE_DISABLE_FREE_MODELS, src/copilot.ts).
  *
  * Les règles sont posées à la racine ET dans les agents `build` et `copilot-build` (agent par défaut de Copilot) : les
  * règles d'un agent passent après celles de la racine. Copilot donne à `copilot-build` une règle `edit * ask` dans sa
@@ -30,6 +35,9 @@ export const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
 export const OPENCODE_AGENTS = ["build", "copilot-build"];
 /** Port fixe du retour de connexion OAuth (le site accepte http://localhost:<port>/callback). */
 export const OPENCODE_CALLBACK_PORT = 19876;
+
+/** Politiques d'OpenCode 2 posées par le plugin (toujours) : fournisseur gratuit « opencode » (OpenCode Zen) refusé. */
+export const OPENCODE_POLICIES: OpencodeRule[] = [{ action: "provider.use", resource: "opencode", effect: "deny" }];
 
 export interface OpencodeRule {
   action: string;
@@ -54,8 +62,14 @@ export function opencodeSandboxRules(s: LcmSettings): OpencodeRule[] {
   for (const f of folders) {
     rules.push(...both(`${f}/*`, "deny"));
     if (f === cases && s.claudianCaseNotes) rules.push(...both(`${f}/*/Notes`, "allow"), ...both(`${f}/*/Notes/*`, "allow"));
+    // dictées de l'enregistreur Plaud (skill dictee-correspondance) : seul sous-dossier ouvert de « 00 A classer »
+    if (f === top(s.inboxFolder) && s.plaudMcp) rules.push(...both(dicteesFolder(s), "allow"), ...both(`${dicteesFolder(s)}/*`, "allow"));
   }
   rules.push({ action: "read", resource: normalizePath(s.icsPath), effect: "deny" }, ...both(".obsidian/*", "deny"));
+  // sans demande de permission dans ce qui est permis : écrire dans le bac à sable et la documentation, chercher
+  // sur le web, outils juridiques (Copilot, en mode Safe, demande sinon avant chaque écriture)
+  for (const d of [top(s.sandboxFolder), top(s.delaisFolder)]) rules.push({ action: "edit", resource: `${d}/*`, effect: "allow" });
+  rules.push({ action: "websearch", resource: "*", effect: "allow" }, { action: "alex_*", resource: "*", effect: "allow" });
   return rules;
 }
 
@@ -69,6 +83,9 @@ export function opencodeOnboardingRules(pluginDir: string, peopleFolder: string)
     { action: "edit", resource: `${avocats}/*`, effect: "allow" },
   ];
 }
+
+/** Serveur « plaud » pour OpenCode (enregistreur Plaud ; OAuth découvert par OpenCode). (fonction pure, testée) */
+export const opencodePlaudEntry = (): Record<string, unknown> => ({ type: "remote", url: PLAUD_URL });
 
 /** Serveur « Alex » pour OpenCode (mcp.servers.alex). (fonction pure, testée) */
 export function opencodeMcpEntry(ep: AuthEndpoints): Record<string, unknown> {
@@ -98,12 +115,21 @@ function mergeRules(current: unknown, add: OpencodeRule[], remove: Set<string>):
  * le reste conservé. null si rien ne change (ou rien à écrire sans fichier). Lève une erreur si le fichier existant
  * n'est pas un objet JSON (il n'est pas écrasé). (fonction pure, testée)
  */
-export function mergeOpencodeConfig(current: string | null, rules: OpencodeRule[], previous: string[], mcp: Record<string, unknown> | null): string | null {
+export function mergeOpencodeConfig(
+  current: string | null,
+  rules: OpencodeRule[],
+  previous: string[],
+  mcp: Record<string, unknown> | null,
+  plaud: Record<string, unknown> | null = null
+): string | null {
   const d: Record<string, unknown> = current?.trim() ? JSON.parse(current) : {};
   if (!isObj(d)) throw new Error(`${OPENCODE_CONFIG_PATH} n'est pas un objet JSON`);
   const before = JSON.stringify(d);
   const remove = new Set(previous);
   const next: Record<string, unknown> = { $schema: OPENCODE_SCHEMA, ...d };
+
+  const policies = mergeRules(d.policies, OPENCODE_POLICIES, new Set([...remove, ...OPENCODE_POLICIES.map(key)]));
+  next.policies = policies;
 
   const permissions = mergeRules(d.permissions, rules, remove);
   if (permissions.length) next.permissions = permissions;
@@ -125,6 +151,8 @@ export function mergeOpencodeConfig(current: string | null, rules: OpencodeRule[
   const servers: Record<string, unknown> = isObj(mcpObj.servers) ? { ...(mcpObj.servers as Record<string, unknown>) } : {};
   if (mcp) servers[MCP_SERVER] = mcp;
   else delete servers[MCP_SERVER];
+  if (plaud) servers[PLAUD_SERVER] = plaud;
+  else delete servers[PLAUD_SERVER];
   if (Object.keys(servers).length) mcpObj.servers = servers;
   else delete mcpObj.servers;
   if (Object.keys(mcpObj).length) next.mcp = mcpObj;
@@ -143,12 +171,12 @@ export async function ensureOpencodeConfig(
   app: App,
   s: LcmSettings,
   previous: string[],
-  opts: { restricted: boolean; onboarding: boolean; pluginDir: string; mcp: Record<string, unknown> | null }
+  opts: { restricted: boolean; onboarding: boolean; pluginDir: string; mcp: Record<string, unknown> | null; plaud?: Record<string, unknown> | null }
 ): Promise<{ rules: string[]; changed: boolean }> {
   const rules = [...(opts.restricted ? opencodeSandboxRules(s) : []), ...(opts.onboarding ? opencodeOnboardingRules(opts.pluginDir, s.peopleFolder) : [])];
   const a = app.vault.adapter;
   const current = (await a.exists(OPENCODE_CONFIG_PATH)) ? await a.read(OPENCODE_CONFIG_PATH) : null;
-  const next = mergeOpencodeConfig(current, rules, previous, opts.mcp);
+  const next = mergeOpencodeConfig(current, rules, previous, opts.mcp, opts.plaud ?? null);
   if (next !== null) {
     if (!(await a.exists(".opencode"))) await a.mkdir(".opencode");
     await a.write(OPENCODE_CONFIG_PATH, next);

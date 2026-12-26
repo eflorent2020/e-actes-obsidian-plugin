@@ -130,9 +130,20 @@ export class Onboarding {
     this.openWizard();
   }
 
-  /** Assistant de configuration du cabinet (fenêtres du plugin : src/onboarding-wizard.ts). */
+  /**
+   * Assistant de configuration du cabinet (fenêtres du plugin : src/onboarding-wizard.ts), ouvert seulement quand
+   * aucune autre fenêtre n'est ouverte : deux fenêtres superposées (ex. « Dépendances requises » au démarrage, ou une
+   * fenêtre d'accueil de Copilot) et celle du dessous garde le clavier : les champs de l'assistant ne prennent jamais
+   * le focus.
+   */
   openWizard(): void {
-    new OnboardingWizard(this.plugin).open();
+    void this.whenNoModal().then(() => new OnboardingWizard(this.plugin).open());
+  }
+
+  /** Attend qu'aucune fenêtre (modal) ne soit ouverte ; 10 minutes au plus. */
+  private async whenNoModal(): Promise<void> {
+    const open = () => activeDocument.querySelector(".modal-container") !== null;
+    for (let waited = 0; open() && waited < 600_000; waited += 500) await new Promise((r) => window.setTimeout(r, 500));
   }
 
   /**
