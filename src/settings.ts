@@ -182,6 +182,8 @@ export interface LcmSettings extends Arborescence {
   plaudMcp: boolean;
   /** Skills du plugin supprimées par le cabinet : jamais recréées (src/vault-init/skills.ts ; partagé entre les postes). */
   skillsRemoved: string[];
+  /** Modèles du CNB supprimés par le cabinet (chemins relatifs) : jamais recréés (src/vault-init/modeles-cnb.ts ; partagé). */
+  modelesRemoved: string[];
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par l'assistant. */
   claudianCaseNotes: boolean;
   /**
@@ -242,6 +244,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   assistantMcp: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   skillsRemoved: [],
+  modelesRemoved: [],
   plaudMcp: false,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",

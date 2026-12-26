@@ -39,10 +39,17 @@ export function frontmatterBlock(md: string): string {
   return m ? m[0] : "";
 }
 
-/** Corps d'un modèle : sans frontmatter, sans section « Actes liés » (vue du modèle, jamais copiée dans l'acte), sans lignes vides de tête, un seul saut de ligne final. (fonction pure, testée) */
+/**
+ * Corps d'un modèle : sans frontmatter, sans section « Actes liés » (vue du modèle, jamais copiée dans l'acte), sans
+ * lignes vides de tête, un seul saut de ligne final. Le mode d'emploi d'un modèle est dans la note `_Notes.md` de son
+ * dossier (MODEL_NOTES), jamais copiée. (fonction pure, testée)
+ */
 export function templateBody(md: string): string {
   return stripLinkedView(stripFrontmatter(md), ACTES_DU_MODELE).replace(/^(?:[ \t]*\r?\n)+/, "").replace(/\s*$/, "\n");
 }
+
+/** Note d'accompagnement d'un modèle (mode d'emploi, avertissements, notes du cabinet), à côté de lui : jamais un modèle. */
+export const MODEL_NOTES = "_Notes.md";
 
 export interface PlaceholderResult {
   text: string;
@@ -107,7 +114,67 @@ export function identityValues(fm: Record<string, unknown> | null | undefined): 
     domicile_adresse_ligne1: str(f.domicile_adresse_ligne1),
     domicile_code_postal: str(f.domicile_code_postal),
     domicile_ville: str(f.domicile_ville),
+    // personne morale : la dénomination est `nom`, le siège social l'adresse de domicile
+    forme_juridique: str(f.forme_juridique),
+    rcs_ville: str(f.rcs_ville),
+    representant: str(f.representant),
+    siren: str(f.siren),
     ...familleValues(f),
+  };
+}
+
+/** Adresse sur une ligne : « rue, code postal ville » (morceaux vides omis). (fonction pure, testée) */
+export const oneLineAddress = (rue: unknown, cp: unknown, ville: unknown): string => {
+  const str = (v: unknown) => String(v ?? "").trim();
+  return [str(rue), [str(cp), str(ville)].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+};
+
+/**
+ * Variables de la procédure de l'acte et de sa juridiction : `juridiction` (nom de la fiche), `juridiction_ville`,
+ * `juridiction_adresse` (sur une ligne), `chambre` (procédure, sinon formation de la juridiction), `numero_rg`.
+ * (fonction pure, testée)
+ */
+export function procedureValues(proc: Record<string, unknown> | null | undefined, court: { name: string; fm: Record<string, unknown> } | null): Record<string, string> {
+  const p = proc ?? {};
+  const c = court?.fm ?? {};
+  const str = (v: unknown) => String(v ?? "").trim();
+  return {
+    juridiction: court?.name ?? "",
+    juridiction_ville: str(c.ville),
+    juridiction_adresse: oneLineAddress(c.adresse, c.code_postal, c.ville),
+    chambre: str(p.chambre) || str(c.formation),
+    numero_rg: str(p.numero_rg),
+  };
+}
+
+/**
+ * Prochaine audience à venir d'une procédure (la plus proche, à partir d'aujourd'hui) : `audience_date` (en toutes
+ * lettres), `audience_heure`, `audience_salle` ; vides sinon. (fonction pure, testée)
+ */
+export function audienceValues(audiences: Record<string, unknown>[], today: string): Record<string, string> {
+  const str = (v: unknown) => String(v ?? "").trim();
+  const next = audiences
+    .map((a) => ({ a, d: normalizeDate(a.date) }))
+    .filter((x): x is { a: Record<string, unknown>; d: string } => !!x.d && x.d >= today && str(x.a.statut) !== "renvoyée" && str(x.a.statut) !== "radiée")
+    .sort((x, y) => x.d.localeCompare(y.d))[0];
+  return {
+    audience_date: next ? formatDateLong(next.d) : "",
+    audience_heure: next ? str(next.a.heure) : "",
+    audience_salle: next ? str(next.a.salle) : "",
+  };
+}
+
+/**
+ * Variables de l'acte : `date_acte` (en toutes lettres), `commissaire_justice` (nom de sa fiche, propriété
+ * `commissaire_justice`) et `commissaire_justice_adresse`. (fonction pure, testée)
+ */
+export function acteValues(acte: Record<string, unknown> | null | undefined, cj: { name: string; fm: Record<string, unknown> } | null): Record<string, string> {
+  const d = normalizeDate((acte ?? {}).date);
+  const f = cj?.fm ?? {};
+  return {
+    date_acte: d ? formatDateLong(d) : "",
+    commissaire_justice: cj?.name ?? "",
+    commissaire_justice_adresse: oneLineAddress(f.adresse ?? f.domicile_adresse_ligne1, f.code_postal ?? f.domicile_code_postal, f.ville ?? f.domicile_ville),
   };
 }
 
@@ -143,11 +210,19 @@ export function avocatAdverseValues(fm: Record<string, unknown> | null | undefin
 
 /**
  * Variables de l'avocat du cabinet en charge depuis sa fiche : `avocat` (« Prénom NOM », sans « Maître »),
- * `avocat_barreau` (propriété `barreau`). Vides si pas de fiche. (fonction pure, testée)
+ * `avocat_barreau` (propriété `barreau`), `avocat_structure` (cabinet), `avocat_adresse`, `avocat_vestiaire`. Vides si
+ * pas de fiche. (fonction pure, testée)
  */
 export function avocatChargeValues(fm: Record<string, unknown> | null | undefined): Record<string, string> {
   const v = avocatAdverseValues(fm);
-  return { avocat: v.avocat_adverse, avocat_barreau: v.avocat_adverse_barreau };
+  const f = fm ?? {};
+  return {
+    avocat: v.avocat_adverse,
+    avocat_barreau: v.avocat_adverse_barreau,
+    avocat_structure: String(f.cabinet ?? "").trim(), // structure d'exercice
+    avocat_adresse: oneLineAddress(f.adresse, f.code_postal, f.ville),
+    avocat_vestiaire: String(f.vestiaire ?? "").trim(), // vestiaire Palais ou toque
+  };
 }
 
 /** Préfixe les clés d'un jeu de valeurs (ex. « adverse_ » pour la partie adverse). (fonction pure, testée) */
@@ -162,7 +237,7 @@ export function listModeles(app: App, s: LcmSettings): TFile[] {
   const folder = normalizePath(s.modelesFolder);
   return app.vault
     .getMarkdownFiles()
-    .filter((f) => inFolder(f.path, folder))
+    .filter((f) => inFolder(f.path, folder) && f.name !== MODEL_NOTES)
     .sort((a, b) => a.basename.localeCompare(b.basename, appLocale()));
 }
 
@@ -220,6 +295,35 @@ export function avocatCabinetValues(app: App, s: LcmSettings, caseFolder: string
   const name = s.avocatParDefaut.replace(/^\[\[|\]\]$/g, "").trim();
   const f = name ? app.metadataCache.getFirstLinkpathDest(name, "") : null;
   return avocatChargeValues(f ? app.metadataCache.getFileCache(f)?.frontmatter ?? null : null);
+}
+
+/** Fiche pointée par un lien d'une note : nom et frontmatter, ou null. */
+function linkedFiche(app: App, note: TFile, linkValue: unknown): { name: string; fm: Record<string, unknown> } | null {
+  const lp = linkPathOf(linkValue);
+  const f = lp ? app.metadataCache.getFirstLinkpathDest(lp, note.path) : null;
+  return f ? { name: f.basename, fm: app.metadataCache.getFileCache(f)?.frontmatter ?? {} } : null;
+}
+
+/** Variables de la procédure de l'acte (juridiction, chambre, RG, prochaine audience) et de l'acte (date, commissaire de justice). */
+export function acteContextValues(app: App, s: LcmSettings, acte: TFile, caseFolder: string, procFolder: string | null): Record<string, string> {
+  const afm = app.metadataCache.getFileCache(acte)?.frontmatter ?? {};
+  const out: Record<string, string> = acteValues(afm, linkedFiche(app, acte, afm.commissaire_justice));
+  if (!procFolder) return out;
+  const proc = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/${PROCEDURES_DIR}/${procFolder}/${PROCEDURE_NOTE}`));
+  if (!(proc instanceof TFile)) return out;
+  const pfm = app.metadataCache.getFileCache(proc)?.frontmatter ?? {};
+  const caseRoot = normalizePath(`${s.casesFolder}/${caseFolder}`);
+  const audiences = app.vault
+    .getMarkdownFiles()
+    .filter((f) => inFolder(f.path, caseRoot))
+    .map((f) => ({ f, fm: app.metadataCache.getFileCache(f)?.frontmatter }))
+    .filter((x) => {
+      if (x.fm?.type !== "audience") return false;
+      const lp = linkPathOf(x.fm.procedure);
+      return !!lp && app.metadataCache.getFirstLinkpathDest(lp, x.f.path)?.path === proc.path;
+    })
+    .map((x) => x.fm as Record<string, unknown>);
+  return { ...out, ...procedureValues(pfm, linkedFiche(app, proc, pfm.juridiction)), ...audienceValues(audiences, new Date().toISOString().slice(0, 10)) };
 }
 
 /** La note elle-même si c'est le `_Acte.md` d'un acte (type « acte »), sinon null. */
@@ -391,7 +495,13 @@ export function openActeWizard(plugin: AlexPlugin, acte: TFile): void {
   }
   const ref = acteOfPath(plugin.app, s, acte.path);
   const values = ref
-    ? { ...clientValues(plugin.app, s, ref.caseFolder), ...adverseValues(plugin.app, s, ref.caseFolder), ...avocatValues(plugin.app, s, ref.caseFolder, ref.procFolder), ...avocatCabinetValues(plugin.app, s, ref.caseFolder) }
+    ? {
+        ...clientValues(plugin.app, s, ref.caseFolder),
+        ...adverseValues(plugin.app, s, ref.caseFolder),
+        ...avocatValues(plugin.app, s, ref.caseFolder, ref.procFolder),
+        ...avocatCabinetValues(plugin.app, s, ref.caseFolder),
+        ...acteContextValues(plugin.app, s, acte, ref.caseFolder, ref.procFolder),
+      }
     : {};
   new ModelePickerModal(plugin.app, modeles, normalizePath(s.modelesFolder), (modele) => {
     new ConfirmApplyModal(plugin, acte, ref?.acteName ?? acte.basename, modele, values).open();

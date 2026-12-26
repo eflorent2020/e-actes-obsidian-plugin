@@ -420,13 +420,30 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 | `{{lieu_mariage}}`, `{{regime_matrimonial}}` | lieu du mariage, régime matrimonial (facultatifs) |
 | `{{numero_securite_sociale}}`, `{{numero_caf}}` | n° de sécurité sociale, n° d'allocataire CAF (facultatifs) |
 | `{{enfant_1_prenoms}}` … `{{enfant_5_prenoms}}` | prénoms des enfants 1 à 5 (facultatifs) |
+| `{{forme_juridique}}`, `{{rcs_ville}}`, `{{representant}}`, `{{siren}}` | personne morale (fiche de nature « morale ») : forme (SAS, SCI…), ville du greffe du RCS, organe qui la représente (gérant, président…), SIREN ; la dénomination est `{{nom}}`, le siège social l'adresse de domicile |
 
 Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimonial`, `numero_securite_sociale`,
 `numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
 ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
 
-**Avocat du cabinet :** `{{avocat}}` (« Prénom NOM », sans « Maître ») et `{{avocat_barreau}}` viennent de la fiche
-liée par `avocat_charge` du dossier, à défaut de celle de l'avocat par défaut (réglages).
+**Avocat du cabinet :** `{{avocat}}` (« Prénom NOM », sans « Maître »), `{{avocat_barreau}}`, `{{avocat_structure}}`
+(propriété `cabinet` : structure d'exercice), `{{avocat_adresse}}` (adresse sur une ligne) et `{{avocat_vestiaire}}`
+(vestiaire Palais ou toque, propriété `vestiaire`) viennent de la fiche liée par `avocat_charge` du dossier, à défaut
+de celle de l'avocat par défaut (réglages).
+
+**Procédure, audience, acte :** `{{juridiction}}`, `{{juridiction_ville}}`, `{{juridiction_adresse}}` (fiche de la
+juridiction de la procédure de l'acte), `{{chambre}}` (procédure, sinon formation de la juridiction),
+`{{numero_rg}}` ; `{{audience_date}}` (en toutes lettres), `{{audience_heure}}`, `{{audience_salle}}` : prochaine
+audience à venir de la procédure ; `{{date_acte}}` (date de l'acte en toutes lettres), `{{commissaire_justice}}` et
+`{{commissaire_justice_adresse}}` (fiche liée par `commissaire_justice` de l'acte).
+
+**Modèles du CNB :** le plugin fournit des modèles du Conseil national des barreaux dans
+`60 Documentation/Modèles/Actes/CNB/<année>/<acte>/` — un dossier par modèle : le modèle lui-même (texte du CNB, les
+blancs que le coffre connaît remplacés par ces variables) et une note **`_Notes.md`** (mode d'emploi et
+avertissements du CNB, puis « Notes du cabinet » pour les vôtres). La baguette ne propose jamais `_Notes.md` et ne
+copie jamais ces notes dans l'acte. Ces modèles sont **datés** (ex. 2020) : vérifiez les textes en vigueur avant
+usage. Comme les skills, un modèle intact est mis à jour avec le plugin, un modèle modifié est conservé, un modèle
+supprimé n'est plus recréé sur aucun poste.
 
 **Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
 (propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de

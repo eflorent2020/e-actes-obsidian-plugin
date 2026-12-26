@@ -118,3 +118,8 @@ test("skills preparer-audience et point-client : s'appuient sur les autres sans 
   assert.match(p, /pas de jargon/);
   assert.match(p, /chances[\s\S]*de succès/, "aucune appréciation des chances de succès");
 });
+
+test("modèles d'actes : la note _Notes.md à côté d'un modèle n'est jamais proposée comme modèle", async () => {
+  const { MODEL_NOTES } = await import("../src/modeles");
+  assert.equal(MODEL_NOTES, "_Notes.md");
+});

@@ -30,7 +30,10 @@ export interface PluginState {
   claudeAllowRules: string[];
   /** Règles posées par le plugin dans .opencode/opencode.json (JSON de chaque règle), pour les retirer. */
   opencodeRules: string[];
-  /** Skills du plugin : chemin → empreinte de ce qu'il a écrit (mise à jour seulement si intacte ; src/vault-init/skills.ts). */
+  /**
+   * Fichiers fournis par le plugin (skills, modèles du CNB) : chemin → empreinte de ce qu'il a écrit (mis à jour
+   * seulement s'ils sont intacts ; src/vault-init/skills.ts, src/vault-init/modeles-cnb.ts).
+   */
   skillHashes: Record<string, string>;
   /**
    * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le

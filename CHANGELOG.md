@@ -4,6 +4,16 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Modèles d'actes du CNB : `Modèles/Actes/CNB/2020/Assignation en référé devant le président du tribunal judiciaire
+  avec représentation obligatoire/` — le modèle (texte du CNB, variables du plugin à la place des blancs) et sa note
+  `_Notes.md` (mode d'emploi, avertissements, notes du cabinet ; jamais proposée ni copiée par la baguette). Créés dans
+  tous les coffres, mis à jour tant qu'intacts, jamais recréés une fois supprimés (réglage partagé `modelesRemoved`).
+- Nouvelles variables des modèles d'actes : procédure et juridiction (`juridiction`, `juridiction_ville`,
+  `juridiction_adresse`, `chambre`, `numero_rg`), prochaine audience (`audience_date`, `audience_heure`,
+  `audience_salle`), acte (`date_acte`, `commissaire_justice`, `commissaire_justice_adresse`), avocat du cabinet
+  (`avocat_structure`, `avocat_adresse`, `avocat_vestiaire`), personne morale (`forme_juridique`, `rcs_ville`,
+  `representant`, `siren`). Propriétés ajoutées aux fiches : `vestiaire` (avocat), `forme_juridique`, `rcs_ville`,
+  `representant` (personne morale) — facultatives, présentes vides dans les nouvelles fiches concernées.
 - Autocomplétion à la place des listes déroulantes longues : choix du dossier (nouvelle procédure, nouveau courriel ou
   courrier, « Classer dans un dossier… », dossiers reconnus d'abord), nature de l'acte (nouvel acte, modèles), acte
   type, juridiction / nature / rôle du client d'une procédure (plus de « Autre… » : la saisie libre est permise quand

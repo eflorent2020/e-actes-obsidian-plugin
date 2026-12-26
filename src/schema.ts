@@ -428,6 +428,12 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     siren: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // 9 chiffres
     tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client", "avocat"] } }), // FR + 11 caractères
     barreau: h("text"), // avocats
+    vestiaire: h("text", { optional: true, seeded: true, onlyWhen: AVOCAT }), // vestiaire Palais ou n° de toque (actes : modèles du CNB)
+    // personne morale (société, association) : variables des modèles d'actes (« La {{forme_juridique}} {{nom}}… ») ;
+    // la dénomination est le `nom`, le siège social l'adresse de domicile
+    forme_juridique: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // SAS, SARL, SCI…
+    rcs_ville: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // greffe du RCS
+    representant: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // organe : gérant, président…
     // avocat du cabinet : identité imprimée sur les factures quand sa fiche est celle de l'avocat par défaut
     // (src/cabinet.ts ; raison sociale = cabinet, rue = adresse) ; facultatives, écrites vides sur une fiche d'avocat
     code_postal: h("text", { onlyWhen: AVOCAT }),
