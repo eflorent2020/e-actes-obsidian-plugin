@@ -39,7 +39,7 @@ Pour chaque moyen important (pas tous : les plus décisifs) :
 5. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
 
 Pour chaque décision retenue, indique : la référence et l'identifiant (n° de pourvoi), la solution (cassation / rejet), la publication (Bulletin ou inédit), sa date, et ce qu'elle apporte au moyen. Signale une décision plus récente qui contredit une décision citée.
-Budget : une dizaine d'appels au plus pour une critique ; après une erreur de quota, ou si le serveur `Alex` n'est pas connecté, n'insiste pas et signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
+Fais autant de recherches que nécessaire pour vérifier les moyens décisifs. Si le serveur `Alex` n'est pas connecté, signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
 
 ## 5. Cohérence avec le dossier
 

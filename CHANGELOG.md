@@ -13,6 +13,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   bloquer.
 - Outils juridiques avec OpenCode : Copilot rechargé après la connexion (son processus `opencode acp` ne charge les
   serveurs MCP qu'à son démarrage) ; plus besoin de redémarrer Obsidian.
+- Assistant : plus de consigne de quota pour Judilibre (AGENTS.md, skill critique-conclusions) : le quota de l'API
+  n'est pas une limite pour l'assistant.
 - AGENTS.md : l'assistant répond toujours en français ; outils juridiques non connectés : il explique comment les
   connecter (Paramètres → alex-app.fr → Assistant → « Connecter l'assistant », puis nouvelle conversation).
 - Assistant : moins de demandes de permission. Bouton « Passer en mode Auto » (liste de vérification) : Copilot
