@@ -104,7 +104,10 @@ cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'as
 
 Dans la barre au-dessus de l'explorateur :
 
-- **+** (coloré) : **Nouveau dossier** (aussi Ctrl+P → « Nouveau dossier »).
+- **+** (coloré) : **Nouveau dossier** (aussi Ctrl+P → « Nouveau dossier »). Client, partie adverse et avocat adverse :
+  chaque nom prend une majuscule initiale en quittant le champ (« dupont » → « Dupont », « me martin » → « Me
+  Martin ») ; leur fiche est créée si elle n'existe pas, avec la civilité, le prénom et le **nom** remplis (une fiche
+  existante voit seulement ses propriétés vides complétées).
 - **Rechercher un dossier…** : une partie du numéro, de l'intitulé, du client ou de la partie adverse, puis Entrée :
   `_Dossier.md` s'ouvre et l'explorateur se déplie sur le dossier.
 - **Œil** : barré, seul le **dossier ouvert** est listé dans `10 Dossiers` ; ouvert, tous le sont. Il bascule seul

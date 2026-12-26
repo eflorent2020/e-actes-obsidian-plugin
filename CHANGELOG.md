@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Nouveau dossier : noms du client, de la partie adverse et de l'avocat adverse mis en forme (majuscule initiale,
+  civilité abrégée, particules gardées, formes de société en capitales) ; fiche créée aussi pour la partie adverse ;
+  `civilite`, `prenom` et `nom` remplis (fiche existante : seulement les propriétés vides).
 - Anonymisation : un dossier saisi en minuscules (« 2026-001 dupont c. durand », fiches « dupont », partie adverse
   « durand ») n'était pas anonymisé (0 remplacement, noms et nom du dossier en clair) : les noms DÉCLARÉS (intitulé,
   fiches liées, parties) sont désormais pris même sans majuscule ; les noms devinés par le moteur gardent la règle de
