@@ -97,3 +97,15 @@ test("skill raisonnement-juridique : outils Alex réels, version applicable, lic
   assert.match(c, /Copyright \(c\) 2025 Amaury Fouret/);
   assert.doesNotMatch(c, /judilibre_search|recuperer_article|rechercher_code|recherche_journal_officiel|web_search/, "outils du projet d'origine retirés");
 });
+
+test("skills sans doublon : une seule méthode des sources (raisonnement-juridique), domaines séparés, toutes dans le bac à sable", () => {
+  const methode = /assemblée plénière > chambre mixte|Formations solennelles|chambre: \["pl", "mi"\]/;
+  const avec = Object.entries(SKILLS).filter(([, c]) => methode.test(c)).map(([n]) => n);
+  assert.deepEqual(avec, ["raisonnement-juridique"], "hiérarchie des décisions écrite une seule fois");
+  for (const n of ["critique-conclusions", "controler-projet"]) assert.match(SKILLS[n], /raisonnement-juridique/, `${n} renvoie à la méthode`);
+  assert.match(SKILLS["controler-projet"], /acte de procédure[\s\S]*critique-conclusions/, "actes de procédure : critique-conclusions");
+  assert.match(SKILLS["critique-conclusions"], /controler-projet/, "courriers et notes : controler-projet");
+  assert.doesNotMatch(SKILLS["controler-projet"], /trame d'écritures/);
+  for (const [n, c] of Object.entries(SKILLS)) if (n !== "dictee-correspondance") assert.match(c, /15 Bac à sable/, `${n} : copie anonymisée`);
+  assert.match(SKILLS["critique-conclusions"], /Jamais dans le vrai dossier/);
+});

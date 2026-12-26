@@ -73,14 +73,21 @@ abrogé, modifié). Cite le texte entre guillemets avec son identifiant.
 2. chambre de la matière, arrêts publiés : `chambre` (civ1, civ2, civ3, comm, soc, cr…) et `publication: ["b"]` ;
 3. recherche large, triée `tri: scorepub` (pertinence pondérée par la publication) ;
 4. pour un moyen : `jurisprudence_question` (solution établie, évolution, revirement, jurisprudence contraire) et
-   `judilibre_citant_article` (décisions au visa d'un texte) ; texte intégral avec `judilibre_decision`.
+   `judilibre_citant_article` (décisions au visa d'un texte, publication `b` pour commencer) ;
+5. devant une juridiction du fond : `judilibre_rechercher` filtré sur la cour d'appel ou le tribunal de la ville
+   (`juridiction: ["ca"]` ou `["tj"]`, codes des sièges avec `judilibre_taxonomie` ; couverture encore récente pour
+   ces juridictions) ;
+6. lis avec `judilibre_decision` le texte intégral des décisions déterminantes avant d'en tirer quoi que ce soit.
 
 Poids d'une décision : assemblée plénière > chambre mixte > formation plénière de chambre > formation de section >
 formation restreinte ; publiée au Bulletin (`b`) > communiquée (`c`) > au Rapport (`r`) > aux Lettres de chambre
 (`l`) > non publiée (`n`). À niveau égal, la plus récente l'emporte ; après cassation par l'assemblée plénière, la
 juridiction de renvoi doit s'y conformer (art. L. 431-4 COJ). Ne fonde pas un moyen principal sur un arrêt non
 publié ; vérifie qu'un arrêt ancien n'a pas été contredit ; ne passe jamais sous silence un arrêt contraire de rang
-supérieur. Commence par les fiches de `60 Documentation/Jurisprudence/` du cabinet.
+supérieur. Commence par les fiches de `60 Documentation/Jurisprudence/` du cabinet (sans appel extérieur), et
+propose d'y enregistrer une décision utile (type `jurisprudence`, voir AGENTS.md).
+
+Cette méthode des sources sert aussi aux skills `critique-conclusions` et `controler-projet`.
 
 Sans outils `Alex`, marque `À VÉRIFIER` toute référence que tu n'as pas ouverte (règle 5 d'AGENTS.md).
 

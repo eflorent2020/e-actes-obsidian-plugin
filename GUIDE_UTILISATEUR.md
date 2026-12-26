@@ -1037,8 +1037,10 @@ comme les autres, elles sont modifiables dans `60 Documentation/Agent/Skills/`.
 
 Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
 `60 Documentation/Agent/Skills/critique-conclusions/SKILL.md`, mise à jour avec le plugin tant que vous ne la
-modifiez pas). Il suffit de demander, par
-exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
+modifiez pas), pour les **actes de procédure** (un courrier, une note ou une consultation relèvent de
+« controler-projet »). Anonymisez d'abord le dossier : l'assistant travaille sur la copie du bac à sable, jamais dans
+le dossier. Puis demandez, par exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos
+conclusions avant dépôt ». La recherche et le poids des sources suivent la méthode de « raisonnement-juridique ».
 
 L'assistant :
 1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
@@ -1047,7 +1049,10 @@ L'assistant :
 4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
    contraire**, et les décisions rendues au visa des textes invoqués ;
 5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
-6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
+6. classe les anomalies (bloquante, majeure, mineure) et, pour nos actes, donne un verdict — jamais « prêt à
+   déposer » ;
+7. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` dans la copie : synthèse, analyse moyen par moyen, anomalies,
+   actions proposées ; « Dé-anonymiser » la ramène dans le dossier.
 
 L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
 Pour adapter la marche à suivre au cabinet, modifiez cette note : votre version n'est plus jamais réécrite.

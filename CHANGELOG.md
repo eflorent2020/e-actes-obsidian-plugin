@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skills sans doublon : `raisonnement-juridique` porte seule la méthode des sources (versions applicables, poids des
+  décisions, juridictions du fond) ; `critique-conclusions` (actes de procédure) adaptée au bac à sable — elle lisait
+  le vrai dossier, refusé à l'assistant — avec anomalies classées et verdict ; `controler-projet` limitée aux
+  courriers, courriels, notes et consultations.
 - Skill `raisonnement-juridique` : raisonner sur un litige civil comme le juge (prétentions / moyens / arguments,
   syllogisme par demande, office du juge, jurisprudence pesée selon formation et publication, texte en version
   applicable avec `legifrance_consulter`), adaptée au bac à sable et aux outils `Alex` depuis la skill d'Amaury Fouret
