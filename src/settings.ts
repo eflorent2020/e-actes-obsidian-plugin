@@ -1,7 +1,8 @@
 import { backupSection } from "./backup/ui";
 import { billingBody, billingKey, publishMessage } from "./billing-sync";
 import { cabinetFromFiche } from "./cabinet";
-import { AvocatSuggest, NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
+import { NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
+import { ListSuggest } from "./suggest";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
@@ -181,6 +182,8 @@ export interface LcmSettings extends Arborescence {
   plaudMcp: boolean;
   /** Skills du plugin supprimées par le cabinet : jamais recréées (src/vault-init/skills.ts ; partagé entre les postes). */
   skillsRemoved: string[];
+  /** Modèles du CNB supprimés par le cabinet (chemins relatifs) : jamais recréés (src/vault-init/modeles-cnb.ts ; partagé). */
+  modelesRemoved: string[];
   /** Restriction au bac à sable : Notes/ de chaque dossier de 10 Dossiers lisible et modifiable par l'assistant. */
   claudianCaseNotes: boolean;
   /**
@@ -241,6 +244,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   assistantMcp: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   skillsRemoved: [],
+  modelesRemoved: [],
   plaudMcp: false,
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",
@@ -811,7 +815,7 @@ export class LcmSettingTab extends PluginSettingTab {
         await save();
         await this.publishBilling(show);
       };
-      new AvocatSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
+      new ListSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
         t.setValue(n);
         void pick(n);
       });

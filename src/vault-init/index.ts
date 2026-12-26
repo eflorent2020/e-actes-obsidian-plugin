@@ -21,6 +21,7 @@ import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { seedSkills, skillsFolder, syncSkills } from "./skills";
+import { CNB_MODELES, seedProvidedFiles } from "./modeles-cnb";
 import { dicteesFolder, ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry } from "./opencode-config";
 
@@ -463,6 +464,16 @@ export class VaultInit {
       p.settings.skillsRemoved = skills.removed;
       await p.saveSettings();
     }
+    // modèles d'actes du CNB (dossier CNB/<année>/<acte>/ des modèles d'actes) : mêmes règles que les skills
+    const cnb = await seedProvidedFiles(p.app, normalizePath(p.settings.modelesFolder), CNB_MODELES, p.state.skillHashes, p.settings.modelesRemoved);
+    if (JSON.stringify(cnb.hashes) !== JSON.stringify(p.state.skillHashes) || JSON.stringify(cnb.removed) !== JSON.stringify(p.settings.modelesRemoved)) {
+      p.state.skillHashes = cnb.hashes;
+      p.settings.modelesRemoved = cnb.removed;
+      await p.saveSettings();
+    }
+    failed.push(...cnb.failed);
+    created.push(...cnb.changed);
+    if (cnb.kept.length) await p.log("info", "structure", `modèle du CNB modifié par le cabinet, conservé : ${cnb.kept.join(" ; ")}`);
     const copies = await syncSkills(p.app, skillsFolder(p.settings.delaisFolder));
     failed.push(...copies.failed);
     created.push(...copies.changed);

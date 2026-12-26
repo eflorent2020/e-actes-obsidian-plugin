@@ -37,6 +37,11 @@ export interface FieldDef {
   onlyWhen?: { key: string; values: string[] };
   /** Clé écrite seulement si elle a une valeur (ex. date_a_verifier, propriétés du plugin). */
   optional?: boolean;
+  /**
+   * Avec `optional` : écrite VIDE dans les nouvelles notes (sa ligne est dans le panneau Propriétés, prête à remplir),
+   * sans être exigée des notes existantes (ex. `commissaire_justice` d'un acte).
+   */
+  seeded?: boolean;
   pattern?: RegExp;
   patternHint?: string;
   /** Lien : un texte simple est aussi accepté (ex. partie adverse sans fiche, `nous`, adresse email). */
@@ -267,6 +272,9 @@ export const NATURES_ACTE = [
   "dossier de plaidoirie",
   "désistement",
   "mémoire", // cassation
+  "acte d'avocat", // acte sous signature privée contresigné par avocats (modèles du CNB)
+  "convention", // procédure participative, instruction conventionnelle, divorce par consentement mutuel
+  "convention d'honoraires",
 ];
 
 /** Types de juridiction (fiche de 50 Juridictions/, propriété `type_juridiction` ; liste ouverte). */
@@ -344,6 +352,9 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     date_communication: h("date"), // notification RPVA, signification, dépôt
     mode_communication: h("enum", { open: true, values: ["RPVA", "signification", "LRAR", "remise au greffe", "courriel", "audience"] }),
     modele: h("link", { optional: true, from: "modeles" }), // facultatif : modèle du cabinet appliqué au corps (baguette) ; le modèle affiche ses actes (« Actes liés »)
+    // facultatif : commissaire de justice (ex-huissier) qui signifie ou dresse l'acte — fiche de 40 Personnes/Experts et
+    // intervenants (rôle « commissaire de justice »), choisie par autocomplétion (person-picker.ts)
+    commissaire_justice: h("link", { optional: true, seeded: true, from: "intervenants" }),
     tags: TAGS,
   },
   /**
@@ -420,6 +431,12 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     siren: h("text", { optional: true, onlyWhen: { key: "role", values: ["client"] } }), // 9 chiffres
     tva_intracommunautaire: h("text", { optional: true, onlyWhen: { key: "role", values: ["client", "avocat"] } }), // FR + 11 caractères
     barreau: h("text"), // avocats
+    vestiaire: h("text", { optional: true, seeded: true, onlyWhen: AVOCAT }), // vestiaire Palais ou n° de toque (actes : modèles du CNB)
+    // personne morale (société, association) : variables des modèles d'actes (« La {{forme_juridique}} {{nom}}… ») ;
+    // la dénomination est le `nom`, le siège social l'adresse de domicile
+    forme_juridique: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // SAS, SARL, SCI…
+    rcs_ville: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // greffe du RCS
+    representant: h("text", { optional: true, seeded: true, onlyWhen: { key: "nature", values: ["morale"] } }), // organe : gérant, président…
     // avocat du cabinet : identité imprimée sur les factures quand sa fiche est celle de l'avocat par défaut
     // (src/cabinet.ts ; raison sociale = cabinet, rue = adresse) ; facultatives, écrites vides sur une fiche d'avocat
     code_postal: h("text", { onlyWhen: AVOCAT }),
@@ -866,7 +883,7 @@ export function renderFrontmatter(type: NoteType, values: Record<string, unknown
   for (const [key, f] of fieldsOf(type)) {
     known.add(key);
     const v = values[key] !== undefined ? values[key] : f.default;
-    if ((f.optional || !appliesTo(f, values)) && isEmpty(v)) continue;
+    if (((f.optional && !f.seeded) || !appliesTo(f, values)) && isEmpty(v)) continue;
     emit(key, v, f.kind);
   }
   for (const [key, v] of Object.entries(values)) if (!known.has(key) && !isEmpty(v)) emit(key, v, "text");

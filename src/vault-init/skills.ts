@@ -5,6 +5,9 @@ import construireChronologie from "./templates/skills/construire-chronologie.md"
 import preparerEntretien from "./templates/skills/preparer-entretien-client.md";
 import controlerProjet from "./templates/skills/controler-projet.md";
 import dicteeCorrespondance from "./templates/skills/dictee-correspondance.md";
+import raisonnementJuridique from "./templates/skills/raisonnement-juridique.md";
+import preparerAudience from "./templates/skills/preparer-audience.md";
+import pointClient from "./templates/skills/point-client.md";
 
 /**
  * Skills de l'assistant, éditables dans Obsidian : source unique `60 Documentation/Agent/Skills/<nom>/` (un SKILL.md,
@@ -44,14 +47,24 @@ export const skillsFolder = (delaisFolder: string): string => {
   return normalizePath(`${p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : p}/Agent/Skills`);
 };
 
+/** Projets d'origine des skills adaptées (licence MIT) : nom, adresse, titulaire des droits. */
+const ORIGINS = {
+  "skills-avocats-fr": { url: "https://github.com/Gauthier-Huguenin/skills-avocats-fr", copyright: "Copyright (c) 2026 Gauthier Huguenin" },
+  "awesome-legal-skills": {
+    url: "https://github.com/lawvable/awesome-legal-skills/tree/main/skills/raisonnement-juridique-amaury-fouret",
+    copyright: "Copyright (c) 2025 Amaury Fouret",
+  },
+} as const;
+
 /**
- * Mention de la licence MIT des skills adaptées de « skills-avocats-fr » (Gauthier Huguenin) : obligatoire dans toute
- * copie, ajoutée à la fin de la skill. (fonction pure, testée)
+ * Mention de la licence MIT d'une skill adaptée : obligatoire dans toute copie, ajoutée à la fin de la skill.
+ * (fonction pure, testée)
  */
-export function adaptedFrom(original: string): string {
+export function adaptedFrom(original: string, project: keyof typeof ORIGINS = "skills-avocats-fr"): string {
+  const o = ORIGINS[project];
   return `
-<!-- Adapté de « skills-avocats-fr » (${original}), https://github.com/Gauthier-Huguenin/skills-avocats-fr
-MIT License — Copyright (c) 2026 Gauthier Huguenin.
+<!-- Adapté de « ${project} » (${original}), ${o.url}
+MIT License — ${o.copyright}.
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
 rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
@@ -76,6 +89,9 @@ export const SKILLS: Record<string, string> = {
   "preparer-entretien-client": preparerEntretien + adaptedFrom("preparer-entretien-client"),
   "controler-projet": controlerProjet + adaptedFrom("controler-livrable"),
   "dictee-correspondance": dicteeCorrespondance,
+  "raisonnement-juridique": raisonnementJuridique + adaptedFrom("raisonnement-juridique", "awesome-legal-skills"),
+  "preparer-audience": preparerAudience,
+  "point-client": pointClient,
 };
 
 export const skillPath = (folder: string, name: string) => normalizePath(`${folder}/${name}/SKILL.md`);

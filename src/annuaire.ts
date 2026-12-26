@@ -368,20 +368,3 @@ export function avocatNames(app: App, s: LcmSettings): string[] {
     .sort((a, b) => a.localeCompare(b));
 }
 
-/** Recherche dans les fiches d'avocats (champ de recherche « Avocat par défaut »). */
-export class AvocatSuggest extends AbstractInputSuggest<string> {
-  constructor(app: App, input: HTMLInputElement, private names: () => string[], private onPick: (name: string) => void) {
-    super(app, input);
-  }
-  getSuggestions(query: string): string[] {
-    const q = query.toLowerCase().trim();
-    return this.names().filter((n) => !q || n.toLowerCase().includes(q)).slice(0, 50);
-  }
-  renderSuggestion(name: string, el: HTMLElement): void {
-    el.setText(name);
-  }
-  selectSuggestion(name: string): void {
-    this.onPick(name);
-    this.close();
-  }
-}

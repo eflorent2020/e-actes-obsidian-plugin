@@ -1,77 +1,81 @@
 ---
 name: critique-conclusions
-description: Critiquer des conclusions ou un autre acte de procédure du coffre — les nôtres avant dépôt, ou celles de l'adversaire pour préparer la réponse. Contrôle la structure, vérifie les références, cherche la jurisprudence contraire ou plus récente, vérifie la cohérence avec le dossier (pièces, délais) et rédige une note de critique dans Notes/ du dossier. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions, une assignation ou une requête, ou de préparer une réponse aux conclusions adverses.
+description: Critiquer des conclusions ou un autre acte de procédure (assignation, requête, déclaration d'appel…) — les nôtres avant dépôt, ou ceux de l'adversaire pour préparer la réponse — dans une copie anonymisée du bac à sable : structure, références vérifiées, jurisprudence contraire ou plus récente moyen par moyen, cohérence avec les pièces et la procédure, note de critique avec anomalies classées. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions ou un acte de procédure, ou de préparer une réponse aux conclusions adverses (un courrier, une note ou une consultation : skill controler-projet).
 metadata:
   copilot-enabled-agents: opencode, claude
 ---
 <!-- Skill d'alex-app.fr, mise à jour avec le plugin tant que vous ne la modifiez pas. Modifiée, elle est conservée telle quelle (elle ne reçoit plus les améliorations). -->
 
-# Critiquer des conclusions
+# Critiquer des conclusions ou un acte de procédure
 
-Les règles du coffre (AGENTS.md) s'appliquent, en particulier :
-- **règle 1** : ne modifie JAMAIS l'acte critiqué ; toute correction est proposée dans la note de critique ;
-- **règle 5** : aucune décision, aucun article ni aucune citation inventés ; ce qui n'est pas vérifié est marqué `À VÉRIFIER` ;
-- **règle 6** : vers les outils du serveur MCP `Alex` (Légifrance, Judilibre), n'envoie que des questions de droit et des références, jamais un nom, un fait ou un extrait du dossier.
+Règles d'AGENTS.md à garder en tête : **règle 1** (ne modifie JAMAIS l'acte critiqué : les corrections sont
+proposées dans la note), **règle 3** (ne renumérote aucune pièce), **règle 5** (rien d'inventé ; ce qui n'est pas
+vérifié est `À VÉRIFIER`), **règle 6** (vers les outils `Alex` : notions et références seulement).
+
+La **méthode de fond** — prétentions / moyens / arguments, syllogisme, recherche et poids des sources — est celle de
+la skill `raisonnement-juridique` : applique-la, ne la réinvente pas.
+
+## Où travailler
+
+- **Jamais dans le vrai dossier** (`10 Dossiers/`, refusé à l'assistant) : sur la **copie anonymisée**
+  (`15 Bac à sable/<numéro> … - anonymisé …/`). Si elle n'existe pas, demande à l'utilisateur d'anonymiser le
+  dossier (clic droit → « Anonymiser »), puis attends.
+- L'acte est un dossier `Actes/<acte>/` de la copie (du dossier ou de `Procédures/<procédure>/`) : son texte est dans
+  `_Acte.md`. La copie ne contient que des notes : s'il n'y a pas de texte (seulement un PDF), dis-le et arrête-toi.
+- Jetons des personnes (`DUP_1`) recopiés **à l'identique** ; identités jamais recherchées.
 
 ## 1. Situer l'acte
 
-- L'acte est le dossier `Actes/<acte>/` : son texte est dans `_Acte.md` ; s'il n'y a qu'un PDF (fichier propre du dossier d'acte), lis-le. Si aucun texte n'est disponible, dis-le et arrête-toi.
-- Propriété `partie` de `_Acte.md` : `nous` → **relecture avant dépôt** ; `adverse` → **préparation de la réponse**. En cas de doute, demande.
-- Lis `_Procédure.md` (juridiction, nature, RG, rôle du client) et `_Dossier.md` (matière) pour le contexte.
-- Pour une **assignation ou un autre acte introductif d'instance** : ne propose pas de répondre par avance aux moyens de défense de l'adversaire (voir aussi la skill `redaction-actes-introductifs` si elle est disponible).
+- Propriété `partie` de `_Acte.md` : `nous` → **relecture avant dépôt** ; `adverse` → **préparation de la réponse**.
+  En cas de doute, demande.
+- Contexte : `_Procédure.md` (juridiction, nature, RG, rôle du client) et `_Dossier.md` (matière) de la copie.
+- Assignation ou autre acte introductif d'instance : ne propose pas de répondre par avance aux moyens de défense de
+  l'adversaire (voir aussi la skill `redaction-actes-introductifs` si elle est disponible).
 
 ## 2. Structure
 
-Repère les prétentions, les moyens (en fait et en droit), les pièces invoquées et le dispositif. Contrôle que chaque prétention est fondée sur un moyen et des pièces identifiées, et que le dispositif récapitule les prétentions sans en ajouter.
-Les exigences de forme dépendent de la procédure (par ex. art. 768 du code de procédure civile devant le tribunal judiciaire, art. 954 en appel) : **vérifie le texte avec `legifrance_rechercher` / `legifrance_consulter` dans sa version à la date de l'acte avant de le citer.**
+Prétentions, moyens (fait et droit), pièces invoquées, dispositif — distingués selon `raisonnement-juridique` (§ 2).
+Chaque prétention fondée sur un moyen et des pièces ; un dispositif qui récapitule sans ajouter. Exigences de forme
+de la procédure (ex. art. 768 CPC devant le tribunal judiciaire, art. 954 en appel) : texte vérifié dans sa version
+à la date de l'acte avant d'être cité.
 
 ## 3. Références citées
 
-Vérifie les références principales une à une (`legifrance_rechercher` / `legifrance_consulter` pour les textes, `judilibre_rechercher` avec le numéro de pourvoi puis `judilibre_decision` pour les décisions). N'envoie que la référence, jamais le passage de l'acte qui la cite (règle 6).
+Une à une, selon `raisonnement-juridique` (§ 5) : `legifrance_consulter` pour un texte, `judilibre_rechercher` avec
+le numéro de pourvoi puis `judilibre_decision` pour une décision. N'envoie que la référence, jamais le passage de
+l'acte qui la cite. Chaque référence introuvable (❌) ou douteuse (⚠️ chambre, date, version) est reprise avec la
+correction proposée.
 
-Reprends dans la critique chaque référence ❌ (introuvable) ou ⚠️ (chambre, date, version à vérifier) avec la correction proposée.
+## 4. Moyens décisifs
 
-## 4. Jurisprudence, moyen par moyen
+Pour les moyens qui comptent (pas tous) : jurisprudence établie, **plus récente ou contraire**, et décisions au visa
+des textes invoqués, cherchées et pesées selon `raisonnement-juridique` (§ 5). Pour chaque décision retenue :
+référence et identifiant, solution, formation, publication, date, apport au moyen. Propose d'enregistrer une décision
+utile comme fiche de `60 Documentation/Jurisprudence/` (type `jurisprudence`, voir AGENTS.md).
 
-Pour chaque moyen important (pas tous : les plus décisifs) :
-1. cherche d'abord dans les fiches du cabinet, `60 Documentation/Jurisprudence/` (sans appel extérieur) ;
-2. `jurisprudence_question` : la question de droit en mots-clés (notions, jamais de noms), avec la chambre si elle est évidente ;
-3. `judilibre_citant_article` pour le texte qui fonde le moyen (publication `b` pour commencer) : interprétation actuelle du texte ;
-4. devant une juridiction du fond, `judilibre_rechercher` filtré sur la cour d'appel ou le tribunal de la ville (`judilibre_taxonomie` donne les codes ; couverture de Judilibre encore récente pour ces juridictions) ;
-5. lis avec `judilibre_decision` les décisions déterminantes avant d'en tirer quoi que ce soit.
+## 5. Cohérence avec le dossier (copie)
 
-Pour chaque décision retenue, indique : la référence et l'identifiant (n° de pourvoi), la solution (cassation / rejet), la publication (Bulletin ou inédit), sa date, et ce qu'elle apporte au moyen. Signale une décision plus récente qui contredit une décision citée.
-Fais autant de recherches que nécessaire pour vérifier les moyens décisifs. Si le serveur `Alex` n'est pas connecté, signale ce qui n'a pas pu être vérifié (`À VÉRIFIER`). Propose d'enregistrer une décision utile au cabinet comme fiche de `60 Documentation/Jurisprudence/` (propriétés du type `jurisprudence`, voir AGENTS.md).
-
-## 5. Cohérence avec le dossier
-
-- Pièces citées dans l'acte ↔ `Bordereau des pièces.md` du dossier d'acte : numéros, intitulés, pièces citées mais absentes du bordereau (ne renumérote rien : règle 3).
-- Dates et délais ↔ notes de `Agenda/` (échéances, audiences) : signale un délai qui semble dépassé ou une date incohérente, sans rien modifier (règle 9).
+- Pièces citées ↔ `Bordereau des pièces.md` du dossier d'acte : numéros, intitulés, pièces citées mais absentes.
+- Dates et délais ↔ notes d'agenda de la copie (échéances, audiences) : délai qui semble dépassé, date incohérente,
+  sans rien modifier (règle 9).
 - Parties, juridiction, n° RG ↔ `_Procédure.md` et `_Dossier.md`.
 
-## 6. Note de critique
+## 6. Anomalies et verdict
 
-Crée la note `Notes/AAAA-MM-JJ Critique - <nom du dossier d'acte>.md` du dossier (date du jour), avec les propriétés d'une note :
+Classe chaque problème : `bloquante` (référence inventée ou introuvable, prétention sans moyen, pièce déterminante
+absente du bordereau, délai dépassé, contradiction masquée), `majeure` (portée exagérée, moyen fragile face à une
+jurisprudence contraire, ambiguïté qui change le sens), `mineure` (forme). Pour nos actes, un verdict : `refusé`,
+`à corriger` ou `prêt pour validation par l'avocat` — jamais « prêt à déposer ».
 
-```yaml
----
-type: note
-dossier: "[[<dossier>/_Dossier|<numéro>]]"
-date: AAAA-MM-JJ
-participants: []
-tags: [critique]
----
-```
+## 7. Note de critique
 
-Plan :
-- `# Critique - <acte>` puis un lien vers `_Acte.md` ;
-- `## Synthèse` : 3 à 5 lignes ; appréciation d'ensemble et les 3 points les plus importants ;
-- `## Structure` ;
-- `## Références` : problèmes relevés (renvoi au rapport de vérification si besoin) ;
-- `## Moyens` : un `###` par moyen — analyse, jurisprudence (référence, solution, publication, lien), force ou risque ;
-  - conclusions **adverses** : faiblesses, réponses possibles, jurisprudence et pièces à opposer ;
-  - **nos** conclusions : failles, points à renforcer, citations à corriger ;
-- `## Cohérence avec le dossier` ;
-- `## Actions proposées` : cases à cocher (`- [ ] …`).
+Une **nouvelle note** dans `Notes/` de la copie : `AAAA-MM-JJ Critique - <nom du dossier d'acte>.md`, propriétés
+`type: note`, `dossier` (le même lien vers `_Dossier.md` que les autres notes de la copie), `date`, `participants: []`,
+`tags: [critique]`. Plan : `## Synthèse` (3 à 5 lignes, les 3 points majeurs, le verdict pour nos actes) ;
+`## Structure` ; `## Références` ; `## Moyens` (un `###` par moyen : analyse, jurisprudence, force ou risque —
+adverses : faiblesses et réponses possibles, pièces à opposer ; nôtres : failles, points à renforcer) ;
+`## Cohérence avec le dossier` ; `## Anomalies` (tableau : gravité, passage, constat, correction proposée) ;
+`## Actions proposées` (cases à cocher).
 
-Termine ta réponse par le lien vers la note créée et les points `À VÉRIFIER`.
+Termine par le lien vers la note, les points `À VÉRIFIER`, et rappelle que **« Dé-anonymiser »** (clic droit sur la
+copie) ramène la note dans le dossier, avec les vrais noms.

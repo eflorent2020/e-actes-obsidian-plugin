@@ -88,3 +88,38 @@ test("skill dictee-correspondance : dictée reprise exactement, une correspondan
   assert.match(c, /ne permet pas de supprimer/, "suppression : impossible par MCP, dit clairement");
   assert.match(c, /15 Bac à sable/, "jamais dans le bac à sable");
 });
+
+test("skill raisonnement-juridique : outils Alex réels, version applicable, licence MIT d'Amaury Fouret, bac à sable", () => {
+  const c = SKILLS["raisonnement-juridique"];
+  for (const t of ["legifrance_rechercher", "legifrance_consulter", "judilibre_rechercher", "jurisprudence_question", "judilibre_citant_article", "judilibre_decision", "15 Bac à sable", "Dé-anonymiser", "à l'identique", "règle 6"])
+    assert.ok(c.includes(t), t);
+  assert.match(c, /version alors applicable/);
+  assert.match(c, /Copyright \(c\) 2025 Amaury Fouret/);
+  assert.doesNotMatch(c, /judilibre_search|recuperer_article|rechercher_code|recherche_journal_officiel|web_search/, "outils du projet d'origine retirés");
+});
+
+test("skills sans doublon : une seule méthode des sources (raisonnement-juridique), domaines séparés, toutes dans le bac à sable", () => {
+  const methode = /assemblée plénière > chambre mixte|Formations solennelles|chambre: \["pl", "mi"\]/;
+  const avec = Object.entries(SKILLS).filter(([, c]) => methode.test(c)).map(([n]) => n);
+  assert.deepEqual(avec, ["raisonnement-juridique"], "hiérarchie des décisions écrite une seule fois");
+  for (const n of ["critique-conclusions", "controler-projet"]) assert.match(SKILLS[n], /raisonnement-juridique/, `${n} renvoie à la méthode`);
+  assert.match(SKILLS["controler-projet"], /acte de procédure[\s\S]*critique-conclusions/, "actes de procédure : critique-conclusions");
+  assert.match(SKILLS["critique-conclusions"], /controler-projet/, "courriers et notes : controler-projet");
+  assert.doesNotMatch(SKILLS["controler-projet"], /trame d'écritures/);
+  for (const [n, c] of Object.entries(SKILLS)) if (n !== "dictee-correspondance") assert.match(c, /15 Bac à sable/, `${n} : copie anonymisée`);
+  assert.match(SKILLS["critique-conclusions"], /Jamais dans le vrai dossier/);
+});
+
+test("skills preparer-audience et point-client : s'appuient sur les autres sans les refaire, rien n'est envoyé", () => {
+  const a = SKILLS["preparer-audience"];
+  for (const t of ["analyser-pieces", "construire-chronologie", "raisonnement-juridique", "critique-conclusions", "règle 3", "Dé-anonymiser", "type: audience"]) assert.ok(a.includes(t), t);
+  const p = SKILLS["point-client"];
+  for (const t of ["type: correspondance", "sens: sortant", "## Objet", "## Message", "envoye: false", "règle 10", "dictee-correspondance", "Dé-anonymiser"]) assert.ok(p.includes(t), t);
+  assert.match(p, /pas de jargon/);
+  assert.match(p, /chances[\s\S]*de succès/, "aucune appréciation des chances de succès");
+});
+
+test("modèles d'actes : la note _Notes.md à côté d'un modèle n'est jamais proposée comme modèle", async () => {
+  const { MODEL_NOTES } = await import("../src/modeles");
+  assert.equal(MODEL_NOTES, "_Notes.md");
+});

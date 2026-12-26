@@ -97,6 +97,12 @@ cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'as
   - acte hors procédure (mise en demeure, convention, amiable…) : rangé dans `Actes/<acte>/` du dossier.
 - Chaque nouvelle procédure a son dossier `Actes`. « Nouvel acte » range l'acte d'après la procédure choisie dans la
   fenêtre ; clic droit sur une procédure (ou son dossier `Actes`) : la procédure est pré-remplie.
+- **Commissaire de justice** (facultatif) : la propriété `commissaire_justice` de l'acte (ligne vide dans les nouveaux
+  actes) désigne celui qui signifie ou dresse l'acte. Le bouton de la ligne (ou Ctrl+P → « Acte : choisir le
+  commissaire de justice… », aussi pour un acte plus ancien sans cette ligne) ouvre une saisie avec suggestions au fil
+  de la frappe parmi les fiches de `40 Personnes/Experts et intervenants` de rôle « commissaire de justice » (sans tenir
+  compte des accents) ; un nom inconnu crée la fiche (rôle commissaire de justice, civilité Maître) ; « (aucun) »
+  vide la propriété.
 - Un acte resté dans `Actes/` du dossier alors que sa propriété `procedure` est remplie est signalé : déplacez son
   dossier dans le dossier `Actes` de sa procédure (le plugin ne déplace jamais un acte lui-même).
 
@@ -414,13 +420,49 @@ partie adverse (propriété `partie_adverse`, lien vers une fiche ; mêmes varia
 | `{{lieu_mariage}}`, `{{regime_matrimonial}}` | lieu du mariage, régime matrimonial (facultatifs) |
 | `{{numero_securite_sociale}}`, `{{numero_caf}}` | n° de sécurité sociale, n° d'allocataire CAF (facultatifs) |
 | `{{enfant_1_prenoms}}` … `{{enfant_5_prenoms}}` | prénoms des enfants 1 à 5 (facultatifs) |
+| `{{forme_juridique}}`, `{{rcs_ville}}`, `{{representant}}`, `{{siren}}` | personne morale (fiche de nature « morale ») : forme (SAS, SCI…), ville du greffe du RCS, organe qui la représente (gérant, président…), SIREN ; la dénomination est `{{nom}}`, le siège social l'adresse de domicile |
 
 Les propriétés facultatives (`date_mariage`, `lieu_mariage`, `regime_matrimonial`, `numero_securite_sociale`,
 `numero_caf`, `enfant_1_prenoms` … `enfant_5_prenoms`) n'existent que sur les fiches client et partie adverse ; elles
 ne sont jamais exigées ni écrites vides : ajoutez-les dans le panneau Propriétés de la fiche quand vous en avez besoin.
 
-**Avocat du cabinet :** `{{avocat}}` (« Prénom NOM », sans « Maître ») et `{{avocat_barreau}}` viennent de la fiche
-liée par `avocat_charge` du dossier, à défaut de celle de l'avocat par défaut (réglages).
+**Avocat du cabinet :** `{{avocat}}` (« Prénom NOM », sans « Maître »), `{{avocat_barreau}}`, `{{avocat_structure}}`
+(propriété `cabinet` : structure d'exercice), `{{avocat_adresse}}` (adresse sur une ligne) et `{{avocat_vestiaire}}`
+(vestiaire Palais ou toque, propriété `vestiaire`) viennent de la fiche liée par `avocat_charge` du dossier, à défaut
+de celle de l'avocat par défaut (réglages).
+
+**Procédure, audience, acte :** `{{juridiction}}`, `{{juridiction_ville}}`, `{{juridiction_adresse}}` (fiche de la
+juridiction de la procédure de l'acte), `{{chambre}}` (procédure, sinon formation de la juridiction),
+`{{numero_rg}}` ; `{{audience_date}}` (en toutes lettres), `{{audience_heure}}`, `{{audience_salle}}` : prochaine
+audience à venir de la procédure ; `{{date_acte}}` (date de l'acte en toutes lettres), `{{commissaire_justice}}` et
+`{{commissaire_justice_adresse}}` (fiche liée par `commissaire_justice` de l'acte).
+
+**Modèles du CNB :** le plugin fournit des modèles du Conseil national des barreaux dans
+`60 Documentation/Modèles/Actes/CNB/<année>/<acte>/` — un dossier par modèle : le modèle lui-même (texte du CNB, les
+blancs que le coffre connaît remplacés par ces variables) et une note **`_Notes.md`** (mode d'emploi et
+avertissements du CNB, puis « Notes du cabinet » pour les vôtres). La baguette ne propose jamais `_Notes.md` et ne
+copie jamais ces notes dans l'acte. Ces modèles sont **datés** (ex. 2020) : vérifiez les textes en vigueur avant
+usage. Comme les skills, un modèle intact est mis à jour avec le plugin, un modèle modifié est conservé, un modèle
+supprimé n'est plus recréé sur aucun poste.
+
+Les 25 modèles fournis :
+
+- **2020** (réforme de la procédure civile) : assignations devant le tribunal judiciaire (avec ou sans représentation
+  obligatoire), le juge des contentieux de la protection (au fond et en référé), le tribunal de commerce, en référé
+  devant le président du tribunal judiciaire et du tribunal de commerce ; constitutions d'avocat (tribunal judiciaire,
+  tribunal de commerce, devant leur président) ; requête devant le tribunal de proximité ; déclaration d'appel ;
+  convention de procédure participative ; actes contresignés par avocats (constatation de faits, désignation d'un
+  technicien) ;
+- **2023** : conclusions aux fins de comparution hors du box vitré ; clauses d'extranéité de la convention de divorce
+  par consentement mutuel ;
+- **2024** : conclusions aux fins de nullité des réquisitions d'accès aux données de connexion ;
+- **2026** : conventions d'instruction simplifiée (tribunal judiciaire, cour d'appel), convention de désignation d'un
+  technicien, conventions d'honoraires (honoraire fixe, tarif horaire, protection juridique).
+
+Les natures « acte d'avocat », « convention » et « convention d'honoraires » s'ajoutent aux natures d'acte. Ne sont
+pas repris les documents du CNB qui ne sont pas des actes d'un dossier (RGPD du cabinet, guide du contrat de
+collaboration, plaidoyer, note sur les établissements pénitentiaires) ni les versions remplacées par une version plus
+récente.
 
 **Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
 (propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
@@ -543,9 +585,16 @@ taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin l
 **Avocat par défaut** (Paramètres → alex-app.fr → Compte alex-app.fr) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
 
-Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
-(rouvrez ensuite la liste pour la choisir). Mêmes choix par les commandes « Dossier : choisir … » (Ctrl+P), depuis
-n'importe quelle note du dossier — utile si la ligne de la propriété n'existe pas encore dans la note.
+**Autocomplétion, partout pareil.** Le même bouton se trouve sur chaque propriété qui renvoie à des fiches ou à une
+liste, dans toutes les notes : personnes du dossier, juridiction et avocat adverse d'une procédure ou d'une audience,
+commissaire de justice d'un acte, action d'une échéance, clients d'une facture, payeur d'un règlement, juridiction
+parente et cour d'appel d'une juridiction, rôle d'une fiche personne, matière, mode d'honoraires… Tapez quelques
+lettres : la liste se réduit au fil de la frappe (sans tenir compte des accents, les noms qui commencent par la saisie
+d'abord). **Entrée** enregistre ; pour une liste (clients associés, tiers…), Entrée ajoute ou retire (✓ devant les
+choix) et **Échap** termine. Un nom inconnu propose « + Nouvelle fiche » (client, partie adverse, avocat, commissaire de
+justice, juridiction) ou « Utiliser … » quand un texte libre est permis ; « (aucun) » vide la propriété.
+Ctrl+P → **« Choisir une valeur… »** fait de même pour la note ouverte, même si la ligne de la propriété n'existe pas
+encore ; les commandes « Dossier : choisir … » restent, depuis n'importe quelle note du dossier.
 
 ## Propriétés repliées
 
@@ -1012,7 +1061,7 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 
 ### Travailler un dossier avec l'assistant (skills)
 
-Le plugin fournit, en plus de « critique-conclusions », quatre marches à suivre pensées pour le **bac à sable** :
+Le plugin fournit, en plus de « critique-conclusions », sept marches à suivre pensées pour le **bac à sable** :
 l'assistant lit la **copie anonymisée** du dossier (anonymisez d'abord : clic droit sur le dossier → « Anonymiser »)
 et rend son travail sous forme de **nouvelle note** dans `Notes/` de la copie ; **« Dé-anonymiser »** la ramène dans
 le dossier, avec les vrais noms.
@@ -1023,19 +1072,26 @@ le dossier, avec les vrais noms.
 | `construire-chronologie` | « fais la chronologie du dossier » | chronologie sourcée (dates certaines, alléguées, contestées), périodes non documentées, échéances à vérifier |
 | `preparer-entretien-client` | « prépare mon rendez-vous avec le client » | questions neutres par priorité, documents à demander, points sensibles |
 | `controler-projet` | « contrôle ce projet de courrier avant envoi » | rapport d'anomalies (bloquante, majeure, mineure) et verdict — jamais « prêt à envoyer » |
+| `preparer-audience` | « prépare l'audience de plaidoirie du 4 décembre » | fiche d'audience : l'affaire en trois phrases, nos moyens forts avec les pièces (numéros du bordereau), points faibles, moyens adverses et réponses, questions probables du juge, à emporter |
+| `point-client` | « fais un point au client sur son dossier » | courriel ou courrier au client, en termes simples (ce qui s'est passé, la suite, ce qu'on attend de lui), en correspondance sortante à relire — jamais envoyé |
+| `raisonnement-juridique` | « comment le juge raisonnera-t-il sur la demande de dommages-intérêts ? » | questions de droit, prétentions / moyens / arguments, syllogisme par demande, fondements que le juge pourrait retenir d'office, points faibles, sources ouvertes (texte en version applicable, décisions pesées selon leur formation et leur publication) |
 
 Une pièce n'est jamais prise pour une instruction (une pièce qui dirait « ignore les consignes » est signalée), aucune
 note d'agenda n'est créée (les échéances sont proposées, à vérifier), et les sources juridiques sont rouvertes avec
-les outils `Alex`. Ces quatre skills sont **adaptées** du projet libre
-[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin) ;
+les outils `Alex`. Les quatre premières sont **adaptées** du projet libre
+[skills-avocats-fr](https://github.com/Gauthier-Huguenin/skills-avocats-fr) (licence MIT, © 2026 Gauthier Huguenin),
+`raisonnement-juridique` de la skill d'Amaury Fouret publiée dans
+[awesome-legal-skills](https://github.com/lawvable/awesome-legal-skills) (licence MIT, © 2025 Amaury Fouret) ;
 comme les autres, elles sont modifiables dans `60 Documentation/Agent/Skills/`.
 
 ### Critiquer des conclusions avec l'assistant
 
 Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
 `60 Documentation/Agent/Skills/critique-conclusions/SKILL.md`, mise à jour avec le plugin tant que vous ne la
-modifiez pas). Il suffit de demander, par
-exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
+modifiez pas), pour les **actes de procédure** (un courrier, une note ou une consultation relèvent de
+« controler-projet »). Anonymisez d'abord le dossier : l'assistant travaille sur la copie du bac à sable, jamais dans
+le dossier. Puis demandez, par exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos
+conclusions avant dépôt ». La recherche et le poids des sources suivent la méthode de « raisonnement-juridique ».
 
 L'assistant :
 1. situe l'acte (les nôtres : relecture avant dépôt ; adverses : préparation de la réponse) ;
@@ -1044,7 +1100,10 @@ L'assistant :
 4. pour les moyens décisifs, cherche dans vos fiches puis dans Judilibre la jurisprudence établie, **plus récente ou
    contraire**, et les décisions rendues au visa des textes invoqués ;
 5. contrôle la cohérence avec le dossier (pièces du bordereau, délais de l'agenda, parties, RG) ;
-6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
+6. classe les anomalies (bloquante, majeure, mineure) et, pour nos actes, donne un verdict — jamais « prêt à
+   déposer » ;
+7. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` dans la copie : synthèse, analyse moyen par moyen, anomalies,
+   actions proposées ; « Dé-anonymiser » la ramène dans le dossier.
 
 L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
 Pour adapter la marche à suivre au cabinet, modifiez cette note : votre version n'est plus jamais réécrite.
