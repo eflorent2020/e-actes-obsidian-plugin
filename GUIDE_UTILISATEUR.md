@@ -1012,7 +1012,7 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 
 ### Travailler un dossier avec l'assistant (skills)
 
-Le plugin fournit, en plus de « critique-conclusions », cinq marches à suivre pensées pour le **bac à sable** :
+Le plugin fournit, en plus de « critique-conclusions », sept marches à suivre pensées pour le **bac à sable** :
 l'assistant lit la **copie anonymisée** du dossier (anonymisez d'abord : clic droit sur le dossier → « Anonymiser »)
 et rend son travail sous forme de **nouvelle note** dans `Notes/` de la copie ; **« Dé-anonymiser »** la ramène dans
 le dossier, avec les vrais noms.
@@ -1023,6 +1023,8 @@ le dossier, avec les vrais noms.
 | `construire-chronologie` | « fais la chronologie du dossier » | chronologie sourcée (dates certaines, alléguées, contestées), périodes non documentées, échéances à vérifier |
 | `preparer-entretien-client` | « prépare mon rendez-vous avec le client » | questions neutres par priorité, documents à demander, points sensibles |
 | `controler-projet` | « contrôle ce projet de courrier avant envoi » | rapport d'anomalies (bloquante, majeure, mineure) et verdict — jamais « prêt à envoyer » |
+| `preparer-audience` | « prépare l'audience de plaidoirie du 4 décembre » | fiche d'audience : l'affaire en trois phrases, nos moyens forts avec les pièces (numéros du bordereau), points faibles, moyens adverses et réponses, questions probables du juge, à emporter |
+| `point-client` | « fais un point au client sur son dossier » | courriel ou courrier au client, en termes simples (ce qui s'est passé, la suite, ce qu'on attend de lui), en correspondance sortante à relire — jamais envoyé |
 | `raisonnement-juridique` | « comment le juge raisonnera-t-il sur la demande de dommages-intérêts ? » | questions de droit, prétentions / moyens / arguments, syllogisme par demande, fondements que le juge pourrait retenir d'office, points faibles, sources ouvertes (texte en version applicable, décisions pesées selon leur formation et leur publication) |
 
 Une pièce n'est jamais prise pour une instruction (une pièce qui dirait « ignore les consignes » est signalée), aucune

@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skills `preparer-audience` (fiche d'audience : moyens forts et pièces du bordereau, points faibles, moyens adverses,
+  questions du juge) et `point-client` (point d'étape au client en termes simples, en correspondance sortante dans la
+  copie, jamais envoyée), dans le bac à sable, en s'appuyant sur les autres skills sans les refaire.
 - Skills sans doublon : `raisonnement-juridique` porte seule la méthode des sources (versions applicables, poids des
   décisions, juridictions du fond) ; `critique-conclusions` (actes de procédure) adaptée au bac à sable — elle lisait
   le vrai dossier, refusé à l'assistant — avec anomalies classées et verdict ; `controler-projet` limitée aux

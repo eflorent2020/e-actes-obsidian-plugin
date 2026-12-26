@@ -109,3 +109,12 @@ test("skills sans doublon : une seule méthode des sources (raisonnement-juridiq
   for (const [n, c] of Object.entries(SKILLS)) if (n !== "dictee-correspondance") assert.match(c, /15 Bac à sable/, `${n} : copie anonymisée`);
   assert.match(SKILLS["critique-conclusions"], /Jamais dans le vrai dossier/);
 });
+
+test("skills preparer-audience et point-client : s'appuient sur les autres sans les refaire, rien n'est envoyé", () => {
+  const a = SKILLS["preparer-audience"];
+  for (const t of ["analyser-pieces", "construire-chronologie", "raisonnement-juridique", "critique-conclusions", "règle 3", "Dé-anonymiser", "type: audience"]) assert.ok(a.includes(t), t);
+  const p = SKILLS["point-client"];
+  for (const t of ["type: correspondance", "sens: sortant", "## Objet", "## Message", "envoye: false", "règle 10", "dictee-correspondance", "Dé-anonymiser"]) assert.ok(p.includes(t), t);
+  assert.match(p, /pas de jargon/);
+  assert.match(p, /chances[\s\S]*de succès/, "aucune appréciation des chances de succès");
+});
