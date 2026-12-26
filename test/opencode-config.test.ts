@@ -16,13 +16,15 @@ test("opencodeSandboxRules : lecture et écriture refusées hors bac à sable et
   assert.ok(res("read", "deny").includes("10 Dossiers/*"));
   assert.ok(res("edit", "deny").includes("10 Dossiers/*"));
   assert.ok(res("read", "deny").includes(".obsidian/*") && res("edit", "deny").includes(".obsidian/*"));
-  assert.ok(!rules.some((r) => /^15 Bac|^60 Documentation/.test(r.resource)), "bac à sable et documentation permis");
+  assert.ok(!rules.some((r) => r.effect === "deny" && /^15 Bac|^60 Documentation/.test(r.resource)), "bac à sable et documentation jamais refusés");
   assert.ok(res("read", "allow").includes("10 Dossiers/*/Notes/*"));
   const deny = rules.findIndex((r) => r.resource === "10 Dossiers/*" && r.action === "edit");
   const allow = rules.findIndex((r) => r.resource === "10 Dossiers/*/Notes/*" && r.action === "edit");
   assert.ok(allow > deny, "la dernière règle l'emporte : l'exception après le refus");
-  assert.ok(!opencodeSandboxRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }).some((r) => r.effect === "allow"));
+  assert.ok(!opencodeSandboxRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }).some((r) => r.effect === "allow" && r.resource.includes("Notes")));
   assert.ok(rules.every((r) => !r.resource.startsWith("./")), "chemins relatifs au coffre, sans ./");
+  assert.ok(res("edit", "allow").includes("15 Bac à sable/*") && res("edit", "allow").includes("60 Documentation/*"), "écriture sans demande dans le permis");
+  assert.ok(res("websearch", "allow").length && res("alex_*", "allow").length);
 });
 
 test("opencodeOnboardingRules : data.json et fiches des avocats modifiables", () => {

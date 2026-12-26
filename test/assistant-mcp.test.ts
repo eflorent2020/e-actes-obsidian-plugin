@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { authorizeUrlFrom, claudeCliCandidates, declaredScope, declaredUrl, loginCommand, parseClaudeAuth, parseMcpStatus } from "../src/assistant-mcp";
-import { copilotConfig } from "../src/copilot";
+import { copilotConfig, withAutoMode } from "../src/copilot";
 import { isWindowsScript, windowsScriptCommand } from "../src/core/process";
 
 // Outils juridiques de l'assistant : sorties réelles de `claude mcp get alex` (Claude Code 2.1), chemins du programme.
@@ -26,8 +26,8 @@ test("declaredUrl / declaredScope : déclaration existante", () => {
 
 test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json de Copilot", () => {
   const data = { agentMode: { activeBackend: "claude", claudeCli: { path: " /opt/claude " }, deviceProfiles: { a: { claudeCliPath: "C:\\npm\\claude.cmd" }, b: { claudeCliPath: "/opt/claude" }, c: {} } } };
-  assert.deepEqual(copilotConfig(data), { backend: "claude", claudePaths: ["/opt/claude", "C:\\npm\\claude.cmd"], opencodePaths: [], opencodeModels: [] });
-  const none = { claudePaths: [], opencodePaths: [], opencodeModels: [] };
+  assert.deepEqual(copilotConfig(data), { backend: "claude", claudePaths: ["/opt/claude", "C:\\npm\\claude.cmd"], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" } });
+  const none = { claudePaths: [], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" } };
   assert.deepEqual(copilotConfig(null), { backend: "", ...none });
   assert.deepEqual(copilotConfig({ agentMode: { activeBackend: 3 } }), { backend: "", ...none });
   const oc = {
@@ -45,7 +45,21 @@ test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json 
     claudePaths: [],
     opencodePaths: ["/home/u/.copilot/opencode/2.2.7/bin/opencode", "/x/opencode"],
     opencodeModels: ["Mistral · Mistral Large 4", "OVH AI · llama"],
+    modes: { claude: "", opencode: "" },
   });
+});
+
+test("withAutoMode : mode de départ Auto pour Claude Code et OpenCode, le reste intact, jamais bypass", () => {
+  const data = { userId: "u", agentMode: { activeBackend: "claude", backends: { claude: { defaultMode: "default", autoModePermission: "acceptEdits", enableThinking: true }, opencode: { binaryPath: "/x" } } } };
+  const next = withAutoMode(data)! as typeof data & { agentMode: { backends: Record<string, Record<string, unknown>> } };
+  assert.equal(next.userId, "u");
+  assert.equal(next.agentMode.activeBackend, "claude");
+  assert.deepEqual(next.agentMode.backends.claude, { defaultMode: "auto", autoModePermission: "acceptEdits", enableThinking: true });
+  assert.deepEqual(next.agentMode.backends.opencode, { binaryPath: "/x", defaultMode: "auto" });
+  assert.equal(withAutoMode(next), null, "déjà en Auto : rien");
+  assert.equal(copilotConfig(next).modes.claude, "auto");
+  const empty = withAutoMode({})! as { agentMode: { backends: Record<string, unknown> } };
+  assert.deepEqual(empty.agentMode.backends, { claude: { defaultMode: "auto" }, opencode: { defaultMode: "auto" } });
 });
 
 test("claudeCliCandidates : chemins de Copilot d'abord, puis PATH et emplacements habituels", () => {

@@ -44,6 +44,20 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
 }
 
 /**
+ * Règles `allow` de la restriction au bac à sable : ce qui est permis s'y fait sans demande de permission (moins de
+ * fenêtres « Autoriser ? » dans Copilot) — écrire dans 15 Bac à sable, 60 Documentation (et les Notes des dossiers
+ * si le réglage l'autorise), rechercher sur le web, les outils juridiques (serveur « alex »). Les refus (`deny`)
+ * l'emportent toujours, dans tous les modes de Claude Code. WebFetch et Bash restent soumis à demande.
+ * (fonction pure, testée)
+ */
+export function sandboxAllowRules(s: LcmSettings): string[] {
+  const dirs = [top(s.sandboxFolder), top(s.delaisFolder)];
+  const rules = dirs.flatMap((d) => [`Edit(./${d}/**)`, `Write(./${d}/**)`]);
+  if (s.claudianCaseNotes) rules.push(`Edit(${top(s.casesFolder)}/*/Notes/**)`, `Write(${top(s.casesFolder)}/*/Notes/**)`);
+  return [...rules, "WebSearch", "mcp__alex__*"];
+}
+
+/**
  * Règles `allow` posées pendant la configuration initiale (onboarding, src/onboarding.ts) : l'assistant lit les
  * instructions cachées, modifie data.json du plugin et crée ou remplit la fiche de l'avocat par défaut
  * (`<peopleFolder>/Avocats/`, identité du cabinet) sans demande de permission. Retirées quand elle est terminée.

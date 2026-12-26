@@ -248,6 +248,18 @@ d'écrire en mode *Safe*) : refusez-la. Ce que l'assistant lit part chez le four
 - **Aide (?)** : ouvre **ce guide** dans une fenêtre (au lieu de l'aide d'Obsidian).
 - Plugin en pause : l'engrenage et l'aide retrouvent leur comportement normal.
 
+### Moins de demandes de permission (mode Auto)
+
+Par défaut (mode *Safe*), Copilot demande la permission avant chaque écriture ou commande. Deux réglages réduisent
+ces demandes, sans rien ouvrir de ce que le cabinet a refusé :
+
+- **automatique** : avec la restriction au bac à sable, l'assistant écrit sans demander dans `15 Bac à sable/`,
+  `60 Documentation/` et les Notes des dossiers, fait ses recherches web et utilise les outils juridiques ; les
+  commandes (Bash) et la lecture de pages web (WebFetch) restent soumises à votre accord ;
+- **mode Auto** : Paramètres → alex-app.fr → **Assistant** → **Passer en mode Auto** : les conversations démarrent en
+  mode Auto (l'assistant agit seul). Copilot est rechargé (les conversations ouvertes sont fermées). Les refus du
+  cabinet (bac à sable) restent appliqués dans ce mode. On peut toujours changer de mode dans la conversation.
+
 ### Restreindre l'assistant au bac à sable
 
 Réglages → alex-app.fr → section **Assistant** → **« Restreindre l'assistant au bac à sable »**, **activé par défaut**.

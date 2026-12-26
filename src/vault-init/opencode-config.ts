@@ -56,6 +56,10 @@ export function opencodeSandboxRules(s: LcmSettings): OpencodeRule[] {
     if (f === cases && s.claudianCaseNotes) rules.push(...both(`${f}/*/Notes`, "allow"), ...both(`${f}/*/Notes/*`, "allow"));
   }
   rules.push({ action: "read", resource: normalizePath(s.icsPath), effect: "deny" }, ...both(".obsidian/*", "deny"));
+  // sans demande de permission dans ce qui est permis : écrire dans le bac à sable et la documentation, chercher
+  // sur le web, outils juridiques (Copilot, en mode Safe, demande sinon avant chaque écriture)
+  for (const d of [top(s.sandboxFolder), top(s.delaisFolder)]) rules.push({ action: "edit", resource: `${d}/*`, effect: "allow" });
+  rules.push({ action: "websearch", resource: "*", effect: "allow" }, { action: "alex_*", resource: "*", effect: "allow" });
   return rules;
 }
 

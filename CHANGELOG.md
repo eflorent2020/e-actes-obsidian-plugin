@@ -4,6 +4,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Assistant : moins de demandes de permission. Bouton « Passer en mode Auto » (liste de vérification) : Copilot
+  démarre les conversations en mode Auto pour Claude Code et OpenCode (Copilot rechargé ; jamais « Bypass ») ; les
+  refus du cabinet restent appliqués dans tous les modes. Écriture dans le bac à sable, la documentation et les Notes
+  des dossiers, recherche web et outils juridiques permis sans demande (règles `allow` de `.claude/settings.json` et
+  `.opencode/opencode.json`) ; Bash et WebFetch restent soumis à demande.
 - Structure du coffre : plus de message « structure du coffre, N élément(s) créé(s) » au démarrage ; ce qui est
   créé est seulement journalisé, les échecs restent signalés.
 - Configuration initiale : les champs (prénom, nom de l'avocat…) ne prenaient pas le clavier quand une autre fenêtre

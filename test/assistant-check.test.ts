@@ -5,14 +5,14 @@ import { AssistantState, assistantChecklist, assistantReady, claudeInstallComman
 // Liste de vérification de l'assistant (Copilot + Claude Code, ou OpenCode + modèle compatible OpenAI) : ordre,
 // dépendances entre éléments, action proposée.
 
-const ready: AssistantState = { agent: "claude", copilot: "ready", cli: "/usr/bin/claude", claudeSignedIn: true, models: [], backend: "claude", mcpEnabled: true, mcp: "connected" };
-const mistral: AssistantState = { agent: "opencode", copilot: "ready", cli: "/home/u/.opencode/bin/opencode", claudeSignedIn: null, models: ["Mistral · Mistral Large 4"], backend: "opencode", mcpEnabled: true, mcp: "connected" };
+const ready: AssistantState = { agent: "claude", copilot: "ready", cli: "/usr/bin/claude", claudeSignedIn: true, models: [], backend: "claude", mode: "auto", mcpEnabled: true, mcp: "connected" };
+const mistral: AssistantState = { agent: "opencode", copilot: "ready", cli: "/home/u/.opencode/bin/opencode", claudeSignedIn: null, models: ["Mistral · Mistral Large 4"], backend: "opencode", mode: "auto", mcpEnabled: true, mcp: "connected" };
 const byId = (s: AssistantState) => Object.fromEntries(assistantChecklist(s).map((r) => [r.id, r]));
 
 test("assistantChecklist : tout prêt (Claude Code, puis OpenCode + Mistral)", () => {
   for (const s of [ready, mistral]) {
     const rows = assistantChecklist(s);
-    assert.deepEqual(rows.map((r) => r.id), ["copilot", "programme", "compte", "agent", "outils"]);
+    assert.deepEqual(rows.map((r) => r.id), ["copilot", "programme", "compte", "agent", "mode", "outils"]);
     assert.ok(rows.every((r) => r.state === "ok" && r.action === null), s.agent);
     assert.equal(assistantReady(rows), true);
   }
@@ -60,6 +60,16 @@ test("assistantChecklist : outils juridiques désactivés, sans effet sur « pr�
   const rows = assistantChecklist({ ...ready, mcpEnabled: false, mcp: "unknown" });
   assert.equal(rows.find((r) => r.id === "outils")?.state, "off");
   assert.equal(assistantReady(rows), true);
+});
+
+test("assistantChecklist : mode Auto proposé, facultatif (ne bloque pas « prêt »)", () => {
+  const rows = assistantChecklist({ ...ready, mode: "default" });
+  const mode = rows.find((r) => r.id === "mode")!;
+  assert.equal(mode.state, "warn");
+  assert.equal(mode.action, "copilot-auto");
+  assert.match(mode.detail, /refus du cabinet/);
+  assert.equal(assistantReady(rows), true);
+  assert.equal(byId({ ...ready, copilot: "missing", mode: "" }).mode.action, null);
 });
 
 test("claudeInstallCommand : installateur officiel selon le système", () => {

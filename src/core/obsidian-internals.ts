@@ -22,6 +22,9 @@ export interface PluginManager {
   enabledPlugins?: Set<string>;
   installPlugin?: (repo: string, version: string, manifest: unknown) => Promise<void>;
   enablePluginAndSave?: (id: string) => Promise<unknown>;
+  /** Décharge / recharge un plugin sans modifier la liste des plugins activés (rechargement de ses réglages). */
+  disablePlugin?: (id: string) => Promise<unknown>;
+  enablePlugin?: (id: string) => Promise<unknown>;
   /** Instances des plugins chargés, par identifiant. */
   plugins?: Record<string, unknown>;
 }
@@ -35,6 +38,7 @@ export const hasPluginManifests = (app: App): boolean => {
 export const hasEnabledPlugins = (app: App): boolean => isFn(pluginManager(app)?.enabledPlugins?.has);
 export const hasInstallPlugin = (app: App): boolean => isFn(pluginManager(app)?.installPlugin);
 export const hasEnablePluginAndSave = (app: App): boolean => isFn(pluginManager(app)?.enablePluginAndSave);
+export const hasPluginReload = (app: App): boolean => isFn(pluginManager(app)?.disablePlugin) && isFn(pluginManager(app)?.enablePlugin);
 
 // ---------------------------------------------------------------- commandes (app.commands)
 

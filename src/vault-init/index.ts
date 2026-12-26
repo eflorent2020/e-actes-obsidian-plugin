@@ -21,7 +21,7 @@ import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { ensureSkills } from "./skills";
-import { ensureClaudePermissions } from "./claude-permissions";
+import { ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry } from "./opencode-config";
 
 /**
@@ -333,7 +333,8 @@ export class VaultInit {
   private async claudeRules(): Promise<boolean> {
     const p = this.plugin;
     const previous = { deny: p.state.claudeRules, allow: p.state.claudeAllowRules };
-    const perms = await ensureClaudePermissions(p.app, p.settings, previous, p.onboarding.restricted, p.onboarding.allowRules);
+    const allow = [...p.onboarding.allowRules, ...(p.onboarding.restricted ? sandboxAllowRules(p.settings) : [])];
+    const perms = await ensureClaudePermissions(p.app, p.settings, previous, p.onboarding.restricted, allow);
     if (JSON.stringify(perms.rules) !== JSON.stringify(previous)) {
       p.state.claudeRules = perms.rules.deny;
       p.state.claudeAllowRules = perms.rules.allow;

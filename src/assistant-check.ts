@@ -9,6 +9,7 @@ import type { AssistantMcpStatus } from "./assistant-mcp";
  *    configuré dans Copilot avec la clé API du cabinet.
  * Sans « obsidian » : fonctions pures, testées (test/assistant-check.test.ts).
  *
+ * Le mode Auto (élément « mode ») est facultatif : il ne compte pas pour « prêt ».
  * Ordre : chaque élément dépend des précédents (programme introuvable : ni compte ni outils juridiques vérifiables).
  */
 
@@ -26,6 +27,8 @@ export interface AssistantState {
   models: string[];
   /** Agent choisi dans Copilot (« claude », « opencode »…), "" si inconnu. */
   backend: string;
+  /** Mode de départ des conversations de cet agent dans Copilot (« default » = Safe, « plan », « auto »), "" si non réglé. */
+  mode: string;
   /** Outils juridiques activés dans les réglages du plugin. */
   mcpEnabled: boolean;
   /** Connexion aux outils juridiques (src/assistant-mcp.ts, src/opencode-mcp.ts). */
@@ -35,10 +38,10 @@ export interface AssistantState {
 export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
 
 /** Action proposée pour un élément (bouton). */
-export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "connect-mcp" | null;
+export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "copilot-auto" | "connect-mcp" | null;
 
 export interface CheckRow {
-  id: "copilot" | "programme" | "compte" | "agent" | "outils";
+  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils";
   label: string;
   state: CheckState;
   detail: string;
@@ -136,6 +139,17 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
       action: copilotOk && !agentOk ? "copilot-settings" : null,
     },
     {
+      id: "mode",
+      label: "Mode Auto (moins de demandes de permission)",
+      state: !copilotOk ? "blocked" : s.mode === "auto" ? "ok" : "warn",
+      detail: !copilotOk
+        ? "Après l'installation de Copilot."
+        : s.mode === "auto"
+          ? "Les conversations démarrent en mode Auto : l'assistant agit sans demander à chaque action ; les refus du cabinet (bac à sable) restent appliqués."
+          : "Facultatif. En mode Safe (par défaut), Copilot demande la permission avant chaque écriture ou commande. En mode Auto, l'assistant agit seul ; les refus du cabinet (bac à sable) restent appliqués. Copilot est rechargé (conversations ouvertes fermées).",
+      action: copilotOk && s.mode !== "auto" ? "copilot-auto" : null,
+    },
+    {
       id: "outils",
       label: "Outils juridiques (Légifrance, Judilibre)",
       state: !s.mcpEnabled ? "off" : !s.cli ? "blocked" : s.mcp === "connected" ? "ok" : "todo",
@@ -152,6 +166,6 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
 }
 
 /** L'assistant est-il prêt (tout est fait, outils juridiques compris s'ils sont activés) ? (fonction pure, testée) */
-export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.state === "ok" || r.state === "off");
+export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.id === "mode" || r.state === "ok" || r.state === "off");
 
 export const CHECK_ICONS: Record<CheckState, string> = { ok: "✅", todo: "⬜", warn: "⚠️", blocked: "⏳", off: "⏭" };

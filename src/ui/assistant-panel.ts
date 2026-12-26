@@ -61,6 +61,7 @@ export async function renderAssistantCheck(plugin: AlexPlugin, box: HTMLElement,
     claudeSignedIn,
     models: config.opencodeModels,
     backend: copilot === "ready" ? config.backend : "",
+    mode: config.modes[agent],
     mcpEnabled: mcpOn,
     mcp,
   });
@@ -100,6 +101,14 @@ function addAction(plugin: AlexPlugin, row: Setting, action: Exclude<CheckAction
       return; // aide affichée sous la ligne (installHelp)
     case "copilot-settings":
       row.addButton((b) => b.setButtonText("Réglages de Copilot").onClick(() => plugin.copilot.openSettings()));
+      return;
+    case "copilot-auto":
+      row.addButton((b) => b.setButtonText("Passer en mode Auto").onClick(async () => {
+        b.setDisabled(true);
+        const failed = await plugin.copilot.setAutoMode();
+        new Notice(failed ? `Mode Auto : ${failed}` : "Copilot démarre désormais les conversations en mode Auto.", 8000);
+        refresh();
+      }));
       return;
     case "connect-mcp":
       row.addButton((b) => b.setButtonText("Connecter l'assistant").setCta().onClick(async () => {

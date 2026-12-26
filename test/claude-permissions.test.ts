@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
-import { mergeDenyRules, sandboxDenyRules } from "../src/vault-init/claude-permissions";
+import { mergeDenyRules, sandboxAllowRules, sandboxDenyRules } from "../src/vault-init/claude-permissions";
 import { editorContent } from "../src/vault-init/agents";
 
 test("restriction de l'assistant : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
@@ -59,4 +59,15 @@ test("restriction de l'assistant : Notes des dossiers ouvertes (exception vérif
   assert.match(editorContent(true, true), /Notes des dossiers[\s\S]*NON anonymisées|PAS anonymisées/);
   assert.doesNotMatch(editorContent(true, false), /Notes des dossiers|\{\{/);
   assert.doesNotMatch(editorContent(true, true), /\{\{/);
+});
+
+test("restriction de l'assistant : écriture permise sans demande dans le bac à sable, la documentation et les Notes", () => {
+  const allow = sandboxAllowRules(DEFAULT_SETTINGS);
+  assert.ok(allow.includes("Edit(./15 Bac à sable/**)") && allow.includes("Write(./60 Documentation/**)"));
+  assert.ok(allow.includes("Edit(10 Dossiers/*/Notes/**)"), "Notes des dossiers (réglage actif par défaut)");
+  assert.ok(allow.includes("WebSearch") && allow.includes("mcp__alex__*"));
+  assert.ok(!allow.some((r) => /^(Bash|WebFetch)/.test(r)), "Bash et WebFetch restent soumis à demande");
+  assert.ok(!sandboxAllowRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }).some((r) => r.includes("Notes")));
+  const deny = sandboxDenyRules(DEFAULT_SETTINGS);
+  assert.ok(!allow.some((a) => deny.includes(a)), "aucune règle à la fois permise et refusée");
 });
