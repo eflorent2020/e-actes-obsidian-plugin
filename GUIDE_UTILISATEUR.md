@@ -237,7 +237,8 @@ Codex : avec lui, ces protections **ne s'appliquent pas**. La liste de vérifica
    Copilot télécharge OpenCode à la première ouverture de l'assistant (« Install »). Les modèles gratuits d'OpenCode
    (OpenCode Zen) sont masqués et refusés : seuls les fournisseurs ajoutés par le cabinet sont proposés.
 5. Revenez dans la section **Assistant** du plugin : **Vérifier à nouveau**, puis **Connecter l'assistant** pour les
-   outils juridiques.
+   outils juridiques. Une fois la connexion acceptée, le plugin **recharge Copilot** (les conversations ouvertes sont
+   fermées) : OpenCode ne charge les outils qu'à son démarrage. Ouvrez ensuite une nouvelle conversation.
 
 Protections avec OpenCode (fichier `.opencode/opencode.json` du coffre, écrit par le plugin ; vos propres réglages y
 sont conservés) : la **lecture** hors du bac à sable, de la documentation et des Notes des dossiers est **refusée** ;

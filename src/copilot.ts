@@ -158,6 +158,26 @@ export class Copilot {
     return normalizePath(`${this.app.vault.configDir}/plugins/${COPILOT_ID}/data.json`);
   }
 
+  /**
+   * Copilot rechargé (déchargé puis rechargé) : ses agents sont arrêtés (`agentSessionManager.shutdown`) et relancés.
+   * Nécessaire avec OpenCode après une connexion aux outils juridiques : Copilot garde un seul processus
+   * `opencode acp`, qui connecte ses serveurs MCP à son démarrage et ne voit pas une connexion faite à côté (Claude
+   * Code, lui, démarre un processus par conversation). Les conversations ouvertes sont fermées. false si impossible.
+   */
+  async reload(): Promise<boolean> {
+    const pm = pluginManager(this.app);
+    if (!isCopilotEnabled(this.app) || !pm?.plugins?.[COPILOT_ID] || !hasPluginReload(this.app)) return false;
+    try {
+      await pm.disablePlugin!(COPILOT_ID);
+      await pm.enablePlugin!(COPILOT_ID);
+      await this.plugin.log("info", "copilot", "Copilot rechargé (agents relancés)");
+      return true;
+    } catch (e) {
+      await this.plugin.log("error", "copilot", "rechargement de Copilot impossible", e);
+      return false;
+    }
+  }
+
   /** Mode de départ « Auto » dans Copilot (Claude Code et OpenCode). Message d'échec, ou null. */
   setAutoMode(): Promise<string | null> {
     return this.updateSettings({ auto: true });

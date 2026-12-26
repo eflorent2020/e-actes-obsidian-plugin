@@ -114,7 +114,14 @@ export class OpencodeMcp {
       });
       if (r.code !== 0) throw new Error(r.timedOut ? "délai dépassé" : stripAnsi(r.stderr || r.stdout || `code ${r.code}`).split("\n").filter((l) => l.trim()).slice(-2).join(" "));
       await this.plugin.log("info", "mcp", "OpenCode connecté aux outils juridiques (mcp.alex-app.fr)");
-      new Notice("L'assistant (OpenCode) est connecté aux outils juridiques. Ouvrez une nouvelle conversation dans Copilot.", 8000);
+      // le processus OpenCode de Copilot ne voit la connexion qu'après redémarrage : Copilot rechargé
+      const reloaded = await this.plugin.copilot.reload();
+      new Notice(
+        reloaded
+          ? "L'assistant (OpenCode) est connecté aux outils juridiques. Copilot a été rechargé : ouvrez une nouvelle conversation."
+          : "L'assistant (OpenCode) est connecté aux outils juridiques. Redémarrez Obsidian pour que Copilot les charge.",
+        10000
+      );
       return true;
     } catch (e) {
       await this.plugin.log("warn", "mcp", `connexion d'OpenCode : ${(e as Error).message}`, e);
