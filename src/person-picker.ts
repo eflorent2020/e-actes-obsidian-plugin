@@ -7,6 +7,9 @@ import { notesIn, sourceFolder } from "./dossier";
 import { appLocale } from "./locale";
 import { SCHEMA, type FieldDef, type NoteType } from "./schema";
 import { proposedValues } from "./catalogues";
+import { MIN_ENUM, fold, suggestNames } from "./suggest";
+
+export { MIN_ENUM, suggestNames };
 
 /**
  * Autocomplétion des propriétés, générique et DÉDUITE DU SCHÉMA : toute propriété qui renvoie à des fiches (`from` :
@@ -22,8 +25,6 @@ import { proposedValues } from "./catalogues";
 
 // ---------------------------------------------------------------- champs (logique pure, testée)
 
-/** Liste de valeurs proposée seulement si elle a au moins ce nombre de valeurs (sinon la saisie suffit). */
-export const MIN_ENUM = 5;
 
 /** Rubrique de 40 Personnes → rôle d'une fiche créée depuis l'autocomplétion. */
 const ROLE_OF_FROM: Partial<Record<NonNullable<FieldDef["from"]>, string>> = { clients: "client", adverses: "adverse", avocats: "avocat" };
@@ -89,20 +90,6 @@ export function suggestFields(type: NoteType): SuggestField[] {
     }
   }
   return out;
-}
-
-/** Texte comparé sans casse ni accents (« Étude Dupré » ≈ « etude dupre »). */
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-
-/**
- * Autocomplétion : valeurs qui contiennent la saisie (sans casse ni accents), celles dont un mot COMMENCE par la
- * saisie d'abord ; saisie vide → toutes. (fonction pure, testée)
- */
-export function suggestNames(names: string[], query: string): string[] {
-  const q = fold(query);
-  if (!q) return names;
-  const starts = (n: string) => fold(n).startsWith(q) || fold(n).split(/[\s'’-]+/).some((w) => w.startsWith(q));
-  return [...names.filter(starts), ...names.filter((n) => !starts(n) && fold(n).includes(q))];
 }
 
 /** Fiches d'un rôle donné (sans casse ni accents) ; aucune → toutes (fiches sans rôle, d'avant). Triées. (fonction pure, testée) */

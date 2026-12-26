@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting, SuggestModal, TFile, normalizePath } from "obsidian";
+import { addSuggestField } from "./suggest";
 import type AlexPlugin from "./main";
 import { createUniqueFile, inFolder, sanitizeFileName } from "./agenda";
 import { acteOfPath } from "./bordereau";
@@ -253,19 +254,19 @@ export class NewModeleModal extends Modal {
     new Setting(el)
       .setName("Nature")
       .setDesc("Nature de l'acte produit par le modèle (propriété « nature » du modèle ; descriptive, non copiée dans l'acte).")
-      .addDropdown((d) => {
-        d.addOption("", "(aucune)");
-        for (const n of NATURES_ACTE) d.addOption(n, n);
-        d.setValue(this.nature).onChange((v) => (this.nature = v));
-      });
+      .then((setting) =>
+        addSuggestField(this.app, setting, { values: () => NATURES_ACTE, value: this.nature, free: true, onChange: (v) => (this.nature = v) })
+      );
     new Setting(el)
       .setName("Acte type")
       .setDesc("Acte type du catalogue auquel le modèle se rattache (facultatif, propriété « acte_type » ; l'acte type affiche ses modèles).")
-      .addDropdown((d) => {
-        d.addOption("", "(aucun)");
-        for (const c of catalogueCodes(this.app, this.plugin.settings.actesFolder)) d.addOption(c, c);
-        d.setValue(this.acteType).onChange((v) => (this.acteType = v));
-      });
+      .then((setting) =>
+        addSuggestField(this.app, setting, {
+          values: () => catalogueCodes(this.app, this.plugin.settings.actesFolder),
+          value: this.acteType,
+          onChange: (v) => (this.acteType = v),
+        })
+      );
     new Setting(el).addButton((b) => b.setButtonText("Créer").setCta().onClick(() => void this.submit()));
   }
 

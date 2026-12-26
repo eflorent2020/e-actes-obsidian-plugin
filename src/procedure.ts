@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField } from "./suggest";
 import type AlexPlugin from "./main";
 import { NewCourtModal } from "./annuaire";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
@@ -196,11 +197,18 @@ export function procedureFields(
   courts: string[],
   create: Partial<Record<"nature" | "role_client" | "juridiction", { label: string; run: CreateValue }>> = {}
 ): void {
-  /** Liste déroulante ; « Autre… » (saisie libre) seulement si `allowOther` (liste ouverte du schéma). */
+  /** Champ avec autocomplétion (src/suggest.ts) ; saisie libre acceptée seulement si `allowOther` (liste ouverte du schéma). */
   const open = (name: string, list: string[], key: "nature" | "role_client" | "juridiction", required: boolean, allowOther: boolean) => {
     const setting = new Setting(el).setName(name);
-    let other: HTMLInputElement | null = null;
+    const known = [...list];
     const maker = create[key];
+    const input = addSuggestField(app, setting, {
+      values: () => known,
+      value: values[key],
+      placeholder: required ? "Tapez pour chercher (obligatoire)…" : "Tapez pour chercher…",
+      free: allowOther,
+      onChange: (v) => (values[key] = v),
+    });
     if (maker)
       setting.addExtraButton((b) =>
         b
@@ -208,30 +216,12 @@ export function procedureFields(
           .setTooltip(maker.label)
           .onClick(() =>
             maker.run((value) => {
-              const select = setting.controlEl.querySelector("select");
-              if (!select) return;
-              if (!Array.from(select.options).some((o) => o.value === value)) select.add(new Option(value, value), select.options[select.options.length - (allowOther ? 1 : 0)] ?? null);
-              select.value = value;
-              other?.hide();
+              if (!known.includes(value)) known.push(value);
+              input.value = value;
               values[key] = value;
             })
           )
       );
-    setting.addDropdown((d) => {
-      d.addOption("", required ? "— choisir —" : "—");
-      for (const x of list) d.addOption(x, x);
-      if (allowOther) d.addOption("__autre", "Autre…");
-      d.setValue(values[key]).onChange((x) => {
-        other?.toggle(x === "__autre");
-        values[key] = x === "__autre" ? other?.value.trim() ?? "" : x;
-      });
-    });
-    if (allowOther)
-      setting.addText((t) => {
-        other = t.inputEl;
-        t.inputEl.hide();
-        t.setPlaceholder("valeur libre").onChange((x) => (values[key] = x.trim()));
-      });
   };
   open("Nature", NATURES_PROCEDURE, "nature", true, !!SCHEMA.procedure.nature.open);
   open("Juridiction", courts, "juridiction", false, true);
@@ -268,14 +258,16 @@ export class NewProcedureModal extends Modal {
     const s = this.plugin.settings;
     const el = this.contentEl;
     this.titleEl.setText("Nouvelle procédure");
-    new Setting(el).setName("Dossier").addDropdown((d) => {
-      d.addOption("", "— choisir —");
-      for (const c of listCases(app, s)) d.addOption(c.folder, c.folder);
-      d.setValue(this.caseFolder ?? "").onChange((v) => {
+    addSuggestField(app, new Setting(el).setName("Dossier"), {
+      values: () => listCases(app, s).map((c) => c.folder),
+      value: this.caseFolder ?? "",
+      placeholder: "Numéro ou nom du dossier…",
+      onChange: (v) => {
+        if ((v || null) === this.caseFolder) return;
         this.caseFolder = v || null;
         this.contentEl.empty();
         this.onOpen();
-      });
+      },
     });
     const parent = new Setting(el).setName("Procédure parente").setDesc("Ex. le fond pour un appel, l'appel pour un pourvoi.");
     procedureDropdown(app, s, parent, this.caseFolder, this.values.procedure_parente ?? null, (v) => (this.values.procedure_parente = v));

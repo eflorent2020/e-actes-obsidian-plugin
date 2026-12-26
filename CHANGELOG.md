@@ -4,6 +4,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Autocomplétion à la place des listes déroulantes longues : choix du dossier (nouvelle procédure, nouveau courriel ou
+  courrier, « Classer dans un dossier… », dossiers reconnus d'abord), nature de l'acte (nouvel acte, modèles), acte
+  type, juridiction / nature / rôle du client d'une procédure (plus de « Autre… » : la saisie libre est permise quand
+  la liste est ouverte), matière d'un nouveau dossier. Une seule recherche dans tout le plugin (`src/suggest.ts`) ;
+  `NameSuggest` et `AvocatSuggest` fusionnés. Les listes courtes (civilité, partie, support…) restent déroulantes.
 - Autocomplétion générique, déduite du schéma : toute propriété qui renvoie à des fiches, à un catalogue, à un réglage
   ou à une liste longue a son bouton dans le panneau Propriétés, dans toutes les notes (procédure, audience, échéance,
   facture, règlement, juridiction, personne, acte, dossier…) ; une seule fenêtre de suggestions au fil de la frappe

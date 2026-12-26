@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField } from "./suggest";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
 import type AlexPlugin from "./main";
@@ -956,17 +957,20 @@ export class NewMailModal extends Modal {
         .setDesc(this.acteFile ? `${this.acteFile.name} est copié dans le dossier de la correspondance (l'acte reste intact).` : "Aucun fichier de l'acte (PDF…) dans son dossier.")
         .addToggle((t) => t.setValue(this.attachActe).setDisabled(!this.acteFile).onChange((v) => (this.attachActe = v)));
     }
-    if (!this.fromActe) new Setting(el).setName("Dossier").addDropdown((d) => {
-      d.addOption("", "— choisir —");
-      for (const c of listCases(this.app, this.plugin.settings)) d.addOption(c.folder, c.folder);
-      d.setValue(this.caseFolder ?? "").onChange((v) => {
-        this.caseFolder = v || null;
-        this.acte = null;
-        this.pieces = [];
-        this.objet = this.defaultSubject();
-        this.render();
+    if (!this.fromActe)
+      addSuggestField(this.app, new Setting(el).setName("Dossier"), {
+        values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
+        value: this.caseFolder ?? "",
+        placeholder: "Numéro ou nom du dossier…",
+        onChange: (v) => {
+          if ((v || null) === this.caseFolder) return;
+          this.caseFolder = v || null;
+          this.acte = null;
+          this.pieces = [];
+          this.objet = this.defaultSubject();
+          this.render();
+        },
       });
-    });
 
     if (this.caseFolder && !this.fromActe) {
       const actes = acteSources(this.app, this.plugin.settings, this.caseFolder);

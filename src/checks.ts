@@ -3,7 +3,8 @@ import { compareText } from "./locale";
 import type AlexPlugin from "./main";
 import { caseLink, caseLinkFull, caseOfPath, inFolder } from "./agenda";
 import { normalizeDate } from "./dates";
-import { NameSuggest, ensurePerson, notesIn, sourceFolder } from "./dossier";
+import { ensurePerson, notesIn, sourceFolder } from "./dossier";
+import { ListSuggest } from "./suggest";
 import { LcmSettings } from "./settings";
 import { proposedValues } from "./catalogues";
 import { NewProcedureModal, listProcedures, procFolderFromLink, procOfPath, procRoot, procedureLabel, procedureLink } from "./procedure";
@@ -576,7 +577,7 @@ function renderSuggest(plugin: AlexPlugin, a: Anomaly, el: HTMLElement, apply: (
   const folder = sourceFolder(s, from === "adverses" ? "people" : from);
   const names = () => notesIn(plugin.app, folder);
   const input = el.createEl("input", { type: "text", cls: "lcm-note-banner-input", attr: { placeholder: `Rechercher dans ${folder.split("/").pop()}…` } });
-  new NameSuggest(plugin.app, input, names, () => undefined);
+  new ListSuggest(plugin.app, input, names, () => undefined);
   el.createEl("button", { text: "Appliquer", cls: "mod-cta" }).onclick = async () => {
     const name = input.value.trim();
     if (!name) return void new Notice("Saisis ou choisis un nom.");

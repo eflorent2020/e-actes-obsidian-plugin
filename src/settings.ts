@@ -1,7 +1,8 @@
 import { backupSection } from "./backup/ui";
 import { billingBody, billingKey, publishMessage } from "./billing-sync";
 import { cabinetFromFiche } from "./cabinet";
-import { AvocatSuggest, NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
+import { NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
+import { ListSuggest } from "./suggest";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
@@ -811,7 +812,7 @@ export class LcmSettingTab extends PluginSettingTab {
         await save();
         await this.publishBilling(show);
       };
-      new AvocatSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
+      new ListSuggest(this.app, t.inputEl, () => avocatNames(this.app, s), (n) => {
         t.setValue(n);
         void pick(n);
       });

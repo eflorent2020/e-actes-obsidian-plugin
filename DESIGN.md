@@ -293,6 +293,10 @@ src/
   vault-init/claude-permissions.ts  restriction de l'assistant au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
+  suggest.ts           autocomplétion commune : recherche (suggestNames, sans casse ni accents, début de mot
+                       d'abord), champ texte (ListSuggest) et champ de choix à la place d'une liste déroulante longue
+                       (addSuggestField) : dossier (nouvelle procédure, courriel, classement), nature d'acte, acte type,
+                       matière, juridiction, rôle du client ; fonctions pures testées
   vault-init/skills.ts skills de l'assistant : source éditable 60 Documentation/Agent/Skills/<nom>/ (skills du
                        plugin, modèles vault-init/templates/skills/, mises à jour tant qu'intactes : state.skillHashes),
                        copiées dans .claude/skills/ (lu par Claude Code et OpenCode ; marque .alex-app-copie, copies
