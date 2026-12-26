@@ -67,8 +67,9 @@ test("mergeOpencodeConfig : règles posées à la racine et dans les agents, ré
 });
 
 test("mergeOpencodeConfig : sans fichier ni règle, rien créé ; fichier invalide jamais écrasé", () => {
-  assert.equal(mergeOpencodeConfig(null, [], [], null), null);
-  assert.ok(mergeOpencodeConfig(null, [], [], opencodeMcpEntry(ep)));
+  const policyOnly = JSON.parse(mergeOpencodeConfig(null, [], [], null)!);
+  assert.deepEqual(policyOnly.policies, [{ action: "provider.use", resource: "opencode", effect: "deny" }], "modèles gratuits d'OpenCode toujours refusés");
+  assert.equal(mergeOpencodeConfig(JSON.stringify(policyOnly, null, 2) + "\n", [], [], null), null, "déjà en place : rien");
   assert.throws(() => mergeOpencodeConfig("[1]", [], [], null), /objet JSON/);
   assert.throws(() => mergeOpencodeConfig("{ pas du json", [], [], null));
 });

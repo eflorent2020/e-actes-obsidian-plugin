@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { authorizeUrlFrom, claudeCliCandidates, declaredScope, declaredUrl, loginCommand, parseClaudeAuth, parseMcpStatus } from "../src/assistant-mcp";
-import { copilotConfig, withAutoMode } from "../src/copilot";
+import { copilotConfig, withAgentSettings } from "../src/copilot";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { isWindowsScript, windowsScriptCommand } from "../src/core/process";
 
 // Outils juridiques de l'assistant : sorties réelles de `claude mcp get alex` (Claude Code 2.1), chemins du programme.
@@ -49,17 +51,30 @@ test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json 
   });
 });
 
-test("withAutoMode : mode de départ Auto pour Claude Code et OpenCode, le reste intact, jamais bypass", () => {
-  const data = { userId: "u", agentMode: { activeBackend: "claude", backends: { claude: { defaultMode: "default", autoModePermission: "acceptEdits", enableThinking: true }, opencode: { binaryPath: "/x" } } } };
-  const next = withAutoMode(data)! as typeof data & { agentMode: { backends: Record<string, Record<string, unknown>> } };
+test("withAgentSettings : agent, mode Auto, modèles gratuits d'OpenCode masqués ; le reste intact, jamais bypass", () => {
+  const data = { userId: "u", agentMode: { activeBackend: "claude", backends: { claude: { defaultMode: "default", autoModePermission: "acceptEdits", enableThinking: true }, opencode: { binaryPath: "/x", envOverrides: { HTTPS_PROXY: "p" } } } } };
+  const next = withAgentSettings(data, { auto: true })! as typeof data & { agentMode: { backends: Record<string, Record<string, unknown>> } };
   assert.equal(next.userId, "u");
   assert.equal(next.agentMode.activeBackend, "claude");
   assert.deepEqual(next.agentMode.backends.claude, { defaultMode: "auto", autoModePermission: "acceptEdits", enableThinking: true });
-  assert.deepEqual(next.agentMode.backends.opencode, { binaryPath: "/x", defaultMode: "auto" });
-  assert.equal(withAutoMode(next), null, "déjà en Auto : rien");
+  assert.deepEqual(next.agentMode.backends.opencode, { binaryPath: "/x", envOverrides: { HTTPS_PROXY: "p" }, defaultMode: "auto" });
+  assert.equal(withAgentSettings(next, { auto: true }), null, "déjà en Auto : rien");
   assert.equal(copilotConfig(next).modes.claude, "auto");
-  const empty = withAutoMode({})! as { agentMode: { backends: Record<string, unknown> } };
-  assert.deepEqual(empty.agentMode.backends, { claude: { defaultMode: "auto" }, opencode: { defaultMode: "auto" } });
+  const oc = withAgentSettings(next, { backend: "opencode", noFreeModels: true })! as typeof next;
+  assert.equal(oc.agentMode.activeBackend, "opencode");
+  assert.deepEqual(oc.agentMode.backends.opencode.envOverrides, { HTTPS_PROXY: "p", OPENCODE_DISABLE_FREE_MODELS: "1" });
+  assert.equal(withAgentSettings(oc, { backend: "opencode", noFreeModels: true }), null);
+  assert.equal((withAgentSettings(oc, { backend: "claude" }) as typeof oc).agentMode.activeBackend, "claude");
+});
+
+test("coffre de départ : réglages de Copilot = agent OpenCode, mode Auto, modèles gratuits masqués, sans secret", () => {
+  const vault = JSON.parse(readFileSync(join(process.cwd(), "starter-vault.json"), "utf8")) as { plugins: { id: string; tag: string; data?: Record<string, unknown> }[] };
+  const copilot = vault.plugins.find((p) => p.id === "copilot")!;
+  assert.ok(copilot.data);
+  assert.equal(withAgentSettings(copilot.data!, { backend: "opencode", auto: true, noFreeModels: true }), null, "déjà réglé");
+  assert.equal(copilotConfig(copilot.data).backend, "opencode");
+  assert.equal(copilot.data!.settingsVersion, 17, "CURRENT_SETTINGS_VERSION de Copilot 4.2.0 : à revoir en montant le tag");
+  assert.doesNotMatch(JSON.stringify(copilot.data), /key|token|secret|password/i);
 });
 
 test("claudeCliCandidates : chemins de Copilot d'abord, puis PATH et emplacements habituels", () => {

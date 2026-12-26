@@ -13,8 +13,9 @@ Il contient alex-app.fr, Templater et Copilot (l'assistant), déjà présents et
 3. Obsidian → **Ouvrir un dossier comme coffre** → ce dossier → **Faire confiance à l'auteur et activer les plugins**.
 
 La structure du cabinet est créée et la configuration initiale démarre (voir ci-dessous). Les plugins se mettent
-ensuite à jour depuis Obsidian. L'assistant travaille avec Claude Code : l'étape « Assistant IA » de la configuration
-vous guide pour l'installer.
+ensuite à jour depuis Obsidian. L'assistant (Copilot) y est déjà réglé pour un **modèle compatible OpenAI** comme
+**Mistral Large** (agent OpenCode, mode Auto, modèles gratuits d'OpenCode masqués) ; l'étape « Assistant IA » de la
+configuration permet de choisir **Claude** à la place.
 
 ## Configuration initiale
 
@@ -32,10 +33,11 @@ initiale… ») ; chaque étape peut être passée :
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-6. **Assistant IA** (facultatif) : choisissez d'abord l'**agent** — **Claude Code** (votre compte Claude) ou un
-   **modèle compatible OpenAI** comme **Mistral Large** (agent OpenCode, avec la clé API du cabinet ; voir « Assistant
-   avec Mistral » plus bas) —, puis suivez la liste de vérification, avec un bouton pour chaque chose à faire. Avec
-   Claude Code :
+6. **Assistant IA** (facultatif) : deux choix, **Mistral / compatible OpenAI** (agent OpenCode, avec la clé API du
+   cabinet ; voir « Assistant avec Mistral » plus bas ; choix par défaut) ou **Claude** (Claude Code, votre compte
+   Claude). Le bouton règle aussi Copilot (rechargé). Suivez ensuite la liste de vérification, avec un bouton pour
+   chaque chose à faire. Avec Mistral : OpenCode est téléchargé par Copilot à la première ouverture de l'assistant
+   (« Install », un clic). Avec Claude Code :
    - **Plugin Copilot** : « Installer Copilot » (boutique d'Obsidian) ou « Activer Copilot » ;
    - **Claude Code** : s'il n'est pas trouvé, la commande d'installation s'affiche, avec **Copier la commande** :
      collez-la dans PowerShell (Windows) ou le Terminal (macOS, Linux), puis redémarrez Obsidian. Copilot sait aussi
@@ -231,7 +233,9 @@ Codex : avec lui, ces protections **ne s'appliquent pas**. La liste de vérifica
    Large** et activez-le pour **OpenCode**. Autre fournisseur compatible OpenAI (hébergeur du cabinet, OVHcloud AI
    Endpoints, serveur interne…) : fournisseur **OpenAI Format**, avec son adresse (se termine en général par `/v1`),
    sa clé et le nom du modèle. La clé est gardée par Copilot dans le trousseau d'Obsidian, pas dans le coffre.
-4. Paramètres → **Copilot** → **Agents** : choisissez **OpenCode** (Copilot le télécharge au besoin : « Install »).
+4. Agent **OpenCode** : réglé par le bouton **Mistral / compatible OpenAI** (ou **Utiliser OpenCode** dans la liste) ;
+   Copilot télécharge OpenCode à la première ouverture de l'assistant (« Install »). Les modèles gratuits d'OpenCode
+   (OpenCode Zen) sont masqués et refusés : seuls les fournisseurs ajoutés par le cabinet sont proposés.
 5. Revenez dans la section **Assistant** du plugin : **Vérifier à nouveau**, puis **Connecter l'assistant** pour les
    outils juridiques.
 

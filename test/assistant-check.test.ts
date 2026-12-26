@@ -35,18 +35,19 @@ test("assistantChecklist : coffre neuf, rien d'installé", () => {
 
 test("assistantChecklist : OpenCode à télécharger, modèle à configurer, mauvais agent", () => {
   const o = byId({ ...mistral, cli: null, models: [], backend: "claude", mcp: "unknown" });
-  assert.equal(o.programme.action, "copilot-settings");
+  assert.equal(o.programme.state, "warn", "Copilot l'installe à la première ouverture : signalé");
+  assert.equal(o.programme.action, "open-assistant");
   assert.equal(o.compte.action, "copilot-settings");
   assert.match(o.compte.detail, /Mistral.*OpenAI Format/s);
-  assert.equal(o.agent.action, "copilot-settings");
-  assert.match(o.agent.detail, /OpenCode/);
+  assert.equal(o.agent.action, "copilot-agent", "Copilot réglé directement par le bouton");
+  assert.equal(assistantReady(assistantChecklist({ ...mistral, cli: null, mcp: "unknown" })), true, "OpenCode pas encore téléchargé : ne bloque pas");
 });
 
 test("assistantChecklist : Copilot désactivé, autre agent, compte non connecté, outils à connecter", () => {
   assert.equal(byId({ ...ready, copilot: "disabled" }).copilot.action, "enable-copilot");
   const other = byId({ ...ready, backend: "codex" }).agent;
   assert.equal(other.state, "todo");
-  assert.equal(other.action, "copilot-settings");
+  assert.equal(other.action, "copilot-agent");
   assert.match(other.detail, /codex/);
   assert.match(other.detail, /NE s'applique PAS/, "avertissement : protections propres à Claude Code et OpenCode");
   assert.equal(byId({ ...ready, claudeSignedIn: false }).compte.action, "copilot-settings");

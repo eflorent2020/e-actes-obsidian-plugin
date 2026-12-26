@@ -4,6 +4,14 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffre de départ : Copilot déjà réglé (`.obsidian/plugins/copilot/data.json`, sans secret) — agent OpenCode (téléchargé
+  par Copilot à la première ouverture), mode Auto, modèles gratuits d'OpenCode masqués. Agent par défaut du plugin :
+  OpenCode (modèle compatible OpenAI : Mistral…).
+- Assistant : choix en deux boutons, « Mistral / compatible OpenAI » ou « Claude », qui règlent aussi Copilot (rechargé) ;
+  bouton « Utiliser OpenCode / Claude » si Copilot utilise un autre agent. Modèles gratuits d'OpenCode (OpenCode Zen)
+  refusés dans `.opencode/opencode.json` (politique `provider.use`). OpenCode pas encore téléchargé : signalé, sans
+  bloquer.
+- AGENTS.md : l'assistant répond toujours en français.
 - Assistant : moins de demandes de permission. Bouton « Passer en mode Auto » (liste de vérification) : Copilot
   démarre les conversations en mode Auto pour Claude Code et OpenCode (Copilot rechargé ; jamais « Bypass ») ; les
   refus du cabinet restent appliqués dans tous les modes. Écriture dans le bac à sable, la documentation et les Notes

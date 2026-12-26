@@ -3,6 +3,8 @@
 Ce coffre Obsidian est le système de gestion des dossiers d'un cabinet d'avocat (pratique française : JAF, conclusions, pièces, numéros RG).
 Lis ce fichier au début de chaque session et applique-le chaque fois que tu crées, classes, renommes ou modifies quoi que ce soit.
 
+**Langue : réponds toujours en français** (vouvoiement, termes juridiques français), même si la question, un outil ou une source est dans une autre langue ; les notes, titres et propriétés que tu écris sont en français.
+
 ## Règles impératives
 
 1. **Ne jamais modifier un acte (dossier `Actes/<acte>/` : `_Acte.md`, `Bordereau des pièces.md`, fichiers) sans demander d'abord.** Ce sont des actes déposés, signifiés ou rendus. Tu peux les lire et les citer. Si une modification est nécessaire, propose-la et attends l'accord.

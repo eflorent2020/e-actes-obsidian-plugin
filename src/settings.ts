@@ -27,12 +27,8 @@ export const MAIL_BACKENDS: { value: MailBackend; label: string }[] = [
  * (Mistral Large, ou tout fournisseur au format OpenAI) configuré dans Copilot.
  */
 export type AssistantAgent = "claude" | "opencode";
-export const ASSISTANT_AGENTS: { value: AssistantAgent; label: string }[] = [
-  { value: "claude", label: "Claude Code (compte Claude)" },
-  { value: "opencode", label: "Modèle compatible OpenAI : Mistral… (agent OpenCode)" },
-];
-/** Agent réglé, ou Claude Code si la valeur est inconnue. (fonction pure) */
-export const assistantAgentOf = (s: Pick<LcmSettings, "assistantAgent">): AssistantAgent => (s.assistantAgent === "opencode" ? "opencode" : "claude");
+/** Agent réglé ; OpenCode (agent par défaut du coffre de départ) si la valeur est inconnue. (fonction pure) */
+export const assistantAgentOf = (s: Pick<LcmSettings, "assistantAgent">): AssistantAgent => (s.assistantAgent === "claude" ? "claude" : "opencode");
 
 export function mailBackendOf(s: Pick<LcmSettings, "mailBackend">): MailBackend {
   return MAIL_BACKENDS.some((b) => b.value === s.mailBackend) ? s.mailBackend : "outlook";
@@ -236,7 +232,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
-  assistantAgent: "claude",
+  assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   claudianCaseNotes: true, // … et aux Notes des dossiers (demande du cabinet, 2026-12-15)
   anonymisationPassword: "",
 };

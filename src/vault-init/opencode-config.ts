@@ -12,7 +12,10 @@ import { ASSISTANT_CLIENT_ID, MCP_SERVER } from "./mcp-config";
  *   règle qui correspond l'emporte ; `*` traverse les `/`) : `read` et `edit` refusés dans les dossiers du coffre
  *   hors 15 Bac à sable et 60 Documentation, l'export agenda.ics et .obsidian ; exception pour Notes/ des dossiers ;
  * - **configuration initiale** : `edit` permis sur data.json du plugin et la fiche de l'avocat ;
- * - **outils juridiques** : serveur `mcp.servers.alex` (mcp.alex-app.fr, client OAuth `alex-assistant`, sans secret).
+ * - **outils juridiques** : serveur `mcp.servers.alex` (mcp.alex-app.fr, client OAuth `alex-assistant`, sans secret) ;
+ * - **modèles gratuits d'OpenCode refusés** : politique `provider.use` `opencode` `deny` (OpenCode Zen : modèles gratuits,
+ *   conditions d'utilisation des données inconnues du cabinet) ; seuls les fournisseurs configurés dans Copilot
+ *   (Mistral…) restent proposés. Copilot masque aussi ces modèles (variable OPENCODE_DISABLE_FREE_MODELS, src/copilot.ts).
  *
  * Les règles sont posées à la racine ET dans les agents `build` et `copilot-build` (agent par défaut de Copilot) : les
  * règles d'un agent passent après celles de la racine. Copilot donne à `copilot-build` une règle `edit * ask` dans sa
@@ -30,6 +33,9 @@ export const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
 export const OPENCODE_AGENTS = ["build", "copilot-build"];
 /** Port fixe du retour de connexion OAuth (le site accepte http://localhost:<port>/callback). */
 export const OPENCODE_CALLBACK_PORT = 19876;
+
+/** Politiques d'OpenCode 2 posées par le plugin (toujours) : fournisseur gratuit « opencode » (OpenCode Zen) refusé. */
+export const OPENCODE_POLICIES: OpencodeRule[] = [{ action: "provider.use", resource: "opencode", effect: "deny" }];
 
 export interface OpencodeRule {
   action: string;
@@ -108,6 +114,9 @@ export function mergeOpencodeConfig(current: string | null, rules: OpencodeRule[
   const before = JSON.stringify(d);
   const remove = new Set(previous);
   const next: Record<string, unknown> = { $schema: OPENCODE_SCHEMA, ...d };
+
+  const policies = mergeRules(d.policies, OPENCODE_POLICIES, new Set([...remove, ...OPENCODE_POLICIES.map(key)]));
+  next.policies = policies;
 
   const permissions = mergeRules(d.permissions, rules, remove);
   if (permissions.length) next.permissions = permissions;

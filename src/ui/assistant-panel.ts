@@ -3,7 +3,7 @@ import type AlexPlugin from "../main";
 import { CHECK_ICONS, CheckAction, assistantChecklist, assistantReady, claudeInstallCommand } from "../assistant-check";
 import { COPILOT_DEP, dependencyState, isEnabled, isInstalled, storeUri } from "../dependencies";
 import { COPILOT_ID } from "../copilot";
-import { ASSISTANT_AGENTS, assistantAgentOf } from "../settings";
+import { AssistantAgent, assistantAgentOf } from "../settings";
 import type { AssistantMcpStatus } from "../assistant-mcp";
 
 /**
@@ -20,20 +20,28 @@ export async function renderAssistantCheck(plugin: AlexPlugin, box: HTMLElement,
   }
   const refresh = () => void renderAssistantCheck(plugin, box, onReady);
   const agent = assistantAgentOf(plugin.settings);
-  new Setting(box)
+  const choose = async (v: AssistantAgent) => {
+    plugin.settings.assistantAgent = v;
+    await plugin.saveSettings();
+    // Copilot réglé sur cet agent (rechargé) s'il est déjà là ; sinon la liste le proposera
+    if (isEnabled(app, COPILOT_ID)) {
+      const failed = await plugin.copilot.setBackend(v);
+      if (failed) new Notice(`Agent de Copilot : ${failed}`, 8000);
+    }
+    refresh();
+  };
+  const pick = new Setting(box)
     .setName("Agent de l'assistant")
     .setDesc(
       agent === "claude"
         ? "Claude Code, avec votre compte Claude (abonnement Pro ou Max)."
-        : "OpenCode, avec un modèle compatible OpenAI choisi dans Copilot : Mistral Large (Mistral AI, hébergement en Europe) ou tout fournisseur au format OpenAI, avec la clé API du cabinet."
-    )
-    .addDropdown((d) => {
-      for (const a of ASSISTANT_AGENTS) d.addOption(a.value, a.label);
-      d.setValue(agent).onChange(async (v) => {
-        plugin.settings.assistantAgent = v === "opencode" ? "opencode" : "claude";
-        await plugin.saveSettings();
-        refresh();
-      });
+        : "OpenCode, avec un modèle compatible OpenAI choisi dans Copilot : Mistral Large (Mistral AI, hébergement en Europe) ou tout fournisseur au format OpenAI, avec la clé API du cabinet. Les modèles gratuits d'OpenCode sont masqués."
+    );
+  const labels: [AssistantAgent, string][] = [["opencode", "Mistral / compatible OpenAI"], ["claude", "Claude"]];
+  for (const [value, label] of labels)
+    pick.addButton((b) => {
+      b.setButtonText(label).onClick(() => void choose(value));
+      if (value === agent) b.setCta();
     });
   const wait = box.createEl("p", { cls: "setting-item-description", text: "Vérification de l'assistant…" });
   const copilot = dependencyState(isInstalled(app, COPILOT_ID), isEnabled(app, COPILOT_ID));
@@ -101,6 +109,17 @@ function addAction(plugin: AlexPlugin, row: Setting, action: Exclude<CheckAction
       return; // aide affichée sous la ligne (installHelp)
     case "copilot-settings":
       row.addButton((b) => b.setButtonText("Réglages de Copilot").onClick(() => plugin.copilot.openSettings()));
+      return;
+    case "copilot-agent":
+      row.addButton((b) => b.setButtonText(assistantAgentOf(plugin.settings) === "opencode" ? "Utiliser OpenCode" : "Utiliser Claude").setCta().onClick(async () => {
+        b.setDisabled(true);
+        const failed = await plugin.copilot.setBackend(assistantAgentOf(plugin.settings));
+        if (failed) new Notice(`Agent de Copilot : ${failed}`, 8000);
+        refresh();
+      }));
+      return;
+    case "open-assistant":
+      row.addButton((b) => b.setButtonText("Ouvrir l'assistant").onClick(() => void plugin.copilot.openPanel()));
       return;
     case "copilot-auto":
       row.addButton((b) => b.setButtonText("Passer en mode Auto").onClick(async () => {

@@ -1,5 +1,5 @@
 {
-  "$comment": "Coffre de départ (scripts/package-starter-vault.mjs) : plugins tiers inclus, versions fixées. Chaque fichier est vérifié par son sha256 : un fichier modifié en amont fait échouer la release. Monter une version = changer le tag ET les empreintes (commande : node scripts/package-starter-vault.mjs --print-hashes <id>).",
+  "$comment": "Coffre de départ (scripts/package-starter-vault.mjs) : plugins tiers inclus, versions fixées. Chaque fichier est vérifié par son sha256 : un fichier modifié en amont fait échouer la release. Monter une version = changer le tag ET les empreintes (commande : node scripts/package-starter-vault.mjs --print-hashes <id>). « data » : réglages de départ du plugin (sans secret), écrits dans .obsidian/plugins/<id>/data.json ; pour Copilot, settingsVersion = CURRENT_SETTINGS_VERSION de la version fixée (17 en 4.2.0), à vérifier en montant le tag.",
   "plugins": [
     {
       "id": "templater-obsidian",
@@ -31,6 +31,23 @@
         "main.js": "51fa785759251de46d07bc942aeccaee76efbc9c3edae4d8a5ed74e1efe8cf21",
         "manifest.json": "1e5fb5c45b7440487bbbafc6888986abfa16f193f17cff460accd2a29b2e98f9",
         "styles.css": "82a505b63ad71b7bb1bfd7eeae8200f6a44961a7e6438ee924b0a87f6bf0781d"
+      },
+      "data": {
+        "settingsVersion": 17,
+        "agentMode": {
+          "activeBackend": "opencode",
+          "backends": {
+            "claude": {
+              "defaultMode": "auto"
+            },
+            "opencode": {
+              "defaultMode": "auto",
+              "envOverrides": {
+                "OPENCODE_DISABLE_FREE_MODELS": "1"
+              }
+            }
+          }
+        }
       }
     }
   ]
