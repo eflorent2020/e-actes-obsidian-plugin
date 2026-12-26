@@ -21,6 +21,14 @@ import type { LcmSettings } from "../settings";
 
 export const CLAUDE_SETTINGS_PATH = ".claude/settings.json";
 
+/**
+ * Sous-dossier de « 00 A classer » où l'assistant dépose les dictées reprises de l'enregistreur Plaud (skill
+ * dictee-correspondance) : seule partie de « 00 A classer » ouverte à l'assistant, et seulement si le réglage
+ * « Enregistreur Plaud » est actif (le reste de « 00 A classer » — courriels reçus — reste refusé).
+ */
+export const DICTEES_SUBFOLDER = "Dictées";
+export const dicteesFolder = (s: Pick<LcmSettings, "inboxFolder">): string => normalizePath(`${s.inboxFolder}/${DICTEES_SUBFOLDER}`);
+
 /** Premier niveau d'un chemin du coffre (« 20 Tableaux de bord/Agenda.base » → « 20 Tableaux de bord »). */
 const top = (path: string) => normalizePath(path).split("/")[0];
 
@@ -31,11 +39,15 @@ export function sandboxDenyRules(s: LcmSettings): string[] {
     .map(top)
     .filter((f, i, all) => f && !allowed.has(f) && all.indexOf(f) === i);
   const cases = top(s.casesFolder);
+  const inbox = top(s.inboxFolder);
   return [
     ...folders.flatMap((f) =>
       f === cases && s.claudianCaseNotes
         ? [`Read(${f}/*/*)`, `Read(!${f}/*/Notes)`, `Edit(${f}/*/*)`, `Edit(!${f}/*/Notes)`]
-        : [`Read(./${f}/**)`, `Edit(./${f}/**)`]
+        : f === inbox && s.plaudMcp
+          ? // dictées Plaud : même forme d'exception que les Notes des dossiers (un refus de « ** » ne se rouvre pas)
+            [`Read(${f}/*)`, `Read(!${f}/${DICTEES_SUBFOLDER})`, `Edit(${f}/*)`, `Edit(!${f}/${DICTEES_SUBFOLDER})`]
+          : [`Read(./${f}/**)`, `Edit(./${f}/**)`]
     ),
     `Read(./${normalizePath(s.icsPath)})`,
     "Read(./.obsidian/**)",
@@ -54,6 +66,7 @@ export function sandboxAllowRules(s: LcmSettings): string[] {
   const dirs = [top(s.sandboxFolder), top(s.delaisFolder)];
   const rules = dirs.flatMap((d) => [`Edit(./${d}/**)`, `Write(./${d}/**)`]);
   if (s.claudianCaseNotes) rules.push(`Edit(${top(s.casesFolder)}/*/Notes/**)`, `Write(${top(s.casesFolder)}/*/Notes/**)`);
+  if (s.plaudMcp) rules.push(`Edit(./${dicteesFolder(s)}/**)`, `Write(./${dicteesFolder(s)}/**)`);
   return [...rules, "WebSearch", "mcp__alex__*"];
 }
 

@@ -4,6 +4,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skill `dictee-correspondance` : liste des enregistrements Plaud, choix, dictée reprise mot pour mot (transcription
+  brute, toutes les pages), une correspondance sortante par enregistrement dans `00 A classer/Dictées/` (propriété
+  `dictee` : identifiant de l'enregistrement ; dossier suggéré pour « Classer dans un dossier… »). Avec Plaud activé,
+  `00 A classer/Dictées/` est ouvert à l'assistant malgré la restriction (le reste de « A classer » reste refusé).
+  Suppression d'un enregistrement : impossible par le serveur Plaud (lecture seule), renvoyée à l'application.
 - Skills de l'assistant : `analyser-pieces`, `construire-chronologie`, `preparer-entretien-client`, `controler-projet`,
   adaptées au bac à sable (copie anonymisée, résultat en note de `Notes/` de la copie, restitué par « Dé-anonymiser »,
   jetons recopiés à l'identique, pas d'agenda) depuis skills-avocats-fr (licence MIT, Gauthier Huguenin).

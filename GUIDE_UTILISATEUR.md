@@ -267,6 +267,16 @@ serveur MCP officiel de Plaud (`https://mcp.plaud.ai/mcp`), avec Claude Code com
 3. ouvrez une nouvelle conversation, par exemple : « fais le compte rendu de mon enregistrement d'hier avec le
    client du dossier 2026-014 ».
 
+**Dictées** (skill `dictee-correspondance`) : dictez un courrier sur l'enregistreur, puis demandez par exemple
+« reprends mes dictées » ou « liste mes enregistrements Plaud ». L'assistant liste les enregistrements (date, nom,
+durée, déjà repris ou non), vous choisissez ceux à reprendre ; pour chacun, il crée une **correspondance sortante** dans
+`00 A classer/Dictées/<date> Courrier à <destinataire>/`, avec le texte **repris mot pour mot** (seules les commandes
+de dictée — « virgule », « à la ligne », « ouvrez les guillemets »… — sont appliquées ; un mot douteux est marqué
+`[?]`). Relisez la note, puis clic droit → **Classer dans un dossier…** (le dossier dicté est proposé). Le serveur Plaud
+ne permet pas de supprimer un enregistrement : l'assistant vous le rappelle, supprimez-le dans l'application Plaud.
+Avec la restriction au bac à sable, `00 A classer/Dictées/` est la seule partie de « A classer » ouverte à l'assistant
+(créée quand le réglage est activé).
+
 **Attention** : ce sont des conversations du cabinet, **non anonymisées**, hébergées par Plaud (aux États-Unis selon
 Plaud). L'assistant y accède même avec la restriction au bac à sable, et ce qu'il lit part chez le fournisseur du
 modèle. `AGENTS.md` lui interdit d'en recopier le contenu vers un service extérieur ou dans le bac à sable ; il

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { mergeDenyRules, sandboxAllowRules, sandboxDenyRules } from "../src/vault-init/claude-permissions";
+import { opencodeSandboxRules } from "../src/vault-init/opencode-config";
 import { editorContent } from "../src/vault-init/agents";
 
 test("restriction de l'assistant : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
@@ -70,4 +71,20 @@ test("restriction de l'assistant : écriture permise sans demande dans le bac à
   assert.ok(!sandboxAllowRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }).some((r) => r.includes("Notes")));
   const deny = sandboxDenyRules(DEFAULT_SETTINGS);
   assert.ok(!allow.some((a) => deny.includes(a)), "aucune règle à la fois permise et refusée");
+});
+
+test("enregistreur Plaud : seul 00 A classer/Dictées ouvert (Claude Code et OpenCode), le reste de « A classer » refusé", () => {
+  const off = sandboxDenyRules(DEFAULT_SETTINGS);
+  assert.ok(off.includes("Read(./00 A classer/**)") && off.includes("Edit(./00 A classer/**)"), "sans Plaud : tout refusé");
+  const on = sandboxDenyRules({ ...DEFAULT_SETTINGS, plaudMcp: true });
+  for (const r of ["Read(00 A classer/*)", "Read(!00 A classer/Dictées)", "Edit(00 A classer/*)", "Edit(!00 A classer/Dictées)"]) assert.ok(on.includes(r), r);
+  assert.ok(!on.includes("Read(./00 A classer/**)"), "un refus de tout l'arbre empêcherait l'exception");
+  assert.ok(on.indexOf("Read(00 A classer/*)") < on.indexOf("Read(!00 A classer/Dictées)"));
+  const allow = sandboxAllowRules({ ...DEFAULT_SETTINGS, plaudMcp: true });
+  assert.ok(allow.includes("Write(./00 A classer/Dictées/**)") && !sandboxAllowRules(DEFAULT_SETTINGS).some((r) => r.includes("Dictées")));
+  const oc = opencodeSandboxRules({ ...DEFAULT_SETTINGS, plaudMcp: true });
+  const deny = oc.findIndex((r) => r.resource === "00 A classer/*" && r.action === "read" && r.effect === "deny");
+  const open = oc.findIndex((r) => r.resource === "00 A classer/Dictées/*" && r.action === "read" && r.effect === "allow");
+  assert.ok(deny >= 0 && open > deny, "OpenCode : la dernière règle l'emporte");
+  assert.ok(!opencodeSandboxRules(DEFAULT_SETTINGS).some((r) => r.resource.includes("Dictées")));
 });

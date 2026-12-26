@@ -477,7 +477,7 @@ export class LcmSettingTab extends PluginSettingTab {
           s.plaudMcp = v;
           await save();
           await this.plugin.assistantMcp.apply();
-          await this.plugin.vaultInit.applyOpencodeMcp();
+          await this.plugin.vaultInit.run(false); // dossier des dictées, règles d'accès (Claude Code, OpenCode)
           void renderAssistantCheck(this.plugin, check);
         })
       );

@@ -21,7 +21,7 @@ import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { seedSkills, skillsFolder, syncSkills } from "./skills";
-import { ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
+import { dicteesFolder, ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry } from "./opencode-config";
 
 /**
@@ -120,6 +120,7 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   const file = (p: string, t: string) => items.push({ kind: "file", path: n(p), content: renderTemplate(t, s) });
 
   folder(s.inboxFolder);
+  if (s.plaudMcp) folder(dicteesFolder(s)); // dictées de l'enregistreur Plaud (skill dictee-correspondance)
   folder(s.casesFolder);
   folder(s.sandboxFolder);
 

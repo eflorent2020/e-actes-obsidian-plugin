@@ -4,6 +4,7 @@ import analyserPieces from "./templates/skills/analyser-pieces.md";
 import construireChronologie from "./templates/skills/construire-chronologie.md";
 import preparerEntretien from "./templates/skills/preparer-entretien-client.md";
 import controlerProjet from "./templates/skills/controler-projet.md";
+import dicteeCorrespondance from "./templates/skills/dictee-correspondance.md";
 
 /**
  * Skills de l'assistant, éditables dans Obsidian : source unique `60 Documentation/Agent/Skills/<nom>/` (un SKILL.md,
@@ -74,6 +75,7 @@ export const SKILLS: Record<string, string> = {
   "construire-chronologie": construireChronologie + adaptedFrom("construire-chronologie"),
   "preparer-entretien-client": preparerEntretien + adaptedFrom("preparer-entretien-client"),
   "controler-projet": controlerProjet + adaptedFrom("controler-livrable"),
+  "dictee-correspondance": dicteeCorrespondance,
 };
 
 export const skillPath = (folder: string, name: string) => normalizePath(`${folder}/${name}/SKILL.md`);

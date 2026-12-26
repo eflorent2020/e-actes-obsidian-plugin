@@ -2,6 +2,7 @@ import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 import type { AuthEndpoints } from "../auth/config";
 import { ASSISTANT_CLIENT_ID, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
+import { dicteesFolder } from "./claude-permissions";
 
 /**
  * Agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…) : configuration de projet
@@ -61,6 +62,8 @@ export function opencodeSandboxRules(s: LcmSettings): OpencodeRule[] {
   for (const f of folders) {
     rules.push(...both(`${f}/*`, "deny"));
     if (f === cases && s.claudianCaseNotes) rules.push(...both(`${f}/*/Notes`, "allow"), ...both(`${f}/*/Notes/*`, "allow"));
+    // dictées de l'enregistreur Plaud (skill dictee-correspondance) : seul sous-dossier ouvert de « 00 A classer »
+    if (f === top(s.inboxFolder) && s.plaudMcp) rules.push(...both(dicteesFolder(s), "allow"), ...both(`${dicteesFolder(s)}/*`, "allow"));
   }
   rules.push({ action: "read", resource: normalizePath(s.icsPath), effect: "deny" }, ...both(".obsidian/*", "deny"));
   // sans demande de permission dans ce qui est permis : écrire dans le bac à sable et la documentation, chercher

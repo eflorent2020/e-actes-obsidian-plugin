@@ -24,7 +24,8 @@ Le cabinet peut donner accès à ses enregistrements Plaud (serveur MCP `plaud` 
 
 - Ne recopie jamais leur contenu (noms, faits, propos) vers un service extérieur — outils `Alex` (règle 6), recherche web — ni dans `15 Bac à sable/`.
 - Pour exploiter un enregistrement, demande d'abord à quel dossier il se rapporte, puis propose un compte rendu dans `10 Dossiers/<dossier>/Notes/AAAA-MM-JJ Compte rendu - <objet>.md` (propriétés d'une note : `type: note`, `dossier`) si tu as accès à ce sous-dossier `Notes/` ; sinon, donne le compte rendu dans la conversation.
-- Ne supprime ni ne modifie jamais un enregistrement chez Plaud.
+- Ne supprime ni ne modifie jamais un enregistrement chez Plaud (ses outils ne font d'ailleurs que lire).
+- **Dictées** (courrier ou courriel dicté) : suis la skill `dictee-correspondance` — texte repris exactement, une correspondance sortante par enregistrement dans `00 A classer/Dictées/`. Avec la restriction au bac à sable, ce sous-dossier est la seule partie de `00 A classer/` qui t'est ouverte (les courriels reçus restent refusés).
 - Si les outils `plaud` sont absents ou demandent une connexion : Paramètres → alex-app.fr → section **Assistant** → réglage **Enregistreur Plaud**, puis **Connecter Plaud**, et une nouvelle conversation.
 
 ## Arborescence

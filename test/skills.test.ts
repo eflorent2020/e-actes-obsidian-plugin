@@ -79,3 +79,12 @@ test("skills du plugin : format valide pour Copilot / Claude Code / OpenCode, ba
     assert.doesNotMatch(c, /\{\{|P-xxx|registre-faits\.md|assets\//, `${name} : plus de références au pack d'origine`);
   }
 });
+
+test("skill dictee-correspondance : dictée reprise exactement, une correspondance par enregistrement à classer, outils Plaud réels", () => {
+  const c = SKILLS["dictee-correspondance"];
+  for (const t of ["list_files", "get_transcript", "next_cursor", "complete: true", "00 A classer/Dictées/", "type: correspondance", "sens: sortant", "## Objet", "## Message", "dictee:", "dossier_suggere", "Classer dans un dossier"])
+    assert.ok(c.includes(t), t);
+  assert.match(c, /EXACTEMENT/);
+  assert.match(c, /ne permet pas de supprimer/, "suppression : impossible par MCP, dit clairement");
+  assert.match(c, /15 Bac à sable/, "jamais dans le bac à sable");
+});
