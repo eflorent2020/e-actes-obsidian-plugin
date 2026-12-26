@@ -3,7 +3,7 @@ type: documentation
 tags: [CNB]
 ---
 
-# Notes — Assignation en référé devant le président du tribunal judiciaire avec représentation obligatoire
+# Notes — Assignation en référé devant le président du tribunal judiciaire
 
 > [!warning] Modèle du Conseil national des barreaux (CNB), janvier 2020
 > Établi par le CNB « en l'état du décret n° 2019-1333 du 11 décembre 2019, sans qu'aucune jurisprudence n'existe sur ce nouveau texte. Il doit être utilisé avec prudence et considéré comme un prototype à adapter en fonction de vos usages, de vos propres modèles et de ceux qui pourront être ultérieurement diffusés. »

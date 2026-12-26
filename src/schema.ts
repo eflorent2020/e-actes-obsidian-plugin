@@ -272,6 +272,9 @@ export const NATURES_ACTE = [
   "dossier de plaidoirie",
   "désistement",
   "mémoire", // cassation
+  "acte d'avocat", // acte sous signature privée contresigné par avocats (modèles du CNB)
+  "convention", // procédure participative, instruction conventionnelle, divorce par consentement mutuel
+  "convention d'honoraires",
 ];
 
 /** Types de juridiction (fiche de 50 Juridictions/, propriété `type_juridiction` ; liste ouverte). */

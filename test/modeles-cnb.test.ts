@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { CNB_MODELES } from "../src/vault-init/modeles-cnb";
+import { NATURES_ACTE } from "../src/schema";
 import {
   MODEL_NOTES,
   acteValues,
@@ -29,7 +30,7 @@ const KNOWN = new Set([
 
 test("modèles du CNB : un dossier par modèle (modèle + _Notes.md), toutes les variables connues de la baguette", () => {
   const models = CNB_MODELES.filter((f) => !f.rel.endsWith(`/${MODEL_NOTES}`));
-  assert.ok(models.length >= 1);
+  assert.ok(models.length >= 25);
   for (const m of models) {
     const dir = m.rel.slice(0, m.rel.lastIndexOf("/"));
     assert.match(m.rel, /^CNB\/\d{4}\/[^/]+\/[^/]+\.md$/, "CNB/<année>/<acte>/<acte>.md");
@@ -38,11 +39,15 @@ test("modèles du CNB : un dossier par modèle (modèle + _Notes.md), toutes les
     const unknown = placeholdersIn(templateBody(m.content)).filter((k) => !KNOWN.has(k));
     assert.deepEqual(unknown, [], `variables inconnues de la baguette dans ${m.rel}`);
     assert.doesNotMatch(m.content, /\[VILLE\]|\[CHAMBRE\]|\[adresse complète\]/, "blancs connus du coffre remplacés");
-    assert.match(m.content, /^---\ntype: documentation\nnature: assignation\n/);
+    assert.match(m.content, /^---\ntype: documentation\nnature: [^\n]+\ntags: \[CNB\]\n---\n/);
+    const nature = /^nature: (.+)$/m.exec(m.content)?.[1] ?? "";
+    assert.ok((NATURES_ACTE as readonly string[]).includes(nature), `nature connue : ${nature}`);
+    assert.doesNotMatch(m.content, /⟦C⟧/, "marqueur de conversion oublié");
+    assert.ok(`60 Documentation/Modèles/Actes/${m.rel}`.length <= 215, `chemin trop long pour Windows : ${m.rel}`);
   }
   for (const n of CNB_MODELES.filter((f) => f.rel.endsWith(`/${MODEL_NOTES}`))) {
     assert.match(n.content, /Conseil national des barreaux/, "source citée");
-    assert.match(n.content, /commissaire de justice/, "avertissement : huissier devenu commissaire de justice");
+    if (n.rel.startsWith("CNB/2020/")) assert.match(n.content, /commissaire de justice/, "avertissement : huissier devenu commissaire de justice");
     assert.match(n.content, /## Notes du cabinet/);
   }
 });

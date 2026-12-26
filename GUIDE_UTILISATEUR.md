@@ -445,6 +445,25 @@ copie jamais ces notes dans l'acte. Ces modèles sont **datés** (ex. 2020) : v�
 usage. Comme les skills, un modèle intact est mis à jour avec le plugin, un modèle modifié est conservé, un modèle
 supprimé n'est plus recréé sur aucun poste.
 
+Les 25 modèles fournis :
+
+- **2020** (réforme de la procédure civile) : assignations devant le tribunal judiciaire (avec ou sans représentation
+  obligatoire), le juge des contentieux de la protection (au fond et en référé), le tribunal de commerce, en référé
+  devant le président du tribunal judiciaire et du tribunal de commerce ; constitutions d'avocat (tribunal judiciaire,
+  tribunal de commerce, devant leur président) ; requête devant le tribunal de proximité ; déclaration d'appel ;
+  convention de procédure participative ; actes contresignés par avocats (constatation de faits, désignation d'un
+  technicien) ;
+- **2023** : conclusions aux fins de comparution hors du box vitré ; clauses d'extranéité de la convention de divorce
+  par consentement mutuel ;
+- **2024** : conclusions aux fins de nullité des réquisitions d'accès aux données de connexion ;
+- **2026** : conventions d'instruction simplifiée (tribunal judiciaire, cour d'appel), convention de désignation d'un
+  technicien, conventions d'honoraires (honoraire fixe, tarif horaire, protection juridique).
+
+Les natures « acte d'avocat », « convention » et « convention d'honoraires » s'ajoutent aux natures d'acte. Ne sont
+pas repris les documents du CNB qui ne sont pas des actes d'un dossier (RGPD du cabinet, guide du contrat de
+collaboration, plaidoyer, note sur les établissements pénitentiaires) ni les versions remplacées par une version plus
+récente.
+
 **Avocat adverse :** `{{avocat_adverse}}` (« Prénom NOM », sans « Maître ») et `{{avocat_adverse_barreau}}`
 (propriété `barreau` de sa fiche, ex. « Lyon ») viennent de la fiche liée par `avocat_adverse` de la procédure de
 l'acte, à défaut de celle du dossier. Le contrôle signale un dossier ou une procédure dont l'avocat adverse lié n'a

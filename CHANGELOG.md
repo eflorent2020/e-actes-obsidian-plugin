@@ -4,10 +4,14 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
-- Modèles d'actes du CNB : `Modèles/Actes/CNB/2020/Assignation en référé devant le président du tribunal judiciaire
-  avec représentation obligatoire/` — le modèle (texte du CNB, variables du plugin à la place des blancs) et sa note
-  `_Notes.md` (mode d'emploi, avertissements, notes du cabinet ; jamais proposée ni copiée par la baguette). Créés dans
-  tous les coffres, mis à jour tant qu'intacts, jamais recréés une fois supprimés (réglage partagé `modelesRemoved`).
+- Modèles d'actes du CNB (cnb.avocat.fr/modeles) : 25 modèles dans `Modèles/Actes/CNB/<année>/<acte>/` — chacun avec sa
+  note `_Notes.md` (mode d'emploi, avertissements et commentaires du CNB, notes du cabinet ; jamais proposée ni copiée
+  par la baguette) : assignations, constitutions, requête, déclaration d'appel, actes d'avocat et procédure
+  participative (2020), conclusions pénales (2023, 2024), clauses d'extranéité du divorce par consentement mutuel
+  (2023), conventions d'instruction simplifiée, de désignation d'un technicien et d'honoraires (2026). Texte du CNB,
+  blancs remplacés par les variables du plugin quand le dossier connaît la valeur. Créés dans tous les coffres, mis à
+  jour tant qu'intacts, jamais recréés une fois supprimés (réglage partagé `modelesRemoved`). Natures d'acte
+  ajoutées : « acte d'avocat », « convention », « convention d'honoraires ».
 - Nouvelles variables des modèles d'actes : procédure et juridiction (`juridiction`, `juridiction_ville`,
   `juridiction_adresse`, `chambre`, `numero_rg`), prochaine audience (`audience_date`, `audience_heure`,
   `audience_salle`), acte (`date_acte`, `commissaire_justice`, `commissaire_justice_adresse`), avocat du cabinet
