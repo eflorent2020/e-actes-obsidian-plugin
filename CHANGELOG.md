@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Structure du coffre : plus de message « structure du coffre, N élément(s) créé(s) » au démarrage ; ce qui est
+  créé est seulement journalisé, les échecs restent signalés.
 - Assistant : le plugin **Copilot** (logancyang/obsidian-copilot), avec **Claude Code** comme agent, remplace
   Claudian. Les protections sont inchangées : règles de `.claude/settings.json` (restriction au bac à sable, Notes des
   dossiers, autorisations de la configuration initiale), AGENTS.md / CLAUDE.md, skills, outils juridiques

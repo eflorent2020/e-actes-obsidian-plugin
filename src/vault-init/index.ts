@@ -430,15 +430,12 @@ export class VaultInit {
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);
     if (config.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${config.changed.join(" ; ")}`);
     if (failed.length) await p.log("warn", "structure", `non créé : ${failed.join(" ; ")}`);
-    if (created.length || config.changed.length || failed.length) {
-      const lines = [
-        created.length ? `${created.length} élément(s) créé(s) :\n${created.map((c) => `• ${c}`).join("\n")}` : "",
-        config.changed.length ? `Réglage d'Obsidian activé :\n${config.changed.map((c) => `• ${c}`).join("\n")}` : "",
-        failed.length ? `Non créé(s) :\n${failed.map((f) => `• ${f}`).join("\n")}` : "",
-      ].filter(Boolean);
-      new Notice(`alex-app.fr : structure du coffre\n${lines.join("\n")}`, failed.length ? 0 : 12000);
+    // ce qui est créé ou activé n'est que journalisé (pas de notice) ; seuls les échecs sont signalés
+    if (failed.length) {
+      new Notice(`alex-app.fr : structure du coffre\nNon créé(s) :\n${failed.map((f) => `• ${f}`).join("\n")}`, 0);
     } else if (verbose) {
-      new Notice("alex-app.fr : structure du coffre complète, rien à créer.");
+      const n = created.length + config.changed.length;
+      new Notice(n ? `alex-app.fr : structure du coffre complétée (${n} élément(s), détail dans le journal).` : "alex-app.fr : structure du coffre complète, rien à créer.");
     }
   }
 }

@@ -113,7 +113,8 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
   (`bordereauTarget` = `Bordereau des pièces.md`).
 - **Structure du coffre** (`src/vault-init/`, isolé ; emplacements fixes : `src/arborescence.ts`) : au démarrage et par la commande
   « Initialiser la structure du coffre », crée les dossiers système et leur contenu par défaut s'ils manquent, sans
-  jamais rien modifier. `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
+  jamais rien modifier ; ce qui est créé n'est que journalisé (pas de notice ; notice seulement en cas d'échec, ou un
+  résumé d'une ligne pour la commande). `vaultSpec(settings)` (fonction pure) liste les éléments attendus ; les modèles sont de vrais
   fichiers dans `src/vault-init/templates/` (loader esbuild « text »), avec `{{casesFolder}}` / `{{officeFolder}}`.
   Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés (`ensurePropertyTypes`, à chaque
   démarrage, API interne `metadataTypeManager`).

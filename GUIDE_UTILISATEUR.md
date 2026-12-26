@@ -201,7 +201,8 @@ La documentation fait office de catalogue, de Thesaurus.
     nom, nom officiel en alias ou même identifiant) est seulement **complétée** : rien n'est écrasé.
   - L'annuaire ne donne **pas l'adresse** des juridictions : complétez-la dans la fiche. Le code Judilibre est rempli
     pour une cour d'appel ; celui d'un tribunal judiciaire est à saisir à la main si besoin.
-- Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment.
+- Ctrl+P → **« Initialiser la structure du coffre »** relance la vérification à tout moment. Ce qui est créé
+  (dossiers, vues, modèles manquants) est noté dans le journal, sans message à l'écran ; seul un échec est affiché.
 - Les emplacements des dossiers système sont **fixes** (ils ne se règlent pas dans les paramètres du plugin ; liste
   dans la section « Arborescence » d'AGENTS.md). Si vous renommez ou déplacez l'un d'eux dans
   Obsidian, une notice le signale : remettez-le en place, sinon le plugin le recréera vide au démarrage suivant.
