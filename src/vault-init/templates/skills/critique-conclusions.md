@@ -1,8 +1,10 @@
 ---
 name: critique-conclusions
 description: Critiquer des conclusions ou un autre acte de procédure du coffre — les nôtres avant dépôt, ou celles de l'adversaire pour préparer la réponse. Contrôle la structure, vérifie les références, cherche la jurisprudence contraire ou plus récente, vérifie la cohérence avec le dossier (pièces, délais) et rédige une note de critique dans Notes/ du dossier. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions, une assignation ou une requête, ou de préparer une réponse aux conclusions adverses.
+metadata:
+  copilot-enabled-agents: opencode, claude
 ---
-<!-- alex-app.fr : skill fournie par le plugin, réécrite à chaque mise à jour. Pour l'adapter, copiez ce dossier sous un autre nom (ex. critique-conclusions-cabinet) : votre copie ne sera jamais modifiée. -->
+<!-- Skill d'alex-app.fr, mise à jour avec le plugin tant que vous ne la modifiez pas. Modifiée, elle est conservée telle quelle (elle ne reçoit plus les améliorations). -->
 
 # Critiquer des conclusions
 

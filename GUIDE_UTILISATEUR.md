@@ -314,17 +314,20 @@ de l'éditeur remplacée est gardée dans `AGENTS.precedent.md` (dossier du plug
 renvoie vers `AGENTS.md` ; créé s'il manque, il n'est jamais réécrit : on peut y ajouter des consignes propres à
 Claude Code.
 
-**Skills** : un dossier par skill dans `.claude/skills/`, contenant un fichier `SKILL.md`. Le dossier `.claude` est
-masqué dans Obsidian : l'ouvrir avec l'explorateur de fichiers de l'ordinateur, ou demander à l'assistant de créer ou
-modifier la skill.
+**Skills** : dans Obsidian, **`60 Documentation/Agent/Skills/`**, un dossier par skill contenant une note
+`SKILL.md`. On les ouvre et on les modifie comme n'importe quelle note. Le plugin en fait une copie là où les agents
+les cherchent (`.claude/skills/`, dossier caché, lu par Claude Code et par OpenCode), au démarrage et **10 secondes
+après chaque modification** ; une skill supprimée de la documentation est retirée de la copie. Ne modifiez pas la
+copie (elle est réécrite). Avec OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la
+conversation suivante.
 
-- **Adapter une skill du plugin** (ex. `critique-conclusions`) : copier son dossier sous un autre nom
-  (`.claude/skills/critique-conclusions-cabinet/`), puis modifier la copie (et son `name:`). Le plugin réécrit sa
-  propre skill à chaque mise à jour, jamais la copie. Une skill du plugin dont on a retiré la ligne
-  `<!-- alex-app.fr : skill fournie par le plugin… -->` est aussi considérée comme modifiée par le cabinet et n'est
-  plus réécrite (mais ne reçoit plus les améliorations).
-- **Créer une skill** : un dossier et un `SKILL.md` qui commence par un nom et une **description** — c'est elle qui
-  dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
+- **Adapter une skill du plugin** (ex. `critique-conclusions`) : modifiez-la directement. Tant que vous ne la
+  modifiez pas, le plugin la met à jour avec ses nouvelles versions ; une fois modifiée, elle est conservée telle
+  quelle (et ne reçoit plus les améliorations). Une skill supprimée par le cabinet est recréée au démarrage suivant :
+  pour s'en passer, videz plutôt sa description.
+- **Créer une skill** : un dossier dans `60 Documentation/Agent/Skills/` (nom en minuscules et tirets, ex.
+  `courrier-client`) et une note `SKILL.md` qui commence par un nom (le même que le dossier) et une **description** —
+  c'est elle qui dit à l'assistant **quand** utiliser la skill — puis la marche à suivre :
 
   ```markdown
   ---
@@ -980,7 +983,8 @@ propriétés (juridiction, chambre, date, numéro, ECLI, solution, publication, 
 ### Critiquer des conclusions avec l'assistant
 
 Le plugin fournit à l'assistant une marche à suivre, **« critique-conclusions »** (fichier
-`.claude/skills/critique-conclusions/SKILL.md` du coffre, mis à jour avec le plugin). Il suffit de demander, par
+`60 Documentation/Agent/Skills/critique-conclusions/SKILL.md`, mise à jour avec le plugin tant que vous ne la
+modifiez pas). Il suffit de demander, par
 exemple : « critique les conclusions n°2 adverses du dossier 2026-014 » ou « relis nos conclusions avant dépôt ».
 
 L'assistant :
@@ -993,8 +997,7 @@ L'assistant :
 6. rédige une note `Notes/AAAA-MM-JJ Critique - <acte>` : synthèse, analyse moyen par moyen, actions proposées.
 
 L'acte n'est jamais modifié ; vers les services extérieurs ne partent que des questions de droit et des références.
-Pour adapter la marche à suivre au cabinet, copiez le dossier `.claude/skills/critique-conclusions` sous un autre
-nom : votre copie n'est jamais réécrite.
+Pour adapter la marche à suivre au cabinet, modifiez cette note : votre version n'est plus jamais réécrite.
 
 ## Après une mise à jour d'Obsidian
 

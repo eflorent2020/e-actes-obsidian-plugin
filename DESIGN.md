@@ -293,8 +293,10 @@ src/
   vault-init/claude-permissions.ts  restriction de l'assistant au bac à sable : règles deny de .claude/settings.json du
                        coffre (dossiers hors 15 Bac à sable / 60 Documentation, .obsidian) + section d'AGENTS.md
                        (templates/AGENTS-bac-a-sable.md) ; règles du plugin mémorisées (state.claudeRules)
-  vault-init/skills.ts skills de l'assistant déposées dans .claude/skills/<nom>/SKILL.md du coffre (modèles :
-                       vault-init/templates/skills/) ; réécrites si elles portent la marque de l'éditeur, jamais sinon
+  vault-init/skills.ts skills de l'assistant : source éditable 60 Documentation/Agent/Skills/<nom>/ (skills du
+                       plugin, modèles vault-init/templates/skills/, mises à jour tant qu'intactes : state.skillHashes),
+                       copiées dans .claude/skills/ (lu par Claude Code et OpenCode ; marque .alex-app-copie, copies
+                       orphelines retirées), au démarrage et 10 s après une modification ; syncPlan testée
   templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
   vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
   ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature

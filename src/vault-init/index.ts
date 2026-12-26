@@ -1,4 +1,4 @@
-import { App, Notice, normalizePath } from "obsidian";
+import { App, Notice, TAbstractFile, normalizePath } from "obsidian";
 import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
@@ -20,7 +20,7 @@ import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setProp
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
-import { ensureSkills } from "./skills";
+import { seedSkills, skillsFolder, syncSkills } from "./skills";
 import { ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry } from "./opencode-config";
 
@@ -78,7 +78,7 @@ const FACTURATION_DASHBOARDS: [string, string][] = [
 ];
 
 /** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
-export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels"];
+export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels", "Agent", "Agent/Skills"];
 
 /**
  * Modèle Word de départ du dossier des présentations (export des actes, factures) : en-tête et pied de page génériques
@@ -327,6 +327,37 @@ export class VaultInit {
       name: "Initialiser la structure du coffre (dossiers système manquants)",
       callback: () => void this.run(true),
     });
+    // skills modifiées dans 60 Documentation/Agent/Skills : copies des agents mises à jour (src/vault-init/skills.ts)
+    const p = this.plugin;
+    const inSkills = (path: string) => path.startsWith(`${skillsFolder(p.settings.delaisFolder)}/`);
+    const onChange = (file: TAbstractFile, oldPath?: string) => {
+      if (inSkills(file.path) || (oldPath !== undefined && inSkills(oldPath))) this.scheduleSkillSync();
+    };
+    p.registerEvent(p.app.vault.on("create", (f) => onChange(f)));
+    p.registerEvent(p.app.vault.on("modify", (f) => onChange(f)));
+    p.registerEvent(p.app.vault.on("delete", (f) => onChange(f)));
+    p.registerEvent(p.app.vault.on("rename", (f, old) => onChange(f, old)));
+  }
+
+  private skillTimer: number | null = null;
+
+  /** Copies des skills mises à jour 10 secondes après la dernière modification de la source (saisie terminée). */
+  private scheduleSkillSync(): void {
+    if (this.skillTimer !== null) window.clearTimeout(this.skillTimer);
+    this.skillTimer = window.setTimeout(() => {
+      this.skillTimer = null;
+      void this.syncSkillCopies();
+    }, 10_000);
+  }
+
+  private async syncSkillCopies(): Promise<void> {
+    const p = this.plugin;
+    const r = await syncSkills(p.app, skillsFolder(p.settings.delaisFolder));
+    if (r.changed.length) await p.log("info", "structure", `skills : ${r.changed.join(" ; ")}`);
+    if (r.failed.length) {
+      await p.log("warn", "structure", `skills non copiées : ${r.failed.join(" ; ")}`);
+      new Notice(`alex-app.fr : skills non copiées pour l'assistant\n${r.failed.join("\n")}`, 10000);
+    }
   }
 
   /** Règles de Claude Code (.claude/settings.json) d'après les réglages et la configuration initiale ; état mis à jour. */
@@ -424,7 +455,15 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
-    const skills = await ensureSkills(p.app);
+    const skills = await seedSkills(p.app, skillsFolder(p.settings.delaisFolder), p.state.skillHashes);
+    if (JSON.stringify(skills.hashes) !== JSON.stringify(p.state.skillHashes)) {
+      p.state.skillHashes = skills.hashes;
+      await p.saveSettings();
+    }
+    const copies = await syncSkills(p.app, skillsFolder(p.settings.delaisFolder));
+    failed.push(...copies.failed);
+    created.push(...copies.changed);
+    if (copies.skipped.length) await p.log("info", "structure", `skill déjà posée autrement (lien de Copilot ou du cabinet), non copiée : ${copies.skipped.join(" ; ")}`);
     failed.push(...skills.failed);
     created.push(...skills.changed);
     if (skills.kept.length) await p.log("info", "structure", `skill modifiée par le cabinet, conservée : ${skills.kept.join(" ; ")}`);
