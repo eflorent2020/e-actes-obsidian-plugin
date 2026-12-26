@@ -2,7 +2,7 @@ import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 
 /**
- * Réglage « Restreindre Claudian au bac à sable » : règles `deny` de Claude Code (que Claudian lance dans le coffre)
+ * Réglage « Restreindre l'assistant au bac à sable » : règles `deny` de Claude Code (que Copilot lance dans le coffre)
  * dans `.claude/settings.json` du coffre. Interdits en lecture et en écriture : tous les dossiers du coffre sauf
  * 15 Bac à sable et 60 Documentation, l'export agenda.ics et .obsidian (réglages, dont les secrets de data.json).
  * Réglage « Autoriser les Notes des dossiers » : Notes/ de chaque dossier lisible et modifiable. Un refus de tout
@@ -14,6 +14,8 @@ import type { LcmSettings } from "../settings";
  * section « Mode bac à sable » d'AGENTS.md interdit (consigne, pas une barrière).
  * Les autres règles du fichier (celles du cabinet) ne sont jamais touchées ; les règles posées par le plugin sont
  * mémorisées dans son état (`claudeRules`) pour être retirées quand le réglage est désactivé.
+ * Ces règles ne valent que pour Claude Code : Copilot avec un autre agent (OpenCode, Codex) ne les lit pas
+ * (signalé par la liste de vérification de l'assistant, src/assistant-check.ts).
  * Fonctions pures testées (test/claude-permissions.test.ts).
  */
 

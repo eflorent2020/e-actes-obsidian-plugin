@@ -75,7 +75,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-pause-button { color: var(--color-accent); }
 .lcm-pause-button.is-paused { color: var(--text-faint); }
 /* Bouton Claudian : couleur d'accent quand son panneau est ouvert (claudian.ts) */
-.lcm-claudian-button.is-active { color: var(--color-accent); }
+.lcm-assistant-button.is-active { color: var(--color-accent); }
 
 /* Icône à la place du numéro des dossiers racine (ui-control.ts) */
 .lcm-folder-icon { display: inline-flex; vertical-align: -2px; margin-right: 0.4em; color: var(--color-accent); }
@@ -227,3 +227,6 @@ body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-tit
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+
+/* liste de vérification de l'assistant (src/ui/assistant-panel.ts) */
+.lcm-assistant-install pre { user-select: text; white-space: pre-wrap; word-break: break-all; padding: 6px 10px; margin: 0 0 4px; }

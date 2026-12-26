@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { loadState } from "../src/core/store";
-import { ONBOARDING_ITEMS, ONBOARDING_PATH, claudianReglagesValides, onboardingMissing } from "../src/onboarding-checklist";
+import { ONBOARDING_ITEMS, ONBOARDING_PATH, onboardingMissing } from "../src/onboarding-checklist";
 import { mergeClaudeRules, mergeDenyRules, onboardingAllowRules } from "../src/vault-init/claude-permissions";
 import { editorContent } from "../src/vault-init/agents";
 import { endsOnboarding, onboardingInstructions } from "../src/onboarding";
@@ -25,16 +25,12 @@ test("configuration initiale : messagerie IMAP incomplète, champ blanc", () => 
   assert.equal(onboardingMissing({ ...complete, avocatParDefaut: "  " }).length, 1, "espaces seuls : non renseigné");
 });
 
-test("configuration initiale : drapeau lu dans state, réglages de Claudian demandés", () => {
+test("configuration initiale : drapeau et demande de connexion de l'assistant lus dans state", () => {
   assert.equal(loadState({ onboardingDone: true }, {}).onboardingDone, true);
   assert.equal(loadState({ onboardingDone: "oui" }, {}).onboardingDone, false, "seulement le booléen true");
-  assert.deepEqual(loadState({ claudianReglages: { userName: "Me Dupont" } }, {}).claudianReglages, { userName: "Me Dupont" });
-  assert.deepEqual(loadState({ claudianReglages: ["x"] }, {}).claudianReglages, {});
-  assert.deepEqual(
-    claudianReglagesValides({ userName: "Me Dupont", locale: "fr", chatFontScale: "110", permissionMode: "bypassPermissions", enableAutoTitleGeneration: false }),
-    { userName: "Me Dupont", locale: "fr", enableAutoTitleGeneration: false },
-    "clés hors liste et types faux ignorés"
-  );
+  assert.equal(loadState({ connecterAssistant: true }, {}).connecterAssistant, true);
+  assert.equal(loadState({ connecterClaudian: true }, {}).connecterAssistant, false, "ancienne clé ignorée");
+  assert.equal(loadState({ assistantOutils: "connected" }, {}).assistantOutils, "connected");
 });
 
 test("configuration initiale : autorisations allow posées puis retirées, refus et règles du cabinet intacts", () => {
@@ -78,8 +74,9 @@ test("configuration initiale : instructions avec le chemin de data.json, sans va
   const t = onboardingInstructions(".obsidian/plugins/alex");
   assert.ok(t.includes("`.obsidian/plugins/alex/data.json`"));
   assert.doesNotMatch(t, /\{\{/);
-  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte alex-app.fr", "Connecter Claudian"]) assert.ok(t.includes(k), k);
+  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte alex-app.fr", "connecterAssistant", "Connecter l'assistant"]) assert.ok(t.includes(k), k);
   assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
+  assert.doesNotMatch(t, /claudian/i, "plus de Claudian");
 });
 
 test("configuration initiale : terminée quand le panneau de l'assistant ouvert pour elle est fermé", () => {

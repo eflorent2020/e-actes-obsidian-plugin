@@ -73,7 +73,7 @@
     },
     {
       "needle": "workspace-drawer-vault-actions",
-      "feature": "Boutons pause et Claudian en bas du volet de gauche (sinon dans le ruban) ; clic Paramètres → onglet alex-app.fr",
+      "feature": "Boutons pause et assistant en bas du volet de gauche (sinon dans le ruban) ; clic Paramètres → onglet alex-app.fr",
       "where": "src/ui/sidebar-buttons.ts"
     },
     {
@@ -98,18 +98,18 @@
     },
     {
       "needle": "manifests",
-      "feature": "Détection des dépendances installées (Claudian, Templater)",
+      "feature": "Détection des dépendances installées (Copilot, Templater)",
       "where": "src/core/obsidian-internals.ts pluginManager (utilisé par src/dependencies.ts isInstalled)"
     },
     {
       "needle": "enabledPlugins",
-      "feature": "Détection des dépendances activées (Claudian, Templater)",
+      "feature": "Détection des dépendances activées (Copilot, Templater)",
       "where": "src/core/obsidian-internals.ts pluginManager (utilisé par src/dependencies.ts isEnabled)"
     },
     {
       "needle": "enablePluginAndSave",
-      "feature": "Activation de Claudian et Templater (dépendances)",
-      "where": "src/core/obsidian-internals.ts pluginManager.enablePluginAndSave (utilisé par src/dependencies.ts enable ; src/claudian.ts)"
+      "feature": "Activation de Copilot et Templater (dépendances)",
+      "where": "src/core/obsidian-internals.ts pluginManager.enablePluginAndSave (utilisé par src/dependencies.ts enable ; src/copilot.ts)"
     },
     {
       "needle": "getItem(\"language\")",
@@ -118,8 +118,8 @@
     },
     {
       "needle": "executeCommandById",
-      "feature": "Bouton Claudian (ouverture du panneau)",
-      "where": "src/core/obsidian-internals.ts executeCommand (utilisé par src/claudian.ts togglePanel)"
+      "feature": "Bouton robot (panneau de l'assistant Copilot)",
+      "where": "src/core/obsidian-internals.ts executeCommand (utilisé par src/copilot.ts openPanel)"
     },
     {
       "needle": "titleEl",

@@ -22,6 +22,7 @@ import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
 import { ensureSkills } from "./skills";
 import { ensureClaudePermissions } from "./claude-permissions";
+import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry } from "./opencode-config";
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -328,7 +329,7 @@ export class VaultInit {
     });
   }
 
-  /** Règles de Claudian (.claude/settings.json) d'après les réglages et la configuration initiale ; état mis à jour. */
+  /** Règles de Claude Code (.claude/settings.json) d'après les réglages et la configuration initiale ; état mis à jour. */
   private async claudeRules(): Promise<boolean> {
     const p = this.plugin;
     const previous = { deny: p.state.claudeRules, allow: p.state.claudeAllowRules };
@@ -338,7 +339,36 @@ export class VaultInit {
       p.state.claudeAllowRules = perms.rules.allow;
       await p.saveSettings();
     }
-    return perms.changed;
+    return (await this.opencodeRules()) || perms.changed;
+  }
+
+  /**
+   * Mêmes protections pour l'agent OpenCode de Copilot (modèle compatible OpenAI) : .opencode/opencode.json, posé
+   * quel que soit l'agent choisi (l'utilisateur peut en changer dans Copilot). Jamais d'exception.
+   */
+  private async opencodeRules(): Promise<boolean> {
+    const p = this.plugin;
+    try {
+      const r = await ensureOpencodeConfig(p.app, p.settings, p.state.opencodeRules, {
+        restricted: p.onboarding.restricted,
+        onboarding: p.onboarding.pending,
+        pluginDir: p.manifest.dir ?? ".obsidian/plugins/alex",
+        mcp: p.settings.assistantMcp ? opencodeMcpEntry(p.account.endpoints) : null,
+      });
+      if (JSON.stringify(r.rules) !== JSON.stringify(p.state.opencodeRules)) {
+        p.state.opencodeRules = r.rules;
+        await p.saveSettings();
+      }
+      return r.changed;
+    } catch (e) {
+      await p.log("error", "structure", `${OPENCODE_CONFIG_PATH} non modifié`, e);
+      return false;
+    }
+  }
+
+  /** Outils juridiques activés / désactivés : serveur « Alex » d'OpenCode mis à jour. */
+  async applyOpencodeMcp(): Promise<void> {
+    await this.opencodeRules();
   }
 
   /** AGENTS.md (section bac à sable ou configuration initiale) et instructions cachées de la configuration. */
@@ -349,7 +379,7 @@ export class VaultInit {
   }
 
   /**
-   * Restriction de Claudian modifiée (réglage, ou configuration initiale terminée / relancée) : règles et AGENTS.md
+   * Restriction de l'assistant modifiée (réglage, ou configuration initiale terminée / relancée) : règles et AGENTS.md
    * mis à jour aussitôt. `notice` : message sur la restriction (pas à la fin de la configuration, qui a le sien).
    */
   async applyClaudeRestriction(notice = true): Promise<void> {
@@ -363,8 +393,8 @@ export class VaultInit {
     }
     await this.agents();
     const pending = p.onboarding.pending && p.settings.claudianSandboxOnly ? " (suspendue pendant la configuration initiale)" : "";
-    await p.log("info", "structure", restricted ? "Claudian restreint au bac à sable (.claude/settings.json)" : `restriction de Claudian retirée${pending}`);
-    if (notice) new Notice(restricted ? "Claudian restreint au bac à sable : ouvrir une nouvelle conversation." : `Restriction de Claudian retirée${pending} : ouvrir une nouvelle conversation.`);
+    await p.log("info", "structure", restricted ? "assistant restreint au bac à sable (.claude/settings.json)" : `restriction de l'assistant retirée${pending}`);
+    if (notice) new Notice(restricted ? "Assistant restreint au bac à sable : ouvrir une nouvelle conversation dans Copilot." : `Restriction de l'assistant retirée${pending} : ouvrir une nouvelle conversation dans Copilot.`);
   }
 
   /** `verbose` : notice même si rien n'a été créé (commande). */
@@ -382,10 +412,10 @@ export class VaultInit {
       if (await this.claudeRules()) {
         created.push(
           p.onboarding.restricted
-            ? ".claude/settings.json : Claudian restreint au bac à sable"
+            ? ".claude/settings.json, .opencode/opencode.json : assistant restreint au bac à sable"
             : p.onboarding.pending
               ? ".claude/settings.json : configuration initiale (restriction suspendue)"
-              : ".claude/settings.json : restriction de Claudian retirée"
+              : ".claude/settings.json : restriction de l'assistant retirée"
         );
       }
     } catch (e) {

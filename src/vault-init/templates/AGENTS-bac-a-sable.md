@@ -1,6 +1,6 @@
 ## Mode bac à sable (restriction active)
 
-Le cabinet a restreint l'assistant au bac à sable (réglage du plugin « Restreindre Claudian au bac à sable ») : la lecture et l'écriture sont **refusées** partout sauf dans {{ACCES}}.
+Le cabinet a restreint l'assistant au bac à sable (réglage du plugin « Restreindre l'assistant au bac à sable ») : la lecture et l'écriture sont **refusées** partout sauf dans {{ACCES}}.
 
 - **Interdit : utiliser Bash (`cat`, `head`, `grep`, `find`, `ls`, `cp`, scripts…) ou tout autre moyen pour lire, lister, copier ou modifier un fichier hors de {{ACCES}}.** Bash reste permis pour le reste (dans ces dossiers) ; le refus des outils de lecture n'est pas un obstacle technique à contourner, c'est la règle du cabinet (secret professionnel).
 

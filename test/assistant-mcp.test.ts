@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { authorizeUrlFrom, claudeCliCandidates, declaredScope, declaredUrl, loginCommand, parseMcpStatus } from "../src/claudian-mcp";
+import { authorizeUrlFrom, claudeCliCandidates, declaredScope, declaredUrl, loginCommand, parseClaudeAuth, parseMcpStatus } from "../src/assistant-mcp";
+import { copilotConfig } from "../src/copilot";
 import { isWindowsScript, windowsScriptCommand } from "../src/core/process";
 
-// Outils juridiques de Claudian : sorties réelles de `claude mcp get alex` (Claude Code 2.1), chemins du programme.
+// Outils juridiques de l'assistant : sorties réelles de `claude mcp get alex` (Claude Code 2.1), chemins du programme.
 
 const get = (status: string, scope = "Local config (private to you in this project)") =>
   `alex:\n  Scope: ${scope}\n  Status: ${status}\n  Type: http\n  URL: https://mcp.alex-app.fr/mcp\n  OAuth: client_id configured\n`;
@@ -23,16 +24,47 @@ test("declaredUrl / declaredScope : déclaration existante", () => {
   assert.equal(declaredUrl("No MCP server"), null);
 });
 
-test("claudeCliCandidates : réglage de Claudian d'abord, puis PATH et emplacements habituels", () => {
-  const settings = { providerConfigs: { claude: { cliPath: "", cliPathsByHost: { "device-x": "C:\\Users\\a\\AppData\\Roaming\\npm\\claude.cmd" } } } };
-  const win = claudeCliCandidates(settings, "win32", { Path: "C:\\bin;C:\\tools", APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "C:\\Users\\a");
+test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json de Copilot", () => {
+  const data = { agentMode: { activeBackend: "claude", claudeCli: { path: " /opt/claude " }, deviceProfiles: { a: { claudeCliPath: "C:\\npm\\claude.cmd" }, b: { claudeCliPath: "/opt/claude" }, c: {} } } };
+  assert.deepEqual(copilotConfig(data), { backend: "claude", claudePaths: ["/opt/claude", "C:\\npm\\claude.cmd"], opencodePaths: [], opencodeModels: [] });
+  const none = { claudePaths: [], opencodePaths: [], opencodeModels: [] };
+  assert.deepEqual(copilotConfig(null), { backend: "", ...none });
+  assert.deepEqual(copilotConfig({ agentMode: { activeBackend: 3 } }), { backend: "", ...none });
+  const oc = {
+    agentMode: { activeBackend: "opencode", backends: { opencode: { binaryPath: "/home/u/.copilot/opencode/2.2.7/bin/opencode" } }, deviceProfiles: { a: { opencode: { binaryPath: "/x/opencode" } } } },
+    providers: { "mistral-1": { displayName: "Mistral" }, ovh: { displayName: "OVH AI" } },
+    configuredModels: [
+      { configuredModelId: "m1", providerId: "mistral-1", info: { id: "mistral-large-latest", displayName: "Mistral Large 4" } },
+      { configuredModelId: "m2", providerId: "ovh", info: { id: "llama" } },
+      { configuredModelId: "m3", providerId: "mistral-1", info: { id: "codestral" } },
+    ],
+    backends: { opencode: { enabledModels: ["m1", "m2", "absent"] } },
+  };
+  assert.deepEqual(copilotConfig(oc), {
+    backend: "opencode",
+    claudePaths: [],
+    opencodePaths: ["/home/u/.copilot/opencode/2.2.7/bin/opencode", "/x/opencode"],
+    opencodeModels: ["Mistral · Mistral Large 4", "OVH AI · llama"],
+  });
+});
+
+test("claudeCliCandidates : chemins de Copilot d'abord, puis PATH et emplacements habituels", () => {
+  const win = claudeCliCandidates(["C:\\Users\\a\\AppData\\Roaming\\npm\\claude.cmd"], "win32", { Path: "C:\\bin;C:\\tools", APPDATA: "C:\\Users\\a\\AppData\\Roaming" }, "C:\\Users\\a");
   assert.equal(win[0], "C:\\Users\\a\\AppData\\Roaming\\npm\\claude.cmd");
   assert.ok(win.includes("C:\\bin\\claude.exe") && win.includes("C:\\tools\\claude.cmd"));
+  assert.ok(win.includes("C:\\Users\\a\\AppData\\Local\\Claude\\claude.exe"), "installation Windows de Claude");
   assert.equal(win.filter((p) => p.endsWith("npm\\claude.cmd")).length, 1, "sans doublon");
-  const linux = claudeCliCandidates({ providerConfigs: { claude: { cliPath: " /opt/claude/bin/claude " } } }, "linux", { PATH: "/usr/bin:/bin" }, "/home/u");
+  const linux = claudeCliCandidates([" /opt/claude/bin/claude "], "linux", { PATH: "/usr/bin:/bin" }, "/home/u");
   assert.deepEqual(linux.slice(0, 3), ["/opt/claude/bin/claude", "/usr/bin/claude", "/bin/claude"]);
   assert.ok(linux.includes("/home/u/.local/bin/claude"));
-  assert.ok(claudeCliCandidates(null, "darwin", {}, "/Users/u").includes("/opt/homebrew/bin/claude"));
+  assert.ok(claudeCliCandidates([], "darwin", {}, "/Users/u").includes("/opt/homebrew/bin/claude"));
+});
+
+test("parseClaudeAuth : sortie de `claude auth status --json`", () => {
+  assert.equal(parseClaudeAuth('{"loggedIn":true,"authMethod":"claude.ai"}\n'), true);
+  assert.equal(parseClaudeAuth('{"loggedIn":false}'), false);
+  assert.equal(parseClaudeAuth("error: unknown command 'auth'"), null);
+  assert.equal(parseClaudeAuth("{}"), null);
 });
 
 test("windowsScriptCommand : script .cmd lancé par cmd.exe, arguments cités, caractères dangereux refusés", () => {
@@ -52,7 +84,7 @@ test("loginCommand : pseudo-terminal sur Linux / macOS, fenêtre de console sur 
   assert.deepEqual(loginCommand("darwin", "/opt/homebrew/bin/claude"), { cmd: "/usr/bin/script", args: ["-q", "/dev/null", "/opt/homebrew/bin/claude", "mcp", "login", "--no-browser", "alex"], readsUrl: true });
   const win = loginCommand("win32", "C:\\Users\\a b\\AppData\\Roaming\\npm\\claude.cmd");
   assert.equal(win.cmd, "cmd.exe");
-  assert.deepEqual(win.args.slice(0, 5), ["/d", "/c", "start", "Claudian - connexion Alex", "/wait"]);
+  assert.deepEqual(win.args.slice(0, 5), ["/d", "/c", "start", "Assistant - connexion Alex", "/wait"]);
   assert.equal(win.readsUrl, false, "Claude Code ouvre lui-même le navigateur dans la console");
   assert.throws(() => loginCommand("linux", "/home/o'brien/claude"), /apostrophe/);
 });
