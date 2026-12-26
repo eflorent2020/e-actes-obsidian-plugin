@@ -1,20 +1,16 @@
 import { MarkdownView, TFile, setIcon } from "obsidian";
-import { DOSSIER_PERSON_PICKERS, DOSSIER_VALUE_PICKERS, isActeNote, openCommissairePicker, openPersonPicker, openRolePicker, openValuePicker } from "../person-picker";
-import { caseOfPath } from "../agenda";
-import { annuaireCardKind } from "../annuaire";
+import { noteTypeOf, openPropertySuggest, suggestFields } from "../person-picker";
+import type { NoteType } from "../schema";
 import type AlexPlugin from "../main";
 import type { UiContext, UiFeature } from "./feature";
 
 /**
- * Bouton de choix sur les lignes des personnes (client, partie_adverse, avocat_adverse, clients_associes,
- * autres_adverses, tiers, avocat_charge : DOSSIER_PERSON_PICKERS) du panneau Propriétés d'un `_Dossier.md` : ouvre
- * la fenêtre de choix dans la rubrique de l'annuaire (src/person-picker.ts) ; même bouton pour les propriétés choisies
- * dans une liste des réglages (mode_honoraires : DOSSIER_VALUE_PICKERS). Sur une fiche personne (40 Personnes) :
- * bouton de la ligne `role`, liste des rôles du schéma (openRolePicker). Sur une note d'acte (`_Acte.md`) : bouton de
- * la ligne `commissaire_justice`, autocomplétion parmi les commissaires de justice (openCommissairePicker).
+ * Bouton d'autocomplétion sur chaque ligne du panneau Propriétés dont la propriété renvoie à des fiches ou à une liste
+ * de valeurs (src/person-picker.ts, suggestFields : déduit du schéma), sur toute note dont le `type` est connu du
+ * schéma (dossier, procédure, acte, personne, juridiction, échéance, audience, facture, règlement…).
  *
  * Repère : attribut interne `data-property-key` de `.metadata-property` (déjà utilisé et vérifié par diagnostic.ts,
- * scripts/obsidian-internals.json ; absent → pas de bouton, les commandes « Dossier : choisir … » restent).
+ * scripts/obsidian-internals.json ; absent → pas de bouton, la commande « Choisir une valeur… » reste).
  * Obsidian redessine le panneau à chaque modification : un observateur limité au bloc Propriétés remet les boutons.
  * Retirés en pause.
  */
@@ -64,12 +60,10 @@ export class PersonPickerButtons implements UiFeature {
     }
   }
 
-  /** Note décorée : `_Dossier.md` d'une affaire, note d'acte, ou fiche personne de 40 Personnes ; sinon null. */
-  private kindOf(file: TFile): "dossier" | "acte" | "personne" | null {
-    const p = this.ctx.plugin;
-    if (file.name === "_Dossier.md") return caseOfPath(file.path, p.settings) !== null ? "dossier" : null;
-    if (isActeNote(p.app, file)) return "acte";
-    return file.extension === "md" && annuaireCardKind(p.app, p.settings, file) === "personne" ? "personne" : null;
+  /** Type de la note décorée (`type` connu du schéma, avec des champs à suggérer), sinon null. */
+  private kindOf(file: TFile): NoteType | null {
+    const type = noteTypeOf(this.ctx.plugin.app, file);
+    return type && suggestFields(type).length ? type : null;
   }
 
   /** Pose les boutons manquants (idempotent : l'ajout d'un bouton ne relance rien). */
@@ -78,15 +72,7 @@ export class PersonPickerButtons implements UiFeature {
     const kind = file && this.ctx.active ? this.kindOf(file) : null;
     if (!file || !kind) return;
     const p = this.ctx.plugin;
-    const buttons: { key: string; label: string; icon: string; open: (p: AlexPlugin, f: TFile, key: string) => void }[] =
-      kind === "personne"
-        ? [{ key: "role", label: "Rôle", icon: "list", open: (pl, f) => openRolePicker(pl, f) }]
-        : kind === "acte"
-          ? [{ key: "commissaire_justice", label: "Commissaire de justice", icon: "user", open: (pl, f) => openCommissairePicker(pl, f) }]
-          : [
-            ...DOSSIER_PERSON_PICKERS.map((pk) => ({ key: pk.key, label: pk.label, icon: pk.multiple ? "users" : "user", open: openPersonPicker })),
-            ...DOSSIER_VALUE_PICKERS.map((vp) => ({ key: vp.key, label: vp.label, icon: "list", open: openValuePicker })),
-          ];
+    const buttons = suggestFields(kind).map((f) => ({ key: f.key, label: f.label, icon: f.source === "values" ? "list" : f.multiple ? "users" : "user", open: (pl: AlexPlugin, note: TFile) => openPropertySuggest(pl, note, f) }));
     for (const b of buttons) {
       const row = box.querySelector<HTMLElement>(`.metadata-property[data-property-key="${b.key}"]`);
       if (!row || row.querySelector(`.${BTN}`)) continue;
@@ -95,7 +81,7 @@ export class PersonPickerButtons implements UiFeature {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (view.file) b.open(p, view.file, b.key);
+        if (view.file) b.open(p, view.file);
       });
     }
   }

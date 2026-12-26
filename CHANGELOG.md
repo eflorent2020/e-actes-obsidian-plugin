@@ -4,6 +4,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Autocomplétion générique, déduite du schéma : toute propriété qui renvoie à des fiches, à un catalogue, à un réglage
+  ou à une liste longue a son bouton dans le panneau Propriétés, dans toutes les notes (procédure, audience, échéance,
+  facture, règlement, juridiction, personne, acte, dossier…) ; une seule fenêtre de suggestions au fil de la frappe
+  (sans accents, choix multiple au clavier, création de fiche pour un nom inconnu) ; commande « Choisir une
+  valeur… ». Remplace les fenêtres de choix du dossier (cases à cocher), des listes et du commissaire de justice.
 - Acte : commissaire de justice facultatif (`commissaire_justice`, lien vers une fiche de 40 Personnes/Experts et
   intervenants, rôle « commissaire de justice ») ; ligne vide dans les nouveaux actes (option de schéma `seeded`), jamais
   exigée des actes existants ; saisie par autocomplétion (bouton de la ligne, commande « Acte : choisir le commissaire

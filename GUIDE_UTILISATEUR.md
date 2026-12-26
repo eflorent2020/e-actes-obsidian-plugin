@@ -549,9 +549,16 @@ taux_horaire) sont de type **nombre** dans le panneau Propriétés : le plugin l
 **Avocat par défaut** (Paramètres → alex-app.fr → Compte alex-app.fr) : fiche de `40 Personnes/Avocats` mise automatiquement
 dans `avocat_charge` à la création d'un dossier (« Nouveau dossier ») ; on peut la changer ensuite dans le dossier.
 
-Recherche en haut, cases à cocher, puis **Enregistrer**. « Nouvelle personne … » crée une fiche dans la rubrique
-(rouvrez ensuite la liste pour la choisir). Mêmes choix par les commandes « Dossier : choisir … » (Ctrl+P), depuis
-n'importe quelle note du dossier — utile si la ligne de la propriété n'existe pas encore dans la note.
+**Autocomplétion, partout pareil.** Le même bouton se trouve sur chaque propriété qui renvoie à des fiches ou à une
+liste, dans toutes les notes : personnes du dossier, juridiction et avocat adverse d'une procédure ou d'une audience,
+commissaire de justice d'un acte, action d'une échéance, clients d'une facture, payeur d'un règlement, juridiction
+parente et cour d'appel d'une juridiction, rôle d'une fiche personne, matière, mode d'honoraires… Tapez quelques
+lettres : la liste se réduit au fil de la frappe (sans tenir compte des accents, les noms qui commencent par la saisie
+d'abord). **Entrée** enregistre ; pour une liste (clients associés, tiers…), Entrée ajoute ou retire (✓ devant les
+choix) et **Échap** termine. Un nom inconnu propose « + Nouvelle fiche » (client, partie adverse, avocat, commissaire de
+justice, juridiction) ou « Utiliser … » quand un texte libre est permis ; « (aucun) » vide la propriété.
+Ctrl+P → **« Choisir une valeur… »** fait de même pour la note ouverte, même si la ligne de la propriété n'existe pas
+encore ; les commandes « Dossier : choisir … » restent, depuis n'importe quelle note du dossier.
 
 ## Propriétés repliées
 

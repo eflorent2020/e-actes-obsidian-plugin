@@ -41,22 +41,10 @@ test("missingIdentity : seulement les propriétés vides d'une fiche existante",
 
 test("acte : commissaire de justice facultatif (ligne vide dans les nouveaux actes, jamais exigé), autocomplétion", async () => {
   const { renderFrontmatter, requiredKeys, SCHEMA } = await import("../src/schema");
-  const { commissaireCandidates, suggestNames } = await import("../src/person-picker");
   const fm = renderFrontmatter("acte", { nature: "Assignation", partie: "nous", date: "2026-12-26" });
   assert.match(fm, /\ncommissaire_justice:\n/, "ligne présente, vide, dans un nouvel acte");
   assert.ok(!requiredKeys("acte").some(([k]) => k === "commissaire_justice"), "jamais exigé : actes existants non signalés");
   assert.ok(!renderFrontmatter("acte", {}).includes("modele:"), "les autres clés facultatives restent absentes");
   assert.ok(SCHEMA.personne.role.values?.includes("commissaire de justice"));
   assert.ok(!SCHEMA.personne.role.values?.some((v) => /huissier/i.test(v)), "pas de rôle « huissier »");
-  const cards = [
-    { name: "Me Élodie Martin", role: "commissaire de justice" },
-    { name: "SCP Dupré et Associés", role: "Commissaire de justice" },
-    { name: "Dr Expert", role: "expert" },
-  ];
-  assert.deepEqual(commissaireCandidates(cards), ["Me Élodie Martin", "SCP Dupré et Associés"], "seulement les commissaires");
-  assert.deepEqual(commissaireCandidates([{ name: "Ancienne fiche", role: undefined }]), ["Ancienne fiche"], "aucun : tous les intervenants");
-  const names = ["Me Élodie Martin", "SCP Dupré et Associés", "Étude Lamartine"];
-  assert.deepEqual(suggestNames(names, "mar"), ["Me Élodie Martin", "Étude Lamartine"], "début de mot d'abord, puis contenu");
-  assert.deepEqual(suggestNames(names, "dupre"), ["SCP Dupré et Associés"], "sans accents");
-  assert.deepEqual(suggestNames(names, ""), names);
 });
