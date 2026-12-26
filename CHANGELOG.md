@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymisation : un dossier saisi en minuscules (« 2026-001 dupont c. durand », fiches « dupont », partie adverse
+  « durand ») n'était pas anonymisé (0 remplacement, noms et nom du dossier en clair) : les noms DÉCLARÉS (intitulé,
+  fiches liées, parties) sont désormais pris même sans majuscule ; les noms devinés par le moteur gardent la règle de
+  la majuscule.
 - Skills de l'assistant éditables dans Obsidian : `60 Documentation/Agent/Skills/<nom>/SKILL.md`. Le plugin les copie
   dans `.claude/skills/` (lu par Claude Code et OpenCode, sans lien symbolique : tous systèmes et disques), au démarrage
   et 10 s après une modification ; copie retirée si la skill est supprimée. Skills du plugin mises à jour tant que le

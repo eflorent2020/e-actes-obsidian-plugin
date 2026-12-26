@@ -4,7 +4,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { dictionaryValue, packedDictionaryModule, packedWasmModule, patchStellaWasm } from "../scripts/esbuild-stella-wasm.mjs";
 import * as zlib from "node:zlib";
-import { stellaPipeline } from "../src/anonymisation/stella";
+import { personsOnly, stellaPipeline } from "../src/anonymisation/stella";
+import { caseNumberForms, caseNumberOf, intituleNames, safeSegment, uniqueTokens } from "../src/anonymisation/core";
+import { newRedactor, redact } from "../src/anonymisation/redactor";
 
 // le moteur testé ici est celui du BUNDLE (scripts/run-tests.mjs applique le même plugin esbuild que main.js) :
 // WebAssembly et dictionnaires intégrés, sans fichier voisin
@@ -57,4 +59,16 @@ test("démarrage : WebAssembly intégré compressé, octets restitués", () => {
   const out: string = packedWasmModule(bytes);
   assert.match(out, /export default \(\) => unpackBytes\(packed\);/);
   assert.deepEqual(new Uint8Array(unpacked(out)), bytes);
+});
+
+test("anonymisation de bout en bout : dossier saisi en minuscules (« 2026-001 dupont c. durand »), nom du dossier compris", async () => {
+  const p = await stellaPipeline("fr");
+  const folder = "2026-001 dupont c. durand";
+  const tokens = uniqueTokens([...intituleNames(folder), "dupont", "lunettes", "durand"]);
+  const red = newRedactor(p.createRedactionSession("ab12"), "ab12", tokens, caseNumberForms(caseNumberOf(folder)), personsOnly());
+  const name = safeSegment(redact(red, folder, "d").text);
+  assert.match(name, /^2026-001 /, "numéro de dossier en clair");
+  assert.doesNotMatch(name.toLowerCase(), /dupont|durand/, name);
+  const body = redact(red, "intitule: dupont c. durand\nclient: \"[[dupont]]\"\npartie_adverse: \"durand\"\navocat_adverse: \"[[lunettes]]\"\nM. Dupont a écrit à Me Lunettes.", "t").text;
+  assert.doesNotMatch(body.toLowerCase(), /dupont|durand|lunettes/, body);
 });
