@@ -351,10 +351,10 @@ Claude Code.
 
 **Skills** : dans Obsidian, **`60 Documentation/Agent/Skills/`**, un dossier par skill contenant une note
 `SKILL.md`. On les ouvre et on les modifie comme n'importe quelle note. Le plugin en fait une copie là où les agents
-les cherchent (`.claude/skills/`, dossier caché, lu par Claude Code et par OpenCode), au démarrage et **10 secondes
-après chaque modification** ; une skill supprimée de la documentation est retirée de la copie. Ne modifiez pas la
-copie (elle est réécrite). Avec OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la
-conversation suivante.
+les cherchent (`.claude/skills/` et `.opencode/skills/`, dossiers cachés : Copilot 4.2 ne propose une skill à un
+agent que si elle est dans le dossier de cet agent), au démarrage et **10 secondes après chaque modification** ; une
+skill supprimée de la documentation est retirée des copies. Ne modifiez pas les copies (elles sont réécrites). Avec
+OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la conversation suivante.
 
 - **Adapter une skill du plugin** (ex. `critique-conclusions`) : modifiez-la directement. Tant que vous ne la
   modifiez pas, le plugin la met à jour avec ses nouvelles versions ; une fois modifiée, elle est conservée telle
@@ -377,6 +377,10 @@ conversation suivante.
   2. Rédige en termes simples : ce qui s'est passé, la prochaine étape et sa date, ce qu'on attend du client.
   3. Crée un courriel sortant dans `Correspondance/` du dossier (jamais d'envoi : règle 10 d'AGENTS.md).
   ```
+
+  **Description : pas de « : » ni de « # »** — le frontmatter est du YAML, ces caractères dans une description non
+  quotée invalident la skill, qui est alors rejetée (Copilot affiche « could not be loaded »). Employez des tirets
+  ou des virgules à la place.
 
 ## Templater (plugin requis)
 

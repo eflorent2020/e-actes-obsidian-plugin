@@ -299,8 +299,9 @@ src/
                        matière, juridiction, rôle du client ; fonctions pures testées
   vault-init/skills.ts skills de l'assistant : source éditable 60 Documentation/Agent/Skills/<nom>/ (skills du
                        plugin, modèles vault-init/templates/skills/, mises à jour tant qu'intactes : state.skillHashes),
-                       copiées dans .claude/skills/ (lu par Claude Code et OpenCode ; marque .alex-app-copie, copies
-                       orphelines retirées), au démarrage et 10 s après une modification ; syncPlan testée
+                       copiées dans .claude/skills/ et .opencode/skills/ (Copilot 4.2 : une skill n'est proposée à un
+                       agent que si elle est dans son dossier ; OpenCode déduplique par nom ; marque .alex-app-copie,
+                       copies orphelines retirées), au démarrage et 10 s après une modification ; syncPlan testée
   templater.ts         identifiant Templater + vérifications (isolé) ; modèles d'actes : modeles.ts
   vault-init/          structure du coffre (isolée) : index.ts + templates/ (modèles embarqués dans main.js)
   ui/                  interface (voir ci-dessus) ; index.ts = UiControl, feature.ts = contrat UiFeature
