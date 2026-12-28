@@ -165,6 +165,10 @@ comprendre pour une intelligence artificielle.
     documents Word et images sont envoyés au service ocr.alex-app.fr (compte alex-app.fr connecté, voir
     « Compte alex-app.fr » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
     automatique si le réglage « OCR automatique des nouvelles pièces » est activé (par défaut).
+- **Service occupé** : si le service répond « occupé » ou « trop de demandes », le plugin réessaie automatiquement
+  (jusqu'à 4 fois, en suivant le délai indiqué par le service, sinon 3 à 30 s) ; chaque attente est notée au journal.
+  L'échec n'est compté qu'après la dernière tentative — relancez « Numériser toutes les pièces » pour les pièces
+  restantes.
 - **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
   dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
   renuméroter une pièce par « Numériser toutes les pièces », videz cette propriété.

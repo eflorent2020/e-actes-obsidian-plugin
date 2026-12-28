@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { autoOcrFile, digitizeSelection, digitizeStatus, hasBody, isDigitized, ocrErrorMessage, ocrLanguageOf, ocrSupported, replaceBody } from "../src/ocr";
+import { OCR_MAX_RETRIES, autoOcrFile, digitizeSelection, digitizeStatus, hasBody, isDigitized, ocrErrorMessage, ocrLanguageOf, ocrRetryDelay, ocrSupported, replaceBody } from "../src/ocr";
 
 test("OCR : formats acceptés par l'API (PDF, Word .doc / .docx, images), pas les résultats d'OCR ni les tableurs", () => {
   for (const n of ["a.pdf", "b.PDF", "c.docx", "c2.doc", "c3.DOC", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
@@ -31,6 +31,24 @@ test("OCR : messages d'erreur de l'API en français", () => {
   assert.match(ocrErrorMessage(402, { error: { code: "USAGE_LIMIT_EXCEEDED", message: "x" } }), /quota/);
   assert.equal(ocrErrorMessage(418, { error: { code: "AUTRE", message: "Teapot" } }), "erreur 418 : Teapot");
   assert.equal(ocrErrorMessage(502, null), "erreur 502");
+});
+
+test("OCR : retry sur service occupé / trop de demandes, délai du service suivi, abandon au-delà", () => {
+  const busy = { error: { code: "SERVER_BUSY" } };
+  const rate = { error: { code: "RATE_LIMIT_EXCEEDED" } };
+  assert.equal(ocrRetryDelay(503, busy, "5", 0), 5000, "Retry-After suivi");
+  assert.equal(ocrRetryDelay(429, rate, "12", 1), 12000);
+  assert.equal(ocrRetryDelay(503, busy, "0", 0), 1000, "au moins 1 s");
+  assert.equal(ocrRetryDelay(503, busy, null, 0), 3000, "sans Retry-After : barème");
+  assert.equal(ocrRetryDelay(503, busy, null, 1), 8000);
+  assert.equal(ocrRetryDelay(503, busy, null, 2), 15000);
+  assert.equal(ocrRetryDelay(503, busy, null, 3), 30000);
+  assert.equal(ocrRetryDelay(503, busy, "n'importe quoi", 0), 3000, "Retry-After illisible : barème");
+  assert.equal(ocrRetryDelay(503, busy, null, OCR_MAX_RETRIES), null, "plus de tentative");
+  assert.equal(ocrRetryDelay(503, busy, "200", 0), null, "attente trop longue : abandon");
+  assert.equal(ocrRetryDelay(503, busy, "120", 0), 120000, "120 s : suivi");
+  assert.equal(ocrRetryDelay(400, { error: { code: "INVALID_FILE" } }, "5", 0), null, "autre erreur : pas de retry");
+  assert.equal(ocrRetryDelay(502, null, "5", 0), null, "pas de code : pas de retry");
 });
 
 test("OCR automatique : fichier principal s'il est accepté, sinon le premier fichier accepté", () => {
