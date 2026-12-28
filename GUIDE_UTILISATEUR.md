@@ -871,6 +871,10 @@ dans `15 Bac à sable`.
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
+- **Noms trop longs** : sur un home chiffré (eCryptfs, 143 octets par nom), les noms de la copie trop longs sont
+  raccourcis à la limite du système de fichiers, avec une empreinte « ~xxxxxxxx » pour les départager ; l'extension
+  `.md` est conservée et la restitution retrouve le nom d'origine. Si la copie échoue, la copie partielle (sans
+  dictionnaire) est retirée.
 - **Pièces non numérisées** : avant de copier, « Anonymiser » vérifie que toutes les pièces du dossier ont une date de numérisation (`numerise_a`). Sinon, une fenêtre les liste et propose « Numériser les pièces… » (puis relancer « Anonymiser »), « Anonymiser quand même » (le texte de ces pièces ne sera pas dans la copie) ou « Annuler ».
 - **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le

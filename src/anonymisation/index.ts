@@ -17,6 +17,7 @@ import {
   caseNumberForms,
   caseNumberOf,
   casesWithNumber,
+  clampSegment,
   countPlaceholders,
   hasDisplayToken,
   deriveKeys,
@@ -153,6 +154,24 @@ function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: 
 
 const tick = () => new Promise((r) => window.setTimeout(r, 0));
 
+/**
+ * Limite de longueur d'un nom sur le système de fichiers du coffre : eCryptfs (home chiffré, noms chiffrés)
+ * n'accepte que 143 octets par nom, 255 ailleurs. Marge de 8 octets pour le « (2) » des doublons (freePath).
+ */
+function segmentLimit(app: App): number {
+  const ECRYPTFS_MAGIC = 0xf15f;
+  try {
+    const base = (app.vault.adapter as { getBasePath?: () => string }).getBasePath?.();
+    if (base) {
+      const fs = require("fs") as typeof import("fs");
+      if (fs.statfsSync(base).type === ECRYPTFS_MAGIC) return 143 - 8;
+    }
+  } catch {
+    /* système de fichiers inconnu : limite usuelle */
+  }
+  return 255 - 8;
+}
+
 /** Chemin libre : « nom », sinon « nom (2) », « nom (3) »… */
 function freePath(app: App, path: string): string {
   if (!app.vault.getAbstractFileByPath(path)) return path;
@@ -219,6 +238,8 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     if (missing.length) return void new UndigitizedModal(plugin, folder, missing).open();
   }
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
+  let destRoot: string | null = null;
+  let complete = false;
   try {
     const pipeline = await stellaPipeline(ANON_LANGUAGE);
     const texts = await Promise.all(files.map((f) => app.vault.read(f)));
@@ -237,14 +258,15 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     const sid = newSessionId();
     const numero = caseNumberOf(folder.name);
     const red: Redactor = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(numero), personsOnly());
+    const limit = segmentLimit(app);
     let count = 0;
     const seg = (x: string, id: string) => {
       const r = redact(red, x, id);
       count += r.count;
-      return safeSegment(r.text);
+      return clampSegment(r.text, limit);
     };
     // nom de la copie : numéro de dossier en clair en tête, puis la date et l'heure (plusieurs copies d'un même dossier)
-    const destRoot = freePath(app, normalizePath(`${s.sandboxFolder}/${seg(folder.name, "d")} - anonymisé ${folderStamp(now)}`));
+    destRoot = freePath(app, normalizePath(`${s.sandboxFolder}/${clampSegment(`${seg(folder.name, "d")} - anonymisé ${folderStamp(now)}`, limit)}`));
     const carte: AnonCarte = { source: folder.path, fichiers: [], variantes: {} };
     const collisions: string[] = [];
     for (let i = 0; i < files.length; i++) {
@@ -296,6 +318,7 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
       carte: seal(carte, keys.carte),
     };
     await writeNote(app, `${destRoot}/${ANON_NOTE}`, buildManifestNote(manifest));
+    complete = true;
     notice.hide();
     new Notice(`Copie anonymisée : ${files.length} note(s), ${people.length} fiche(s) de personne liée(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
     if (collisions.length) {
@@ -305,6 +328,15 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     await plugin.log("info", "anonymisation", `${folder.path} → ${destRoot} (${files.length} notes, session ${sid})`);
   } catch (e) {
     notice.hide();
+    // copie partielle (pas de dictionnaire écrit) : inutilisable, retirée pour ne pas laisser un faux bac à sable
+    if (destRoot && !complete) {
+      try {
+        await app.vault.adapter.rmdir(destRoot, true);
+        await plugin.log("info", "anonymisation", `copie partielle retirée : ${destRoot}`);
+      } catch {
+        /* copie partielle laissée en place */
+      }
+    }
     new Notice(`Anonymisation impossible : ${(e as Error).message}`, 10000);
     await plugin.log("error", "anonymisation", folder.path, e);
   }
