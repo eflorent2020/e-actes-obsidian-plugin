@@ -21,7 +21,7 @@ import {
   countPlaceholders,
   hasDisplayToken,
   deriveKeys,
-  folderStamp,
+  copyReuse,
   confirmedNames,
   intituleMaybeNames,
   intituleNames,
@@ -46,13 +46,16 @@ import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redact
  * Bac à sable (« 15 Bac à sable ») : copie anonymisée d'un dossier d'affaire, et retour (dé-anonymisation).
  *
  * - « Anonymiser » (clic droit sur UN dossier d'affaire de « 10 Dossiers ») : copie les notes Markdown (.md
- *   seulement) dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`, texte et noms de
+ *   seulement) dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` (toujours le même dossier pour un
+ *   dossier d'affaire), texte et noms de
  *   fichiers anonymisés par stella (@stll/anonymize) dans UNE session (même personne = même jeton dans tout le
  *   dossier). Seules les PERSONNES sont remplacées : organisations, dates, adresses, numéros… restent tels quels ;
  *   le numéro de dossier du cabinet aussi. Les noms connus de
  *   l'affaire (intitulé, fiches de 40 Personnes liées, parties du _Dossier.md, personnes détectées par stella) sont
  *   ajoutés aux détections de stella, pour qu'un nom de famille seul (« Dupont c. Dupont ») soit aussi remplacé.
  *   `_Anonymisation.md` reçoit le dictionnaire chiffré (mot de passe des réglages) et la date et l'heure.
+ *   Anonymiser à nouveau remplace la copie existante (corbeille) seulement si aucune note modifiée ou ajoutée
+ *   n'attend la dé-anonymisation (copyReuse, pendingNotes) ; sinon un message le signale, rien n'est écrasé.
  * - « Dé-anonymiser » (clic droit dans une copie) : restitue dans le dossier d'affaire de « 10 Dossiers » qui porte le
  *   numéro de la copie (2025-022…, conservé en clair ; le dossier est retrouvé même renommé) les notes MODIFIÉES dans le bac à sable depuis la copie, seulement si l'original n'a pas été modifié depuis (empreintes
  *   de la carte, returnStatus) ; une note nouvelle seulement si la cible n'existe pas. Liste soumise à l'utilisateur
@@ -267,8 +270,32 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
       count += r.count;
       return clampSegment(r.text, limit);
     };
-    // nom de la copie : numéro de dossier en clair en tête, puis la date et l'heure (plusieurs copies d'un même dossier)
-    destRoot = freePath(app, normalizePath(`${s.sandboxFolder}/${clampSegment(`${seg(folder.name, "d")} - anonymisé ${folderStamp(now)}`, limit)}`));
+    // nom stable de la copie : numéro de dossier en clair en tête, toujours le même dossier pour un dossier d'affaire
+    const copyName = clampSegment(`${seg(folder.name, "d")} - anonymisé`, limit);
+    const destPath = normalizePath(`${s.sandboxFolder}/${copyName}`);
+    const existing = app.vault.getAbstractFileByPath(destPath);
+    if (existing instanceof TFolder) {
+      const hasManifest = app.vault.getAbstractFileByPath(`${destPath}/${ANON_NOTE}`) instanceof TFile;
+      const pending = hasManifest ? await pendingNotes(plugin, existing) : null;
+      const decision = copyReuse(hasManifest, pending);
+      if (decision !== "remplacer") {
+        notice.hide();
+        const why =
+          decision === "sans-dictionnaire"
+            ? `« ${destPath} » existe déjà sans dictionnaire (« ${ANON_NOTE} ») : supprimez ce dossier d'abord.`
+            : decision === "dictionnaire-illisible"
+              ? `le dictionnaire de « ${existing.name} » est illisible (mot de passe des réglages ?) : supprimez la copie d'abord.`
+              : `des notes modifiées ou ajoutées dans « ${existing.name} » attendent la dé-anonymisation (détail au journal) : dé-anonymisez d'abord, ou supprimez la copie.`;
+        if (decision === "notes-en-attente") await plugin.log("warn", "anonymisation", `${folder.path} : copie existante conservée, notes non restituées : ${pending?.join(", ")}`);
+        return void new Notice(`Anonymisation impossible : ${why}`, 15000);
+      }
+      await app.fileManager.trashFile(existing);
+      await plugin.log("info", "anonymisation", `copie précédente remplacée (corbeille) : ${destPath}`);
+    } else if (existing) {
+      notice.hide();
+      return void new Notice(`Anonymisation impossible : « ${destPath} » existe déjà (fichier).`, 10000);
+    }
+    destRoot = destPath;
     const carte: AnonCarte = { source: folder.path, fichiers: [], variantes: {} };
     const collisions: string[] = [];
     for (let i = 0; i < files.length; i++) {

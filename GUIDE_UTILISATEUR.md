@@ -867,7 +867,8 @@ Pour travailler sur un dossier sans exposer les noms (par exemple avec un assist
 dans `15 Bac à sable`.
 
 - **Anonymiser** : clic droit sur un dossier d'affaire de `10 Dossiers` → « Anonymiser ». Un seul dossier à la fois.
-  Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`.
+  Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` — toujours le
+  même dossier pour un dossier d'affaire.
   Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
   savoir de quel dossier on parle. **Seuls les noms de
   personnes** sont remplacés, par des jetons comme `EFL_1` : un trigramme (initiale du prénom et deux premières lettres du nom, ou trois premières lettres d'un nom seul : « Emmanuel FLORENT » → `EFL`, « Dupont » → `DUP` ; un nom de trois lettres ou moins n'est jamais donné en entier) et le numéro de la personne. Sans crochets : rien ne gêne le Markdown ni les propriétés. La même personne écrite avec une autre casse, `DUPONT` au lieu de `Dupont`, devient `DUP_1b`, pour être restituée à l'identique ; un `_` sépare le jeton d'une lettre ou d'un chiffre collé : `DUP_1_2024`. Le trigramme donne les initiales : c'est un indice sur la personne, à garder en tête avant de partager une copie ; les organisations, dates, adresses,
@@ -875,6 +876,10 @@ dans `15 Bac à sable`.
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
+- **Anonymiser à nouveau** : la copie précédente est remplacée (elle part dans la corbeille, récupérable) seulement
+  si aucune note modifiée ou ajoutée dans la copie n'attend la dé-anonymisation. Sinon, rien n'est écrasé : un message
+  signale les notes en attente (détail au journal) — dé-anonymisez d'abord, ou supprimez la copie. La date et l'heure
+  de la dernière anonymisation sont dans `_Anonymisation.md`.
 - **Noms trop longs** : sur un home chiffré (eCryptfs, 143 octets par nom), les noms de la copie trop longs sont
   raccourcis à la limite du système de fichiers, avec une empreinte « ~xxxxxxxx » pour les départager ; l'extension
   `.md` est conservée et la restitution retrouve le nom d'origine. Si la copie échoue, la copie partielle (sans
