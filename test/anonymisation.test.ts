@@ -30,6 +30,7 @@ import {
   caseNumberOf,
   casesWithNumber,
   clampSegment,
+  copyReuse,
   keepSpans,
   subtractSpans,
   confirmedNames,
@@ -102,6 +103,13 @@ test("anonymisation : détections d'un nom deviné (casse exacte, capitales ; mi
 
 test("anonymisation : remplacements appliqués", () => {
   assert.equal(applyReplacements("Jean Dupont à Lyon", [{ start: 0, end: 11, replacement: "[P_1]" }, { start: 14, end: 18, replacement: "[A_1]" }]), "[P_1] à [A_1]");
+});
+
+test("copyReuse : anonymiser à nouveau vers la même copie — remplacer si rien ne serait perdu, bloquer sinon", () => {
+  assert.equal(copyReuse(true, []), "remplacer", "copie entièrement restituée (ou intacte) : remplacée");
+  assert.equal(copyReuse(true, ["Notes/x.md"]), "notes-en-attente");
+  assert.equal(copyReuse(true, null), "dictionnaire-illisible");
+  assert.equal(copyReuse(false, null), "sans-dictionnaire");
 });
 
 test("clampSegment : noms longs ramenés à la limite du système de fichiers (eCryptfs 143 octets), extension et unicité gardées", () => {

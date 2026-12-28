@@ -581,6 +581,17 @@ export function unreturnedNotes(fichiers: CarteFichier[], current: Map<string, s
     .sort();
 }
 
+/**
+ * Anonymiser à nouveau vers une copie existante du même nom : « remplacer » (corbeille) si rien ne serait perdu ;
+ * bloquer si le dictionnaire manque (« sans-dictionnaire ») ou est illisible (« dictionnaire-illisible »), ou si des
+ * notes modifiées ou ajoutées attendent la dé-anonymisation (« notes-en-attente », `pending`). (fonction pure, testée)
+ */
+export function copyReuse(hasManifest: boolean, pending: string[] | null): "remplacer" | "sans-dictionnaire" | "dictionnaire-illisible" | "notes-en-attente" {
+  if (!hasManifest) return "sans-dictionnaire";
+  if (pending === null) return "dictionnaire-illisible";
+  return pending.length ? "notes-en-attente" : "remplacer";
+}
+
 /** Sort d'une note de la copie à la restitution dans le dossier d'origine. */
 export type ReturnStatus = "restituer" | "nouveau" | "non-modifie" | "cible-modifiee" | "cible-absente" | "cible-existe" | "identique" | "sans-empreinte";
 

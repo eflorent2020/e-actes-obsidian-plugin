@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymisation : toujours le même dossier de copie pour un dossier d'affaire (`… - anonymisé`, sans date et heure
+  dans le nom). Anonymiser à nouveau remplace la copie (corbeille) si aucune note modifiée ou ajoutée n'attend la
+  dé-anonymisation ; sinon rien n'est écrasé, un message signale les notes en attente (journal). Dictionnaire illisible
+  ou dossier du même nom sans dictionnaire : message aussi.
 - OCR : « service occupé » (503) et « trop de demandes » (429) sont retentés automatiquement (jusqu'à 4 fois, délai
   `Retry-After` du service suivi, plafonné à 120 s, sinon 3/8/15/30 s ; journalisé). Les numérisations par lot ne
   perdent plus de pièces sur un refus passager du service.
