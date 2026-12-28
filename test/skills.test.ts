@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import critique from "../src/vault-init/templates/skills/critique-conclusions.md";
-import { SKILLS, SKILL_MARK, contentHash, legacyIntact, seedDecision, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
+import { AGENT_SKILL_DIRS, SKILLS, SKILL_MARK, contentHash, legacyIntact, seedDecision, skillAction, skillPath, skillsFolder, syncPlan } from "../src/vault-init/skills";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { mergeSharedSettings, sharedSettingsJson } from "../src/shared-settings";
 
 // Skills éditables dans 60 Documentation/Agent/Skills, copiées pour Claude Code et OpenCode.
+
+test("AGENT_SKILL_DIRS : copie chez Claude Code ET OpenCode (Copilot 4.2 ne propose une skill à un agent que si elle est dans son dossier)", () => {
+  assert.deepEqual(AGENT_SKILL_DIRS, [".claude/skills", ".opencode/skills"]);
+});
 
 test("skillsFolder : sous la documentation, à côté des catalogues", () => {
   assert.equal(skillsFolder("60 Documentation/Délais"), "60 Documentation/Agent/Skills");

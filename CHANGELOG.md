@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skills de l'assistant visibles avec OpenCode dans Copilot 4.2 : copies aussi dans `.opencode/skills/` (Copilot 4.2
+  ne propose une skill à un agent que si elle est présente dans le dossier de cet agent ; la mention
+  `copilot-enabled-agents` du SKILL.md n'est plus lue pour les copies). OpenCode déduplique par nom : pas de doublon.
 - Modèles d'actes du CNB (cnb.avocat.fr/modeles) : 25 modèles dans `Modèles/Actes/CNB/<année>/<acte>/` — chacun avec sa
   note `_Notes.md` (mode d'emploi, avertissements et commentaires du CNB, notes du cabinet ; jamais proposée ni copiée
   par la baguette) : assignations, constitutions, requête, déclaration d'appel, actes d'avocat et procédure

@@ -13,11 +13,14 @@ import pointClient from "./templates/skills/point-client.md";
  * Skills de l'assistant, éditables dans Obsidian : source unique `60 Documentation/Agent/Skills/<nom>/` (un SKILL.md,
  * et d'autres fichiers au besoin), lisible et modifiable même avec la restriction au bac à sable.
  *
- * Le plugin en fait des COPIES dans `.claude/skills/<nom>/`, dossier lu par Claude Code (au début de chaque
- * conversation) ET par OpenCode 2 (qui le surveille : skill rechargée aussitôt, sans relancer OpenCode ; vérifié avec
- * OpenCode 2.2.7). Une seule copie : une source déclarée en plus à OpenCode doublerait chaque skill. Des copies plutôt
- * que des liens symboliques : elles marchent sur tous les systèmes et tous les disques (pas de droits Windows, pas de
- * lien cassé si le coffre est déplacé). Chaque copie porte
+ * Le plugin en fait des COPIES dans `.claude/skills/<nom>/` (lu par Claude Code au début de chaque conversation) ET
+ * dans `.opencode/skills/<nom>/` (dossier propre d'OpenCode, qui surveille les deux : skill rechargée aussitôt, sans
+ * relancer OpenCode ; vérifié avec OpenCode 2.2.7). OpenCode déduplique les skills par nom : la même skill dans les
+ * deux dossiers n'est pas doublée. Les deux copies sont nécessaires pour Copilot 4.2 : il ne propose une skill à un
+ * agent que si elle est présente dans le dossier de cet agent (la mention `copilot-enabled-agents` du SKILL.md n'est
+ * plus lue pour ces copies ; sans copie dans `.opencode/skills/`, les skills n'apparaissent pas avec OpenCode).
+ * Des copies plutôt que des liens symboliques : elles marchent sur tous les systèmes et tous les disques (pas de
+ * droits Windows, pas de lien cassé si le coffre est déplacé). Chaque copie porte
  * un fichier marque (SYNC_MARK, avec l'empreinte de la source) : le plugin ne touche qu'à ses copies, jamais aux
  * skills posées autrement (liens de Copilot, skills écrites à la main dans ce dossier). Copies mises à jour au
  * démarrage et 10 secondes après la dernière création, modification, renommage ou suppression dans la source
@@ -38,8 +41,8 @@ import pointClient from "./templates/skills/point-client.md";
 export const SKILL_MARK = "<!-- alex-app.fr : skill fournie par le plugin";
 /** Fichier marque d'une copie faite par le plugin (contient l'empreinte de la source). */
 export const SYNC_MARK = ".alex-app-copie";
-/** Dossier des copies : `.claude/skills/` du coffre, lu par Claude Code ET par OpenCode (qui le surveille). */
-export const AGENT_SKILL_DIRS = [".claude/skills"];
+/** Dossiers des copies : `.claude/skills/` (Claude Code, OpenCode) et `.opencode/skills/` (OpenCode, Copilot 4.2). */
+export const AGENT_SKILL_DIRS = [".claude/skills", ".opencode/skills"];
 
 /** Dossier source des skills, dans la documentation (`60 Documentation/Délais` → `60 Documentation/Agent/Skills`). */
 export const skillsFolder = (delaisFolder: string): string => {
