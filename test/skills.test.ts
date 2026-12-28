@@ -71,6 +71,7 @@ test("skills du plugin : format valide pour Copilot / Claude Code / OpenCode, ba
     assert.equal(/^name: (.+)$/m.exec(fm)?.[1], name, `${name} : name = dossier`);
     const description = /^description: (.+)$/m.exec(fm)?.[1] ?? "";
     assert.ok(description.length > 50 && description.length <= 1024, `${name} : description (${description.length})`);
+    assert.doesNotMatch(description, /: | #/, `${name} : description YAML valide (pas de « : » ni de « # » en scalaire nu)`);
     assert.match(fm, /copilot-enabled-agents: opencode, claude/, name);
     assert.equal(legacyIntact(content), false, name);
   }

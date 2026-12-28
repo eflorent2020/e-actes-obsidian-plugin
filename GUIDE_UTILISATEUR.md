@@ -378,6 +378,10 @@ OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, d
   3. Crée un courriel sortant dans `Correspondance/` du dossier (jamais d'envoi : règle 10 d'AGENTS.md).
   ```
 
+  **Description : pas de « : » ni de « # »** — le frontmatter est du YAML, ces caractères dans une description non
+  quotée invalident la skill, qui est alors rejetée (Copilot affiche « could not be loaded »). Employez des tirets
+  ou des virgules à la place.
+
 ## Templater (plugin requis)
 
 alex-app.fr utilise le plugin **Templater** ([documentation](https://silentvoid13.github.io/Templater/)), **obligatoire** :

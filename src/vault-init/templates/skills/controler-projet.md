@@ -1,6 +1,6 @@
 ---
 name: controler-projet
-description: Contrôler, avant validation par l'avocat, un projet de courrier, de courriel, de note ou de consultation rédigé avec l'assistant, dans une copie anonymisée du bac à sable — faits, pièces, dates, montants, citations, sources juridiques, demandes et engagements, omissions, faits contraires, lecture adverse — avec un verdict qui n'est jamais « prêt à envoyer ». À utiliser quand l'utilisateur demande de contrôler, vérifier ou relire un tel projet avant de le remettre ou de l'envoyer. Pour des conclusions ou un autre acte de procédure : skill critique-conclusions.
+description: Contrôler, avant validation par l'avocat, un projet de courrier, de courriel, de note ou de consultation rédigé avec l'assistant, dans une copie anonymisée du bac à sable — faits, pièces, dates, montants, citations, sources juridiques, demandes et engagements, omissions, faits contraires, lecture adverse — avec un verdict qui n'est jamais « prêt à envoyer ». À utiliser quand l'utilisateur demande de contrôler, vérifier ou relire un tel projet avant de le remettre ou de l'envoyer. Pour des conclusions ou un autre acte de procédure, voir la skill critique-conclusions.
 metadata:
   copilot-enabled-agents: opencode, claude
 ---

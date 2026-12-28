@@ -1,6 +1,6 @@
 ---
 name: preparer-audience
-description: Préparer une audience (plaidoirie, mise en état, référé, médiation…) à partir de la copie anonymisée du dossier dans le bac à sable — fiche d'audience : l'essentiel des faits, nos prétentions, nos moyens forts et les points faibles, les moyens adverses et nos réponses, les pièces clés avec leur numéro de bordereau, les questions probables du juge, ce qu'il faut emporter. À utiliser quand l'utilisateur demande de préparer une audience, une plaidoirie, un dossier de plaidoirie ou une fiche d'audience, ou de faire le point avant de passer devant le juge.
+description: Préparer une audience (plaidoirie, mise en état, référé, médiation…) à partir de la copie anonymisée du dossier dans le bac à sable — fiche d'audience avec l'essentiel des faits, nos prétentions, nos moyens forts et les points faibles, les moyens adverses et nos réponses, les pièces clés avec leur numéro de bordereau, les questions probables du juge, ce qu'il faut emporter. À utiliser quand l'utilisateur demande de préparer une audience, une plaidoirie, un dossier de plaidoirie ou une fiche d'audience, ou de faire le point avant de passer devant le juge.
 metadata:
   copilot-enabled-agents: opencode, claude
 ---

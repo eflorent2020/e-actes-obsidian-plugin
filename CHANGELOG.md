@@ -7,6 +7,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 - Skills de l'assistant visibles avec OpenCode dans Copilot 4.2 : copies aussi dans `.opencode/skills/` (Copilot 4.2
   ne propose une skill à un agent que si elle est présente dans le dossier de cet agent ; la mention
   `copilot-enabled-agents` du SKILL.md n'est plus lue pour les copies). OpenCode déduplique par nom : pas de doublon.
+- Skills : descriptions YAML valides pour Copilot — « : » remplacé dans `critique-conclusions`, `controler-projet`,
+  `point-client` et `preparer-audience` (un « : » dans une description non quotée invalide le frontmatter : skill
+  rejetée). Après
+  chaque synchronisation des copies, le plugin demande à Copilot 4.2 de re-scanner ses skills (`skills.refresh()`),
+  sinon les copies des dossiers cachés pouvaient n'être vues qu'en partie.
 - Modèles d'actes du CNB (cnb.avocat.fr/modeles) : 25 modèles dans `Modèles/Actes/CNB/<année>/<acte>/` — chacun avec sa
   note `_Notes.md` (mode d'emploi, avertissements et commentaires du CNB, notes du cabinet ; jamais proposée ni copiée
   par la baguette) : assignations, constitutions, requête, déclaration d'appel, actes d'avocat et procédure

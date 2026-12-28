@@ -1,6 +1,6 @@
 ---
 name: point-client
-description: Rédiger, à partir de la copie anonymisée du dossier dans le bac à sable, un courrier ou un courriel au client qui fait le point sur son dossier — ce qui s'est passé depuis le dernier échange, la prochaine étape et sa date, ce qu'on attend de lui, en termes simples — déposé en correspondance sortante à relire, jamais envoyé. À utiliser quand l'utilisateur demande d'écrire au client, de lui faire un point, de l'informer de l'avancement ou de lui transmettre une décision ou des conclusions adverses. Pour reprendre un courrier dicté : skill dictee-correspondance.
+description: Rédiger, à partir de la copie anonymisée du dossier dans le bac à sable, un courrier ou un courriel au client qui fait le point sur son dossier — ce qui s'est passé depuis le dernier échange, la prochaine étape et sa date, ce qu'on attend de lui, en termes simples — déposé en correspondance sortante à relire, jamais envoyé. À utiliser quand l'utilisateur demande d'écrire au client, de lui faire un point, de l'informer de l'avancement ou de lui transmettre une décision ou des conclusions adverses. Pour reprendre un courrier dicté, voir la skill dictee-correspondance.
 metadata:
   copilot-enabled-agents: opencode, claude
 ---
