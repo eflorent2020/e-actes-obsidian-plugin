@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymisation : les noms de fichiers trop longs ne font plus échouer la copie (ENAMETOOLONG sur un home chiffré
+  eCryptfs, 143 octets par nom ; un nom anonymisé peut être plus long que l'original). Noms raccourcis à la limite
+  du système de fichiers (détectée), empreinte « ~xxxxxxxx » pour départager, extension conservée ; en cas d'échec,
+  la copie partielle sans dictionnaire est retirée.
 - Skills de l'assistant visibles avec OpenCode dans Copilot 4.2 : copies aussi dans `.opencode/skills/` (Copilot 4.2
   ne propose une skill à un agent que si elle est présente dans le dossier de cet agent ; la mention
   `copilot-enabled-agents` du SKILL.md n'est plus lue pour les copies). OpenCode déduplique par nom : pas de doublon.

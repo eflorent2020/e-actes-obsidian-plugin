@@ -433,6 +433,37 @@ export function safeSegment(seg: string): string {
   return s || "_";
 }
 
+/**
+ * Nom ramené à `maxBytes` octets UTF-8 (limite du système de fichiers : 143 avec eCryptfs — home chiffré —,
+ * 255 ailleurs) : tronqué à une frontière de caractère, extension courte conservée (`.md`), suffixe
+ * « ~xxxxxxxx » (empreinte du nom complet) pour départager deux noms longs différents. La carte de la copie
+ * retrouvera le nom d'origine. (fonction pure, testée)
+ */
+export function clampSegment(seg: string, maxBytes: number): string {
+  const s = safeSegment(seg);
+  const bytes = (t: string) => new TextEncoder().encode(t).length;
+  if (bytes(s) <= maxBytes) return s;
+  const ext = /\.[a-z0-9]{1,5}$/i.exec(s)?.[0] ?? "";
+  const base = ext ? s.slice(0, s.length - ext.length) : s;
+  const suffix = ` ~${sha256(s).slice(0, 8)}`;
+  const budget = maxBytes - bytes(ext) - bytes(suffix);
+  if (budget < 1) return truncateUtf8(s, maxBytes);
+  return (truncateUtf8(base, budget).replace(/[. ]+$/, "") || "_") + suffix + ext;
+}
+
+/** Troncature à une frontière de caractère UTF-8 (jamais de demi-caractère). */
+function truncateUtf8(text: string, maxBytes: number): string {
+  let out = "";
+  let n = 0;
+  for (const ch of text) {
+    const b = new TextEncoder().encode(ch).length;
+    if (n + b > maxBytes) break;
+    out += ch;
+    n += b;
+  }
+  return out;
+}
+
 /** Horodatage local pour un nom de dossier : « 2026-12-14 08h30 ». (fonction pure, testée) */
 export function folderStamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
