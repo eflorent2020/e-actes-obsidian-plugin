@@ -238,6 +238,26 @@ Les deux lisent `AGENTS.md` (les règles du cabinet) et reçoivent les protectio
 Codex : avec lui, ces protections **ne s'appliquent pas**. La liste de vérification de Paramètres → alex-app.fr →
 **Assistant** indique ce qui manque.
 
+### Assistant IA de l'abonnement alex-app.fr
+
+Si votre offre alex-app.fr inclut l'IA, il n'y a **aucune clé à copier** : quand ce poste est connecté au compte
+(Paramètres → alex-app.fr → **Compte alex-app.fr**), le plugin configure Copilot lui-même, au démarrage et juste
+après la connexion :
+
+- une **clé propre à ce poste** est demandée au compte et rangée dans le **trousseau d'Obsidian** (jamais affichée,
+  jamais écrite dans le coffre) ; elle est renouvelée automatiquement avant son expiration et révoquée à la
+  déconnexion (ou quand l'appareil est retiré sur le site, page « Mon compte ») ;
+- un fournisseur **alex-app.fr** est ajouté dans Copilot avec les modèles de votre offre, dont **auto** (le modèle
+  par défaut, qui bascule sur un autre en cas de panne), activés pour l'agent **OpenCode** ; **auto** devient le
+  modèle par défaut d'OpenCode. Copilot est rechargé (les conversations ouvertes sont fermées).
+
+La ligne **Assistant IA alex-app.fr** de la section Compte dit où vous en êtes : **Configurer Copilot** recommence
+(après avoir ouvert Copilot une première fois, par exemple), **Utiliser OpenCode** choisit cet agent si Copilot est
+réglé sur Claude Code (Claude Code n'utilise pas les modèles de l'abonnement). Un poste connecté avant l'ouverture
+de l'IA doit être **autorisé à nouveau** (« Se déconnecter » puis « Se connecter »). Sans l'IA dans votre offre, rien
+n'est modifié : Copilot garde la clé du cabinet (ci-dessous). La consommation et les recharges se suivent sur le
+site, page « Mon compte ».
+
 ### Assistant avec Mistral (ou un autre modèle compatible OpenAI)
 
 1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Modèle compatible OpenAI : Mistral…**.

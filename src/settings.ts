@@ -4,7 +4,9 @@ import { cabinetFromFiche } from "./cabinet";
 import { NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./annuaire";
 import { ListSuggest } from "./suggest";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
-import { App, ButtonComponent, Modal, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
+import { routerStateText } from "./llm-router";
+import { OPENCODE_BACKEND } from "./copilot";
 import type AlexPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
@@ -313,6 +315,7 @@ export function lawyerChangeText(current: string, next: string, nextHasFiche: bo
 
 export class LcmSettingTab extends PluginSettingTab {
   private offAccount?: () => void;
+  private offRouter?: () => void;
   private offBackup?: () => void;
   constructor(app: App, private plugin: AlexPlugin) {
     super(app, plugin);
@@ -760,6 +763,32 @@ export class LcmSettingTab extends PluginSettingTab {
     this.offAccount?.();
     this.offAccount = account.onChange(() => void render());
     void render();
+    this.llmRouterRow(containerEl);
+  }
+
+  /** Assistant IA de l'abonnement (src/llm-router.ts) : état de la configuration de Copilot, reprise à la demande. */
+  private llmRouterRow(containerEl: HTMLElement): void {
+    const router = this.plugin.llmRouter;
+    const row = new Setting(containerEl).setName("Assistant IA alex-app.fr");
+    const render = () => {
+      row.controlEl.empty();
+      const st = router.last;
+      row.setDesc(st ? routerStateText(st) : "Copilot est configuré automatiquement quand ce poste est connecté et que votre offre inclut l'IA.");
+      if (st?.kind === "not-included") row.descEl.createEl("a", { text: " Voir les offres", href: `${this.plugin.account.endpoints.accountPage}/assistant-ia` });
+      if (st?.kind === "ready" && st.backend !== OPENCODE_BACKEND)
+        row.addButton((b) => b.setButtonText("Utiliser OpenCode").onClick(async () => {
+          const err = await this.plugin.copilot.setBackend("opencode");
+          if (err) new Notice(`Copilot : ${err}`);
+          void router.provision();
+        }));
+      row.addButton((b) => b.setButtonText("Configurer Copilot").onClick(() => {
+        row.setDesc("Vérification…");
+        void router.provision();
+      }));
+    };
+    this.offRouter?.();
+    this.offRouter = router.onChange(render);
+    render();
   }
 
   /**
@@ -855,6 +884,8 @@ export class LcmSettingTab extends PluginSettingTab {
   hide(): void {
     this.offAccount?.();
     this.offAccount = undefined;
+    this.offRouter?.();
+    this.offRouter = undefined;
     this.offBackup?.();
     this.offBackup = undefined;
   }
