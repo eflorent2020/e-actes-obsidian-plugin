@@ -1,6 +1,7 @@
 import { Menu } from "obsidian";
 import { inFolder } from "../agenda";
 import { normalizePath } from "obsidian";
+import { ANON_NOTE } from "../anonymisation/core";
 import { DOSSIER_SUBFOLDERS, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS } from "../schema";
 import type { UiContext, UiFeature } from "./feature";
 import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections } from "../core/obsidian-internals";
@@ -12,7 +13,8 @@ import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections }
  *  - masquage des entrées natives d'Obsidian (règle fixe) : restent la section du plugin, les entrées usuelles de
  *    KEPT_NATIVE (nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher dans
  *    l'explorateur / dans le dossier), tout le sous-menu « Copier le chemin » (COPY_PATH_SECTION) et, DANS « 10 Dossiers » et « 00 A classer » (pas sur ces dossiers eux-mêmes),
- *    l'entrée native « Supprimer » (keepsNativeDelete) ; les séparateurs ne
+ *    l'entrée native « Supprimer » (keepsNativeDelete), ainsi que dans les copies du bac à sable (sous-dossiers et
+ *    notes ; pas le dossier d'une copie, qui a « Supprimer la copie … », ni son dictionnaire) ; les séparateurs ne
  *    sont jamais retirés ;
  *  - séparateurs : une fois le menu dessiné, exactement un séparateur (élément `.menu-separator` d'Obsidian) entre la
  *    section du plugin et les entrées natives, de chaque côté (separatorFix).
@@ -104,12 +106,25 @@ export function isNativeDelete(title: string): boolean {
  * L'entrée native « Supprimer » est-elle gardée pour ce chemin ? Oui à l'intérieur de « 10 Dossiers », de
  * « 00 A classer » (courriels importés, téléchargements à trier) et de l'agenda du cabinet (échéances et audiences hors
  * dossier) ; non sur ces dossiers système eux-mêmes, ni sur les sous-dossiers de structure d'un dossier d'affaire
- * (Agenda/, Actes/, Pièces/…, Procédures/<procédure>/Actes/), ni ailleurs. Leur contenu (échéances, actes, pièces…)
- * garde « Supprimer ». (fonction pure, testée)
+ * (Agenda/, Actes/, Pièces/…, Procédures/<procédure>/Actes/), ni ailleurs. Oui aussi à l'intérieur d'une copie du
+ * bac à sable (sandboxKeepsDelete). Leur contenu (échéances, actes, pièces…) garde « Supprimer ». (fonction pure, testée)
  */
-export function keepsNativeDelete(path: string, folders: { casesFolder: string; inboxFolder: string; officeFolder: string; agendaSubfolder: string }): boolean {
+export function keepsNativeDelete(path: string, folders: { casesFolder: string; inboxFolder: string; officeFolder: string; agendaSubfolder: string; sandboxFolder: string }): boolean {
   if (isCaseStructureFolder(path, folders.casesFolder, folders.agendaSubfolder)) return false;
+  if (sandboxKeepsDelete(path, folders.sandboxFolder)) return true;
   return [folders.casesFolder, folders.inboxFolder, folders.officeFolder].some((f) => path !== normalizePath(f) && inFolder(path, f));
+}
+
+/**
+ * Bac à sable : « Supprimer » natif gardé à l'intérieur d'une copie (sous-dossiers et notes, corbeille d'Obsidian) ;
+ * pas sur le bac lui-même, pas sur le dossier d'une copie (« Supprimer la copie … » y est proposé, avec l'avertissement
+ * des notes non restituées), ni sur son dictionnaire `_Anonymisation.md`. (fonction pure, testée)
+ */
+export function sandboxKeepsDelete(path: string, sandboxFolder: string): boolean {
+  const root = normalizePath(sandboxFolder);
+  if (!path.startsWith(root + "/")) return false;
+  const rel = path.slice(root.length + 1);
+  return rel.includes("/") && !rel.endsWith(`/${ANON_NOTE}`);
 }
 
 /** Sous-dossier de structure d'un dossier d'affaire : « <affaire>/Agenda », « <affaire>/Procédures/<p>/Actes »… (fonction pure, testée) */

@@ -59,6 +59,8 @@ import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redact
  *   (fenêtre de confirmation) avant toute écriture ; les empreintes de la carte sont ensuite mises à jour.
  * - « Supprimer la copie » (clic droit sur le dossier d'une copie) : après confirmation, la copie part dans la
  *   corbeille d'Obsidian ; la fenêtre signale les notes modifiées ou ajoutées pas encore dé-anonymisées.
+ *   À l'intérieur d'une copie, sous-dossiers et notes gardent l'entrée native « Supprimer » (ui/context-menu.ts) ;
+ *   le dictionnaire `_Anonymisation.md` ne peut pas être supprimé ainsi.
  */
 
 /** Propriétés dont la valeur est une personne (dossier, procédure, correspondance). */
