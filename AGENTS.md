@@ -1,4 +1,4 @@
-# AGENT.md — alex-app.fr plugin
+# AGENTS.md — alex-app.fr plugin
 
 ## Project description
 

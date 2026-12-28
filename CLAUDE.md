@@ -1,5 +1,5 @@
 # CLAUDE.md
 
-The rules for this project are in `AGENT.md`. This file only imports them.
+The rules for this project are in `AGENTS.md`. This file only imports them.
 
-@AGENT.md
+@AGENTS.md

@@ -34,6 +34,8 @@ export const COPILOT_STORE_URI = storeUri(COPILOT_ID);
 interface CopilotInstance {
   activateAgentView?: (openInRightSidebar?: boolean, startingNewChat?: boolean) => Promise<unknown>;
   deactivateAgentView?: () => Promise<void>;
+  /** Gestionnaire de skills de Copilot 4.2 (propriété `skills` de CopilotPlugin) : son re-scan des dossiers d'agents. */
+  skills?: { refresh?: () => Promise<unknown> };
 }
 
 type Collapsible = { collapsed?: boolean; collapse?: () => void; expand?: () => void };
@@ -232,6 +234,21 @@ export class Copilot {
       /* réglages illisibles : inconnus */
     }
     return copilotConfig(null);
+  }
+
+  /**
+   * Copilot 4.2 re-scanne les skills de ses dossiers d'agents (.claude/skills/, .opencode/skills/). Sans cela il
+   * garde sa liste : les copies écrites par le plugin (dossiers cachés, sans événement de coffre) peuvent n'être
+   * vues qu'en partie. Appelé après chaque synchronisation des copies ; sans effet si Copilot n'est pas chargé ou
+   * si cette version n'a pas le gestionnaire. Jamais d'exception.
+   */
+  async refreshSkills(): Promise<void> {
+    try {
+      if (!isCopilotEnabled(this.app)) return;
+      await this.instance?.skills?.refresh?.();
+    } catch (e) {
+      await this.plugin.log("warn", "copilot", "re-scan des skills de Copilot impossible", e);
+    }
   }
 
   /** Copilot utilise-t-il Claude Code ? (agent choisi dans ses réglages) */

@@ -17,10 +17,11 @@ import {
   caseNumberForms,
   caseNumberOf,
   casesWithNumber,
+  clampSegment,
   countPlaceholders,
   hasDisplayToken,
   deriveKeys,
-  folderStamp,
+  copyReuse,
   confirmedNames,
   intituleMaybeNames,
   intituleNames,
@@ -45,19 +46,24 @@ import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redact
  * Bac à sable (« 15 Bac à sable ») : copie anonymisée d'un dossier d'affaire, et retour (dé-anonymisation).
  *
  * - « Anonymiser » (clic droit sur UN dossier d'affaire de « 10 Dossiers ») : copie les notes Markdown (.md
- *   seulement) dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`, texte et noms de
+ *   seulement) dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` (toujours le même dossier pour un
+ *   dossier d'affaire), texte et noms de
  *   fichiers anonymisés par stella (@stll/anonymize) dans UNE session (même personne = même jeton dans tout le
  *   dossier). Seules les PERSONNES sont remplacées : organisations, dates, adresses, numéros… restent tels quels ;
  *   le numéro de dossier du cabinet aussi. Les noms connus de
  *   l'affaire (intitulé, fiches de 40 Personnes liées, parties du _Dossier.md, personnes détectées par stella) sont
  *   ajoutés aux détections de stella, pour qu'un nom de famille seul (« Dupont c. Dupont ») soit aussi remplacé.
  *   `_Anonymisation.md` reçoit le dictionnaire chiffré (mot de passe des réglages) et la date et l'heure.
+ *   Anonymiser à nouveau remplace la copie existante (corbeille) seulement si aucune note modifiée ou ajoutée
+ *   n'attend la dé-anonymisation (copyReuse, pendingNotes) ; sinon un message le signale, rien n'est écrasé.
  * - « Dé-anonymiser » (clic droit dans une copie) : restitue dans le dossier d'affaire de « 10 Dossiers » qui porte le
  *   numéro de la copie (2025-022…, conservé en clair ; le dossier est retrouvé même renommé) les notes MODIFIÉES dans le bac à sable depuis la copie, seulement si l'original n'a pas été modifié depuis (empreintes
  *   de la carte, returnStatus) ; une note nouvelle seulement si la cible n'existe pas. Liste soumise à l'utilisateur
  *   (fenêtre de confirmation) avant toute écriture ; les empreintes de la carte sont ensuite mises à jour.
  * - « Supprimer la copie » (clic droit sur le dossier d'une copie) : après confirmation, la copie part dans la
  *   corbeille d'Obsidian ; la fenêtre signale les notes modifiées ou ajoutées pas encore dé-anonymisées.
+ *   À l'intérieur d'une copie, sous-dossiers et notes gardent l'entrée native « Supprimer » (ui/context-menu.ts) ;
+ *   le dictionnaire `_Anonymisation.md` ne peut pas être supprimé ainsi.
  */
 
 /** Propriétés dont la valeur est une personne (dossier, procédure, correspondance). */
@@ -153,6 +159,24 @@ function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: 
 
 const tick = () => new Promise((r) => window.setTimeout(r, 0));
 
+/**
+ * Limite de longueur d'un nom sur le système de fichiers du coffre : eCryptfs (home chiffré, noms chiffrés)
+ * n'accepte que 143 octets par nom, 255 ailleurs. Marge de 8 octets pour le « (2) » des doublons (freePath).
+ */
+function segmentLimit(app: App): number {
+  const ECRYPTFS_MAGIC = 0xf15f;
+  try {
+    const base = (app.vault.adapter as { getBasePath?: () => string }).getBasePath?.();
+    if (base) {
+      const fs = require("fs") as typeof import("fs");
+      if (fs.statfsSync(base).type === ECRYPTFS_MAGIC) return 143 - 8;
+    }
+  } catch {
+    /* système de fichiers inconnu : limite usuelle */
+  }
+  return 255 - 8;
+}
+
 /** Chemin libre : « nom », sinon « nom (2) », « nom (3) »… */
 function freePath(app: App, path: string): string {
   if (!app.vault.getAbstractFileByPath(path)) return path;
@@ -219,6 +243,8 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     if (missing.length) return void new UndigitizedModal(plugin, folder, missing).open();
   }
   const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
+  let destRoot: string | null = null;
+  let complete = false;
   try {
     const pipeline = await stellaPipeline(ANON_LANGUAGE);
     const texts = await Promise.all(files.map((f) => app.vault.read(f)));
@@ -237,14 +263,39 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     const sid = newSessionId();
     const numero = caseNumberOf(folder.name);
     const red: Redactor = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(numero), personsOnly());
+    const limit = segmentLimit(app);
     let count = 0;
     const seg = (x: string, id: string) => {
       const r = redact(red, x, id);
       count += r.count;
-      return safeSegment(r.text);
+      return clampSegment(r.text, limit);
     };
-    // nom de la copie : numéro de dossier en clair en tête, puis la date et l'heure (plusieurs copies d'un même dossier)
-    const destRoot = freePath(app, normalizePath(`${s.sandboxFolder}/${seg(folder.name, "d")} - anonymisé ${folderStamp(now)}`));
+    // nom stable de la copie : numéro de dossier en clair en tête, toujours le même dossier pour un dossier d'affaire
+    const copyName = clampSegment(`${seg(folder.name, "d")} - anonymisé`, limit);
+    const destPath = normalizePath(`${s.sandboxFolder}/${copyName}`);
+    const existing = app.vault.getAbstractFileByPath(destPath);
+    if (existing instanceof TFolder) {
+      const hasManifest = app.vault.getAbstractFileByPath(`${destPath}/${ANON_NOTE}`) instanceof TFile;
+      const pending = hasManifest ? await pendingNotes(plugin, existing) : null;
+      const decision = copyReuse(hasManifest, pending);
+      if (decision !== "remplacer") {
+        notice.hide();
+        const why =
+          decision === "sans-dictionnaire"
+            ? `« ${destPath} » existe déjà sans dictionnaire (« ${ANON_NOTE} ») : supprimez ce dossier d'abord.`
+            : decision === "dictionnaire-illisible"
+              ? `le dictionnaire de « ${existing.name} » est illisible (mot de passe des réglages ?) : supprimez la copie d'abord.`
+              : `des notes modifiées ou ajoutées dans « ${existing.name} » attendent la dé-anonymisation (détail au journal) : dé-anonymisez d'abord, ou supprimez la copie.`;
+        if (decision === "notes-en-attente") await plugin.log("warn", "anonymisation", `${folder.path} : copie existante conservée, notes non restituées : ${pending?.join(", ")}`);
+        return void new Notice(`Anonymisation impossible : ${why}`, 15000);
+      }
+      await app.fileManager.trashFile(existing);
+      await plugin.log("info", "anonymisation", `copie précédente remplacée (corbeille) : ${destPath}`);
+    } else if (existing) {
+      notice.hide();
+      return void new Notice(`Anonymisation impossible : « ${destPath} » existe déjà (fichier).`, 10000);
+    }
+    destRoot = destPath;
     const carte: AnonCarte = { source: folder.path, fichiers: [], variantes: {} };
     const collisions: string[] = [];
     for (let i = 0; i < files.length; i++) {
@@ -296,6 +347,7 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
       carte: seal(carte, keys.carte),
     };
     await writeNote(app, `${destRoot}/${ANON_NOTE}`, buildManifestNote(manifest));
+    complete = true;
     notice.hide();
     new Notice(`Copie anonymisée : ${files.length} note(s), ${people.length} fiche(s) de personne liée(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
     if (collisions.length) {
@@ -305,6 +357,15 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     await plugin.log("info", "anonymisation", `${folder.path} → ${destRoot} (${files.length} notes, session ${sid})`);
   } catch (e) {
     notice.hide();
+    // copie partielle (pas de dictionnaire écrit) : inutilisable, retirée pour ne pas laisser un faux bac à sable
+    if (destRoot && !complete) {
+      try {
+        await app.vault.adapter.rmdir(destRoot, true);
+        await plugin.log("info", "anonymisation", `copie partielle retirée : ${destRoot}`);
+      } catch {
+        /* copie partielle laissée en place */
+      }
+    }
     new Notice(`Anonymisation impossible : ${(e as Error).message}`, 10000);
     await plugin.log("error", "anonymisation", folder.path, e);
   }

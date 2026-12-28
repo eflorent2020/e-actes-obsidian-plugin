@@ -4,6 +4,28 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymisation : toujours le même dossier de copie pour un dossier d'affaire (`… - anonymisé`, sans date et heure
+  dans le nom). Anonymiser à nouveau remplace la copie (corbeille) si aucune note modifiée ou ajoutée n'attend la
+  dé-anonymisation ; sinon rien n'est écrasé, un message signale les notes en attente (journal). Dictionnaire illisible
+  ou dossier du même nom sans dictionnaire : message aussi.
+- OCR : « service occupé » (503) et « trop de demandes » (429) sont retentés automatiquement (jusqu'à 4 fois, délai
+  `Retry-After` du service suivi, plafonné à 120 s, sinon 3/8/15/30 s ; journalisé). Les numérisations par lot ne
+  perdent plus de pièces sur un refus passager du service.
+- Bac à sable : clic droit sur un sous-dossier ou une note d'une copie anonymisée → l'entrée native « Supprimer »
+  d'Obsidian est gardée (corbeille). Le dossier de la copie garde « Supprimer la copie … » (avertissement des notes
+  non restituées) ; le dictionnaire `_Anonymisation.md` est protégé.
+- Anonymisation : les noms de fichiers trop longs ne font plus échouer la copie (ENAMETOOLONG sur un home chiffré
+  eCryptfs, 143 octets par nom ; un nom anonymisé peut être plus long que l'original). Noms raccourcis à la limite
+  du système de fichiers (détectée), empreinte « ~xxxxxxxx » pour départager, extension conservée ; en cas d'échec,
+  la copie partielle sans dictionnaire est retirée.
+- Skills de l'assistant visibles avec OpenCode dans Copilot 4.2 : copies aussi dans `.opencode/skills/` (Copilot 4.2
+  ne propose une skill à un agent que si elle est présente dans le dossier de cet agent ; la mention
+  `copilot-enabled-agents` du SKILL.md n'est plus lue pour les copies). OpenCode déduplique par nom : pas de doublon.
+- Skills : descriptions YAML valides pour Copilot — « : » remplacé dans `critique-conclusions`, `controler-projet`,
+  `point-client` et `preparer-audience` (un « : » dans une description non quotée invalide le frontmatter : skill
+  rejetée). Après
+  chaque synchronisation des copies, le plugin demande à Copilot 4.2 de re-scanner ses skills (`skills.refresh()`),
+  sinon les copies des dossiers cachés pouvaient n'être vues qu'en partie.
 - Modèles d'actes du CNB (cnb.avocat.fr/modeles) : 25 modèles dans `Modèles/Actes/CNB/<année>/<acte>/` — chacun avec sa
   note `_Notes.md` (mode d'emploi, avertissements et commentaires du CNB, notes du cabinet ; jamais proposée ni copiée
   par la baguette) : assignations, constitutions, requête, déclaration d'appel, actes d'avocat et procédure

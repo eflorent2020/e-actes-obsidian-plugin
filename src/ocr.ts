@@ -68,6 +68,27 @@ export function ocrErrorMessage(status: number, body: unknown): string {
   return `erreur ${status}${err?.message ? ` : ${err.message}` : ""}`;
 }
 
+/** Tentatives automatiques après « service occupé » (503 SERVER_BUSY) ou « trop de demandes » (429 RATE_LIMIT_EXCEEDED). */
+export const OCR_MAX_RETRIES = 4;
+
+/** Délai sans Retry-After du service, par tentative (secondes). */
+const RETRY_FALLBACK_S = [3, 8, 15, 30];
+
+/**
+ * Nouvelle tentative après un refus du service : délai en ms, ou null pour ne pas (ou plus) réessayer. Seuls
+ * SERVER_BUSY (503) et RATE_LIMIT_EXCEEDED (429) sont retentés, jusqu'à OCR_MAX_RETRIES fois. Le délai indiqué par
+ * le service (Retry-After, secondes) est suivi, plafonné à 120 s (au-delà : abandon, « réessayer plus tard ») ;
+ * sans lui (ou illisible), RETRY_FALLBACK_S. (fonction pure, testée)
+ */
+export function ocrRetryDelay(status: number, body: unknown, retryAfter: string | null, attempt: number): number | null {
+  const code = (body as { error?: { code?: string } } | null)?.error?.code;
+  if (code !== "SERVER_BUSY" && code !== "RATE_LIMIT_EXCEEDED") return null;
+  if (attempt >= OCR_MAX_RETRIES) return null;
+  const s = retryAfter !== null && /^\d+(\.\d+)?$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) : NaN;
+  if (Number.isFinite(s)) return s > 120 ? null : Math.max(1, Math.ceil(s)) * 1000;
+  return RETRY_FALLBACK_S[attempt] * 1000;
+}
+
 interface ConvertResult {
   markdown: string;
   document?: { page_count?: number };
@@ -82,29 +103,34 @@ interface ConvertResult {
 export async function convertToMarkdown(plugin: AlexPlugin, file: TFile, language = plugin.settings.ocrLanguage): Promise<ConvertResult> {
   if (file.stat.size > OCR_MAX_MB * 1024 * 1024) throw new Error(ERROR_MESSAGES.FILE_TOO_LARGE);
   const data = await plugin.app.vault.readBinary(file);
-  let res;
-  try {
-    res = await plugin.account.fetch("ocr", "/v1/convert", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // images: "embed" : les images du document arrivent dans le Markdown (data:image/…;base64), affichées par
-      // Obsidian sans fichier à part (avec « reference », le Markdown porterait des liens asset:… vides).
-      body: JSON.stringify({ file: { content: arrayBufferToBase64(data), filename: file.name }, options: { language: ocrLanguageOf(language), images: "embed" } }),
-    });
-  } catch (e) {
-    if (e instanceof AuthError) throw e;
-    throw new Error(`service injoignable (${e instanceof Error ? e.message : String(e)})`);
+  // images: "embed" : les images du document arrivent dans le Markdown (data:image/…;base64), affichées par
+  // Obsidian sans fichier à part (avec « reference », le Markdown porterait des liens asset:… vides).
+  const body = JSON.stringify({ file: { content: arrayBufferToBase64(data), filename: file.name }, options: { language: ocrLanguageOf(language), images: "embed" } });
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try {
+      res = await plugin.account.fetch("ocr", "/v1/convert", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    } catch (e) {
+      if (e instanceof AuthError) throw e;
+      throw new Error(`service injoignable (${e instanceof Error ? e.message : String(e)})`);
+    }
+    let json: unknown = null;
+    try {
+      json = JSON.parse(res.text);
+    } catch {
+      /* réponse non JSON */
+    }
+    if (res.status === 200) {
+      const out = json as ConvertResult | null;
+      if (typeof out?.markdown !== "string") throw new Error("réponse inattendue du service");
+      return out;
+    }
+    // service occupé / trop de demandes : nouvelle tentative après le délai indiqué (journal, pas de notice)
+    const delay = ocrRetryDelay(res.status, json, res.header("retry-after"), attempt);
+    if (delay === null) throw new Error(ocrErrorMessage(res.status, json));
+    await plugin.log("info", "ocr", `${file.name} : ${ocrErrorMessage(res.status, json)} ; nouvelle tentative ${attempt + 1}/${OCR_MAX_RETRIES} dans ${Math.round(delay / 1000)} s`);
+    await new Promise((r) => window.setTimeout(r, delay));
   }
-  let json: unknown = null;
-  try {
-    json = JSON.parse(res.text);
-  } catch {
-    /* réponse non JSON */
-  }
-  if (res.status !== 200) throw new Error(ocrErrorMessage(res.status, json));
-  const out = json as ConvertResult | null;
-  if (typeof out?.markdown !== "string") throw new Error("réponse inattendue du service");
-  return out;
 }
 
 /** Propriété de la pièce : date et heure de la dernière numérisation (texte reconnu écrit dans la note). */

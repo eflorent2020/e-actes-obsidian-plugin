@@ -165,6 +165,10 @@ comprendre pour une intelligence artificielle.
     documents Word et images sont envoyés au service ocr.alex-app.fr (compte alex-app.fr connecté, voir
     « Compte alex-app.fr » ; crédits décomptés), les courriels sont convertis sur le poste. Nouvelles pièces : OCR
     automatique si le réglage « OCR automatique des nouvelles pièces » est activé (par défaut).
+- **Service occupé** : si le service répond « occupé » ou « trop de demandes », le plugin réessaie automatiquement
+  (jusqu'à 4 fois, en suivant le délai indiqué par le service, sinon 3 à 30 s) ; chaque attente est notée au journal.
+  L'échec n'est compté qu'après la dernière tentative — relancez « Numériser toutes les pièces » pour les pièces
+  restantes.
 - **`numerise_a`** : date et heure de la numérisation, posée par le plugin chaque fois que le texte reconnu est écrit
   dans la note (pièce à pièce, toutes les pièces, ou automatiquement à la création d'une pièce). Pour faire
   renuméroter une pièce par « Numériser toutes les pièces », videz cette propriété.
@@ -351,10 +355,10 @@ Claude Code.
 
 **Skills** : dans Obsidian, **`60 Documentation/Agent/Skills/`**, un dossier par skill contenant une note
 `SKILL.md`. On les ouvre et on les modifie comme n'importe quelle note. Le plugin en fait une copie là où les agents
-les cherchent (`.claude/skills/`, dossier caché, lu par Claude Code et par OpenCode), au démarrage et **10 secondes
-après chaque modification** ; une skill supprimée de la documentation est retirée de la copie. Ne modifiez pas la
-copie (elle est réécrite). Avec OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la
-conversation suivante.
+les cherchent (`.claude/skills/` et `.opencode/skills/`, dossiers cachés : Copilot 4.2 ne propose une skill à un
+agent que si elle est dans le dossier de cet agent), au démarrage et **10 secondes après chaque modification** ; une
+skill supprimée de la documentation est retirée des copies. Ne modifiez pas les copies (elles sont réécrites). Avec
+OpenCode, la skill modifiée est prise en compte aussitôt ; avec Claude Code, dans la conversation suivante.
 
 - **Adapter une skill du plugin** (ex. `critique-conclusions`) : modifiez-la directement. Tant que vous ne la
   modifiez pas, le plugin la met à jour avec ses nouvelles versions ; une fois modifiée, elle est conservée telle
@@ -377,6 +381,10 @@ conversation suivante.
   2. Rédige en termes simples : ce qui s'est passé, la prochaine étape et sa date, ce qu'on attend du client.
   3. Crée un courriel sortant dans `Correspondance/` du dossier (jamais d'envoi : règle 10 d'AGENTS.md).
   ```
+
+  **Description : pas de « : » ni de « # »** — le frontmatter est du YAML, ces caractères dans une description non
+  quotée invalident la skill, qui est alors rejetée (Copilot affiche « could not be loaded »). Employez des tirets
+  ou des virgules à la place.
 
 ## Templater (plugin requis)
 
@@ -859,7 +867,8 @@ Pour travailler sur un dossier sans exposer les noms (par exemple avec un assist
 dans `15 Bac à sable`.
 
 - **Anonymiser** : clic droit sur un dossier d'affaire de `10 Dossiers` → « Anonymiser ». Un seul dossier à la fois.
-  Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé <date heure>/`.
+  Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` — toujours le
+  même dossier pour un dossier d'affaire.
   Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
   savoir de quel dossier on parle. **Seuls les noms de
   personnes** sont remplacés, par des jetons comme `EFL_1` : un trigramme (initiale du prénom et deux premières lettres du nom, ou trois premières lettres d'un nom seul : « Emmanuel FLORENT » → `EFL`, « Dupont » → `DUP` ; un nom de trois lettres ou moins n'est jamais donné en entier) et le numéro de la personne. Sans crochets : rien ne gêne le Markdown ni les propriétés. La même personne écrite avec une autre casse, `DUPONT` au lieu de `Dupont`, devient `DUP_1b`, pour être restituée à l'identique ; un `_` sépare le jeton d'une lettre ou d'un chiffre collé : `DUP_1_2024`. Le trigramme donne les initiales : c'est un indice sur la personne, à garder en tête avant de partager une copie ; les organisations, dates, adresses,
@@ -867,6 +876,14 @@ dans `15 Bac à sable`.
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
+- **Anonymiser à nouveau** : la copie précédente est remplacée (elle part dans la corbeille, récupérable) seulement
+  si aucune note modifiée ou ajoutée dans la copie n'attend la dé-anonymisation. Sinon, rien n'est écrasé : un message
+  signale les notes en attente (détail au journal) — dé-anonymisez d'abord, ou supprimez la copie. La date et l'heure
+  de la dernière anonymisation sont dans `_Anonymisation.md`.
+- **Noms trop longs** : sur un home chiffré (eCryptfs, 143 octets par nom), les noms de la copie trop longs sont
+  raccourcis à la limite du système de fichiers, avec une empreinte « ~xxxxxxxx » pour les départager ; l'extension
+  `.md` est conservée et la restitution retrouve le nom d'origine. Si la copie échoue, la copie partielle (sans
+  dictionnaire) est retirée.
 - **Pièces non numérisées** : avant de copier, « Anonymiser » vérifie que toutes les pièces du dossier ont une date de numérisation (`numerise_a`). Sinon, une fenêtre les liste et propose « Numériser les pièces… » (puis relancer « Anonymiser »), « Anonymiser quand même » (le texte de ces pièces ne sera pas dans la copie) ou « Annuler ».
 - **Les personnes liées** : les fiches de `40 Personnes` liées au dossier sont copiées, anonymisées, dans `_Personnes liées/` de la copie (contexte : rôle, coordonnées ; les liens `[[DUP_1]]` des notes y mènent). Elles ne sont jamais restituées dans le dossier.
 - **Le dictionnaire** : la note `_Anonymisation.md` de la copie contient la date et l'heure de l'anonymisation et le
@@ -889,6 +906,8 @@ dans `15 Bac à sable`.
   copie part dans la corbeille définie dans les réglages d'Obsidian (récupérable) ; le dossier d'origine n'est pas
   touché. La fenêtre signale les notes modifiées ou ajoutées dans la copie qui n'ont pas encore été dé-anonymisées
   (elles seraient perdues).
+  À l'intérieur d'une copie, les sous-dossiers et les notes gardent le « Supprimer » natif d'Obsidian (corbeille) ;
+  le dictionnaire `_Anonymisation.md` ne peut pas être supprimé ainsi.
 - **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize-wasm`) et peut laisser passer un nom
   rare écrit autrement : relire la copie avant de la partager. La restauration est exacte (casse comprise).
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,

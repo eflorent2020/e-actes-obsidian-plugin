@@ -1,6 +1,6 @@
 ---
 name: critique-conclusions
-description: Critiquer des conclusions ou un autre acte de procédure (assignation, requête, déclaration d'appel…) — les nôtres avant dépôt, ou ceux de l'adversaire pour préparer la réponse — dans une copie anonymisée du bac à sable : structure, références vérifiées, jurisprudence contraire ou plus récente moyen par moyen, cohérence avec les pièces et la procédure, note de critique avec anomalies classées. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions ou un acte de procédure, ou de préparer une réponse aux conclusions adverses (un courrier, une note ou une consultation : skill controler-projet).
+description: Critiquer des conclusions ou un autre acte de procédure (assignation, requête, déclaration d'appel…) — les nôtres avant dépôt, ou ceux de l'adversaire pour préparer la réponse — dans une copie anonymisée du bac à sable, avec structure, références vérifiées, jurisprudence contraire ou plus récente moyen par moyen, cohérence avec les pièces et la procédure, note de critique avec anomalies classées. À utiliser quand l'utilisateur demande de relire, critiquer, auditer, « challenger » des conclusions ou un acte de procédure, ou de préparer une réponse aux conclusions adverses (pour un courrier, une note ou une consultation, voir la skill controler-projet).
 metadata:
   copilot-enabled-agents: opencode, claude
 ---

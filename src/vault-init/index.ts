@@ -360,6 +360,7 @@ export class VaultInit {
       await p.log("warn", "structure", `skills non copiées : ${r.failed.join(" ; ")}`);
       new Notice(`alex-app.fr : skills non copiées pour l'assistant\n${r.failed.join("\n")}`, 10000);
     }
+    await p.copilot.refreshSkills();
   }
 
   /** Règles de Claude Code (.claude/settings.json) d'après les réglages et la configuration initiale ; état mis à jour. */
@@ -478,6 +479,7 @@ export class VaultInit {
     failed.push(...copies.failed);
     created.push(...copies.changed);
     if (copies.skipped.length) await p.log("info", "structure", `skill déjà posée autrement (lien de Copilot ou du cabinet), non copiée : ${copies.skipped.join(" ; ")}`);
+    await p.copilot.refreshSkills();
     failed.push(...skills.failed);
     created.push(...skills.changed);
     if (skills.kept.length) await p.log("info", "structure", `skill modifiée par le cabinet, conservée : ${skills.kept.join(" ; ")}`);

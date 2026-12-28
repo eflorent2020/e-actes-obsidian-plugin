@@ -29,6 +29,8 @@ import {
   caseNumberForms,
   caseNumberOf,
   casesWithNumber,
+  clampSegment,
+  copyReuse,
   keepSpans,
   subtractSpans,
   confirmedNames,
@@ -101,6 +103,37 @@ test("anonymisation : détections d'un nom deviné (casse exacte, capitales ; mi
 
 test("anonymisation : remplacements appliqués", () => {
   assert.equal(applyReplacements("Jean Dupont à Lyon", [{ start: 0, end: 11, replacement: "[P_1]" }, { start: 14, end: 18, replacement: "[A_1]" }]), "[P_1] à [A_1]");
+});
+
+test("copyReuse : anonymiser à nouveau vers la même copie — remplacer si rien ne serait perdu, bloquer sinon", () => {
+  assert.equal(copyReuse(true, []), "remplacer", "copie entièrement restituée (ou intacte) : remplacée");
+  assert.equal(copyReuse(true, ["Notes/x.md"]), "notes-en-attente");
+  assert.equal(copyReuse(true, null), "dictionnaire-illisible");
+  assert.equal(copyReuse(false, null), "sans-dictionnaire");
+});
+
+test("clampSegment : noms longs ramenés à la limite du système de fichiers (eCryptfs 143 octets), extension et unicité gardées", () => {
+  const bytes = (t: string) => new TextEncoder().encode(t).length;
+  const long = "2025-05-23 Courriel à f.BRI_1c - Annexes proposées pour accompagner la dépose du dossier de Curatelle pour notre fils MAR_11 + évaluation.md";
+  assert.ok(bytes(long) > 143, "nom de l'erreur ENAMETOOLONG du coffre chiffré");
+  const court = clampSegment(long, 135);
+  assert.ok(bytes(court) <= 135, `${bytes(court)} octets`);
+  assert.ok(court.endsWith(".md"), "extension conservée");
+  assert.match(court, / ~[0-9a-f]{8}\.md$/, "empreinte de départage");
+  assert.equal(clampSegment(long, 135), court, "déterministe");
+  assert.equal(clampSegment("nom court.md", 135), "nom court.md", "nom court intact");
+  // deux noms longs qui ne diffèrent que par la fin : départagés par l'empreinte
+  const a = clampSegment(`${"x".repeat(140)} alpha.md`, 135);
+  const b = clampSegment(`${"x".repeat(140)} beta.md`, 135);
+  assert.notEqual(a, b);
+  assert.ok(bytes(a) <= 135 && bytes(b) <= 135);
+  // accents : jamais de demi-caractère UTF-8
+  const accents = clampSegment(`${"é".repeat(100)}.md`, 135);
+  assert.ok(bytes(accents) <= 135);
+  assert.ok(!accents.includes("\uFFFD"));
+  // dossier (pas d'extension) : pas de .md ajouté
+  const dossier = clampSegment("y".repeat(200), 135);
+  assert.ok(bytes(dossier) <= 135 && !dossier.endsWith(".md"));
 });
 
 test("anonymisation : identifiant de session, jetons dans les noms de fichiers", () => {

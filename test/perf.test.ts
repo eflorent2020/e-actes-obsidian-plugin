@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { count, formatPerf, perfStats, resetPerf, timed } from "../src/core/perf";
+import { count, formatGauges, formatPerf, gauge, perfGauges, perfReport, perfStats, resetPerf, timed } from "../src/core/perf";
 
 // Mesures de performance (src/core/perf.ts) : cumul, compteurs, promesses, tableau texte.
 
@@ -42,4 +42,31 @@ test("formatPerf : en-tête, colonnes alignées, compteur sans durées, aucune m
   assert.equal(out[3], "sync · passe                   4   1000      250  400");
   assert.equal(out[4].trimEnd(), "sync · demande (changed)      12");
   assert.match(formatPerf([], 0, 0), /aucune mesure/);
+});
+
+test("gauge : dernière valeur par libellé, tri par libellé ; remise à zéro avec resetPerf", () => {
+  resetPerf();
+  gauge("règles CSS", 6467);
+  gauge("règles CSS", 6470);
+  gauge("fichiers", 41654);
+  assert.deepEqual(perfGauges(), [["fichiers", 41654], ["règles CSS", 6470]]);
+  resetPerf();
+  assert.deepEqual(perfGauges(), []);
+});
+
+test("formatGauges : vide sans valeurs ; en-tête et colonnes alignées", () => {
+  assert.equal(formatGauges([]), "");
+  const out = formatGauges([["règles CSS", 6467]]).split("\n");
+  assert.equal(out[0], "");
+  assert.equal(out[1].trimEnd(), "valeur      dernière");
+  assert.equal(out[2].trimEnd(), "règles CSS      6467");
+});
+
+test("perfReport : la section des valeurs instantanées suit le tableau des durées", () => {
+  resetPerf();
+  count("c");
+  gauge("règles CSS", 3);
+  const report = perfReport();
+  assert.match(report, /valeur\s+dernière/);
+  assert.match(report, /règles CSS\s+3/);
 });
