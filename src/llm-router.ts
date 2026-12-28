@@ -195,7 +195,7 @@ export function routerStateText(s: RouterState): string {
     case "not-included":
       return "Votre offre n'inclut pas l'IA : Copilot garde la clé du cabinet (Mistral ou autre).";
     case "needs-consent":
-      return "Votre offre inclut l'IA, mais ce poste doit être autorisé à nouveau (« Se déconnecter » puis « Se connecter »).";
+      return "Votre offre inclut l'IA, mais ce poste a été autorisé avant : autorisez l'assistant dans le navigateur (un clic, sans vous déconnecter).";
     case "no-copilot":
       return "Copilot n'est pas installé.";
     case "copilot-not-ready":
@@ -222,6 +222,8 @@ export class LlmRouter {
   /** Dernier état connu (réglages) ; null tant qu'aucune vérification n'a eu lieu. */
   last: RouterState | null = null;
   private running: Promise<RouterState> | null = null;
+  /** Autorisation à compléter déjà proposée par un message (une fois par session d'Obsidian). */
+  private consentOffered = false;
   private listeners = new Set<() => void>();
 
   constructor(private plugin: AlexPlugin) {}
@@ -252,7 +254,32 @@ export class LlmRouter {
     if (state.kind === "error") await this.plugin.log("warn", "assistant-ia", `Copilot non configuré avec alex-app.fr : ${state.detail}`);
     this.last = state;
     for (const cb of this.listeners) cb();
+    if (state.kind === "needs-consent") this.offerConsent();
     return state;
+  }
+
+  /**
+   * Offre IA incluse mais poste autorisé avant : message avec un bouton qui relance l'autorisation dans le navigateur
+   * (même appareil, ressource ajoutée, sans déconnexion) ; le provisionnement suit la connexion. Jamais le navigateur
+   * ouvert d'office : le consentement reste un geste de l'utilisateur. Une fois par session.
+   */
+  private offerConsent(): void {
+    if (this.consentOffered || this.plugin.account.inProgress) return;
+    this.consentOffered = true;
+    const frag = document.createDocumentFragment();
+    frag.createSpan({ text: "Votre abonnement alex-app.fr inclut maintenant l'assistant IA. Autorisez ce poste (un clic dans le navigateur) pour que Copilot soit configuré. " });
+    const notice = new Notice(frag, 0);
+    const btn = notice.messageEl.createEl("button", { text: "Autoriser l'assistant IA", cls: "mod-cta" });
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      notice.hide();
+      void this.authorize();
+    });
+  }
+
+  /** Relance l'autorisation de ce poste (navigateur) : la ressource du routeur s'ajoute, puis Copilot est configuré. */
+  authorize(): Promise<void> {
+    return this.plugin.account.signIn();
   }
 
   private async provisionOnce(): Promise<RouterState> {

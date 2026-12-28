@@ -254,7 +254,9 @@ après la connexion :
 La ligne **Assistant IA alex-app.fr** de la section Compte dit où vous en êtes : **Configurer Copilot** recommence
 (après avoir ouvert Copilot une première fois, par exemple), **Utiliser OpenCode** choisit cet agent si Copilot est
 réglé sur Claude Code (Claude Code n'utilise pas les modèles de l'abonnement). Un poste connecté avant l'ouverture
-de l'IA doit être **autorisé à nouveau** (« Se déconnecter » puis « Se connecter »). Sans l'IA dans votre offre, rien
+de l'IA doit l'**autoriser** une fois : au démarrage, un message le propose avec le bouton **Autoriser l'assistant
+IA** (aussi dans la ligne d'état) ; un clic dans le navigateur suffit, sans se déconnecter, puis Copilot est
+configuré. Sans l'IA dans votre offre, rien
 n'est modifié : Copilot garde la clé du cabinet (ci-dessous). La consommation et les recharges se suivent sur le
 site, page « Mon compte ».
 

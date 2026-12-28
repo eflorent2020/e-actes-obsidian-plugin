@@ -774,6 +774,11 @@ export class LcmSettingTab extends PluginSettingTab {
       row.controlEl.empty();
       const st = router.last;
       row.setDesc(st ? routerStateText(st) : "Copilot est configuré automatiquement quand ce poste est connecté et que votre offre inclut l'IA.");
+      if (st?.kind === "needs-consent")
+        row.addButton((b) => b.setButtonText("Autoriser l'assistant IA").setCta().onClick(() => {
+          row.setDesc("Autorisation en cours dans le navigateur…");
+          void router.authorize();
+        }));
       if (st?.kind === "not-included") row.descEl.createEl("a", { text: " Voir les offres", href: `${this.plugin.account.endpoints.accountPage}/assistant-ia` });
       if (st?.kind === "ready" && st.backend !== OPENCODE_BACKEND)
         row.addButton((b) => b.setButtonText("Utiliser OpenCode").onClick(async () => {

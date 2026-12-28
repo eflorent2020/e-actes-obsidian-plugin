@@ -9,7 +9,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
   trousseau d'Obsidian sous l'identifiant de Copilot, renouvelée quand le serveur le recommande, révoquée à la
   déconnexion ; fournisseur « alex-app.fr » (compatible OpenAI) et modèles de l'offre (dont « auto ») ajoutés et
   activés pour OpenCode, « auto » par défaut. Nouvelle ressource `https://api.alex-app.fr/llm` demandée à la
-  connexion (postes déjà connectés : nouvelle autorisation). Hors offre IA, Copilot n'est pas touché. État et
+  connexion ; postes déjà connectés : message au démarrage avec le bouton « Autoriser l'assistant IA » (un clic dans
+  le navigateur, sans déconnexion, puis configuration de Copilot). Hors offre IA, Copilot n'est pas touché. État et
   bouton « Configurer Copilot » dans la section Compte des réglages.
 - Anonymisation : toujours le même dossier de copie pour un dossier d'affaire (`… - anonymisé`, sans date et heure
   dans le nom). Anonymiser à nouveau remplace la copie (corbeille) si aucune note modifiée ou ajoutée n'attend la
