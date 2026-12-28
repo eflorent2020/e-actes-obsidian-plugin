@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- OCR : « service occupé » (503) et « trop de demandes » (429) sont retentés automatiquement (jusqu'à 4 fois, délai
+  `Retry-After` du service suivi, plafonné à 120 s, sinon 3/8/15/30 s ; journalisé). Les numérisations par lot ne
+  perdent plus de pièces sur un refus passager du service.
 - Bac à sable : clic droit sur un sous-dossier ou une note d'une copie anonymisée → l'entrée native « Supprimer »
   d'Obsidian est gardée (corbeille). Le dossier de la copie garde « Supprimer la copie … » (avertissement des notes
   non restituées) ; le dictionnaire `_Anonymisation.md` est protégé.
