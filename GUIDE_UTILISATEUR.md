@@ -897,6 +897,8 @@ dans `15 Bac à sable`.
   copie part dans la corbeille définie dans les réglages d'Obsidian (récupérable) ; le dossier d'origine n'est pas
   touché. La fenêtre signale les notes modifiées ou ajoutées dans la copie qui n'ont pas encore été dé-anonymisées
   (elles seraient perdues).
+  À l'intérieur d'une copie, les sous-dossiers et les notes gardent le « Supprimer » natif d'Obsidian (corbeille) ;
+  le dictionnaire `_Anonymisation.md` ne peut pas être supprimé ainsi.
 - **Limites** : l'anonymisation est automatique (moteur stella, `@stll/anonymize-wasm`) et peut laisser passer un nom
   rare écrit autrement : relire la copie avant de la partager. La restauration est exacte (casse comprise).
 - **Installation** : rien à installer, le moteur et ses dictionnaires sont intégrés au plugin (Windows, macOS,

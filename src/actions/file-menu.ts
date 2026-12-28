@@ -209,7 +209,8 @@ function caseZoneEntries({ plugin, file }: MenuCtx): MenuEntry[] {
 /**
  * Bac à sable : « Anonymiser » un dossier d'affaire (un seul à la fois) ; dans une copie, « Dé-anonymiser » : notes
  * modifiées renvoyées dans le dossier du même numéro, si l'original n'a pas changé ; sur le dossier d'une copie,
- * « Supprimer la copie » (corbeille) (src/anonymisation/index.ts).
+ * « Supprimer la copie » (corbeille) (src/anonymisation/index.ts). Les sous-dossiers et notes d'une copie gardent
+ * l'entrée native « Supprimer » (ui/context-menu.ts, sandboxKeepsDelete).
  */
 function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   if (canAnonymize(plugin, file)) return [entry("Anonymiser", "venetian-mask", () => void anonymizeCase(plugin, file))];
@@ -217,7 +218,6 @@ function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const out = [entry("Dé-anonymiser …", "key-round", () => void returnToCase(plugin, file))];
   if (isCopyRoot(plugin.app, s.sandboxFolder, file)) out.push(entry("Supprimer la copie …", "trash-2", () => deleteCopy(plugin, file)));
   return out;
-  return [];
 }
 
 /** Groupes d'entrées, dans l'ordre d'affichage. */

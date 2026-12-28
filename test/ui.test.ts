@@ -100,8 +100,8 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
 
 import { isNativeDelete, keepsNativeDelete } from "../src/ui/context-menu";
 
-test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, 00 A classer et l'agenda du cabinet, pas sur ces dossiers eux-mêmes", () => {
-  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer", officeFolder: "30 Agenda Cabinet", agendaSubfolder: "Agenda" };
+test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, 00 A classer, l'agenda du cabinet et l'intérieur des copies du bac à sable", () => {
+  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer", officeFolder: "30 Agenda Cabinet", agendaSubfolder: "Agenda", sandboxFolder: "15 Bac à sable" };
   assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Agenda", f), "sous-dossier de structure");
   assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Pièces", f));
   assert.ok(!keepsNativeDelete("10 Dossiers/2026-001 Dupont c. Durand/Facturation/Factures", f));
@@ -118,6 +118,13 @@ test("clic droit : « Supprimer » natif gardé dans 10 Dossiers, 00 A classer e
   assert.ok(!keepsNativeDelete("10 Dossiers", f), "dossier système");
   assert.ok(!keepsNativeDelete("00 A classer bis/x.md", f), "préfixe seulement");
   assert.ok(!keepsNativeDelete("40 Personnes/Clients/Jean Dupont.md", f));
+  assert.ok(!keepsNativeDelete("15 Bac à sable", f), "dossier système");
+  assert.ok(!keepsNativeDelete("15 Bac à sable/2025-022 BRI_1 - Divorce - anonymisé 2026-12-28 03h21", f), "dossier d'une copie : « Supprimer la copie … »");
+  assert.ok(keepsNativeDelete("15 Bac à sable/2025-022 BRI_1 - Divorce - anonymisé 2026-12-28 03h21/Correspondance", f), "sous-dossier d'une copie");
+  assert.ok(keepsNativeDelete("15 Bac à sable/2025-022 BRI_1 - Divorce - anonymisé 2026-12-28 03h21/Pièces/2026-07-24 BAIL", f));
+  assert.ok(keepsNativeDelete("15 Bac à sable/2025-022 BRI_1 - Divorce - anonymisé 2026-12-28 03h21/Notes/note.md", f), "note d'une copie");
+  assert.ok(!keepsNativeDelete("15 Bac à sable/2025-022 BRI_1 - Divorce - anonymisé 2026-12-28 03h21/_Anonymisation.md", f), "dictionnaire protégé");
+  assert.ok(!keepsNativeDelete("15 Bac à sable bis/x/y.md", f), "préfixe seulement");
 
   assert.ok(isNativeDelete("Supprimer") && isNativeDelete("supprimer ") && isNativeDelete("Delete"));
   assert.ok(isNativeDelete("Supprimer le fichier") && isNativeDelete("Delete file"), "entrée native sur un fichier");

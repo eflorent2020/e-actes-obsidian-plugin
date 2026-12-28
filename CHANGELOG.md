@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Bac à sable : clic droit sur un sous-dossier ou une note d'une copie anonymisée → l'entrée native « Supprimer »
+  d'Obsidian est gardée (corbeille). Le dossier de la copie garde « Supprimer la copie … » (avertissement des notes
+  non restituées) ; le dictionnaire `_Anonymisation.md` est protégé.
 - Anonymisation : les noms de fichiers trop longs ne font plus échouer la copie (ENAMETOOLONG sur un home chiffré
   eCryptfs, 143 octets par nom ; un nom anonymisé peut être plus long que l'original). Noms raccourcis à la limite
   du système de fichiers (détectée), empreinte « ~xxxxxxxx » pour départager, extension conservée ; en cas d'échec,
