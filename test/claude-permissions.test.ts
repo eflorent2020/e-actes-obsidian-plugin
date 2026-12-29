@@ -37,12 +37,14 @@ test("restriction de l'assistant : règles du cabinet conservées, celles du plu
   assert.throws(() => mergeDenyRules("{pas du json", rules, []));
 });
 
-test("restriction de l'assistant : section « Mode bac à sable » ajoutée à AGENTS.md seulement si active", () => {
-  assert.doesNotMatch(editorContent(false), /Mode bac à sable \(restriction active\)/);
+test("restriction de l'assistant : AGENTS.md remplacé par la version bac à sable (pas ajoutée à la suite)", () => {
+  assert.doesNotMatch(editorContent(false), /Assistant restreint au bac à sable/);
   const on = editorContent(true);
-  assert.match(on, /## Mode bac à sable \(restriction active\)/);
+  assert.match(on, /^# AGENTS\.md — Assistant restreint au bac à sable/);
   assert.match(on, /Interdit : utiliser Bash/);
-  assert.ok(on.startsWith(editorContent(false).trim()), "contenu de l'éditeur inchangé, section ajoutée à la fin");
+  assert.match(on, /## Règles impératives/, "règles impératives reprises");
+  assert.match(on, /## Bac à sable/);
+  assert.doesNotMatch(on, /## Facturation|## Classement depuis 00 A classer|# AGENTS\.md — Coffre de gestion/, "le reste n'est pas repris");
 });
 
 test("restriction de l'assistant : activée par défaut pour un nouveau coffre", () => {

@@ -58,13 +58,33 @@ const LABELS: Record<AgentsAction, string> = {
 };
 
 /**
- * AGENTS.md fourni par le plugin ; restriction au bac à sable : section « Mode bac à sable » ajoutée, avec l'accès
- * aux Notes des dossiers si `caseNotes` (réglage « Autoriser les Notes des dossiers »). Configuration initiale en
- * cours (`onboarding`) : section qui renvoie aux instructions cachées (src/onboarding.ts) ; la restriction est alors
- * suspendue (`sandboxOnly` faux). (fonction pure, testée)
+ * Section « ## <titre> » des instructions complètes (templates/AGENTS.md), du titre jusqu'à la section suivante ; titre
+ * reconnu par son début (« Propriétés du dossier » pour « Propriétés du dossier (`_Dossier.md`) »). Exception si
+ * absente : un renvoi cassé se voit aux tests. (fonction pure, testée)
+ */
+export function agentsSection(full: string, title: string): string {
+  const lines = full.split("\n");
+  const start = lines.findIndex((l) => l.startsWith(`## ${title}`));
+  if (start < 0) throw new Error(`AGENTS.md : section « ${title} » introuvable`);
+  const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+  return lines.slice(start, end < 0 ? undefined : end).join("\n").trim();
+}
+
+/** Renvois `{{AGENTS:<titre>}}` d'une version d'AGENTS.md remplacés par les sections des instructions complètes. */
+const withSections = (template: string): string => template.replace(/\{\{AGENTS:([^}]+)\}\}/g, (_m, t: string) => agentsSection(editorAgents, t.trim()));
+
+/**
+ * AGENTS.md fourni par le plugin, une version par situation (jamais ajoutées l'une à l'autre) :
+ *  - normale : templates/AGENTS.md ;
+ *  - restriction au bac à sable : templates/AGENTS-bac-a-sable.md, qui la remplace (accès permis, règles impératives et
+ *    sections utiles dans une copie, reprises d'AGENTS.md) ; accès aux Notes des dossiers si `caseNotes` (réglage
+ *    « Autoriser les Notes des dossiers ») ;
+ *  - configuration initiale en cours (`onboarding`) : templates/AGENTS-configuration-initiale.md, qui renvoie aux
+ *    instructions cachées (src/onboarding.ts) ; la restriction est alors suspendue (`sandboxOnly` faux).
+ * (fonction pure, testée)
  */
 export function editorContent(sandboxOnly: boolean, caseNotes = false, onboarding = false): string {
-  if (onboarding) return `${editorAgents.trim()}\n\n${onboardingSection.split("{{ONBOARDING}}").join(ONBOARDING_PATH).trim()}\n`;
+  if (onboarding) return `${withSections(onboardingSection.split("{{ONBOARDING}}").join(ONBOARDING_PATH)).trim()}\n`;
   if (!sandboxOnly) return editorAgents;
   const acces = caseNotes
     ? "`15 Bac à sable/` (copies anonymisées), `60 Documentation/` et le sous-dossier `Notes/` de chaque dossier de `10 Dossiers/`"
@@ -72,8 +92,7 @@ export function editorContent(sandboxOnly: boolean, caseNotes = false, onboardin
   const notes = caseNotes
     ? "- **Notes des dossiers** : tu peux lire et écrire dans `10 Dossiers/<dossier>/Notes/` (notes `AAAA-MM-JJ <Objet>.md`, propriétés d'une note : `type: note`, `dossier`). Ces notes ne sont PAS anonymisées : n'en recopie jamais le contenu (noms, faits) vers un service extérieur, ni dans le bac à sable (règle 6). Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé.\n"
     : "";
-  const section = sandboxSection.split("{{ACCES}}").join(acces).split("{{NOTES}}").join(notes);
-  return `${editorAgents.trim()}\n\n${section.trim()}\n`;
+  return `${withSections(sandboxSection.split("{{ACCES}}").join(acces).split("{{NOTES}}").join(notes)).trim()}\n`;
 }
 
 /** Crée ou met à jour AGENTS.md et crée CLAUDE.md s'il manque. Jamais d'exception. */

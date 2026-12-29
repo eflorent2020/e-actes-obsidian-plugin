@@ -4,6 +4,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- AGENTS.md : avec la restriction au bac à sable, et pendant la configuration initiale, le fichier est **remplacé** par
+  une version propre à la situation (au lieu d'une section ajoutée à la fin des instructions complètes). Version bac à
+  sable : accès permis, règles impératives, bac à sable, structure d'un dossier, nommage, pièces, Plaud ; configuration
+  initiale : renvoi aux instructions de configuration et règles impératives. Sections reprises d'AGENTS.md par
+  `{{AGENTS:<titre>}}` (pas de copie à tenir à jour).
 - Courriel pas encore envoyé : le bouton « Envoyer » en haut à droite de la note est orange, comme le courriel dans
   l'explorateur.
 - Mots de passe de la messagerie (IMAP / SMTP) et des copies anonymisées rangés dans le trousseau d'Obsidian (chiffré

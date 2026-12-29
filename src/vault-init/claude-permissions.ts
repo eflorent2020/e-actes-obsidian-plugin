@@ -11,7 +11,7 @@ import type { LcmSettings } from "../settings";
  * sans « ./ » (vérifié avec Claude Code en 2026-12 : _Dossier.md et Actes/ refusés, Notes/ lu et écrit). Le refus de
  * lecture vaut aussi pour la création d'un fichier : l'exception est posée en lecture ET en écriture.
  * Bash, WebFetch et WebSearch restent permis (choix du cabinet) : Bash pourrait lire ailleurs (`cat`), ce que la
- * section « Mode bac à sable » d'AGENTS.md interdit (consigne, pas une barrière).
+ * version « bac à sable » d'AGENTS.md (templates/AGENTS-bac-a-sable.md) interdit (consigne, pas une barrière).
  * Les autres règles du fichier (celles du cabinet) ne sont jamais touchées ; les règles posées par le plugin sont
  * mémorisées dans son état (`claudeRules`) pour être retirées quand le réglage est désactivé.
  * Ces règles ne valent que pour Claude Code : Copilot avec un autre agent (OpenCode, Codex) ne les lit pas

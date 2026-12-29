@@ -53,7 +53,9 @@ test("configuration initiale : autorisations allow posées puis retirées, refus
 
 test("configuration initiale : AGENTS.md renvoie aux instructions cachées, sans section bac à sable", () => {
   const c = editorContent(false, true, true);
-  assert.match(c, /Configuration initiale du cabinet \(en cours\)/);
+  assert.match(c, /^# AGENTS\.md — Configuration initiale du cabinet/);
+  assert.match(c, /## Règles impératives/);
+  assert.doesNotMatch(c, /# AGENTS\.md — Coffre de gestion|## Facturation/, "remplace AGENTS.md, n'y est pas ajouté");
   assert.ok(c.includes(ONBOARDING_PATH));
   assert.doesNotMatch(c, /Mode bac à sable \(restriction active\)|\{\{/);
   assert.doesNotMatch(editorContent(true, true, false), /Configuration initiale/);
