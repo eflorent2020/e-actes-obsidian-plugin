@@ -3,6 +3,8 @@ import { AgendaItem, ensureFolder } from "../agenda";
 import { buildIcs } from "../ics";
 import { CALENDAR_DEFAULTS } from "../calendar-events";
 import type AlexPlugin from "../main";
+import { DEFAULT_SETTINGS } from "../settings";
+import { OLD_ICS_PATH } from "../core/store";
 
 /** Chemin absolu (hors du coffre) : « C:\… », « /… » ou « \\serveur\… ». (fonction pure, testée) */
 export const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:[\\/]|\/|\\\\)/.test(p);
@@ -34,9 +36,15 @@ export class IcsExport {
         const p = normalizePath(target);
         if (p.includes("/")) await ensureFolder(this.plugin.app, p.slice(0, p.lastIndexOf("/")));
         const vault = this.plugin.app.vault;
-        const f = vault.getFileByPath(p);
-        if (f) await vault.modify(f, content); // fichier .ics, jamais ouvert dans l'éditeur
-        else await vault.create(p, content);
+        if (p.split("/").some((part) => part.startsWith("."))) {
+          // fichier caché (« .agenda.ics », défaut) : hors de l'index d'Obsidian, écrit par l'adaptateur
+          await vault.adapter.write(p, content);
+          await this.retireOldDefault(p);
+        } else {
+          const f = vault.getFileByPath(p);
+          if (f) await vault.modify(f, content); // fichier .ics, jamais ouvert dans l'éditeur
+          else await vault.create(p, content);
+        }
       }
       this.last = comparable;
       if (manual) new Notice(`Agenda exporté : ${target}`);
@@ -44,5 +52,18 @@ export class IcsExport {
       await this.plugin.log("error", "export ics", target, e);
       new Notice(`Export .ics impossible : ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * L'ancien agenda visible (« agenda.ics » à la racine, défaut des versions précédentes) part dans la corbeille
+   * d'Obsidian une fois le fichier caché écrit : un seul agenda, hors de l'explorateur. Seulement s'il a bien été produit
+   * par le plugin (en-tête de calendrier).
+   */
+  private async retireOldDefault(written: string): Promise<void> {
+    if (written !== normalizePath(DEFAULT_SETTINGS.icsPath)) return;
+    const old = this.plugin.app.vault.getFileByPath(OLD_ICS_PATH);
+    if (!old || !(await this.plugin.app.vault.read(old)).startsWith("BEGIN:VCALENDAR")) return;
+    await this.plugin.app.fileManager.trashFile(old);
+    await this.plugin.log("info", "export ics", `${OLD_ICS_PATH} remplacé par ${written} (caché), ancien fichier à la corbeille`);
   }
 }

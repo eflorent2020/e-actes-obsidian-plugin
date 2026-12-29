@@ -204,7 +204,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   rappelsAudience: [1],
   checkIntervalMinutes: 60,
   icsEnabled: true,
-  icsPath: "agenda.ics", // racine du coffre
+  icsPath: ".agenda.ics", // racine du coffre, fichier caché (absent de l'explorateur)
   alsaceMoselle: false,
   mailBackend: "outlook",
   imapHost: "",
@@ -382,7 +382,7 @@ export class LcmSettingTab extends PluginSettingTab {
       );
     this.text(
       "Chemin du fichier .ics",
-      "Chemin dans le coffre (ex. agenda.ics à la racine) ou chemin absolu (ex. C:\\Users\\moi\\OneDrive\\agenda.ics) pour un abonnement depuis Outlook ou Google.",
+      "Chemin dans le coffre (par défaut .agenda.ics à la racine, caché dans l'explorateur) ou chemin absolu (ex. C:\\Users\\moi\\OneDrive\\agenda.ics) pour un abonnement depuis Outlook ou Google.",
       s.icsPath,
       (v) => (s.icsPath = v),
       save
