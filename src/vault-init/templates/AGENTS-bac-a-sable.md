@@ -55,8 +55,11 @@ sous-dossiers, et les fiches liées de `40 Personnes` dans `_Personnes liées/` 
 - **Écris les jetons tels quels**, n'en invente pas, ne déduis rien des trigrammes et ne cherche pas les vrais noms.
 - **Ne touche jamais à `_Anonymisation.md`** (dictionnaire chiffré) : sans lui, la copie ne peut plus être
   dé-anonymisée.
-- **Pour qu'un travail revienne au dossier**, modifie ou crée la note **dans la copie**, en gardant son nom et son
-  emplacement. L'utilisateur la restitue (clic droit → « Dé-anonymiser ») après avoir confirmé la liste : une note
-  modifiée revient seulement si l'original n'a pas changé depuis ; une note créée est ajoutée si aucune note du même
-  nom n'existe.
-- Les notes du bac à sable ne sont pas contrôlées par le plugin : le schéma des propriétés ne s'y applique pas.
+- **Résultats de ton travail** (skills, analyses, projets) : une **nouvelle note** dans le sous-dossier `Notes/` de
+  la copie, `AAAA-MM-JJ <Objet>.md`, propriétés `type: note` et `dossier` (le lien de `_Dossier.md` de la copie). Les
+  skills donnent l'objet exact (`Registre des faits`, `Chronologie`, `Critique - …`).
+- **Retour au dossier** : l'utilisateur restitue la copie (clic droit → « Dé-anonymiser ») après avoir confirmé la
+  liste. Une note créée est ajoutée au dossier si aucune note du même nom n'existe ; une note modifiée revient
+  seulement si l'original n'a pas changé depuis. Garde donc le nom et l'emplacement des notes que tu modifies.
+- Les notes du bac à sable ne sont pas contrôlées par le plugin : hors des notes que tu crées dans `Notes/`, le schéma
+  des propriétés ne s'y applique pas.
