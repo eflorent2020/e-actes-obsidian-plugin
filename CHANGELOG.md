@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffre neuf : une fois le poste connecté au compte alex-app.fr, l'étape « Identité du cabinet » de la configuration
+  initiale est préremplie depuis le compte (raison sociale, adresse, SIRET, TVA intracommunautaire, courriel), à vérifier
+  puis enregistrer dans la fiche de l'avocat par défaut (nouvelle route `GET /desktop/v1/account`).
 - Coffre de départ en deux versions : `alex-coffre.zip` et `alex-coffre-accessible.zip`, qui ajoute Accessibility
   Enhancer 0.7.2 (MIT, KnobeDev/obsidian-a11y) : navigation au clavier, rôles et noms ARIA, focus visible, annonces,
   animations réduites dans l'interface d'Obsidian. Plugin tiers fixé et vérifié par son empreinte, comme les autres

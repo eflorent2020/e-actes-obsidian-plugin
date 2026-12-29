@@ -89,3 +89,37 @@ export function publishMessage(r: Exclude<PublishResult, "done">): { text: strin
   if (r === "needs-consent") return { text: "Non publiée : ce poste doit être autorisé à nouveau (« Se déconnecter » puis « Se connecter » ci-dessous), puis « Publier ».", retry: true };
   return { text: `Non publiée : ${r.error}.`, retry: true };
 }
+
+/** Le compte tel que GET /desktop/v1/account le rend : son courriel, son identité de facturation (null si jamais saisie). */
+export interface AccountInfo {
+  email: string;
+  billing: {
+    company: string;
+    address: { line1: string; line2?: string | null; postalCode: string; city: string; country?: string };
+    siren: string;
+    siret?: string | null;
+    vatNumber?: string | null;
+  } | null;
+}
+
+/**
+ * Les propriétés de la fiche de l'avocat qu'un coffre neuf reprend du compte alex-app.fr (étape « Identité du
+ * cabinet » de la configuration initiale, préremplie, à vérifier) : l'inverse de billingBody. Seules les valeurs
+ * connues sont rendues ; le SIRET, ou à défaut le SIREN (la recherche dans l'annuaire accepte les deux).
+ */
+export function ficheFromAccount(a: AccountInfo): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (a.email) out.email = a.email;
+  const b = a.billing;
+  if (!b) return out;
+  const put = (k: string, v: string | null | undefined) => {
+    if (v && v.trim()) out[k] = v.trim();
+  };
+  put("cabinet", b.company);
+  put("adresse", [b.address?.line1, b.address?.line2].filter((l) => l && l.trim()).join("\n"));
+  put("code_postal", b.address?.postalCode);
+  put("ville", b.address?.city);
+  put("siret", b.siret || b.siren);
+  put("tva_intracommunautaire", b.vatNumber);
+  return out;
+}
