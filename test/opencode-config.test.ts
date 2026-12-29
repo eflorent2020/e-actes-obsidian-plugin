@@ -110,3 +110,12 @@ test("Plaud : serveur MCP officiel déclaré à OpenCode et Claude Code seulemen
   assert.equal(parseOpencodeMcpList("⚠ alex   needs authentication\n✓ plaud  connected"), "needs_auth");
   assert.deepEqual(loginCommand("linux", "/usr/bin/claude", "plaud").args, ["-qfec", "'/usr/bin/claude' mcp login --no-browser plaud", "/dev/null"]);
 });
+
+test("mergeOpencodeConfig : l'ancien serveur « e-actes » est retiré, les autres serveurs du cabinet gardés", () => {
+  const ep = { mcpEndpoint: "https://mcp.alex-app.fr/mcp", issuer: "https://api.alex-app.fr" } as never;
+  const old = JSON.stringify({ mcp: { servers: { "e-actes": { type: "remote", url: "https://mcp.e-actes.app/mcp" }, autre: { type: "remote", url: "https://x.example/mcp" } } } });
+  const next = JSON.parse(mergeOpencodeConfig(old, [], [], opencodeMcpEntry(ep))!);
+  assert.equal(next.mcp.servers["e-actes"], undefined);
+  assert.ok(next.mcp.servers.alex, "serveur Alex posé");
+  assert.ok(next.mcp.servers.autre, "serveur du cabinet gardé");
+});

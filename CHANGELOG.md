@@ -6,6 +6,15 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 - Coffres de départ : le plugin Print 0.6.7 (MIT, marijnbent/obsidian-print) est inclus et activé dans les deux
   versions : impression et PDF d'une note, d'une sélection ou d'un dossier, sans envoi de contenu.
+- Anonymisation plus rapide à lancer : le moteur (≈ 1 s, 160 Mo de mémoire) est préchargé 20 s après le chargement du
+  coffre, quand Obsidian est inactif, si ce poste est connecté au compte alex-app.fr ; et dès le clic droit sur un
+  dossier d'affaire. Le démarrage n'est pas alourdi ; un poste sans compte ne charge rien.
+- Outils juridiques de l'assistant : l'ancien serveur MCP « e-actes » (mcp.e-actes.app, qui ne répond plus), laissé par
+  les versions d'avant alex-app.fr, est retiré au démarrage de Claude Code, d'OpenCode et de `.mcp.json` : plus
+  d'erreur de connexion à un serveur « e-actes ».
+- Anonymiser à nouveau un dossier met sa copie à jour au lieu de la refaire : seules les notes nouvelles, ou modifiées
+  depuis la date d'anonymisation (contenu changé), sont anonymisées, avec le dictionnaire existant (mêmes jetons pour
+  les mêmes noms, nouveaux noms ajoutés) ; date, dictionnaire et carte mis à jour.
 - Coffre neuf : une fois le poste connecté au compte alex-app.fr, l'étape « Identité du cabinet » de la configuration
   initiale est préremplie depuis le compte (raison sociale, adresse, SIRET, TVA intracommunautaire, courriel), à vérifier
   puis enregistrer dans la fiche de l'avocat par défaut (nouvelle route `GET /desktop/v1/account`).

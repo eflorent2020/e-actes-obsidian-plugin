@@ -68,6 +68,11 @@ export function stellaPipeline(language: string): Promise<StellaPipeline> {
   return p;
 }
 
+/** Moteur déjà chargé (ou en cours) pour cette langue : un préchargement est inutile. */
+export function stellaRequested(language: string): boolean {
+  return pipelines.has(language);
+}
+
 /**
  * Seules les personnes sont anonymisées : toutes les autres étiquettes de stella (organisation, date, adresse,
  * courriel, téléphone, IBAN…) sont conservées telles quelles (`keep`). Liste lue dans la bibliothèque (après chargement).
