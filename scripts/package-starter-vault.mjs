@@ -10,9 +10,11 @@
  *   alex-coffre/
  *     .obsidian/community-plugins.json   Alex, Templater, Print, Copilot (et Accessibility Enhancer) activés
  *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
- *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
- *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
- *     THIRD-PARTY-NOTICES.md             licences des plugins tiers (texte complet, lien vers le code source exact)
+ *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié), chacun
+ *                                        avec sa licence (LICENSE : texte complet, lien vers le code source exact)
+ *
+ * Rien à la racine du coffre : les instructions sont sur alex-app.fr (/installation) ; les licences des plugins tiers,
+ * que leur redistribution impose (AGPL, MIT), sont dans le dossier de chacun, hors de la vue du coffre.
  *
  * Rien d'autre : au premier démarrage, le plugin crée la structure du coffre (src/vault-init) et lance la
  * configuration initiale. Aucun secret ; seuls réglages : ceux d'un plugin tiers qui déclare `data` dans
@@ -78,47 +80,15 @@ async function printHashes(id) {
   console.log(`${p.license.path}  ${sha256(await fetchFile(licenseUrl(p)))}`);
 }
 
-function readme(version, plugins, variant) {
-  return `alex-app.fr — coffre de départ (version ${version})
-=========================================================
-
-1. Installez Obsidian : https://obsidian.md (gratuit).
-2. Décompressez ce dossier à un emplacement QUI N'EST PAS synchronisé par OneDrive, Dropbox, iCloud ou Google Drive
-   (la sauvegarde chiffrée d'alex-app.fr s'en charge). Par exemple :
-     Windows : C:\\Alex\\Cabinet        macOS : ~/Alex/Cabinet        Linux : ~/Alex/Cabinet
-   Attention : sous Windows, le dossier « Documents » est souvent synchronisé par OneDrive.
-3. Dans Obsidian : « Ouvrir un dossier comme coffre », choisissez ce dossier, puis cliquez sur
-   « Faire confiance à l'auteur et activer les plugins ».
-
-alex-app.fr crée alors l'arborescence du cabinet et lance la configuration initiale.
-Déjà une sauvegarde alex-app.fr (nouveau poste, poste remplacé) ? Répondez « restauration » à la première question.
-
-Plugins inclus : alex-app.fr ${version}, ${plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
-Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
-L'assistant (Copilot) est réglé pour un modèle compatible OpenAI, comme Mistral Large, avec la clé API du cabinet
-(agent OpenCode, que Copilot télécharge à la première ouverture ; mode Auto ; modèles gratuits d'OpenCode masqués).
-Vous préférez Claude ? L'étape « Assistant IA » de la configuration initiale permet de choisir Claude Code.
-${variant === "accessible" ? `
-Version accessible : Accessibility Enhancer complète l'interface d'Obsidian pour le clavier et les lecteurs d'écran
-(navigation au clavier, rôles et noms des éléments, focus visible, annonces, animations réduites). Chaque
-amélioration se règle dans Réglages → Accessibility Enhancer.
-` : ""}`;
-}
-
-function notices(plugins, licenses) {
-  const parts = plugins.map((p, i) =>
-    [
-      `## ${p.name} ${p.tag} (${p.spdx})`,
-      "",
-      `Plugin Obsidian \`${p.id}\`, inclus sans modification (fichiers de la release GitHub ${p.tag}).`,
-      `Code source correspondant : https://github.com/${p.repo}/tree/${p.tag}`,
-      "",
-      "```",
-      licenses[i].toString("utf8").trimEnd(),
-      "```",
-    ].join("\n")
-  );
-  return `# Composants tiers du coffre de départ alex-app.fr\n\nLes licences d'alex-app.fr et de ses propres composants sont dans .obsidian/plugins/alex/.\n\n${parts.join("\n\n")}\n`;
+/** Licence d'un plugin tiers, posée dans son dossier : texte complet, version et code source exact. */
+function licenseFile(p, license) {
+  return [
+    `${p.name} ${p.tag} (${p.spdx}) — plugin Obsidian \`${p.id}\`, inclus sans modification (fichiers de la release GitHub ${p.tag}).`,
+    `Code source correspondant : https://github.com/${p.repo}/tree/${p.tag}`,
+    "",
+    license.toString("utf8").trimEnd(),
+    "",
+  ].join("\n");
 }
 
 async function build() {
@@ -141,7 +111,6 @@ async function buildVariant(version, { zip: name, variant }) {
     const ownNotices = path.join(root, "THIRD-PARTY-NOTICES.md");
     if (fs.existsSync(ownNotices)) fs.copyFileSync(ownNotices, path.join(own, "THIRD-PARTY-NOTICES.md"));
     // plugins tiers : versions fixées, empreintes vérifiées
-    const licenses = [];
     for (const p of plugins) {
       const dir = path.join(pluginsDir, p.id);
       fs.mkdirSync(dir, { recursive: true });
@@ -150,12 +119,11 @@ async function buildVariant(version, { zip: name, variant }) {
       }
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
       if (manifest.id !== p.id || manifest.version !== p.tag) throw new Error(`${p.id} : manifeste ${manifest.id} ${manifest.version}, attendu ${p.id} ${p.tag}`);
-      licenses.push(await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE")));
+      const license = await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE"));
+      fs.writeFileSync(path.join(dir, "LICENSE"), licenseFile(p, license));
       if (p.data) fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(p.data, null, 2) + "\n");
     }
     fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["alex", ...plugins.map((p) => p.id)], null, 2) + "\n");
-    fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version, plugins, variant));
-    fs.writeFileSync(path.join(vault, "THIRD-PARTY-NOTICES.md"), notices(plugins, licenses));
 
     fs.mkdirSync(out, { recursive: true });
     const zip = path.join(out, `${name}-${version}.zip`);
@@ -183,10 +151,8 @@ function check(zip, plugins) {
   const listed = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((l) => l && !l.endsWith("/"));
   const expected = [
     `${VAULT}/.obsidian/community-plugins.json`,
-    `${VAULT}/LISEZ-MOI.txt`,
-    `${VAULT}/THIRD-PARTY-NOTICES.md`,
     ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/alex/${f}`),
-    ...plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
+    ...plugins.flatMap((p) => [...Object.keys(p.files), "LICENSE"].map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
   ];
   const presets = plugins.filter((p) => p.data).map((p) => `${VAULT}/.obsidian/plugins/${p.id}/data.json`);
   for (const p of plugins) if (p.data) assertNoSecret(p.data, p.id);

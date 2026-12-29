@@ -1,4 +1,4 @@
-import { Menu } from "obsidian";
+import { Menu, TFile } from "obsidian";
 import { inFolder } from "../agenda";
 import { normalizePath } from "obsidian";
 import { ANON_NOTE } from "../anonymisation/core";
@@ -13,8 +13,9 @@ import { InternalMenuItem, menuItemDom, menuItemTitle, menuItems, menuSections }
  *  - masquage des entrées natives d'Obsidian (règle fixe) : restent la section du plugin, les entrées usuelles de
  *    KEPT_NATIVE (nouvelle note, nouveau dossier, rechercher dans un dossier, copier le chemin, afficher dans
  *    l'explorateur / dans le dossier), tout le sous-menu « Copier le chemin » (COPY_PATH_SECTION) et, DANS « 10 Dossiers » et « 00 A classer » (pas sur ces dossiers eux-mêmes),
- *    l'entrée native « Supprimer » (keepsNativeDelete), ainsi que dans les copies du bac à sable (sous-dossiers et
- *    notes ; pas le dossier d'une copie, qui a « Supprimer la copie … », ni son dictionnaire) ; les séparateurs ne
+ *    l'entrée native « Supprimer » (keepsNativeDelete), ainsi que dans les copies du bac à sable (sous-dossiers ; pas
+ *    le dossier d'une copie, qui a « Supprimer la copie … ») ; sur toute note ou fichier, partout, sauf le
+ *    dictionnaire d'une copie anonymisée ; les séparateurs ne
  *    sont jamais retirés ;
  *  - séparateurs : une fois le menu dessiné, exactement un séparateur (élément `.menu-separator` d'Obsidian) entre la
  *    section du plugin et les entrées natives, de chaque côté (separatorFix).
@@ -109,7 +110,13 @@ export function isNativeDelete(title: string): boolean {
  * (Agenda/, Actes/, Pièces/…, Procédures/<procédure>/Actes/), ni ailleurs. Oui aussi à l'intérieur d'une copie du
  * bac à sable (sandboxKeepsDelete). Leur contenu (échéances, actes, pièces…) garde « Supprimer ». (fonction pure, testée)
  */
-export function keepsNativeDelete(path: string, folders: { casesFolder: string; inboxFolder: string; officeFolder: string; agendaSubfolder: string; sandboxFolder: string }): boolean {
+export function keepsNativeDelete(
+  path: string,
+  folders: { casesFolder: string; inboxFolder: string; officeFolder: string; agendaSubfolder: string; sandboxFolder: string },
+  isFile = false
+): boolean {
+  // une note ou un fichier : « Supprimer » partout (corbeille d'Obsidian), sauf le dictionnaire d'une copie anonymisée
+  if (isFile) return !(path.startsWith(normalizePath(folders.sandboxFolder) + "/") && path.endsWith(`/${ANON_NOTE}`));
   if (isCaseStructureFolder(path, folders.casesFolder, folders.agendaSubfolder)) return false;
   if (sandboxKeepsDelete(path, folders.sandboxFolder)) return true;
   return [folders.casesFolder, folders.inboxFolder, folders.officeFolder].some((f) => path !== normalizePath(f) && inFolder(path, f));
@@ -206,8 +213,8 @@ export class ContextMenu implements UiFeature {
     const p = this.ctx.plugin;
     // phase de capture : connu avant qu'Obsidian construise le menu
     p.registerDomEvent(document, "contextmenu", (e: MouseEvent) => (this.altHeld = e.altKey), { capture: true });
-    p.registerEvent(p.app.workspace.on("file-menu", (menu: Menu, file) => this.present(menu, !!file && keepsNativeDelete(file.path, p.settings))));
-    p.registerEvent(p.app.workspace.on("files-menu", (menu: Menu, files) => this.present(menu, files.length > 0 && files.every((f) => keepsNativeDelete(f.path, p.settings)))));
+    p.registerEvent(p.app.workspace.on("file-menu", (menu: Menu, file) => this.present(menu, !!file && keepsNativeDelete(file.path, p.settings, file instanceof TFile))));
+    p.registerEvent(p.app.workspace.on("files-menu", (menu: Menu, files) => this.present(menu, files.length > 0 && files.every((f) => keepsNativeDelete(f.path, p.settings, f instanceof TFile)))));
   }
 
   /**

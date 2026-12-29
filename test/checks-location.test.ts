@@ -146,4 +146,5 @@ test("avocat_adverse (dossier, procédure) : fiche liée sans barreau → signal
   const found = checkLinks(v, { ...DEFAULT_SETTINGS }).filter((a) => a.key === "avocat_adverse_barreau");
   assert.deepEqual(found.map((a) => a.file.path).sort(), [`${F}/_Dossier.md`, `${PR}/_Procédure.md`].sort());
   assert.ok(found[0].message.includes("Me Martin") && found[0].message.includes("barreau"));
+  assert.ok(found.every((a) => a.fixIn?.path === "40 Personnes/Avocats/Me Martin.md"), "correction dans la fiche de l'avocat (lien)");
 });

@@ -31,6 +31,11 @@ export interface Anomaly {
   choices?: { value: string; label: string }[];
   /** Lien vers une fiche : saisie avec autocomplétion sur les notes de ce dossier source (schéma `from`). */
   suggest?: { from: NonNullable<FieldDef["from"]>; allowText: boolean };
+  /**
+   * Note où se fait la correction, quand ce n'est pas la note signalée (ex. la fiche de l'avocat adverse, à qui manque
+   * son barreau) : le bandeau propose un lien vers elle au lieu de « À corriger à la main ».
+   */
+  fixIn?: TFile;
 }
 
 /** Types de note qui portent une propriété `dossier`. */
@@ -273,7 +278,7 @@ function avocatBarreauChecks(c: LocCtx): Anomaly[] {
   if (empty(c.fm.avocat_adverse)) return [];
   const t = c.resolve(c.fm.avocat_adverse);
   if (!t || !missingBarreau(c.app.metadataCache.getFileCache(t)?.frontmatter)) return [];
-  return [{ file: c.f, key: "avocat_adverse_barreau", caseFolder: c.caseFolder, message: `Avocat adverse « ${t.basename} » : barreau non renseigné sur sa fiche (propriété « barreau », ex. Lyon).` }];
+  return [{ file: c.f, key: "avocat_adverse_barreau", caseFolder: c.caseFolder, fixIn: t, message: `Avocat adverse « ${t.basename} » : barreau non renseigné sur sa fiche (propriété « barreau », ex. Lyon).` }];
 }
 
 /** Fiche d'avocat sans barreau (propriété `barreau` absente ou vide). (fonction pure, testée) */
@@ -553,6 +558,16 @@ function renderBanner(plugin: AlexPlugin, view: MarkdownView): void {
     } else if (a.key === "procedure" && a.caseFolder) {
       text.createDiv({ cls: "lcm-muted", text: "Ce dossier n'a aucune procédure." });
       actions.createEl("button", { text: "Créer la procédure…" }).onclick = () => new NewProcedureModal(plugin, a.caseFolder as string).open();
+    } else if (a.fixIn) {
+      const target = a.fixIn;
+      const hint = text.createDiv({ cls: "lcm-muted", text: "À corriger à la main dans " });
+      const link = hint.createEl("a", { cls: "internal-link", text: target.basename, href: target.path });
+      link.onclick = (e) => {
+        e.preventDefault();
+        void plugin.app.workspace.getLeaf(e.ctrlKey || e.metaKey).openFile(target);
+      };
+      hint.appendText(".");
+      actions.createEl("button", { text: "Ouvrir la fiche" }).onclick = () => void plugin.app.workspace.getLeaf(false).openFile(target);
     } else {
       text.createDiv({ cls: "lcm-muted", text: "À corriger à la main." });
     }

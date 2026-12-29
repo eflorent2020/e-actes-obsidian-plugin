@@ -261,3 +261,12 @@ test("échéances faites : une règle de coche par chemin (guillemets échappés
   assert.match(css, /\[data-path="a\/\\"b\\"\.md"\]/);
   assert.match(css, /mask-image/);
 });
+
+test("clic droit : « Supprimer » natif sur toute note ou fichier, partout ; pas sur le dictionnaire d'une copie", () => {
+  const f = { casesFolder: "10 Dossiers", inboxFolder: "00 A classer", officeFolder: "30 Agenda Cabinet", agendaSubfolder: "Agenda", sandboxFolder: "15 Bac à sable" };
+  assert.ok(keepsNativeDelete("Note libre.md", f, true), "note à la racine");
+  assert.ok(keepsNativeDelete("60 Documentation/Modèles/Lettre.md", f, true), "note de la documentation");
+  assert.ok(keepsNativeDelete("20 Contacts/Personnes/Dupont.md", f, true));
+  assert.ok(!keepsNativeDelete("15 Bac à sable/2026-001 Dupont/_Anonymisation.md", f, true), "dictionnaire d'une copie");
+  assert.ok(!keepsNativeDelete("60 Documentation", f), "dossier hors des dossiers d'affaires : inchangé");
+});
