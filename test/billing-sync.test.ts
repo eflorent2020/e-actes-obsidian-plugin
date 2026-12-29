@@ -8,10 +8,21 @@ import { billingBody, billingKey, luhn, problemText, publishMessage, refusalOf }
 const cabinet = cabinetFromFiche({ cabinet: "SCP Florent", adresse: "18 rue de la Loi", code_postal: "75007", ville: "Paris", siret: "732 829 320 00074", tva_intracommunautaire: "FR44732829320" });
 const empty = cabinetFromFiche({});
 
-test("fiche complète : corps prêt, SIREN tiré du SIRET, adresse sur deux lignes", () => {
+test("fiche complète : corps prêt, SIREN tiré du SIRET, adresse champ par champ", () => {
   const { body, missing } = billingBody(cabinet);
   assert.deepEqual(missing, []);
-  assert.deepEqual(body, { company: "SCP Florent", address: "18 rue de la Loi\n75007 Paris", siren: "732829320", siret: "73282932000074", vatNumber: "FR44732829320" });
+  assert.deepEqual(body, {
+    company: "SCP Florent",
+    address: { line1: "18 rue de la Loi", line2: null, postalCode: "75007", city: "Paris", country: "FR" },
+    siren: "732829320",
+    siret: "73282932000074",
+    vatNumber: "FR44732829320",
+  });
+  // plusieurs lignes de rue : la première, puis le complément
+  const two = billingBody({ ...cabinet, adresse: "18 rue de la Loi\nBâtiment B\n2e étage" }).body!;
+  assert.deepEqual(two.address, { line1: "18 rue de la Loi", line2: "Bâtiment B, 2e étage", postalCode: "75007", city: "Paris", country: "FR" });
+  // sans ville : rien n'est envoyé
+  assert.match(billingBody({ ...cabinet, ville: "" }).missing.join(), /adresse/);
 });
 
 test("ce qui manque est dit ; empreinte stable", () => {

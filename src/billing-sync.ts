@@ -10,7 +10,8 @@ import type { Cabinet } from "./cabinet";
 /** Corps attendu par l'API (mêmes règles que le site : SIREN obligatoire, SIRET commençant par le SIREN). */
 export interface BillingBody {
   company: string;
-  address: string;
+  /** Champ par champ, comme Stripe et Factur-X la prennent (France). */
+  address: { line1: string; line2: string | null; postalCode: string; city: string; country: "FR" };
   siren: string;
   siret: string | null;
   vatNumber: string | null;
@@ -40,15 +41,16 @@ function siretProblem(siret: string): string | null {
 
 /**
  * Le corps à envoyer, ou ce qui manque pour l'envoyer, depuis l'identité du cabinet (fiche de l'avocat par défaut,
- * src/cabinet.ts). L'adresse est sur plusieurs lignes, comme sur une facture.
+ * src/cabinet.ts). L'adresse part champ par champ : la première ligne de rue, les suivantes en complément, le
+ * code postal et la ville tels que la fiche les porte.
  */
 export function billingBody(c: Cabinet): { body: BillingBody | null; missing: string[] } {
-  const city = [c.codePostal, c.ville].filter(Boolean).join(" ");
-  const address = [c.adresse, city].filter(Boolean).join("\n");
+  const [line1 = "", ...rest] = c.adresse.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const address = { line1, line2: rest.join(", ") || null, postalCode: c.codePostal, city: c.ville, country: "FR" as const };
   const siret = digits(c.siret);
   const missing = [
     c.raisonSociale ? null : `raison sociale (propriété cabinet de la ${FICHE})`,
-    address ? null : `adresse (propriétés adresse, code_postal, ville de la ${FICHE})`,
+    line1 && c.codePostal && c.ville ? null : `adresse (propriétés adresse, code_postal, ville de la ${FICHE})`,
     siretProblem(siret),
   ].filter((m): m is string => m !== null);
   if (missing.length) return { body: null, missing };
