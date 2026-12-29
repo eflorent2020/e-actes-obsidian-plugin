@@ -51,6 +51,22 @@
       }
     },
     {
+      "id": "print",
+      "name": "Print",
+      "repo": "marijnbent/obsidian-print",
+      "tag": "0.6.7",
+      "spdx": "MIT",
+      "license": {
+        "path": "LICENSE",
+        "sha256": "29a09cf22bfe10a6f60f5ec6353b17ea2854d1201b12842253e03d1a866d25a5"
+      },
+      "files": {
+        "main.js": "cfe61faebd1eb2792d59881f913e333512202ef5fa0d73dd4083541f0b6e74d6",
+        "manifest.json": "5edc8e178e7728fa6954b58a0f487a93fb9c4b169031394f1992f0cf5f609510",
+        "styles.css": "c3ee91e1b7ee82160ce388f4d4e3e6ffb82b9bf8c9cc046c679ccc320b4c55ae"
+      }
+    },
+    {
       "id": "accessibility-enhancer",
       "name": "Accessibility Enhancer",
       "repo": "KnobeDev/obsidian-a11y",

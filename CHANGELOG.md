@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffres de départ : le plugin Print 0.6.7 (MIT, marijnbent/obsidian-print) est inclus et activé dans les deux
+  versions : impression et PDF d'une note, d'une sélection ou d'un dossier, sans envoi de contenu.
 - Coffre neuf : une fois le poste connecté au compte alex-app.fr, l'étape « Identité du cabinet » de la configuration
   initiale est préremplie depuis le compte (raison sociale, adresse, SIRET, TVA intracommunautaire, courriel), à vérifier
   puis enregistrer dans la fiche de l'avocat par défaut (nouvelle route `GET /desktop/v1/account`).

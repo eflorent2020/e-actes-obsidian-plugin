@@ -8,7 +8,7 @@
  * Le dossier décompressé s'appelle alex-coffre dans les deux cas.
  *
  *   alex-coffre/
- *     .obsidian/community-plugins.json   Alex, Templater, Copilot (et Accessibility Enhancer) activés
+ *     .obsidian/community-plugins.json   Alex, Templater, Print, Copilot (et Accessibility Enhancer) activés
  *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
  *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
  *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
