@@ -81,6 +81,9 @@ test("OCR : numerise_a, pièces à numériser pour « Numériser toutes les piè
   assert.equal(digitizeStatus({ digitized: false, body: false, file: true }), "a-numeriser");
   assert.equal(digitizeStatus({ digitized: false, body: false, file: false }), "sans-fichier");
   assert.equal(digitizeStatus({ digitized: false, body: true, file: false }), "sans-fichier");
+  // poste non connecté : un PDF ou une image attend le compte, ce n'est pas « sans fichier »
+  assert.equal(digitizeStatus({ digitized: false, body: false, file: false, needsAccount: true }), "connexion-requise");
+  assert.equal(digitizeStatus({ digitized: true, body: false, file: false, needsAccount: true }), "deja-numerisee");
   const items = (["a-numeriser", "deja-numerisee", "texte-present", "sans-fichier"] as const).map((status) => ({ status }));
   assert.deepEqual(digitizeSelection(items, false).map((i) => i.status), ["a-numeriser"]);
   assert.deepEqual(digitizeSelection(items, true).map((i) => i.status), ["a-numeriser", "texte-present"], "case « Écraser » cochée");

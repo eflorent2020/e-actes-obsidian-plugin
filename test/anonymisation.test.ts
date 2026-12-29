@@ -31,6 +31,7 @@ import {
   casesWithNumber,
   clampSegment,
   copyReuse,
+  notesToAnonymize,
   keepSpans,
   subtractSpans,
   confirmedNames,
@@ -106,7 +107,7 @@ test("anonymisation : remplacements appliqués", () => {
 });
 
 test("copyReuse : anonymiser à nouveau vers la même copie — remplacer si rien ne serait perdu, bloquer sinon", () => {
-  assert.equal(copyReuse(true, []), "remplacer", "copie entièrement restituée (ou intacte) : remplacée");
+  assert.equal(copyReuse(true, []), "mettre-a-jour", "copie entièrement restituée (ou intacte) : mise à jour");
   assert.equal(copyReuse(true, ["Notes/x.md"]), "notes-en-attente");
   assert.equal(copyReuse(true, null), "dictionnaire-illisible");
   assert.equal(copyReuse(false, null), "sans-dictionnaire");
@@ -281,4 +282,25 @@ test("anonymisation : fiches de personnes liées (contexte), jamais restituées"
   assert.equal(isContextPath("_Personnes liées bis/x.md"), false);
   assert.equal(isContextPath("Notes/_Personnes liées/x.md"), false);
   assert.equal(isContextPath("_Dossier.md"), false);
+});
+
+test("notesToAnonymize : seules les notes nouvelles, ou modifiées depuis l'anonymisation, sont refaites", () => {
+  const since = Date.parse("2026-12-29T10:00:00+01:00");
+  const before = since - 60_000;
+  const after = since + 60_000;
+  const carte = [
+    { source: "a.md", copie: "a.md", hashSource: "h-a" },
+    { source: "b.md", copie: "b.md", hashSource: "h-b" },
+    { source: "c.md", copie: "c.md", hashSource: "h-c" },
+    { source: "ancienne.md", copie: "ancienne.md" },
+  ];
+  const notes = [
+    { rel: "a.md", mtime: before, hash: "h-a2" }, // pas touchée depuis : gardée (la date fait foi)
+    { rel: "b.md", mtime: after, hash: "h-b" }, // ouverte, contenu identique : gardée
+    { rel: "c.md", mtime: after, hash: "h-c2" }, // modifiée : refaite
+    { rel: "ancienne.md", mtime: after, hash: "x" }, // carte sans empreinte, modifiée : refaite
+    { rel: "nouvelle.md", mtime: before, hash: "n" }, // jamais copiée : faite
+  ];
+  assert.deepEqual(notesToAnonymize(notes, carte, since), ["c.md", "ancienne.md", "nouvelle.md"]);
+  assert.deepEqual(notesToAnonymize(notes, carte, Number.NaN), ["a.md", "c.md", "ancienne.md", "nouvelle.md"], "date illisible : l'empreinte seule");
 });
