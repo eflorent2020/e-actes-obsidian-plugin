@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Mots de passe de la messagerie (IMAP / SMTP) et des copies anonymisées rangés dans le trousseau d'Obsidian (chiffré
+  par le système), plus en clair dans `data.json` ; repris du fichier s'il en contient encore, puis retirés. La
+  sauvegarde chiffrée les partage entre les postes comme avant. Obsidian avant 1.11.4 : `data.json`, comme avant.
 - Explorateur : une échéance faite affiche une coche verte au lieu de l'horloge ; au survol, l'infobulle donne sa date
   (« Échéance du 12/01/2027 — faite le 05/01/2027 ») au lieu des dates de création et de modification du fichier.
 - Échéances nommées « <action> - <libellé> » (ex. « Quid - retour commissaire ») au lieu de « Échéance - <libellé> » ;
