@@ -260,6 +260,17 @@ test("échéances faites : une règle de coche par chemin (guillemets échappés
   assert.match(css, /\[data-path="10 Dossiers\/X\/Agenda\/Échéance - A faire\.md"\]/);
   assert.match(css, /\[data-path="a\/\\"b\\"\.md"\]/);
   assert.match(css, /mask-image/);
+  assert.match(css, /--color-green\) !important/);
+});
+
+import { echeanceTooltip } from "../src/ui/echeance-icons";
+test("infobulle d'une échéance : sa date, et « faite le » ; rien pour une autre note", () => {
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "à faire" }, "fr-FR"), "Échéance du 12/01/2027");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "fait", fait_le: "2027-01-05" }, "fr-FR"), "Échéance du 12/01/2027 — faite le 05/01/2027");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "fait" }, "fr-FR"), "Échéance du 12/01/2027 — faite");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "" }), null);
+  assert.equal(echeanceTooltip({ type: "audience", date: "2027-01-12" }), null);
+  assert.equal(echeanceTooltip(undefined), null);
 });
 
 test("clic droit : « Supprimer » natif sur toute note ou fichier, partout ; pas sur le dictionnaire d'une copie", () => {
