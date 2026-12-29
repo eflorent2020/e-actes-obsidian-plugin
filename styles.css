@@ -235,3 +235,9 @@ body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-tit
 .alex-digitize-signin { border: 1px solid var(--color-orange); border-radius: var(--radius-m); background: rgba(var(--color-orange-rgb), 0.08); padding: 8px 12px; margin-bottom: 12px; }
 .alex-digitize-signin > p:first-child { font-weight: var(--font-semibold); margin: 0 0 4px; }
 .alex-digitize-signin .setting-item { border: 0; padding: 4px 0 0; }
+.alex-digitize h4 { margin: 12px 0 4px; font-size: var(--font-ui-medium); }
+.alex-digitize-status { display: grid; gap: 2px; margin: 8px 0; }
+.alex-digitize-row { display: grid; grid-template-columns: 1.5em 1fr auto; gap: 6px; align-items: baseline; padding: 2px 0; }
+.alex-digitize-icon { text-align: center; color: var(--text-muted); }
+.alex-digitize-count { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); }
+.alex-digitize-where { margin: 4px 0 8px; padding-left: 0; list-style: none; }

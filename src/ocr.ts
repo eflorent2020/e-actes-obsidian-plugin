@@ -430,12 +430,14 @@ class DigitizeAllModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText(`Numériser toutes les pièces — ${this.caseFolder}`);
+    this.titleEl.setText(`Numériser les pièces — ${this.caseFolder}`);
     const el = this.contentEl;
+    el.addClass("alex-digitize");
     const count = (st: DigitizeStatus) => this.items.filter((i) => i.status === st).length;
     const blocked = count("connexion-requise");
+
+    // 1. ce qui empêche, avant tout : le poste n'est pas connecté
     if (blocked) {
-      // l'essentiel d'abord : rien ne se numérise sans le compte, ce n'est pas « zéro pièce »
       const warn = el.createDiv({ cls: "alex-digitize-signin" });
       warn.createEl("p", { text: "⚠ Ce poste n'est pas connecté à votre compte alex-app.fr." });
       warn.createEl("p", {
@@ -451,26 +453,45 @@ class DigitizeAllModal extends Modal {
         })
       );
     }
-    const ul = el.createEl("ul");
-    ul.createEl("li", { text: `${count("a-numeriser")} pièce(s) à numériser (sans « numerise_a », note sans texte).` });
-    if (blocked) ul.createEl("li", { text: `${blocked} en attente de connexion au compte alex-app.fr.` });
-    if (count("deja-numerisee")) ul.createEl("li", { text: `${count("deja-numerisee")} déjà numérisée(s) (« numerise_a » renseignée) : ignorée(s).` });
-    if (count("sans-fichier"))
-      ul.createEl("li", {
-        text: `${count("sans-fichier")} sans fichier à reconnaître : ignorée(s).`,
-      });
+
+    // 2. l'essentiel, en une phrase (mise à jour avec l'option « remplacer »)
+    el.createEl("h4", { text: "L'essentiel" });
+    const essentiel = el.createEl("p");
+
+    // 3. le sort de chaque pièce : une ligne par statut, son nombre
+    const table = el.createDiv({ cls: "alex-digitize-status" });
+    const row = (icon: string, label: string, n: number) => {
+      if (!n) return;
+      const r = table.createDiv({ cls: "alex-digitize-row" });
+      r.createSpan({ cls: "alex-digitize-icon", text: icon });
+      r.createSpan({ text: label });
+      r.createSpan({ cls: "alex-digitize-count", text: String(n) });
+    };
+    row("✓", "Prêtes à numériser", count("a-numeriser"));
+    row("⚠", "En attente de connexion au compte", blocked);
+    row("⏸", "Déjà numérisées (ignorées)", count("deja-numerisee"));
+    row("✎", "Avec un texte déjà saisi", count("texte-present"));
+    row("—", "Sans fichier à lire (ignorées)", count("sans-fichier"));
     if (count("texte-present"))
-      new Setting(el)
-        .setName(`Écraser le texte existant (${count("texte-present")} pièce(s))`)
-        .setDesc("Pièces sans « numerise_a » dont la note contient déjà du texte (observations, ancienne reconnaissance) : coché, ce texte est REMPLACÉ par le texte reconnu ; décoché, elles sont laissées telles quelles. Les propriétés sont toujours conservées.")
-        .addToggle((t) => t.setValue(this.overwrite).onChange((v) => {
-          this.overwrite = v;
-          sync();
-        }));
-    const info = el.createEl("p", { cls: "setting-item-description" });
+      new Setting(table)
+        .setName("Remplacer ce texte par le texte reconnu")
+        .setDesc("Décoché, ces pièces sont laissées telles quelles. Les propriétés des notes sont toujours conservées.")
+        .addToggle((t) =>
+          t.setValue(this.overwrite).onChange((v) => {
+            this.overwrite = v;
+            sync();
+          })
+        );
+
+    // 4. où vont les fichiers
+    el.createEl("h4", { text: "Où vont les fichiers" });
+    const where = el.createEl("ul", { cls: "alex-digitize-where" });
+
+    // 5. le détail, replié
     const details = el.createEl("details");
-    details.createEl("summary", { text: "Pièces traitées" });
+    details.createEl("summary", { text: "Voir la liste des pièces" });
     const list = details.createEl("ul");
+
     let go: ButtonComponent | null = null;
     new Setting(el)
       .addButton((b) => b.setButtonText("Annuler").onClick(() => this.close()))
@@ -482,20 +503,27 @@ class DigitizeAllModal extends Modal {
           void runDigitize(this.plugin, this.caseFolder, todo);
         });
       });
+
     const sync = () => {
       const todo = digitizeSelection(this.items, this.overwrite);
       const sent = todo.filter((i) => !i.local).length;
-      info.setText(
+      const local = todo.length - sent;
+      essentiel.setText(
         todo.length
-          ? `${sent ? `${sent} fichier(s) envoyé(s) au service ocr.alex-app.fr (crédits décomptés)` : "Aucun fichier envoyé"}${todo.length - sent ? ` ; ${todo.length - sent} courriel(s) converti(s) sur ce poste` : ""}. Le texte reconnu est écrit dans chaque note _Piece et « numerise_a » reçoit la date et l'heure.`
+          ? `${todo.length} pièce(s) à numériser : le texte reconnu est écrit dans la note de chaque pièce, avec la date de numérisation.`
           : blocked
             ? `Connectez ce poste pour numériser ${blocked} pièce(s).`
-            : "Aucune pièce à numériser."
+            : "Aucune pièce à numériser dans ce dossier."
       );
+      where.empty();
+      if (sent) where.createEl("li", { text: `↑ ${sent} fichier(s) envoyé(s) au service de reconnaissance de texte d'alex-app.fr` });
+      if (local) where.createEl("li", { text: `⌂ ${local} courriel(s) converti(s) sur ce poste, sans envoi` });
+      if (!todo.length) where.createEl("li", { text: "Aucun fichier envoyé." });
       list.empty();
-      for (const i of todo) list.createEl("li", { text: `${i.note.parent?.name ?? i.note.path} — ${i.file?.name ?? ""}${i.local ? " (courriel)" : ""}${i.status === "texte-present" ? " (texte remplacé)" : ""}` });
+      for (const i of todo)
+        list.createEl("li", { text: `${i.note.parent?.name ?? i.note.path} — ${i.file?.name ?? ""}${i.local ? " (courriel)" : ""}${i.status === "texte-present" ? " (texte remplacé)" : ""}` });
       details.toggle(todo.length > 0);
-      go?.setButtonText(`Numériser ${todo.length} pièce(s)`).setDisabled(!todo.length);
+      go?.setButtonText(todo.length ? `Numériser ${todo.length} pièce(s)` : "Numériser").setDisabled(!todo.length);
     };
     sync();
   }
