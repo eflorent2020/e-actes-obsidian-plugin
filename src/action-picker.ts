@@ -76,9 +76,30 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
   }
 }
 
-/** Nom d'une échéance d'après son action : son libellé (le code à défaut de libellé). (fonction pure, testée) */
-export function echeanceNameForAction(a: ActionType): string {
-  return sanitizeFileName(a.libelle.trim() || a.code.trim());
+/** Nom d'une action dans le nom des échéances : son libellé, le code à défaut. */
+export const actionName = (a: ActionType): string => a.libelle.trim() || a.code.trim();
+
+/**
+ * Nom d'une échéance : « <action> - <libellé> » (ex. « Quid - retour commissaire ») ; l'action seule si le libellé est
+ * vide ou identique, le libellé seul sans action. Caractères interdits retirés. (fonction pure, testée)
+ */
+export function echeanceName(action: ActionType | null, libelle: string): string {
+  const a = action ? actionName(action) : "";
+  const l = libelle.trim();
+  return sanitizeFileName(!a ? l : !l || l.toLowerCase() === a.toLowerCase() ? a : `${a} - ${l}`);
+}
+
+/**
+ * Libellé d'une échéance retrouvé dans le nom de sa note : sans suffixe « (2) », sans préfixe « Échéance - » (anciennes
+ * notes), sans le nom de l'action actuelle (« <action> - »). Vide si la note ne porte que le nom de l'action.
+ * (fonction pure, testée)
+ */
+export function libelleOfName(basename: string, action: ActionType | null): string {
+  let n = basename.replace(/ \(\d+\)$/, "").replace(/^(\d{4}-\d{2}-\d{2} )?Échéance - /, "").trim();
+  const a = action ? sanitizeFileName(actionName(action)) : "";
+  if (a && n.toLowerCase() === a.toLowerCase()) return "";
+  if (a && n.toLowerCase().startsWith(`${a.toLowerCase()} - `)) n = n.slice(a.length + 3);
+  return n.trim();
 }
 
 /** Action du catalogue désignée par la valeur de la propriété `action` (lien `[[chemin|code]]` ou code). (fonction pure, testée) */
@@ -94,21 +115,25 @@ export function actionOfValue(actions: ActionType[], value: string): ActionType 
 }
 
 /**
- * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note d'après le libellé de l'action
+ * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note « <action> - <libellé> » (libellé
+ * gardé)
  * (suffixe « (2) »… si le nom est pris ; liens mis à jour par Obsidian). Déclenché par l'utilisateur.
  */
 export async function pickAction(plugin: AlexPlugin, file: TFile): Promise<void> {
   const actions = await plugin.loadActions();
   if (!actions.length) new Notice(`Catalogue des actions vide ou introuvable (${plugin.settings.actionsFolder}) : saisie libre.`);
-  new ActionPickerModal(plugin.app, actions, (value, action) => void applyAction(plugin, file, value, action)).open();
+  new ActionPickerModal(plugin.app, actions, (value, action) => void applyAction(plugin, file, value, action, actions)).open();
 }
 
-async function applyAction(plugin: AlexPlugin, file: TFile, value: string, action: ActionType): Promise<void> {
+async function applyAction(plugin: AlexPlugin, file: TFile, value: string, action: ActionType, actions: ActionType[]): Promise<void> {
   const { app } = plugin;
+  // le libellé, d'après le nom actuel et l'action d'avant : « <ancienne action> - <libellé> » → « <action> - <libellé> »
+  const before = actionOfValue(actions, String(app.metadataCache.getFileCache(file)?.frontmatter?.action ?? ""));
+  const libelle = libelleOfName(file.basename, before);
   await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
     fm.action = value;
   });
-  const base = echeanceNameForAction(action);
+  const base = echeanceName(action, libelle);
   if (file.basename === base || !file.parent) return;
   // déjà nommée d'après cette action (suffixe compris) : rien à faire
   let path = normalizePath(`${file.parent.path}/${base}.md`);

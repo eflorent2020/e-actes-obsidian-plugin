@@ -38,7 +38,7 @@ export function hiddenPathsCss(paths: string[]): string {
 /**
  * Règle de l'icône horloge des échéances : notes de l'agenda d'un dossier (`<dossiers>/…/<Agenda>/`) et de l'agenda
  * du cabinet, sauf les audiences (« Audience - … ») ; anciennes notes « Échéance - … » partout. Les échéances portent
- * le seul libellé de leur action (plus de préfixe « Échéance - »). (fonction pure, testée)
+ * « <action> - <libellé> » (plus de préfixe « Échéance - »). (fonction pure, testée)
  */
 export function echeanceIconCss(s: { casesFolder: string; agendaSubfolder: string; officeFolder: string }): string {
   const q = (p: string) => `"${p.replace(/["\\]/g, "\\$&")}"`;

@@ -15,7 +15,7 @@ import { computeDeadline, DeadlineResult, formatDate, normalizeDate, nonWorkingR
 import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
-import { ActionSuggest, actionOfValue } from "./action-picker";
+import { ActionSuggest, actionOfValue, echeanceName } from "./action-picker";
 import type { ActionType } from "./agenda";
 
 const defaultProc = (plugin: AlexPlugin, caseFolder: string | null): string | null =>
@@ -118,9 +118,8 @@ export class EcheanceModal extends Modal {
           this.reopenAction = false;
         }, 0);
         new ActionSuggest(this.app, t.inputEl, () => this.actions, (a) => {
-          // le lien est posé dans la valeur par l'autocomplétion (événement input) ; on complète le libellé et on
-          // affiche l'action choisie comme un lien
-          if (!this.libelle.trim() && a.libelle) this.libelle = a.libelle;
+          // le lien est posé dans la valeur par l'autocomplétion (événement input) ; l'action choisie s'affiche comme
+          // un lien (le nom de la note sera « <action> - <libellé> »)
           window.setTimeout(() => this.render(), 0);
         });
       });
@@ -235,7 +234,7 @@ export class EcheanceModal extends Modal {
     const computed = this.mode === "calcul";
     const date = computed ? this.result?.final ?? "" : normalizeDate(this.date) ?? "";
     if (!date) return void new Notice("Date de l'échéance manquante ou invalide.");
-    if (!this.libelle.trim()) return void new Notice("Libellé manquant.");
+    if (!this.libelle.trim() && !this.action.trim()) return void new Notice("Action ou libellé manquant.");
 
     const fm = [
       "---",
@@ -264,7 +263,9 @@ export class EcheanceModal extends Modal {
       );
     }
 
-    const base = sanitizeFileName(this.libelle.trim()); // le libellé seul (plus de préfixe « Échéance - »)
+    // « <action> - <libellé> » ; action saisie librement (hors catalogue) : son texte
+    const free = this.action.trim() && !this.action.trim().startsWith("[[") ? { code: this.action.trim(), libelle: "", agenda: true } : null;
+    const base = echeanceName(actionOfValue(this.actions, this.action) ?? free, this.libelle);
     const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.caseFolder), base, fm.join("\n"));
     this.close();
     await openFile(this.app, file);
