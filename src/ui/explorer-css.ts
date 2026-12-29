@@ -13,7 +13,7 @@ export const HIDE_NAV_BUTTONS_CLASS = "lcm-hide-nav-buttons";
 /** Masque le bouton « Tout développer / Tout réduire » (toujours, hors pause). */
 export const HIDE_EXPAND_ALL_CLASS = "lcm-hide-expand-all";
 
-/** Icône horloge devant le nom des échéances (« Échéance - … ») dans l'explorateur (hors pause ; styles.css). */
+/** Icône horloge devant le nom des échéances dans l'explorateur (hors pause ; echeanceIconCss, styles.css). */
 export const ECHEANCE_ICON_CLASS = "lcm-echeance-icon";
 
 /** Toujours masqués dans l'explorateur (instructions des assistants ; CLAUDE.md = renvoi vers AGENTS.md), en plus du réglage. */
@@ -35,6 +35,32 @@ export function hiddenPathsCss(paths: string[]): string {
     .join("\n");
 }
 
+/**
+ * Règle de l'icône horloge des échéances : notes de l'agenda d'un dossier (`<dossiers>/…/<Agenda>/`) et de l'agenda
+ * du cabinet, sauf les audiences (« Audience - … ») ; anciennes notes « Échéance - … » partout. Les échéances portent
+ * le seul libellé de leur action (plus de préfixe « Échéance - »). (fonction pure, testée)
+ */
+export function echeanceIconCss(s: { casesFolder: string; agendaSubfolder: string; officeFolder: string }): string {
+  const q = (p: string) => `"${p.replace(/["\\]/g, "\\$&")}"`;
+  const note = `[data-path$=".md"]:not([data-path*="Audience - "])`;
+  const sel = [
+    `.nav-file-title[data-path^=${q(s.casesFolder.replace(/\/+$/, "") + "/")}][data-path*=${q("/" + s.agendaSubfolder + "/")}]${note}`,
+    `.nav-file-title[data-path^=${q(s.officeFolder.replace(/\/+$/, "") + "/")}]${note}`,
+    `.nav-file-title[data-path*="Échéance - "]`,
+  ].map((x) => `body.${ECHEANCE_ICON_CLASS} ${x} .nav-file-title-content::before`);
+  return `${sel.join(",\n")} {
+  content: "";
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.35em;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  -webkit-mask: var(--lcm-clock-mask) center / contain no-repeat;
+  mask: var(--lcm-clock-mask) center / contain no-repeat;
+}`;
+}
+
 export class ExplorerCss implements UiFeature {
   private hiddenStyle: HTMLStyleElement | null = null;
 
@@ -46,7 +72,7 @@ export class ExplorerCss implements UiFeature {
     document.body.toggleClass(HIDE_EXPAND_ALL_CLASS, on);
     document.body.toggleClass(ECHEANCE_ICON_CLASS, on);
     const paths = [...new Set([...ALWAYS_HIDDEN, ...parseHiddenPaths(this.ctx.plugin.settings.hiddenFiles)])];
-    const css = on ? hiddenPathsCss(paths) : "";
+    const css = on ? `${hiddenPathsCss(paths)}\n${echeanceIconCss(this.ctx.plugin.settings)}` : "";
     if (!css) {
       this.hiddenStyle?.remove();
       this.hiddenStyle = null;

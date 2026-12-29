@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Échéances nommées du seul libellé de leur action (« Conclusions n°2 » au lieu de « Échéance - Conclusions n°2 ») ;
+  les anciennes gardent leur nom. L'icône horloge de l'explorateur suit les dossiers d'agenda (hors audiences).
+- « Nouvelle échéance » : l'action choisie s'affiche comme un lien (son libellé) au lieu du texte
+  `[[…/Actions/…|…]]` ; un clic sur le lien rouvre l'autocomplétion.
 - Agenda exporté : `.agenda.ics` (fichier caché) au lieu de `agenda.ics`, absent de l'explorateur ; l'ancien fichier
   par défaut part dans la corbeille au premier export, un chemin choisi est conservé. Ancien nom de calendrier
   Outlook « e-actes.app » renommé « alex-app.fr ».

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { actionFromFrontmatter, uniqueActions } from "../src/agenda";
-import { echeanceNameForAction, filterActions } from "../src/action-picker";
+import { actionOfValue, echeanceNameForAction, filterActions } from "../src/action-picker";
 import { catalogueFileName } from "../src/catalogues";
 
 const notes: [Record<string, unknown> | undefined, string][] = [
@@ -42,7 +42,16 @@ test("catalogue des actions : nom de fichier d'une nouvelle action", () => {
 });
 
 test("échéance renommée d'après son action : libellé, sinon code ; caractères interdits retirés", () => {
-  assert.equal(echeanceNameForAction({ code: "CONCL", libelle: "Conclusions", agenda: true }), "Échéance - Conclusions");
-  assert.equal(echeanceNameForAction({ code: "RELANCE", libelle: " ", agenda: false }), "Échéance - RELANCE");
+  assert.equal(echeanceNameForAction({ code: "CONCL", libelle: "Conclusions", agenda: true }), "Conclusions");
+  assert.equal(echeanceNameForAction({ code: "RELANCE", libelle: " ", agenda: false }), "RELANCE");
   assert.ok(!/[\\/:]/.test(echeanceNameForAction({ code: "X", libelle: "Appel / opposition : délai", agenda: true })));
+});
+
+test("action désignée par la valeur de « action » : lien du catalogue (avec ou sans .md) ou code", () => {
+  const cat = [{ code: "APENSER", libelle: "A Penser", agenda: true, path: "60 Documentation/Actions/A Penser.md" }];
+  assert.equal(actionOfValue(cat, "[[60 Documentation/Actions/A Penser.md|A Penser]]")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "[[60 Documentation/Actions/A Penser|APENSER]]")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "APENSER")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "texte libre"), null);
+  assert.equal(actionOfValue(cat, ""), null);
 });

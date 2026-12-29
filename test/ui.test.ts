@@ -270,3 +270,12 @@ test("clic droit : « Supprimer » natif sur toute note ou fichier, partout ; pa
   assert.ok(!keepsNativeDelete("15 Bac à sable/2026-001 Dupont/_Anonymisation.md", f, true), "dictionnaire d'une copie");
   assert.ok(!keepsNativeDelete("60 Documentation", f), "dossier hors des dossiers d'affaires : inchangé");
 });
+
+import { echeanceIconCss } from "../src/ui/explorer-css";
+test("explorateur : horloge sur les notes d'agenda (dossiers, cabinet), pas sur les audiences ; anciennes « Échéance - »", () => {
+  const css = echeanceIconCss({ casesFolder: "10 Dossiers", agendaSubfolder: "Agenda", officeFolder: "30 Agenda Cabinet" });
+  assert.ok(css.includes('[data-path^="10 Dossiers/"][data-path*="/Agenda/"]'));
+  assert.ok(css.includes('[data-path^="30 Agenda Cabinet/"]'));
+  assert.ok(css.includes(':not([data-path*="Audience - "])'));
+  assert.ok(css.includes('[data-path*="Échéance - "]'));
+});

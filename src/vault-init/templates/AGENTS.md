@@ -268,10 +268,11 @@ Chaque date qui compte (délai de procédure, audience) a sa propre note dans `A
 
 **Une audience relève toujours d'une procédure** : `procedure` est obligatoire. Pas d'audience dans un dossier sans procédure ni au cabinet : crée d'abord la procédure (commande « Nouvelle procédure »). Une échéance peut, elle, être hors procédure (relance, prescription avant toute action).
 
-**Nommage :** `Échéance - Libellé.md` (la date est seulement dans la propriété `date` ; l'explorateur trie l'agenda par
-`date`, la plus récente en haut) et `AAAA-MM-JJ Audience - Objet.md` (date = date de l'audience). Les échéances
-anciennes gardent leur nom `AAAA-MM-JJ Échéance - Libellé.md`.
-Ex. `2026-12-01 Échéance - Conclusions n°2.md`, `2026-12-04 Audience - Mise en état.md`. Les notes passées restent en place : elles forment l'historique.
+**Nommage :** une échéance porte le seul libellé de son action, `Libellé.md` (la date est seulement dans la propriété
+`date` ; l'explorateur trie l'agenda par `date`, la plus récente en haut), et une audience `AAAA-MM-JJ Audience - Objet.md`
+(date = date de l'audience). Les échéances anciennes gardent leur nom (`Échéance - Libellé.md`,
+`AAAA-MM-JJ Échéance - Libellé.md`) : c'est la propriété `type: echeance` qui fait foi.
+Ex. `Conclusions n°2.md`, `2026-12-04 Audience - Mise en état.md`. Les notes passées restent en place : elles forment l'historique.
 
 **Échéance :**
 ```yaml

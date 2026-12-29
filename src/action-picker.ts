@@ -76,13 +76,25 @@ export class ActionPickerModal extends SuggestModal<ActionType> {
   }
 }
 
-/** Nom d'une échéance d'après son action : « Échéance - <libellé> » (le code à défaut de libellé). (fonction pure, testée) */
+/** Nom d'une échéance d'après son action : son libellé (le code à défaut de libellé). (fonction pure, testée) */
 export function echeanceNameForAction(a: ActionType): string {
-  return sanitizeFileName(`Échéance - ${a.libelle.trim() || a.code.trim()}`);
+  return sanitizeFileName(a.libelle.trim() || a.code.trim());
+}
+
+/** Action du catalogue désignée par la valeur de la propriété `action` (lien `[[chemin|code]]` ou code). (fonction pure, testée) */
+export function actionOfValue(actions: ActionType[], value: string): ActionType | null {
+  const v = value.trim();
+  if (!v) return null;
+  const link = /^\[\[([^|\]]+)(?:\|[^\]]*)?\]\]$/.exec(v);
+  if (link) {
+    const p = link[1].trim();
+    return actions.find((a) => a.path && (a.path === p || a.path === `${p}.md` || a.path.replace(/\.md$/, "") === p)) ?? null;
+  }
+  return actions.find((a) => a.code === v) ?? null;
 }
 
 /**
- * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note « Échéance - <libellé de l'action> »
+ * Choisit l'action d'une échéance, l'écrit dans son frontmatter et renomme la note d'après le libellé de l'action
  * (suffixe « (2) »… si le nom est pris ; liens mis à jour par Obsidian). Déclenché par l'utilisateur.
  */
 export async function pickAction(plugin: AlexPlugin, file: TFile): Promise<void> {
