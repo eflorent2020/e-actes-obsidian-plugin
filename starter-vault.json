@@ -1,5 +1,5 @@
 {
-  "$comment": "Coffre de départ (scripts/package-starter-vault.mjs) : plugins tiers inclus, versions fixées. Chaque fichier est vérifié par son sha256 : un fichier modifié en amont fait échouer la release. Monter une version = changer le tag ET les empreintes (commande : node scripts/package-starter-vault.mjs --print-hashes <id>). « data » : réglages de départ du plugin (sans secret), écrits dans .obsidian/plugins/<id>/data.json ; pour Copilot, settingsVersion = CURRENT_SETTINGS_VERSION de la version fixée (17 en 4.2.0), à vérifier en montant le tag.",
+  "$comment": "Coffre de départ (scripts/package-starter-vault.mjs) : plugins tiers inclus, versions fixées. Chaque fichier est vérifié par son sha256 : un fichier modifié en amont fait échouer la release. Monter une version = changer le tag ET les empreintes (commande : node scripts/package-starter-vault.mjs --print-hashes <id>). « data » : réglages de départ du plugin (sans secret), écrits dans .obsidian/plugins/<id>/data.json ; pour Copilot, settingsVersion = CURRENT_SETTINGS_VERSION de la version fixée (17 en 4.2.0), à vérifier en montant le tag. « variants » : le plugin n'entre que dans ces variantes du coffre (accessible : alex-coffre-accessible.zip) ; sans « variants », dans toutes.",
   "plugins": [
     {
       "id": "templater-obsidian",
@@ -48,6 +48,25 @@
             }
           }
         }
+      }
+    },
+    {
+      "id": "accessibility-enhancer",
+      "name": "Accessibility Enhancer",
+      "repo": "KnobeDev/obsidian-a11y",
+      "tag": "0.7.2",
+      "spdx": "MIT",
+      "variants": [
+        "accessible"
+      ],
+      "license": {
+        "path": "LICENSE",
+        "sha256": "9fcb46723f2a632df34c4363ddba35e5df99177c1ce74b15fcb8efcddd3d16f6"
+      },
+      "files": {
+        "main.js": "c06182971d254b467c2144071241c16aea71a970016458ffdba152e77a0ae0d5",
+        "manifest.json": "1fdcf1841c8d93bedf4a811d54191af1ddee9a647c9fb58206c449d08919ddd2",
+        "styles.css": "676322a6499c4dbf383b84b4910a81193de9c954be834d8cc4f5b9a67f901431"
       }
     }
   ]

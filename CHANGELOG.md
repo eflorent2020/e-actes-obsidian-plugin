@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffre de départ en deux versions : `alex-coffre.zip` et `alex-coffre-accessible.zip`, qui ajoute Accessibility
+  Enhancer 0.7.2 (MIT, KnobeDev/obsidian-a11y) : navigation au clavier, rôles et noms ARIA, focus visible, annonces,
+  animations réduites dans l'interface d'Obsidian. Plugin tiers fixé et vérifié par son empreinte, comme les autres
+  (`variants` dans starter-vault.json).
 - Assistant IA de l'abonnement alex-app.fr : connecté au compte avec une offre IA, le plugin configure Copilot sans
   copier-coller — clé d'appareil `alx_…` demandée au compte (POST /desktop/llm/v1/key, jeton DPoP), rangée dans le
   trousseau d'Obsidian sous l'identifiant de Copilot, renouvelée quand le serveur le recommande, révoquée à la
