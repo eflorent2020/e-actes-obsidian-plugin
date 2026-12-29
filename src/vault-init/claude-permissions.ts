@@ -71,18 +71,6 @@ export function sandboxAllowRules(s: LcmSettings): string[] {
 }
 
 /**
- * Règles `allow` posées pendant la configuration initiale (onboarding, src/onboarding.ts) : l'assistant lit les
- * instructions cachées, modifie data.json du plugin et crée ou remplit la fiche de l'avocat par défaut
- * (`<peopleFolder>/Avocats/`, identité du cabinet) sans demande de permission. Retirées quand elle est terminée.
- * (fonction pure, testée)
- */
-export function onboardingAllowRules(pluginDir: string, onboardingPath: string, peopleFolder: string): string[] {
-  const data = normalizePath(`${pluginDir}/data.json`);
-  const avocats = normalizePath(`${peopleFolder}/Avocats`);
-  return [`Read(./${normalizePath(onboardingPath)})`, `Read(./${data})`, `Edit(./${data})`, `Read(./${avocats}/**)`, `Write(./${avocats}/**)`, `Edit(./${avocats}/**)`];
-}
-
-/**
  * Nouveau contenu de .claude/settings.json : dans la liste `permissions.<key>` (deny par défaut, ou allow), règles
  * `remove` (posées par le plugin auparavant) retirées, règles `add` ajoutées, sans doublon ; tout le reste conservé.
  * null si rien ne change. Lève une erreur si le fichier existant n'est pas un objet JSON (il n'est pas écrasé).

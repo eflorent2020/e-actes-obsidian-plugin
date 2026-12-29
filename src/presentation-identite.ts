@@ -3,8 +3,8 @@ import type JSZip from "jszip";
 /**
  * Identité du cabinet dans le modèle de présentation de départ (`Modèles/Présentations/Standard.docx`) : les textes
  * génériques de l'en-tête et du pied de page (`[Nom du cabinet]`, `[Adresse du cabinet]`, `[ville]`…) sont remplacés
- * par les propriétés de la fiche de l'avocat par défaut. Demandé par l'assistant de configuration initiale
- * (`state.remplirPresentation`, src/onboarding.ts), ou par la commande « Remplir le modèle de présentation ».
+ * par les propriétés de la fiche de l'avocat par défaut. Rempli par l'assistant de configuration initiale
+ * (src/onboarding-wizard.ts), ou par la commande « Remplir le modèle de présentation ».
  * Un segment (séparé par « · ») dont la valeur manque est retiré. Un modèle déjà personnalisé (plus aucun texte
  * générique) n'est pas modifié. Sans « obsidian » : fonctions pures, testées (test/presentation-identite.test.ts).
  */

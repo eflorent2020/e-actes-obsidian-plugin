@@ -4,6 +4,15 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Configuration initiale : par l'assistant de configuration du plugin seulement. La configuration menée par l'assistant
+  IA est retirée (instructions cachées `.claude/AGENT-onboarding.md`, version « configuration initiale » d'AGENTS.md,
+  autorisations temporaires de Claude Code et d'OpenCode sur data.json et les fiches, demandes `connecterAssistant`,
+  `remplirPresentation`, `assistantOutils`). La restriction au bac à sable (active par défaut) n'est plus suspendue
+  pendant la configuration.
+- Assistant de configuration revu (legal design) : frise des étapes, une phrase « pourquoi » par étape ; il suit l'offre
+  du compte : services inclus ou non (reconnaissance de texte, outils juridiques, sauvegarde, assistant IA) avec le
+  lien vers l'abonnement, restauration impossible signalée sans la sauvegarde, assistant IA d'alex-app.fr annoncé
+  quand l'offre l'inclut.
 - AGENTS.md : avec la restriction au bac à sable, et pendant la configuration initiale, le fichier est **remplacé** par
   une version propre à la situation (au lieu d'une section ajoutée à la fin des instructions complètes). Version bac à
   sable, complète et concise : accès permis, six règles impératives, copies anonymisées. Configuration initiale :

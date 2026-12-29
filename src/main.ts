@@ -49,7 +49,7 @@ export default class AlexPlugin extends Plugin {
   vaultInit = new VaultInit(this);
   /** Panneau de l'assistant : plugin Copilot (agent Claude Code), dépendance de alex-app.fr (src/copilot.ts). */
   copilot = new Copilot(this);
-  /** Configuration initiale du cabinet par l'assistant (src/onboarding.ts). */
+  /** Configuration initiale du cabinet (assistant du plugin : src/onboarding.ts, src/onboarding-wizard.ts). */
   onboarding = new Onboarding(this);
   /** Dépendances Copilot et Templater : détection, installation / activation proposées, surveillance (src/dependencies.ts). */
   dependencies = new DependencyManager(this);
@@ -84,7 +84,6 @@ export default class AlexPlugin extends Plugin {
     this.ui.register();
     this.vaultInit.register();
     registerFileMenus(this);
-    this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte alex-app.fr (src/ocr.ts)
     schedulePreload(this); // moteur d'anonymisation préchargé 20 s après le coffre, s'il a déjà des copies (src/anonymisation/)
@@ -137,13 +136,9 @@ export default class AlexPlugin extends Plugin {
     return this.sync.anomalies;
   }
 
-  /**
-   * data.json modifié hors du plugin (l'assistant, pendant la configuration initiale) : relu, puis restriction,
-   * AGENTS.md et demandes de l'assistant appliqués (src/onboarding.ts).
-   */
+  /** data.json modifié hors du plugin : relu, puis restriction de l'assistant appliquée si elle a changé. */
   async onExternalSettingsChange(): Promise<void> {
-    const wasPending = this.onboarding.pending;
-    const wasRestricted = this.onboarding.restricted;
+    const wasRestricted = this.settings.claudianSandboxOnly;
     try {
       await this.store.reload();
     } catch (e) {
@@ -153,7 +148,7 @@ export default class AlexPlugin extends Plugin {
     await this.log("info", "réglages", "data.json modifié hors du plugin : réglages relus");
     this.sync.resetInterval();
     this.scheduleSync();
-    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
+    if (wasRestricted !== this.settings.claudianSandboxOnly) await this.vaultInit.applyClaudeRestriction(false);
     this.backup.sharedSettingsChanged();
   }
 
@@ -165,13 +160,10 @@ export default class AlexPlugin extends Plugin {
 
   /** Réglages du cabinet reçus par la sauvegarde (src/shared-settings.ts), déjà repris : enregistrés et appliqués. */
   async applySharedSettings(): Promise<void> {
-    const wasPending = this.onboarding.pending;
-    const wasRestricted = this.onboarding.restricted;
     await this.store.save();
     this.sync.resetInterval();
     this.scheduleSync();
     await this.vaultInit.applyClaudeRestriction(false);
-    await this.onboarding.afterExternalChange(wasPending, wasRestricted);
   }
 
   /** Ajoute une ligne à journal.log (dossier du plugin). */

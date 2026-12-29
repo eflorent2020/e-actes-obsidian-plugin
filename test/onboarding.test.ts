@@ -2,10 +2,9 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { loadState } from "../src/core/store";
-import { ONBOARDING_ITEMS, ONBOARDING_PATH, onboardingMissing } from "../src/onboarding-checklist";
-import { mergeClaudeRules, mergeDenyRules, onboardingAllowRules } from "../src/vault-init/claude-permissions";
+import { ONBOARDING_ITEMS, onboardingMissing } from "../src/onboarding-checklist";
+import { mergeClaudeRules } from "../src/vault-init/claude-permissions";
 import { editorContent } from "../src/vault-init/agents";
-import { endsOnboarding, onboardingInstructions } from "../src/onboarding";
 
 const complete = {
   ...DEFAULT_SETTINGS,
@@ -25,43 +24,13 @@ test("configuration initiale : messagerie IMAP incomplète, champ blanc", () => 
   assert.equal(onboardingMissing({ ...complete, avocatParDefaut: "  " }).length, 1, "espaces seuls : non renseigné");
 });
 
-test("configuration initiale : drapeau et demande de connexion de l'assistant lus dans state", () => {
+test("configuration initiale : drapeau lu dans state ; anciennes demandes de l'assistant ignorées", () => {
   assert.equal(loadState({ onboardingDone: true }, {}).onboardingDone, true);
   assert.equal(loadState({ onboardingDone: "oui" }, {}).onboardingDone, false, "seulement le booléen true");
-  assert.equal(loadState({ connecterAssistant: true }, {}).connecterAssistant, true);
-  assert.equal(loadState({ connecterClaudian: true }, {}).connecterAssistant, false, "ancienne clé ignorée");
-  assert.equal(loadState({ assistantOutils: "connected" }, {}).assistantOutils, "connected");
+  assert.ok(!("connecterAssistant" in loadState({ connecterAssistant: true }, {})), "plus de demande écrite par l'assistant");
 });
 
-test("configuration initiale : autorisations allow posées puis retirées, refus et règles du cabinet intacts", () => {
-  const allow = onboardingAllowRules(".obsidian/plugins/alex", ONBOARDING_PATH, "40 Personnes");
-  assert.deepEqual(allow, [
-    "Read(./.claude/AGENT-onboarding.md)",
-    "Read(./.obsidian/plugins/alex/data.json)",
-    "Edit(./.obsidian/plugins/alex/data.json)",
-    "Read(./40 Personnes/Avocats/**)",
-    "Write(./40 Personnes/Avocats/**)",
-    "Edit(./40 Personnes/Avocats/**)",
-  ]);
-  const mine = JSON.stringify({ permissions: { allow: ["Bash(npm:*)"], deny: ["Read(./secret)"] } });
-  const on = JSON.parse(mergeDenyRules(mine, allow, [], "allow")!);
-  assert.deepEqual(on.permissions.allow, ["Bash(npm:*)", ...allow]);
-  assert.deepEqual(on.permissions.deny, ["Read(./secret)"]);
-  const off = JSON.parse(mergeDenyRules(JSON.stringify(on), [], allow, "allow")!);
-  assert.deepEqual(off.permissions, { allow: ["Bash(npm:*)"], deny: ["Read(./secret)"] });
-});
-
-test("configuration initiale : AGENTS.md renvoie aux instructions cachées, sans section bac à sable", () => {
-  const c = editorContent(false, true, true);
-  assert.match(c, /^# AGENTS\.md — Configuration initiale du cabinet/);
-  assert.match(c, /## Règles impératives/);
-  assert.doesNotMatch(c, /# AGENTS\.md — Coffre de gestion|## Facturation/, "remplace AGENTS.md, n'y est pas ajouté");
-  assert.ok(c.includes(ONBOARDING_PATH));
-  assert.doesNotMatch(c, /Mode bac à sable \(restriction active\)|\{\{/);
-  assert.doesNotMatch(editorContent(true, true, false), /Configuration initiale/);
-});
-
-test("configuration initiale : refus et autorisations fusionnés ensemble, rien à écrire si déjà en place", () => {
+test("règles de Claude Code : refus et autorisations fusionnés ensemble, rien à écrire si déjà en place", () => {
   const rules = { deny: ["Read(./10 Dossiers/**)"], allow: ["Edit(./x/data.json)"] };
   const none = { deny: [], allow: [] };
   const on = mergeClaudeRules(null, rules, none)!;
@@ -72,18 +41,16 @@ test("configuration initiale : refus et autorisations fusionnés ensemble, rien 
   assert.equal(mergeClaudeRules(null, none, none), null, "rien sans fichier : rien créé");
 });
 
-test("configuration initiale : instructions avec le chemin de data.json, sans variable restante", () => {
-  const t = onboardingInstructions(".obsidian/plugins/alex");
-  assert.ok(t.includes("`.obsidian/plugins/alex/data.json`"));
-  assert.doesNotMatch(t, /\{\{/);
-  for (const k of ["siret", "code_postal", "tva_intracommunautaire", "mailBackend", "anonymisationPassword", "avocatParDefaut", "onboardingDone", "Compte alex-app.fr", "connecterAssistant", "Connecter l'assistant"]) assert.ok(t.includes(k), k);
-  assert.doesNotMatch(t, /piste|ocrApiKey/i, "plus de PISTE ni de clé d'API OCR");
-  assert.doesNotMatch(t, /claudian/i, "plus de Claudian");
+
+test("AGENTS.md : version bac à sable seule ou instructions complètes, jamais de version de configuration", () => {
+  assert.doesNotMatch(editorContent(true, true), /Configuration initiale du cabinet|\{\{/);
+  assert.doesNotMatch(editorContent(false), /Configuration initiale du cabinet/);
 });
 
-test("configuration initiale : terminée quand le panneau de l'assistant ouvert pour elle est fermé", () => {
-  assert.equal(endsOnboarding(true, true, false), true, "panneau fermé pendant la configuration");
-  assert.equal(endsOnboarding(true, true, true), false, "panneau toujours là");
-  assert.equal(endsOnboarding(false, true, false), false, "surveillance non armée (déplacement du panneau, démarrage)");
-  assert.equal(endsOnboarding(true, false, false), false, "configuration déjà terminée");
+import { offerOf } from "../src/auth";
+test("offre du compte d'après les rôles : abonnement, assistant IA, sauvegarde", () => {
+  assert.deepEqual(offerOf(["USER", "CUSTOMER", "LLM_ROUTER"]), { subscribed: true, ia: true, backup: false });
+  assert.deepEqual(offerOf(["USER", "FREEBIE", "BACKUP_BETA"]), { subscribed: true, ia: false, backup: true });
+  assert.deepEqual(offerOf(["USER"]), { subscribed: false, ia: false, backup: false });
+  assert.deepEqual(offerOf(null), { subscribed: false, ia: false, backup: false });
 });

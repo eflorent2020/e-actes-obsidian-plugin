@@ -236,3 +236,16 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 /* « Envoyer » en haut à droite d'un courriel pas encore envoyé : orange, comme le courriel dans l'explorateur (src/ui/mail-header.ts) */
 .view-action.fk-mail-send,
 .view-action.fk-mail-send:hover { color: var(--color-orange); }
+
+/* Assistant de configuration (src/onboarding-wizard.ts) : frise des étapes, pourquoi, offre du compte */
+.lcm-wizard-steps { display: flex; flex-wrap: wrap; gap: 4px 6px; list-style: none; padding: 0; margin: 0 0 8px; counter-reset: step; font-size: var(--font-ui-smaller); }
+.lcm-wizard-steps li { counter-increment: step; color: var(--text-muted); padding: 2px 8px; border-radius: var(--radius-s); background: var(--background-secondary); }
+.lcm-wizard-steps li::before { content: counter(step) ". "; }
+.lcm-wizard-steps li.is-done { color: var(--text-success); }
+.lcm-wizard-steps li.is-done::before { content: "✓ "; }
+.lcm-wizard-steps li.is-current { color: var(--text-on-accent); background: var(--interactive-accent); font-weight: var(--font-semibold); }
+.lcm-wizard-why { color: var(--text-muted); margin-top: 0; }
+.lcm-wizard-offer { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 8px 12px; margin: 8px 0; }
+.lcm-wizard-offer ul { list-style: none; padding: 0; margin: 4px 0; }
+.lcm-wizard-offer li.is-on { color: var(--text-normal); }
+.lcm-wizard-offer li.is-off { color: var(--text-muted); }

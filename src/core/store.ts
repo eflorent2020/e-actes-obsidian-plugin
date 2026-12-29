@@ -50,17 +50,11 @@ export interface PluginState {
    */
   skillHashes: Record<string, string>;
   /**
-   * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le
-   * réglage). Tant qu'elle ne l'est pas, la restriction de l'assistant au bac à sable est suspendue. Absent de data.json :
-   * calculé au chargement (terminée si tous les éléments de la liste sont renseignés).
+   * Configuration initiale terminée (assistant de configuration, src/onboarding-wizard.ts, ou réglage) : sinon
+   * l'assistant de configuration s'ouvre au démarrage. Absent de data.json : calculé au chargement (terminée si tous les
+   * éléments de la liste sont renseignés).
    */
   onboardingDone: boolean;
-  /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
-  remplirPresentation: boolean;
-  /** Connexion de l'assistant aux outils juridiques demandée par l'assistant (data.json) : lancée par le plugin puis vidée. */
-  connecterAssistant: boolean;
-  /** Dernier état connu de cette connexion (src/assistant-mcp.ts, AssistantMcpStatus), lu par l'assistant. */
-  assistantOutils: string;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -96,9 +90,6 @@ export const DEFAULT_STATE: PluginState = {
   opencodeRules: [],
   skillHashes: {},
   onboardingDone: false,
-  remplirPresentation: false,
-  connecterAssistant: false,
-  assistantOutils: "",
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -144,9 +135,6 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
         ? Object.fromEntries(Object.entries(st.skillHashes as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
         : {},
     onboardingDone: st.onboardingDone === true,
-    remplirPresentation: st.remplirPresentation === true,
-    connecterAssistant: st.connecterAssistant === true,
-    assistantOutils: str(st.assistantOutils),
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
