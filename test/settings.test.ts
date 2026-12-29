@@ -43,6 +43,18 @@ test("migration : anciens noms du calendrier Outlook → alex-app.fr ; nom perso
   const t = { ...DEFAULT_SETTINGS, outlookCalendarName: "Mon agenda" };
   migrateSettings(t);
   assert.equal(t.outlookCalendarName, "Mon agenda");
+  const e = { ...DEFAULT_SETTINGS, outlookCalendarName: "e-actes.app" };
+  migrateSettings(e);
+  assert.equal(e.outlookCalendarName, "alex-app.fr");
+});
+
+test("migration : l'agenda « agenda.ics » (visible) devient « .agenda.ics » (caché) ; un chemin choisi est conservé", () => {
+  const s = { ...DEFAULT_SETTINGS, icsPath: "agenda.ics" };
+  migrateSettings(s);
+  assert.equal(s.icsPath, ".agenda.ics");
+  const c = { ...DEFAULT_SETTINGS, icsPath: "C:\\Users\\moi\\OneDrive\\agenda.ics" };
+  migrateSettings(c);
+  assert.equal(c.icsPath, "C:\\Users\\moi\\OneDrive\\agenda.ics");
 });
 
 test("messagerie : Outlook par défaut (ancien data.json) ; IMAP conservé ; valeur inconnue → Outlook", () => {

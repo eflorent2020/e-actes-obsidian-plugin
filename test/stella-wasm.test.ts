@@ -72,3 +72,23 @@ test("anonymisation de bout en bout : dossier saisi en minuscules (« 2026-001 d
   const body = redact(red, "intitule: dupont c. durand\nclient: \"[[dupont]]\"\npartie_adverse: \"durand\"\navocat_adverse: \"[[lunettes]]\"\nM. Dupont a écrit à Me Lunettes.", "t").text;
   assert.doesNotMatch(body.toLowerCase(), /dupont|durand|lunettes/, body);
 });
+
+test("mise à jour d'une copie : dictionnaire restauré, un nom garde son jeton, un nouveau nom en reçoit un", async () => {
+  const p = await stellaPipeline("fr");
+  const folder = "2026-002 Dupont c. Durand";
+  const names = [...intituleNames(folder), "Dupont", "Durand"];
+  const first = newRedactor(p.createRedactionSession("cd34"), "cd34", uniqueTokens(names), caseNumberForms(caseNumberOf(folder)), personsOnly());
+  const a = redact(first, "M. Dupont a assigné M. Durand.", "t1").text;
+  const dupont = /(\w+_\d+)[^\n]*assigné/.exec(a)?.[1];
+  assert.ok(dupont, a);
+  // la copie est refermée : session chiffrée dans _Anonymisation.md, puis rouverte pour la mise à jour
+  const key = new Uint8Array(32).fill(9);
+  const session = p.restoreEncryptedRedactionSession({ archive: first.session.toEncryptedArchive(key), key, expectedSessionId: "cd34" });
+  const again = newRedactor(session, "cd34", uniqueTokens([...names, "Garnier"]), caseNumberForms(caseNumberOf(folder)), personsOnly());
+  for (const [k, v] of first.variantes) again.variantes.set(k, v);
+  const b = redact(again, "Nouvelle note : M. Dupont rencontre Maître Garnier.", "u1").text;
+  assert.ok(b.includes(dupont!), `même jeton pour Dupont : ${a} / ${b}`);
+  assert.doesNotMatch(b, /Dupont|Garnier/, b);
+  const garnier = b.match(/\w+_\d+/g)!.find((t) => t !== dupont);
+  assert.ok(garnier && garnier !== dupont, `nouveau jeton pour Garnier : ${b}`);
+});

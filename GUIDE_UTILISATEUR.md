@@ -5,7 +5,8 @@ Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 ## Installation : le coffre de départ
 
 Le plus simple : téléchargez le **coffre de départ** `alex-coffre.zip` (dernière release, lien sur alex-app.fr).
-Il contient alex-app.fr, Templater et Copilot (l'assistant), déjà présents et activés.
+Il contient alex-app.fr, Templater, Copilot (l'assistant) et Print (impression et PDF des notes), déjà présents et
+activés.
 Vous naviguez au clavier ou avec un lecteur d'écran ? Prenez plutôt **`alex-coffre-accessible.zip`** : le même coffre,
 avec en plus [Accessibility Enhancer](https://community.obsidian.md/plugins/accessibility-enhancer), qui complète
 l'interface d'Obsidian (navigation au clavier, rôles et noms des éléments, focus visible, annonces, animations
@@ -903,10 +904,14 @@ dans `15 Bac à sable`.
   adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
   dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
   minuscules ou en capitales.
-- **Anonymiser à nouveau** : la copie précédente est remplacée (elle part dans la corbeille, récupérable) seulement
-  si aucune note modifiée ou ajoutée dans la copie n'attend la dé-anonymisation. Sinon, rien n'est écrasé : un message
-  signale les notes en attente (détail au journal) — dé-anonymisez d'abord, ou supprimez la copie. La date et l'heure
-  de la dernière anonymisation sont dans `_Anonymisation.md`.
+- **Anonymiser à nouveau** : la copie est **mise à jour**, sans être refaite. Seules les notes **nouvelles**, ou
+  **modifiées depuis la date de la dernière anonymisation** (et dont le contenu a changé), sont anonymisées ; les
+  autres gardent leur copie. Le **dictionnaire de la copie est réutilisé** : un nom garde le même jeton (« DUP_2 »
+  reste « DUP_2 »), un nouveau nom y est ajouté. Les fiches des personnes liées sont refaites. Une note retirée du
+  dossier garde sa copie : supprimez-la à la main, ou supprimez la copie pour tout refaire. La mise à jour n'a lieu que
+  si aucune note modifiée ou ajoutée dans la copie n'attend la dé-anonymisation ; sinon, rien n'est écrasé : un
+  message signale les notes en attente (détail au journal) — dé-anonymisez d'abord, ou supprimez la copie. La date et
+  l'heure de la dernière anonymisation sont dans `_Anonymisation.md`.
 - **Noms trop longs** : sur un home chiffré (eCryptfs, 143 octets par nom), les noms de la copie trop longs sont
   raccourcis à la limite du système de fichiers, avec une empreinte « ~xxxxxxxx » pour les départager ; l'extension
   `.md` est conservée et la restitution retrouve le nom d'origine. Si la copie échoue, la copie partielle (sans

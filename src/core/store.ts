@@ -188,12 +188,15 @@ export function hasObsoleteKeys(rawSettings: unknown, rawState: unknown): boolea
   return keys.some((k) => OBSOLETE_KEYS.includes(k));
 }
 
-/** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « alex-app.fr »). */
-const OLD_CALENDAR_NAMES = ["Gestion de dossiers", "Fallkasten"];
+/** Anciens noms par défaut du calendrier Outlook (plugin renommé « Gestion de dossiers » → « Fallkasten » → « e-actes.app » → « alex-app.fr »). */
+const OLD_CALENDAR_NAMES = ["Gestion de dossiers", "Fallkasten", "e-actes.app"];
+/** Ancien chemin par défaut de l'agenda .ics, visible dans l'explorateur : devient le fichier caché `.agenda.ics`. */
+export const OLD_ICS_PATH = "agenda.ics";
 
 /** Mises à jour des réglages enregistrés par une version antérieure (modifie `s` sur place). (fonction pure, testée) */
 export function migrateSettings(s: LcmSettings): void {
   if (OLD_CALENDAR_NAMES.includes(s.outlookCalendarName)) s.outlookCalendarName = DEFAULT_SETTINGS.outlookCalendarName;
+  if (s.icsPath === OLD_ICS_PATH) s.icsPath = DEFAULT_SETTINGS.icsPath;
 }
 
 /**
