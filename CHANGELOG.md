@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffres de départ : le plugin Print 0.6.7 (MIT, marijnbent/obsidian-print) est inclus et activé dans les deux
+  versions : impression et PDF d'une note, d'une sélection ou d'un dossier, sans envoi de contenu.
 - Anonymisation plus rapide à lancer : le moteur (≈ 1 s, 160 Mo de mémoire) est préchargé 20 s après le chargement du
   coffre, quand Obsidian est inactif, si ce poste est connecté au compte alex-app.fr ; et dès le clic droit sur un
   dossier d'affaire. Le démarrage n'est pas alourdi ; un poste sans compte ne charge rien.
