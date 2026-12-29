@@ -2,6 +2,7 @@ import { Modal, Notice, Platform, Setting, TFile, requestUrl } from "obsidian";
 import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
+import { ficheFromAccount } from "./billing-sync";
 import { executeCommand } from "./core/obsidian-internals";
 import { COPILOT_DEP, isEnabled } from "./dependencies";
 import { renderAssistantCheck } from "./ui/assistant-panel";
@@ -14,8 +15,9 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  *   2. connexion au compte alex-app.fr ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
  *      fiches, modèles et réglages du cabinet reviennent (src/shared-settings.ts) ;
  *   3. avocat par défaut : choisi parmi les fiches, ou créé ;
- *   4. identité du cabinet dans sa fiche (coffre neuf) : recherche par SIREN / SIRET dans l'annuaire des entreprises
- *      (données publiques, seul le numéro est envoyé), complétée à la main ; Standard.docx et la signature des
+ *   4. identité du cabinet dans sa fiche (coffre neuf) : reprise du compte alex-app.fr si le poste est connecté
+ *      (raison sociale, adresse, SIRET, TVA, courriel : GET /desktop/v1/account), sinon recherche par SIREN / SIRET dans
+ *      l'annuaire des entreprises (données publiques, seul le numéro est envoyé) ; vérifiée et complétée à la main ; Standard.docx et la signature des
  *      courriels sont remplis ensuite ;
  *   5. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
  *   6. assistant IA : choix de l'agent (Claude Code, ou OpenCode avec un modèle compatible OpenAI : Mistral…), puis
@@ -56,6 +58,8 @@ export class OnboardingWizard extends Modal {
   /** Écran de fin affiché : en le quittant, l'assistant est ouvert puis la configuration marquée terminée. */
   private atEnd = false;
   private ended = false;
+  /** Identité reprise du compte alex-app.fr (coffre neuf, poste connecté) : signalée à l'étape « Identité du cabinet ». */
+  private fromAccount = false;
   /** Premier dossier à ouvrir une fois la configuration terminée. */
   private openDossier = false;
 
@@ -210,6 +214,7 @@ export class OnboardingWizard extends Modal {
             this.fiche = Object.fromEntries(IDENTITE.map(([k]) => [k, String(fm[k] ?? "")]));
             this.fiche.prenom = String(fm.prenom ?? prenom);
             this.fiche.nom = String(fm.nom ?? nom);
+            if (this.mode === "neuf") await this.provisionFromAccount();
             // restauration : l'identité est déjà dans la fiche revenue
             this.go(() => (this.mode === "restauration" && this.fiche.siret ? this.stepMail() : this.stepIdentite()));
           } catch (e) {
@@ -217,6 +222,24 @@ export class OnboardingWizard extends Modal {
           }
         })
       );
+  }
+
+  /**
+   * Coffre neuf, poste connecté : l'identité du cabinet est reprise du compte alex-app.fr (raison sociale, adresse,
+   * SIRET, TVA, courriel) dans les champs encore vides de la fiche ; l'avocat la vérifie puis l'enregistre.
+   */
+  private async provisionFromAccount(): Promise<void> {
+    const account = await this.plugin.account.readAccount();
+    if (!account) return;
+    let filled = 0;
+    for (const [k, v] of Object.entries(ficheFromAccount(account))) {
+      if (!this.fiche[k]) {
+        this.fiche[k] = v;
+        filled++;
+      }
+    }
+    this.fromAccount = filled > 0;
+    if (filled) await this.plugin.log("info", "onboarding", `identité du cabinet reprise du compte (${filled} champ(s))`);
   }
 
   private ficheFile(): TFile | null {
@@ -232,6 +255,7 @@ export class OnboardingWizard extends Modal {
 
   private stepIdentite(): void {
     const el = this.intro(4, "Identité du cabinet", "Imprimée sur les factures, l'en-tête des documents Word et la signature des courriels.");
+    if (this.fromAccount) el.createEl("p", { text: "✅ Reprise de votre compte alex-app.fr : vérifiez-la, complétez-la, puis « Enregistrer »." });
     let numero = this.fiche.siret;
     const fields = new Map<string, (v: string) => void>();
     new Setting(el)

@@ -30,9 +30,10 @@ initiale… ») ; chaque étape peut être passée :
 2. **Compte alex-app.fr** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
    sauvegarde…** (appairage ou phrase de récupération), puis la reconstitution ; les réglages du cabinet reviennent.
 3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
-4. **Identité du cabinet** (coffre neuf) : saisissez le SIREN ou le SIRET puis **Rechercher** : raison sociale,
-   adresse, SIRET et n° de TVA sont repris de l'annuaire des entreprises (données publiques ; seul le numéro est
-   envoyé) ; complétez barreau, téléphone, courriel, site, IBAN. Le modèle Word `Standard.docx` et la signature des
+4. **Identité du cabinet** (coffre neuf) : si ce poste est connecté au compte alex-app.fr (étape 2), raison sociale,
+   adresse, SIRET, n° de TVA et courriel sont **repris de votre compte** : vérifiez-les. Sinon, saisissez le SIREN ou
+   le SIRET puis **Rechercher** : ils sont repris de l'annuaire des entreprises (données publiques ; seul le numéro est
+   envoyé). Complétez barreau, téléphone, site, IBAN. Le modèle Word `Standard.docx` et la signature des
    courriels sont remplis avec cette identité.
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
