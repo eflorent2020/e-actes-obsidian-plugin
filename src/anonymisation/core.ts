@@ -582,14 +582,32 @@ export function unreturnedNotes(fichiers: CarteFichier[], current: Map<string, s
 }
 
 /**
- * Anonymiser à nouveau vers une copie existante du même nom : « remplacer » (corbeille) si rien ne serait perdu ;
+ * Anonymiser à nouveau vers une copie existante du même nom : « mettre-a-jour » (les notes nouvelles ou modifiées
+ * seulement, avec le dictionnaire de la copie : notesToAnonymize) si rien ne serait perdu ;
  * bloquer si le dictionnaire manque (« sans-dictionnaire ») ou est illisible (« dictionnaire-illisible »), ou si des
  * notes modifiées ou ajoutées attendent la dé-anonymisation (« notes-en-attente », `pending`). (fonction pure, testée)
  */
-export function copyReuse(hasManifest: boolean, pending: string[] | null): "remplacer" | "sans-dictionnaire" | "dictionnaire-illisible" | "notes-en-attente" {
+export function copyReuse(hasManifest: boolean, pending: string[] | null): "mettre-a-jour" | "sans-dictionnaire" | "dictionnaire-illisible" | "notes-en-attente" {
   if (!hasManifest) return "sans-dictionnaire";
   if (pending === null) return "dictionnaire-illisible";
-  return pending.length ? "notes-en-attente" : "remplacer";
+  return pending.length ? "notes-en-attente" : "mettre-a-jour";
+}
+
+/**
+ * Notes du dossier à anonymiser dans une copie existante : les nouvelles (absentes de la carte), et celles modifiées
+ * depuis la date d'anonymisation (`since`, ms) dont le contenu a vraiment changé (empreinte) : une note seulement
+ * ouverte n'est pas refaite. Les autres gardent leur copie. (fonction pure, testée)
+ */
+export function notesToAnonymize(notes: { rel: string; mtime: number; hash: string }[], fichiers: CarteFichier[], since: number): string[] {
+  const bySource = new Map(fichiers.map((f) => [f.source, f]));
+  return notes
+    .filter((n) => {
+      const e = bySource.get(n.rel);
+      if (!e) return true;
+      if (Number.isFinite(since) && n.mtime <= since) return false;
+      return e.hashSource !== n.hash;
+    })
+    .map((n) => n.rel);
 }
 
 /** Sort d'une note de la copie à la restitution dans le dossier d'origine. */
