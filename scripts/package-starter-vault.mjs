@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
- * Coffre de départ à télécharger (workflow release, après package-release.mjs) : release/alex-coffre-<v>.zip
- * (et release/alex-coffre.zip, nom stable pour le lien « dernière release » du site).
+ * Coffres de départ à télécharger (workflow release, après package-release.mjs), en deux variantes :
+ *   release/alex-coffre-<v>.zip             le coffre standard
+ *   release/alex-coffre-accessible-<v>.zip  le même, avec les plugins d'accessibilité (« variants »: ["accessible"]
+ *                                           dans starter-vault.json : Accessibility Enhancer)
+ * (et alex-coffre.zip, alex-coffre-accessible.zip : noms stables pour le lien « dernière release » du site).
+ * Le dossier décompressé s'appelle alex-coffre dans les deux cas.
  *
  *   alex-coffre/
- *     .obsidian/community-plugins.json   Alex, Templater, Copilot activés
+ *     .obsidian/community-plugins.json   Alex, Templater, Copilot (et Accessibility Enhancer) activés
  *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
  *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié)
  *     LISEZ-MOI.txt                      trois étapes, où ranger le dossier
@@ -31,6 +35,12 @@ const out = path.join(root, "release");
 const config = JSON.parse(fs.readFileSync(path.join(root, "starter-vault.json"), "utf8"));
 const OWN_FILES = ["main.js", "manifest.json", "styles.css"];
 const VAULT = "alex-coffre";
+/** Les variantes : leur nom d'archive et les plugins tiers qu'elles prennent. */
+const VARIANTS = [
+  { zip: VAULT, variant: null },
+  { zip: `${VAULT}-accessible`, variant: "accessible" },
+];
+const pluginsOf = (variant) => config.plugins.filter((p) => !p.variants || p.variants.includes(variant));
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 const arg = (name) => {
@@ -38,12 +48,16 @@ const arg = (name) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 
-/** Contenu d'un fichier d'une release GitHub (ou du cache local). */
+/** Contenu d'un fichier d'une release GitHub (ou du cache local) ; téléchargé une seule fois pour les variantes. */
+const fetched = new Map();
 async function fetchFile(url, cached) {
   if (cached && fs.existsSync(cached)) return fs.readFileSync(cached);
-  const r = await fetch(url, { redirect: "follow" });
-  if (!r.ok) throw new Error(`${url} : HTTP ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
+  if (!fetched.has(url)) {
+    const r = await fetch(url, { redirect: "follow" });
+    if (!r.ok) throw new Error(`${url} : HTTP ${r.status}`);
+    fetched.set(url, Buffer.from(await r.arrayBuffer()));
+  }
+  return fetched.get(url);
 }
 
 const assetUrl = (p, name) => `https://github.com/${p.repo}/releases/download/${p.tag}/${name}`;
@@ -64,7 +78,7 @@ async function printHashes(id) {
   console.log(`${p.license.path}  ${sha256(await fetchFile(licenseUrl(p)))}`);
 }
 
-function readme(version) {
+function readme(version, plugins, variant) {
   return `alex-app.fr — coffre de départ (version ${version})
 =========================================================
 
@@ -79,16 +93,20 @@ function readme(version) {
 alex-app.fr crée alors l'arborescence du cabinet et lance la configuration initiale.
 Déjà une sauvegarde alex-app.fr (nouveau poste, poste remplacé) ? Répondez « restauration » à la première question.
 
-Plugins inclus : alex-app.fr ${version}, ${config.plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
+Plugins inclus : alex-app.fr ${version}, ${plugins.map((p) => `${p.name} ${p.tag}`).join(", ")}.
 Ils se mettent ensuite à jour depuis Obsidian (Réglages → Plugins communautaires).
 L'assistant (Copilot) est réglé pour un modèle compatible OpenAI, comme Mistral Large, avec la clé API du cabinet
 (agent OpenCode, que Copilot télécharge à la première ouverture ; mode Auto ; modèles gratuits d'OpenCode masqués).
 Vous préférez Claude ? L'étape « Assistant IA » de la configuration initiale permet de choisir Claude Code.
-`;
+${variant === "accessible" ? `
+Version accessible : Accessibility Enhancer complète l'interface d'Obsidian pour le clavier et les lecteurs d'écran
+(navigation au clavier, rôles et noms des éléments, focus visible, annonces, animations réduites). Chaque
+amélioration se règle dans Réglages → Accessibility Enhancer.
+` : ""}`;
 }
 
-function notices(licenses) {
-  const parts = config.plugins.map((p, i) =>
+function notices(plugins, licenses) {
+  const parts = plugins.map((p, i) =>
     [
       `## ${p.name} ${p.tag} (${p.spdx})`,
       "",
@@ -106,21 +124,26 @@ function notices(licenses) {
 async function build() {
   const version = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")).version;
   for (const f of OWN_FILES) if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} manquant : lancer npm run build`);
+  for (const v of VARIANTS) await buildVariant(version, v);
+}
+
+async function buildVariant(version, { zip: name, variant }) {
+  const plugins = pluginsOf(variant);
   const cache = arg("--cache");
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), "alex-coffre-"));
   try {
     const vault = path.join(stage, VAULT);
-    const plugins = path.join(vault, ".obsidian", "plugins");
+    const pluginsDir = path.join(vault, ".obsidian", "plugins");
     // Alex : fichiers construits, licence et notices (comme le zip d'installation)
-    const own = path.join(plugins, "alex");
+    const own = path.join(pluginsDir, "alex");
     fs.mkdirSync(own, { recursive: true });
     for (const f of [...OWN_FILES, "LICENSE"]) fs.copyFileSync(path.join(root, f), path.join(own, f));
     const ownNotices = path.join(root, "THIRD-PARTY-NOTICES.md");
     if (fs.existsSync(ownNotices)) fs.copyFileSync(ownNotices, path.join(own, "THIRD-PARTY-NOTICES.md"));
     // plugins tiers : versions fixées, empreintes vérifiées
     const licenses = [];
-    for (const p of config.plugins) {
-      const dir = path.join(plugins, p.id);
+    for (const p of plugins) {
+      const dir = path.join(pluginsDir, p.id);
       fs.mkdirSync(dir, { recursive: true });
       for (const [name, hash] of Object.entries(p.files)) {
         fs.writeFileSync(path.join(dir, name), await verified(assetUrl(p, name), hash, cache && path.join(cache, p.id, name)));
@@ -130,16 +153,16 @@ async function build() {
       licenses.push(await verified(licenseUrl(p), p.license.sha256, cache && path.join(cache, p.id, "LICENSE")));
       if (p.data) fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(p.data, null, 2) + "\n");
     }
-    fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["alex", ...config.plugins.map((p) => p.id)], null, 2) + "\n");
-    fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version));
-    fs.writeFileSync(path.join(vault, "THIRD-PARTY-NOTICES.md"), notices(licenses));
+    fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify(["alex", ...plugins.map((p) => p.id)], null, 2) + "\n");
+    fs.writeFileSync(path.join(vault, "LISEZ-MOI.txt"), readme(version, plugins, variant));
+    fs.writeFileSync(path.join(vault, "THIRD-PARTY-NOTICES.md"), notices(plugins, licenses));
 
     fs.mkdirSync(out, { recursive: true });
-    const zip = path.join(out, `${VAULT}-${version}.zip`);
+    const zip = path.join(out, `${name}-${version}.zip`);
     fs.rmSync(zip, { force: true });
     execFileSync("zip", ["-qr", zip, VAULT], { cwd: stage, stdio: ["ignore", "ignore", "inherit"] });
-    fs.copyFileSync(zip, path.join(out, `${VAULT}.zip`));
-    check(zip);
+    fs.copyFileSync(zip, path.join(out, `${name}.zip`));
+    check(zip, plugins);
     console.log(path.relative(root, zip));
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
@@ -156,17 +179,17 @@ function assertNoSecret(v, where) {
 }
 
 /** Contenu du zip : les fichiers attendus, rien de plus (data.json : seulement les réglages déclarés, sans secret). */
-function check(zip) {
+function check(zip, plugins) {
   const listed = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((l) => l && !l.endsWith("/"));
   const expected = [
     `${VAULT}/.obsidian/community-plugins.json`,
     `${VAULT}/LISEZ-MOI.txt`,
     `${VAULT}/THIRD-PARTY-NOTICES.md`,
     ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/alex/${f}`),
-    ...config.plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
+    ...plugins.flatMap((p) => Object.keys(p.files).map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
   ];
-  const presets = config.plugins.filter((p) => p.data).map((p) => `${VAULT}/.obsidian/plugins/${p.id}/data.json`);
-  for (const p of config.plugins) if (p.data) assertNoSecret(p.data, p.id);
+  const presets = plugins.filter((p) => p.data).map((p) => `${VAULT}/.obsidian/plugins/${p.id}/data.json`);
+  for (const p of plugins) if (p.data) assertNoSecret(p.data, p.id);
   expected.push(...presets);
   const missing = expected.filter((e) => !listed.includes(e));
   if (missing.length) throw new Error(`zip incomplet : ${missing.join(", ")}`);
