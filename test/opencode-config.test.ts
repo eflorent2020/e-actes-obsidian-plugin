@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/settings";
-import { OPENCODE_CALLBACK_PORT, mergeOpencodeConfig, opencodeMcpEntry, opencodeOnboardingRules, opencodePlaudEntry, opencodeSandboxRules } from "../src/vault-init/opencode-config";
+import { OPENCODE_CALLBACK_PORT, mergeOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry, opencodeSandboxRules } from "../src/vault-init/opencode-config";
 import { PLAUD_URL, plaudClaudeEntry } from "../src/vault-init/mcp-config";
 import { loginCommand } from "../src/assistant-mcp";
 import { opencodeCliCandidates, parseOpencodeMcpList } from "../src/opencode-mcp";
@@ -27,14 +27,6 @@ test("opencodeSandboxRules : lecture et écriture refusées hors bac à sable et
   assert.ok(rules.every((r) => !r.resource.startsWith("./")), "chemins relatifs au coffre, sans ./");
   assert.ok(res("edit", "allow").includes("15 Bac à sable/*") && res("edit", "allow").includes("60 Documentation/*"), "écriture sans demande dans le permis");
   assert.ok(res("websearch", "allow").length && res("alex_*", "allow").length);
-});
-
-test("opencodeOnboardingRules : data.json et fiches des avocats modifiables", () => {
-  assert.deepEqual(opencodeOnboardingRules(".obsidian/plugins/alex", "40 Personnes"), [
-    { action: "read", resource: ".obsidian/plugins/alex/data.json", effect: "allow" },
-    { action: "edit", resource: ".obsidian/plugins/alex/data.json", effect: "allow" },
-    { action: "edit", resource: "40 Personnes/Avocats/*", effect: "allow" },
-  ]);
 });
 
 test("opencodeMcpEntry : serveur distant, client alex-assistant, retour sur /callback (exigé par le site)", () => {

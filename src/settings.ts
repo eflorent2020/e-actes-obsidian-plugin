@@ -427,7 +427,7 @@ export class LcmSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Configuration initiale terminée")
       .setDesc(
-        "Tant qu'elle ne l'est pas, l'assistant de configuration s'ouvre au démarrage ; l'assistant IA peut aussi la mener en conversation et modifier ces réglages, et la restriction au bac à sable est suspendue. Décocher pour relancer la configuration."
+        "Tant qu'elle ne l'est pas, l'assistant de configuration s'ouvre au démarrage. Décocher pour la relancer."
       )
       .addToggle((t) =>
         t.setValue(this.plugin.state.onboardingDone).onChange(async (v) => {

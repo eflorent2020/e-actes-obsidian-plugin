@@ -4,6 +4,30 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Configuration initiale : par l'assistant de configuration du plugin seulement. La configuration menée par l'assistant
+  IA est retirée (instructions cachées `.claude/AGENT-onboarding.md`, version « configuration initiale » d'AGENTS.md,
+  autorisations temporaires de Claude Code et d'OpenCode sur data.json et les fiches, demandes `connecterAssistant`,
+  `remplirPresentation`, `assistantOutils`). La restriction au bac à sable (active par défaut) n'est plus suspendue
+  pendant la configuration.
+- Assistant de configuration revu (legal design) : frise des étapes, une phrase « pourquoi » par étape ; il suit l'offre
+  du compte : services inclus ou non (reconnaissance de texte, outils juridiques, sauvegarde, assistant IA) avec le
+  lien vers l'abonnement, restauration impossible signalée sans la sauvegarde, assistant IA d'alex-app.fr annoncé
+  quand l'offre l'inclut.
+- AGENTS.md : avec la restriction au bac à sable, et pendant la configuration initiale, le fichier est **remplacé** par
+  une version propre à la situation (au lieu d'une section ajoutée à la fin des instructions complètes). Version bac à
+  sable, complète et concise : accès permis, six règles impératives, copies anonymisées. Configuration initiale :
+  renvoi aux instructions de configuration et règles impératives (reprises d'AGENTS.md par `{{AGENTS:<titre>}}`).
+- Courriel pas encore envoyé : le bouton « Envoyer » en haut à droite de la note est orange, comme le courriel dans
+  l'explorateur.
+- Mots de passe de la messagerie (IMAP / SMTP) et des copies anonymisées rangés dans le trousseau d'Obsidian (chiffré
+  par le système), plus en clair dans `data.json` ; repris du fichier s'il en contient encore, puis retirés. La
+  sauvegarde chiffrée les partage entre les postes comme avant. Obsidian avant 1.11.4 : `data.json`, comme avant.
+- Explorateur : une échéance faite affiche une coche verte au lieu de l'horloge ; au survol, l'infobulle donne sa date
+  (« Échéance du 12/01/2027 — faite le 05/01/2027 ») au lieu des dates de création et de modification du fichier.
+- Échéances nommées « <action> - <libellé> » (ex. « Quid - retour commissaire ») au lieu de « Échéance - <libellé> » ;
+  changer l'action par le menu renomme la note de la même façon, libellé gardé. Les anciennes gardent leur nom. L'icône horloge de l'explorateur suit les dossiers d'agenda (hors audiences).
+- « Nouvelle échéance » : l'action choisie s'affiche comme un lien (son libellé) au lieu du texte
+  `[[…/Actions/…|…]]` ; un clic sur le lien rouvre l'autocomplétion.
 - Agenda exporté : `.agenda.ics` (fichier caché) au lieu de `agenda.ics`, absent de l'explorateur ; l'ancien fichier
   par défaut part dans la corbeille au premier export, un chemin choisi est conservé. Ancien nom de calendrier
   Outlook « e-actes.app » renommé « alex-app.fr ».

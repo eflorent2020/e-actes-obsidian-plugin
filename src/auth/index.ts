@@ -168,6 +168,24 @@ export class Account {
     return this.available && (await this.isSignedIn());
   }
 
+  /**
+   * Offre du compte (rôles portés par les jetons) : abonnement, assistant IA, sauvegarde. Hors connexion, ou si aucun
+   * jeton n'est émis (aucune offre), tout est faux. Jamais d'exception.
+   */
+  async offer(): Promise<AccountOffer> {
+    if (!(await this.signedInHere())) return offerOf(null);
+    try {
+      const { tokens } = await this.wire();
+      for (const r of [RESOURCES.llm, RESOURCES.backup]) {
+        const token = await tokens.get(r).then((t) => t.token, () => null);
+        if (token) return offerOf(claimsOf(token).roles);
+      }
+      return offerOf(await this.anyRoles(tokens));
+    } catch {
+      return offerOf(null);
+    }
+  }
+
   /** Rôles du compte, lus dans le jeton d'un autre service ; null si aucun n'est accessible. */
   private async anyRoles(tokens: ServiceTokens): Promise<unknown> {
     for (const r of [RESOURCES.ocr, RESOURCES.mcp]) {
@@ -281,6 +299,22 @@ export type BackupAccess = ServiceAccess;
  * Accès à un service réservé à un rôle, connecté : jeton du service obtenu → prêt ; sinon, rôle dans les jetons des
  * autres services → autorisation à compléter sur ce poste ; sinon hors offre. (fonction pure, testée)
  */
+/** Ce que l'offre du compte comprend (assistant de configuration, src/onboarding-wizard.ts). */
+export interface AccountOffer {
+  /** Abonnement actif ou accès offert (CUSTOMER, FREEBIE) : reconnaissance de texte, outils juridiques. */
+  subscribed: boolean;
+  /** Assistant IA d'alex-app.fr (LLM_ROUTER). */
+  ia: boolean;
+  /** Sauvegarde chiffrée (BACKUP_BETA). */
+  backup: boolean;
+}
+
+/** Offre d'après les rôles des jetons. (fonction pure, testée) */
+export function offerOf(roles: unknown): AccountOffer {
+  const r = Array.isArray(roles) ? roles : [];
+  return { subscribed: r.includes("CUSTOMER") || r.includes("FREEBIE"), ia: r.includes("LLM_ROUTER"), backup: r.includes("BACKUP_BETA") };
+}
+
 export function serviceAccessFrom(token: boolean, roles: unknown, role: string): ServiceAccess {
   if (token) return "ready";
   return Array.isArray(roles) && roles.includes(role) ? "needs-consent" : "not-included";

@@ -15,7 +15,7 @@ import { computeDeadline, DeadlineResult, formatDate, normalizeDate, nonWorkingR
 import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
-import { ActionSuggest } from "./action-picker";
+import { ActionSuggest, actionOfValue, echeanceName } from "./action-picker";
 import type { ActionType } from "./agenda";
 
 const defaultProc = (plugin: AlexPlugin, caseFolder: string | null): string | null =>
@@ -64,6 +64,8 @@ export class EcheanceModal extends Modal {
   private delais: DelaiType[] = [];
   private result: DeadlineResult | null = null;
   private body!: HTMLElement;
+  /** Retour du lien de l'action vers la saisie : rouvrir l'autocomplétion. */
+  private reopenAction = false;
 
   constructor(private plugin: AlexPlugin, caseFolder: string | null) {
     super(plugin.app);
@@ -93,18 +95,32 @@ export class EcheanceModal extends Modal {
       procedureDropdown(this.app, this.plugin.settings, ps, this.caseFolder, this.procFolder, (v) => (this.procFolder = v));
     }
 
-    new Setting(el)
+    const picked = actionOfValue(this.actions, this.action);
+    const actionSetting = new Setting(el)
       .setName("Action")
-      .setDesc(this.actions.length ? "Lien vers une action du catalogue (tape un code ou un libellé)." : `Catalogue des actions introuvable (${this.plugin.settings.actionsFolder}) : saisie libre.`)
-      .addText((t) => {
+      .setDesc(this.actions.length ? "Lien vers une action du catalogue (tape un code ou un libellé)." : `Catalogue des actions introuvable (${this.plugin.settings.actionsFolder}) : saisie libre.`);
+    if (picked) {
+      // action choisie : un lien (son libellé), pas le texte du lien ; un clic rouvre l'autocomplétion
+      const chip = actionSetting.controlEl.createEl("a", { cls: "internal-link lcm-action-chip", text: picked.libelle || picked.code, href: "#" });
+      chip.setAttr("title", `${picked.code} — cliquer pour choisir une autre action`);
+      chip.onclick = (e) => {
+        e.preventDefault();
+        this.action = "";
+        this.reopenAction = true;
+        this.render();
+      };
+    } else
+      actionSetting.addText((t) => {
         t.setPlaceholder("ex. CCLS").setValue(this.action).onChange((v) => (this.action = v.trim()));
-        if (!this.action) window.setTimeout(() => t.inputEl.focus(), 0); // premier champ ; une fois l'action choisie, le curseur passe au libellé
+        if (!this.action) window.setTimeout(() => {
+          t.inputEl.focus(); // premier champ ; une fois l'action choisie, le curseur passe au libellé
+          if (this.reopenAction) t.inputEl.dispatchEvent(new Event("input")); // retour depuis le lien : liste rouverte
+          this.reopenAction = false;
+        }, 0);
         new ActionSuggest(this.app, t.inputEl, () => this.actions, (a) => {
-          // le lien est posé dans le champ par l'autocomplétion (événement input) ; on ne fait que compléter le libellé
-          if (!this.libelle.trim() && a.libelle) {
-            this.libelle = a.libelle;
-            this.render();
-          }
+          // le lien est posé dans la valeur par l'autocomplétion (événement input) ; l'action choisie s'affiche comme
+          // un lien (le nom de la note sera « <action> - <libellé> »)
+          window.setTimeout(() => this.render(), 0);
         });
       });
     new Setting(el).setName("Libellé").addText((t) => {
@@ -218,7 +234,7 @@ export class EcheanceModal extends Modal {
     const computed = this.mode === "calcul";
     const date = computed ? this.result?.final ?? "" : normalizeDate(this.date) ?? "";
     if (!date) return void new Notice("Date de l'échéance manquante ou invalide.");
-    if (!this.libelle.trim()) return void new Notice("Libellé manquant.");
+    if (!this.libelle.trim() && !this.action.trim()) return void new Notice("Action ou libellé manquant.");
 
     const fm = [
       "---",
@@ -234,7 +250,7 @@ export class EcheanceModal extends Modal {
       "fait_le:",
     ];
     if (computed) fm.push("date_a_verifier: true");
-    // note sobre : pas de titre (le nom « Échéance - <libellé> » suffit ; la date est dans les propriétés, l'explorateur
+    // note sobre : pas de titre (le nom, libellé de l'action, suffit ; la date est dans les propriétés, l'explorateur
     // trie Agenda/ par `date` : src/ui/case-view.ts), ni section Notes ; les vues
     // Correspondance / Pièces sont ajoutées quand on en rattache une (src/actions/agenda-actions.ts)
     fm.push("---", "");
@@ -247,7 +263,9 @@ export class EcheanceModal extends Modal {
       );
     }
 
-    const base = sanitizeFileName(`Échéance - ${this.libelle}`);
+    // « <action> - <libellé> » ; action saisie librement (hors catalogue) : son texte
+    const free = this.action.trim() && !this.action.trim().startsWith("[[") ? { code: this.action.trim(), libelle: "", agenda: true } : null;
+    const base = echeanceName(actionOfValue(this.actions, this.action) ?? free, this.libelle);
     const file = await createUniqueFile(this.app, agendaFolderFor(this.plugin.settings, this.caseFolder), base, fm.join("\n"));
     this.close();
     await openFile(this.app, file);

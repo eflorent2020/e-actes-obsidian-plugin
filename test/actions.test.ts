@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { actionFromFrontmatter, uniqueActions } from "../src/agenda";
-import { echeanceNameForAction, filterActions } from "../src/action-picker";
+import { actionOfValue, echeanceName, filterActions, libelleOfName } from "../src/action-picker";
 import { catalogueFileName } from "../src/catalogues";
 
 const notes: [Record<string, unknown> | undefined, string][] = [
@@ -41,8 +41,31 @@ test("catalogue des actions : nom de fichier d'une nouvelle action", () => {
   assert.equal(catalogueFileName(" . "), "element");
 });
 
-test("échéance renommée d'après son action : libellé, sinon code ; caractères interdits retirés", () => {
-  assert.equal(echeanceNameForAction({ code: "CONCL", libelle: "Conclusions", agenda: true }), "Échéance - Conclusions");
-  assert.equal(echeanceNameForAction({ code: "RELANCE", libelle: " ", agenda: false }), "Échéance - RELANCE");
-  assert.ok(!/[\\/:]/.test(echeanceNameForAction({ code: "X", libelle: "Appel / opposition : délai", agenda: true })));
+test("nom d'une échéance : « action - libellé », action seule, libellé seul ; caractères interdits retirés", () => {
+  const quid = { code: "QUID", libelle: "Quid", agenda: true };
+  assert.equal(echeanceName(quid, "retour commissaire"), "Quid - retour commissaire");
+  assert.equal(echeanceName(quid, " "), "Quid");
+  assert.equal(echeanceName(quid, "quid"), "Quid", "libellé identique à l'action");
+  assert.equal(echeanceName({ code: "RELANCE", libelle: " ", agenda: false }, "client"), "RELANCE - client");
+  assert.equal(echeanceName(null, "Conclusions n°2"), "Conclusions n°2");
+  assert.ok(!/[\\/:]/.test(echeanceName({ code: "X", libelle: "Appel / opposition : délai", agenda: true }, "a/b")));
+});
+
+test("libellé retrouvé dans le nom : sans l'action d'avant, sans « Échéance - », sans suffixe", () => {
+  const quid = { code: "QUID", libelle: "Quid", agenda: true };
+  assert.equal(libelleOfName("Quid - retour commissaire", quid), "retour commissaire");
+  assert.equal(libelleOfName("Quid - retour commissaire (2)", quid), "retour commissaire");
+  assert.equal(libelleOfName("Quid", quid), "");
+  assert.equal(libelleOfName("Échéance - Conclusions n°2", null), "Conclusions n°2");
+  assert.equal(libelleOfName("2026-12-01 Échéance - Conclusions n°2", quid), "Conclusions n°2");
+  assert.equal(libelleOfName("Note libre", null), "Note libre");
+});
+
+test("action désignée par la valeur de « action » : lien du catalogue (avec ou sans .md) ou code", () => {
+  const cat = [{ code: "APENSER", libelle: "A Penser", agenda: true, path: "60 Documentation/Actions/A Penser.md" }];
+  assert.equal(actionOfValue(cat, "[[60 Documentation/Actions/A Penser.md|A Penser]]")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "[[60 Documentation/Actions/A Penser|APENSER]]")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "APENSER")?.code, "APENSER");
+  assert.equal(actionOfValue(cat, "texte libre"), null);
+  assert.equal(actionOfValue(cat, ""), null);
 });

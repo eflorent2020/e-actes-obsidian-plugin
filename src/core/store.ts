@@ -2,6 +2,20 @@ import { Notice, Plugin, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, LcmSettings, knownSettings, persistedSettings } from "../settings";
 import type { Journal } from "./journal";
 import { onboardingMissing } from "../onboarding-checklist";
+import { hasSecretStorage } from "../auth/storage";
+
+/**
+ * Mots de passe gardés dans le trousseau d'Obsidian (`app.secretStorage`, chiffré par le système), jamais en clair
+ * dans data.json : mot de passe de la messagerie IMAP / SMTP, mot de passe des copies anonymisées. En mémoire, ils
+ * restent dans `settings` (lus au chargement, écrits à l'enregistrement), la sauvegarde chiffrée les partage comme
+ * avant. Une valeur encore présente dans data.json (version précédente, ou écrite par l'assistant pendant la
+ * configuration initiale) est reprise puis retirée du fichier. Obsidian sans trousseau (avant 1.11.4) : data.json.
+ */
+export const SECRET_SETTINGS = ["mailPassword", "anonymisationPassword"] as const;
+
+/** Identifiant du secret d'un réglage, propre au coffre (le trousseau est commun à tous les coffres). (fonction pure, testée) */
+export const settingSecretId = (key: (typeof SECRET_SETTINGS)[number], vaultId: string): string =>
+  `alex-${key === "mailPassword" ? "mail" : "anon"}-${vaultId.toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
 
 const hasKey = (o: unknown, k: string) => !!o && typeof o === "object" && k in o;
 
@@ -36,17 +50,11 @@ export interface PluginState {
    */
   skillHashes: Record<string, string>;
   /**
-   * Configuration initiale (onboarding, src/onboarding.ts) terminée : écrit par l'assistant dans data.json (ou par le
-   * réglage). Tant qu'elle ne l'est pas, la restriction de l'assistant au bac à sable est suspendue. Absent de data.json :
-   * calculé au chargement (terminée si tous les éléments de la liste sont renseignés).
+   * Configuration initiale terminée (assistant de configuration, src/onboarding-wizard.ts, ou réglage) : sinon
+   * l'assistant de configuration s'ouvre au démarrage. Absent de data.json : calculé au chargement (terminée si tous les
+   * éléments de la liste sont renseignés).
    */
   onboardingDone: boolean;
-  /** Modèle de présentation Standard.docx à remplir avec l'identité du cabinet (demandé par l'assistant ; src/onboarding.ts). */
-  remplirPresentation: boolean;
-  /** Connexion de l'assistant aux outils juridiques demandée par l'assistant (data.json) : lancée par le plugin puis vidée. */
-  connecterAssistant: boolean;
-  /** Dernier état connu de cette connexion (src/assistant-mcp.ts, AssistantMcpStatus), lu par l'assistant. */
-  assistantOutils: string;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -82,9 +90,6 @@ export const DEFAULT_STATE: PluginState = {
   opencodeRules: [],
   skillHashes: {},
   onboardingDone: false,
-  remplirPresentation: false,
-  connecterAssistant: false,
-  assistantOutils: "",
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -130,9 +135,6 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
         ? Object.fromEntries(Object.entries(st.skillHashes as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
         : {},
     onboardingDone: st.onboardingDone === true,
-    remplirPresentation: st.remplirPresentation === true,
-    connecterAssistant: st.connecterAssistant === true,
-    assistantOutils: str(st.assistantOutils),
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
@@ -217,9 +219,14 @@ export class Store {
     this.notified = raw.notified ?? {};
     this.state = loadState(raw.state, raw.settings);
     migrateSettings(this.settings);
+    const fromFile = this.readSecrets(this.settings);
     // coffre existant, d'avant la configuration initiale : terminée si tout est déjà renseigné
     if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
     // clés retirées : réécriture immédiate de data.json (seules les clés connues sont enregistrées)
+    if (fromFile) {
+      await this.save();
+      await this.journal.log("info", "store", "mots de passe déplacés de data.json vers le trousseau d'Obsidian");
+    }
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();
       await this.journal.log("info", "store", "data.json : réglages retirés (identifiants PISTE, ancien serveur MCP, clé d'API de l'OCR, sauvegarde git, identité du cabinet, désormais dans la fiche de l'avocat)");
@@ -234,7 +241,9 @@ export class Store {
     const raw = ((await this.plugin.loadData()) ?? {}) as Partial<PluginData>;
     const settings = knownSettings({ ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) });
     migrateSettings(settings);
+    const fromFile = this.readSecrets(settings);
     Object.assign(this.settings, settings);
+    if (fromFile) await this.save();
     Object.assign(this.state, loadState(raw.state, raw.settings));
     if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
     this.notified = raw.notified ?? this.notified;
@@ -242,8 +251,37 @@ export class Store {
 
   /** Enregistre réglages (clés connues, sans les emplacements du coffre), rappels déjà affichés et état. */
   async save(): Promise<void> {
-    const data = { settings: persistedSettings(this.settings), notified: this.notified, state: this.state };
-    await this.plugin.saveData(data);
+    const settings = persistedSettings(this.settings);
+    const vault = this.secrets();
+    if (vault) {
+      for (const k of SECRET_SETTINGS) {
+        const id = settingSecretId(k, vault.id);
+        if ((vault.store.getSecret(id) ?? "") !== this.settings[k]) vault.store.setSecret(id, this.settings[k]);
+        delete settings[k];
+      }
+    }
+    await this.plugin.saveData({ settings, notified: this.notified, state: this.state });
+  }
+
+  /** Trousseau d'Obsidian et identifiant du coffre, ou null (Obsidian trop ancien : mots de passe dans data.json). */
+  private secrets(): { store: { getSecret(id: string): string | null; setSecret(id: string, v: string): void }; id: string } | null {
+    const app = this.plugin.app as typeof this.plugin.app & { appId?: string };
+    return hasSecretStorage(app) && app.appId ? { store: app.secretStorage, id: app.appId } : null;
+  }
+
+  /**
+   * Mots de passe lus dans le trousseau ; une valeur encore dans data.json (déjà dans `s`) l'emporte, à déplacer :
+   * renvoie true (enregistrer pour la retirer du fichier).
+   */
+  private readSecrets(s: LcmSettings): boolean {
+    const vault = this.secrets();
+    if (!vault) return false;
+    let fromFile = false;
+    for (const k of SECRET_SETTINGS) {
+      if (s[k]) fromFile = true;
+      else s[k] = vault.store.getSecret(settingSecretId(k, vault.id)) ?? "";
+    }
+    return fromFile;
   }
 
 }

@@ -1,8 +1,5 @@
 import { Notice, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
-import onboardingTemplate from "./vault-init/templates/AGENT-onboarding.md";
-import { ONBOARDING_PATH } from "./onboarding-checklist";
-import { onboardingAllowRules } from "./vault-init/claude-permissions";
 import { avocatFile } from "./annuaire";
 import { fillPresentationDocx, fillSignatureNote, identiteFromFiche } from "./presentation-identite";
 import { STANDARD_PRESENTATION } from "./vault-init";
@@ -10,107 +7,17 @@ import { OnboardingWizard } from "./onboarding-wizard";
 import { needsAnonymisationPassword, randomAnonymisationPassword } from "./onboarding-data";
 import { ANON_NOTE } from "./anonymisation/core";
 import { inFolder } from "./agenda";
-import { assistantAgentOf } from "./settings";
 
 /**
- * Configuration initiale du cabinet (onboarding) : assistant du plugin (src/onboarding-wizard.ts, fenêtres classiques,
- * ouvert au démarrage tant qu'elle n'est pas terminée, ou par la commande « Configuration initiale… »). L'assistant
- * (Copilot avec l'agent Claude Code, src/copilot.ts) peut aussi la mener (facultatif), avec les instructions ci-dessous.
- *
- * Tant que `state.onboardingDone` est faux (coffre neuf, ou coffre existant dont la liste n'est pas complète,
- * src/onboarding-checklist.ts) :
- *  - la restriction de l'assistant au bac à sable est suspendue, et des règles `allow` permettent à Claude Code de lire
- *    les instructions et de modifier data.json sans demande de permission (src/vault-init/claude-permissions.ts) ;
- *  - les instructions sont écrites dans `.claude/AGENT-onboarding.md` (caché : dossier non indexé par Obsidian) et
- *    AGENTS.md (lu par Copilot et par Claude Code) y renvoie (src/vault-init/agents.ts) ;
- *  - choisie depuis l'assistant du plugin, la conversation s'ouvre dans un onglet de la zone principale (comme une note).
- *
- * L'assistant enregistre les réglages directement dans data.json : Obsidian appelle alors `onExternalSettingsChange`
- * (main.ts), le plugin relit le fichier (Store.reload) puis `afterExternalChange` applique les conséquences. Quand
- * l'assistant écrit `state.onboardingDone: true`, la restriction est rétablie et les instructions supprimées. Le réglage
- * « Configuration initiale terminée » fait de même (ou relance la configuration). Fermer le panneau de l'assistant
- * ouvert pour la configuration la termine aussi (`watchPanel`) :
- * la restriction ne reste pas suspendue parce que l'assistant n'a pas écrit `onboardingDone`.
+ * Configuration initiale du cabinet : assistant du plugin (src/onboarding-wizard.ts, fenêtres classiques), ouvert au
+ * démarrage tant qu'elle n'est pas terminée (`state.onboardingDone`), ou par la commande « Configuration initiale… ».
+ * L'assistant IA n'y prend aucune part, et sa restriction au bac à sable (active par défaut) n'est jamais suspendue.
  */
-
-/**
- * Panneau de l'assistant fermé pendant la configuration : la terminer ? Seulement si la surveillance est armée (panneau
- * ouvert par le plugin pour la configuration). (fonction pure, testée)
- */
-export const endsOnboarding = (armed: boolean, pending: boolean, panelPresent: boolean): boolean => armed && pending && !panelPresent;
-
-/** Instructions de la configuration initiale, avec le chemin de data.json du plugin. (fonction pure, testée) */
-export function onboardingInstructions(pluginDir: string): string {
-  return onboardingTemplate.split("{{dataPath}}").join(normalizePath(`${pluginDir}/data.json`));
-}
-
 export class Onboarding {
-  /** Surveillance de la fermeture du panneau : armée une fois le panneau ouvert par le plugin. */
-  private armed = false;
-
   constructor(private plugin: AlexPlugin) {}
-
-  /** À l'enregistrement du plugin : fermeture du panneau de l'assistant pendant la configuration → configuration terminée. */
-  watchPanel(): void {
-    this.plugin.registerEvent(
-      this.plugin.app.workspace.on("layout-change", () => {
-        if (!endsOnboarding(this.armed, this.pending, this.plugin.copilot.present)) return;
-        this.armed = false;
-        void this.finishOnPanelClose();
-      })
-    );
-  }
-
-  private async finishOnPanelClose(): Promise<void> {
-    const p = this.plugin;
-    p.state.onboardingDone = true;
-    await p.saveSettings();
-    await p.log("info", "onboarding", "panneau de l'assistant fermé : configuration initiale terminée");
-    new Notice("Panneau de l'assistant fermé : configuration initiale considérée comme terminée. Pour la reprendre : Paramètres → alex-app.fr → Assistant, « Configuration initiale terminée ».", 15000);
-    await this.changed();
-  }
-
-  /**
-   * Configuration menée par l'assistant (facultatif, depuis l'assistant du plugin) : conversation ouverte comme une
-   * note ; la surveillance de sa fermeture est armée si elle est bien là.
-   */
-  async openAssistantForOnboarding(): Promise<void> {
-    this.armed = false;
-    await this.plugin.copilot.openPanel(true);
-    this.armed = this.plugin.copilot.present;
-  }
 
   get pending(): boolean {
     return !this.plugin.state.onboardingDone;
-  }
-
-  /** Restriction effective au bac à sable : réglage actif ET configuration initiale terminée. */
-  get restricted(): boolean {
-    return this.plugin.settings.claudianSandboxOnly && !this.pending;
-  }
-
-  private get pluginDir(): string {
-    return this.plugin.manifest.dir ?? ".obsidian/plugins/alex";
-  }
-
-  /** Règles allow de .claude/settings.json : seulement pendant la configuration initiale. */
-  get allowRules(): string[] {
-    return this.pending ? onboardingAllowRules(this.pluginDir, ONBOARDING_PATH, this.plugin.settings.peopleFolder) : [];
-  }
-
-  /** Instructions cachées : écrites (à jour) pendant la configuration, supprimées ensuite. Jamais d'exception. */
-  async writeInstructions(): Promise<void> {
-    const a = this.plugin.app.vault.adapter;
-    const content = this.pending ? onboardingInstructions(this.pluginDir) : null;
-    try {
-      const current = (await a.exists(ONBOARDING_PATH)) ? await a.read(ONBOARDING_PATH) : null;
-      if (current === content) return;
-      if (content === null) return await a.remove(ONBOARDING_PATH);
-      if (!(await a.exists(".claude"))) await a.mkdir(".claude");
-      await a.write(ONBOARDING_PATH, content);
-    } catch (e) {
-      await this.plugin.log("warn", "onboarding", `${ONBOARDING_PATH} non écrit`, e);
-    }
   }
 
   /** Démarrage (interface prête, dépendances vérifiées) : assistant de configuration ouvert si besoin. Jamais d'exception. */
@@ -124,10 +31,7 @@ export class Onboarding {
 
   private async openAtStartup(): Promise<void> {
     await this.ensureAnonymisationPassword();
-    await this.applyPresentation();
-    if (!this.pending) return;
-    await this.recordAssistantOutils();
-    this.openWizard();
+    if (this.pending) this.openWizard();
   }
 
   /**
@@ -159,70 +63,11 @@ export class Onboarding {
     await p.log("info", "onboarding", "mot de passe des copies anonymisées créé (aléatoire)");
   }
 
-  /** data.json relu après une modification extérieure : `wasPending` / `wasRestricted` = état d'avant la relecture. */
-  async afterExternalChange(wasPending: boolean, wasRestricted: boolean): Promise<void> {
-    await this.applyPresentation();
-    await this.applyConnecterAssistant();
-    if (wasPending !== this.pending || wasRestricted !== this.restricted) await this.changed();
-  }
-
-  /** Configuration terminée ou relancée (assistant, réglage) : permissions, AGENTS.md, instructions. */
+  /** Configuration terminée ou relancée (réglage « Configuration initiale terminée ») : assistant rouvert si relancée. */
   async changed(): Promise<void> {
-    const p = this.plugin;
-    this.armed = false;
-    await p.vaultInit.applyClaudeRestriction(false);
-    if (this.pending) {
-      this.openWizard();
-      return;
-    }
-    await p.log("info", "onboarding", "configuration initiale terminée");
+    if (this.pending) return this.openWizard();
+    await this.plugin.log("info", "onboarding", "configuration initiale terminée");
     new Notice("Configuration du cabinet terminée.", 8000);
-  }
-
-  /**
-   * Connexion de l'assistant aux outils juridiques demandée par l'assistant (state.connecterAssistant) : la demande
-   * est vidée, puis la même connexion que le bouton « Connecter l'assistant » (page de consentement dans le
-   * navigateur, src/assistant-mcp.ts) ; l'état obtenu est écrit dans state.assistantOutils, que l'assistant relit.
-   * Jamais d'exception.
-   */
-  private async applyConnecterAssistant(): Promise<void> {
-    const p = this.plugin;
-    if (!p.state.connecterAssistant) return;
-    p.state.connecterAssistant = false;
-    await p.saveSettings();
-    try {
-      if (assistantAgentOf(p.settings) === "opencode") await p.opencodeMcp.login();
-      else await p.assistantMcp.login();
-    } catch (e) {
-      await p.log("warn", "onboarding", "connexion aux outils juridiques demandée par l'assistant", e);
-    }
-    await this.recordAssistantOutils();
-  }
-
-  /** État de la connexion de l'assistant aux outils juridiques, écrit dans state.assistantOutils s'il a changé. */
-  async recordAssistantOutils(): Promise<void> {
-    const p = this.plugin;
-    try {
-      const status = assistantAgentOf(p.settings) === "opencode" ? await p.opencodeMcp.status() : await p.assistantMcp.status();
-      if (p.state.assistantOutils === status) return;
-      p.state.assistantOutils = status;
-      await p.saveSettings();
-    } catch (e) {
-      await p.log("warn", "onboarding", "état de la connexion de l'assistant aux outils juridiques", e);
-    }
-  }
-
-  /**
-   * Modèle de présentation Standard.docx et signature des courriels (Modèles/Courriels/Signature.md) remplis avec
-   * l'identité du cabinet (fiche de l'avocat par défaut), demandé par l'assistant (state.remplirPresentation) :
-   * appliqué puis la demande vidée. Un modèle déjà personnalisé n'est pas modifié. Jamais d'exception.
-   */
-  private async applyPresentation(): Promise<void> {
-    const p = this.plugin;
-    if (!p.state.remplirPresentation) return;
-    p.state.remplirPresentation = false;
-    await p.saveSettings();
-    await this.fillCabinetTemplates();
   }
 
   /**

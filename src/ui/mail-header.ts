@@ -17,6 +17,8 @@ import type { UiContext, UiFeature } from "./feature";
 
 const BTN = "fk-mail-header";
 const SIG = "fkMailHeader";
+/** « Envoyer » d'un courriel pas encore envoyé : en orange, comme ce courriel dans l'explorateur (ui/unsent-mail.ts ; styles.css). */
+const SEND_BTN = "fk-mail-send";
 
 interface Action {
   id: string;
@@ -71,7 +73,9 @@ export class MailHeader implements UiFeature {
     if (!sig) return void delete view.containerEl.dataset[SIG];
     // addAction pose à gauche des boutons existants : on ajoute de droite à gauche ; la note est relue au clic
     for (const a of wanted.slice().reverse())
-      view.addAction(a.icon, a.title, () => view.file && this.actions(view.file).some((x) => x.id === a.id) && a.run(view.file)).addClass(BTN);
+      view
+        .addAction(a.icon, a.title, () => view.file && this.actions(view.file).some((x) => x.id === a.id) && a.run(view.file))
+        .addClasses(a.id === "send" ? [BTN, SEND_BTN] : [BTN]);
     view.containerEl.dataset[SIG] = sig;
   }
 

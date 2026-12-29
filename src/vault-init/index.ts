@@ -367,8 +367,8 @@ export class VaultInit {
   private async claudeRules(): Promise<boolean> {
     const p = this.plugin;
     const previous = { deny: p.state.claudeRules, allow: p.state.claudeAllowRules };
-    const allow = [...p.onboarding.allowRules, ...(p.onboarding.restricted ? sandboxAllowRules(p.settings) : [])];
-    const perms = await ensureClaudePermissions(p.app, p.settings, previous, p.onboarding.restricted, allow);
+    const restricted = p.settings.claudianSandboxOnly;
+    const perms = await ensureClaudePermissions(p.app, p.settings, previous, restricted, restricted ? sandboxAllowRules(p.settings) : []);
     if (JSON.stringify(perms.rules) !== JSON.stringify(previous)) {
       p.state.claudeRules = perms.rules.deny;
       p.state.claudeAllowRules = perms.rules.allow;
@@ -385,9 +385,7 @@ export class VaultInit {
     const p = this.plugin;
     try {
       const r = await ensureOpencodeConfig(p.app, p.settings, p.state.opencodeRules, {
-        restricted: p.onboarding.restricted,
-        onboarding: p.onboarding.pending,
-        pluginDir: p.manifest.dir ?? ".obsidian/plugins/alex",
+        restricted: p.settings.claudianSandboxOnly,
         mcp: p.settings.assistantMcp ? opencodeMcpEntry(p.account.endpoints) : null,
         plaud: p.settings.plaudMcp ? opencodePlaudEntry() : null,
       });
@@ -407,20 +405,19 @@ export class VaultInit {
     await this.opencodeRules();
   }
 
-  /** AGENTS.md (section bac à sable ou configuration initiale) et instructions cachées de la configuration. */
+  /** AGENTS.md : instructions complètes, ou version bac à sable. */
   private async agents(): Promise<{ changed: string[]; failed: string[] }> {
     const p = this.plugin;
-    await p.onboarding.writeInstructions();
-    return ensureAgents(p.app, p.manifest.dir ?? "", p.onboarding.restricted, p.settings.claudianCaseNotes, p.onboarding.pending);
+    return ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
   }
 
   /**
-   * Restriction de l'assistant modifiée (réglage, ou configuration initiale terminée / relancée) : règles et AGENTS.md
-   * mis à jour aussitôt. `notice` : message sur la restriction (pas à la fin de la configuration, qui a le sien).
+   * Restriction de l'assistant modifiée (réglage) : règles et AGENTS.md mis à jour aussitôt. `notice` : message sur la
+   * restriction.
    */
   async applyClaudeRestriction(notice = true): Promise<void> {
     const p = this.plugin;
-    const restricted = p.onboarding.restricted;
+    const restricted = p.settings.claudianSandboxOnly;
     try {
       await this.claudeRules();
     } catch (e) {
@@ -428,9 +425,8 @@ export class VaultInit {
       new Notice(`.claude/settings.json : ${(e as Error).message}`);
     }
     await this.agents();
-    const pending = p.onboarding.pending && p.settings.claudianSandboxOnly ? " (suspendue pendant la configuration initiale)" : "";
-    await p.log("info", "structure", restricted ? "assistant restreint au bac à sable (.claude/settings.json)" : `restriction de l'assistant retirée${pending}`);
-    if (notice) new Notice(restricted ? "Assistant restreint au bac à sable : ouvrir une nouvelle conversation dans Copilot." : `Restriction de l'assistant retirée${pending} : ouvrir une nouvelle conversation dans Copilot.`);
+    await p.log("info", "structure", restricted ? "assistant restreint au bac à sable (.claude/settings.json)" : "restriction de l'assistant retirée");
+    if (notice) new Notice(restricted ? "Assistant restreint au bac à sable : ouvrir une nouvelle conversation dans Copilot." : "Restriction de l'assistant retirée : ouvrir une nouvelle conversation dans Copilot.");
   }
 
   /** `verbose` : notice même si rien n'a été créé (commande). */
@@ -447,11 +443,9 @@ export class VaultInit {
     try {
       if (await this.claudeRules()) {
         created.push(
-          p.onboarding.restricted
+          p.settings.claudianSandboxOnly
             ? ".claude/settings.json, .opencode/opencode.json : assistant restreint au bac à sable"
-            : p.onboarding.pending
-              ? ".claude/settings.json : configuration initiale (restriction suspendue)"
-              : ".claude/settings.json : restriction de l'assistant retirée"
+            : ".claude/settings.json : restriction de l'assistant retirée"
         );
       }
     } catch (e) {
