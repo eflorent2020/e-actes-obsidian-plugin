@@ -25,11 +25,15 @@ configuration permet de choisir **Claude** à la place.
 ## Configuration initiale
 
 Au premier démarrage, une fenêtre **Configuration du cabinet** s'ouvre (plus tard : Ctrl+P → « Configuration
-initiale… ») ; chaque étape peut être passée :
+initiale… »). Une frise montre où vous en êtes ; chaque étape dit pourquoi elle sert et peut être passée. L'assistant
+IA n'intervient pas dans la configuration, et reste limité au bac à sable dès le départ.
 
 1. **Coffre neuf ou restauration** d'une sauvegarde alex-app.fr (nouveau poste, poste remplacé).
-2. **Compte alex-app.fr** : « Se connecter » ouvre le navigateur. Pour une restauration : **Rejoindre la
-   sauvegarde…** (appairage ou phrase de récupération), puis la reconstitution ; les réglages du cabinet reviennent.
+2. **Compte alex-app.fr** : « Se connecter » ouvre le navigateur. Une fois connecté, l'écran montre ce que comprend
+   votre offre (reconnaissance de texte, outils juridiques, sauvegarde, assistant IA), avec un lien pour ajouter ce
+   qui manque. Pour une restauration : **Rejoindre la sauvegarde…** (appairage ou phrase de récupération), puis la
+   reconstitution ; les réglages du cabinet reviennent. Si l'offre n'inclut pas la sauvegarde, l'écran le dit et
+   propose de partir d'un coffre neuf.
 3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
 4. **Identité du cabinet** (coffre neuf) : si ce poste est connecté au compte alex-app.fr (étape 2), raison sociale,
    adresse, SIRET, n° de TVA et courriel sont **repris de votre compte** : vérifiez-les. Sinon, saisissez le SIREN ou
@@ -39,7 +43,8 @@ initiale… ») ; chaque étape peut être passée :
 5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-6. **Assistant IA** (facultatif) : deux choix, **Mistral / compatible OpenAI** (agent OpenCode, avec la clé API du
+6. **Assistant IA** (facultatif) : si votre offre l'inclut, l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe)
+   est réglé pour vous. Sinon, l'écran propose de l'ajouter à l'abonnement, ou d'utiliser votre propre fournisseur : **Mistral / compatible OpenAI** (agent OpenCode, avec la clé API du
    cabinet ; voir « Assistant avec Mistral » plus bas ; choix par défaut) ou **Claude** (Claude Code, votre compte
    Claude). Le bouton règle aussi Copilot (rechargé). Suivez ensuite la liste de vérification, avec un bouton pour
    chaque chose à faire. Avec Mistral : OpenCode est téléchargé par Copilot à la première ouverture de l'assistant

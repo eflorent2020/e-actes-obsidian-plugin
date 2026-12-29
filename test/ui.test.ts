@@ -260,6 +260,17 @@ test("échéances faites : une règle de coche par chemin (guillemets échappés
   assert.match(css, /\[data-path="10 Dossiers\/X\/Agenda\/Échéance - A faire\.md"\]/);
   assert.match(css, /\[data-path="a\/\\"b\\"\.md"\]/);
   assert.match(css, /mask-image/);
+  assert.match(css, /--color-green\) !important/);
+});
+
+import { echeanceTooltip } from "../src/ui/echeance-icons";
+test("infobulle d'une échéance : sa date, et « faite le » ; rien pour une autre note", () => {
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "à faire" }, "fr-FR"), "Échéance du 12/01/2027");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "fait", fait_le: "2027-01-05" }, "fr-FR"), "Échéance du 12/01/2027 — faite le 05/01/2027");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "2027-01-12", statut: "fait" }, "fr-FR"), "Échéance du 12/01/2027 — faite");
+  assert.equal(echeanceTooltip({ type: "echeance", date: "" }), null);
+  assert.equal(echeanceTooltip({ type: "audience", date: "2027-01-12" }), null);
+  assert.equal(echeanceTooltip(undefined), null);
 });
 
 test("clic droit : « Supprimer » natif sur toute note ou fichier, partout ; pas sur le dictionnaire d'une copie", () => {
@@ -269,4 +280,13 @@ test("clic droit : « Supprimer » natif sur toute note ou fichier, partout ; pa
   assert.ok(keepsNativeDelete("20 Contacts/Personnes/Dupont.md", f, true));
   assert.ok(!keepsNativeDelete("15 Bac à sable/2026-001 Dupont/_Anonymisation.md", f, true), "dictionnaire d'une copie");
   assert.ok(!keepsNativeDelete("60 Documentation", f), "dossier hors des dossiers d'affaires : inchangé");
+});
+
+import { echeanceIconCss } from "../src/ui/explorer-css";
+test("explorateur : horloge sur les notes d'agenda (dossiers, cabinet), pas sur les audiences ; anciennes « Échéance - »", () => {
+  const css = echeanceIconCss({ casesFolder: "10 Dossiers", agendaSubfolder: "Agenda", officeFolder: "30 Agenda Cabinet" });
+  assert.ok(css.includes('[data-path^="10 Dossiers/"][data-path*="/Agenda/"]'));
+  assert.ok(css.includes('[data-path^="30 Agenda Cabinet/"]'));
+  assert.ok(css.includes(':not([data-path*="Audience - "])'));
+  assert.ok(css.includes('[data-path*="Échéance - "]'));
 });

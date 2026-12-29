@@ -149,7 +149,6 @@ function addAction(plugin: AlexPlugin, row: Setting, action: Exclude<CheckAction
         b.setDisabled(true);
         if (assistantAgentOf(plugin.settings) === "opencode") await plugin.opencodeMcp.login();
         else await plugin.assistantMcp.login();
-        await plugin.onboarding.recordAssistantOutils();
         refresh();
       }));
       return;

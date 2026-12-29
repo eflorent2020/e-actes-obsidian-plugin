@@ -73,17 +73,6 @@ export function opencodeSandboxRules(s: LcmSettings): OpencodeRule[] {
   return rules;
 }
 
-/** Règles de la configuration initiale : data.json du plugin et fiches des avocats modifiables. (fonction pure, testée) */
-export function opencodeOnboardingRules(pluginDir: string, peopleFolder: string): OpencodeRule[] {
-  const data = normalizePath(`${pluginDir}/data.json`);
-  const avocats = normalizePath(`${peopleFolder}/Avocats`);
-  return [
-    { action: "read", resource: data, effect: "allow" },
-    { action: "edit", resource: data, effect: "allow" },
-    { action: "edit", resource: `${avocats}/*`, effect: "allow" },
-  ];
-}
-
 /** Serveur « plaud » pour OpenCode (enregistreur Plaud ; OAuth découvert par OpenCode). (fonction pure, testée) */
 export const opencodePlaudEntry = (): Record<string, unknown> => ({ type: "remote", url: PLAUD_URL });
 
@@ -166,15 +155,15 @@ export function mergeOpencodeConfig(
 
 /**
  * Pose ou retire les règles et le serveur du plugin ; renvoie les règles posées (JSON, à mémoriser dans l'état).
- * `restricted` : restriction effective ; `onboarding` : règles de la configuration initiale à poser.
+ * `restricted` : restriction effective.
  */
 export async function ensureOpencodeConfig(
   app: App,
   s: LcmSettings,
   previous: string[],
-  opts: { restricted: boolean; onboarding: boolean; pluginDir: string; mcp: Record<string, unknown> | null; plaud?: Record<string, unknown> | null }
+  opts: { restricted: boolean; mcp: Record<string, unknown> | null; plaud?: Record<string, unknown> | null }
 ): Promise<{ rules: string[]; changed: boolean }> {
-  const rules = [...(opts.restricted ? opencodeSandboxRules(s) : []), ...(opts.onboarding ? opencodeOnboardingRules(opts.pluginDir, s.peopleFolder) : [])];
+  const rules = opts.restricted ? opencodeSandboxRules(s) : [];
   const a = app.vault.adapter;
   const current = (await a.exists(OPENCODE_CONFIG_PATH)) ? await a.read(OPENCODE_CONFIG_PATH) : null;
   const next = mergeOpencodeConfig(current, rules, previous, opts.mcp, opts.plaud ?? null);

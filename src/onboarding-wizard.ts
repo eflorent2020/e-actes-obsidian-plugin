@@ -3,13 +3,17 @@ import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
 import { ficheFromAccount } from "./billing-sync";
+import type { AccountOffer } from "./auth";
 import { executeCommand } from "./core/obsidian-internals";
 import { COPILOT_DEP, isEnabled } from "./dependencies";
 import { renderAssistantCheck } from "./ui/assistant-panel";
 import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
 
 /**
- * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : il ne dépend pas de l'assistant IA.
+ * Assistant de configuration initiale, dans le plugin (fenêtres classiques) : le seul chemin de configuration (l'assistant
+ * IA n'y prend aucune part). Legal design : une étape par écran, une frise des étapes, une phrase qui dit pourquoi,
+ * l'action principale mise en avant, « Plus tard » partout. Il suit l'offre du compte (AccountOffer : abonnement,
+ * assistant IA, sauvegarde) : ce qui n'est pas inclus est dit, avec le lien pour l'ajouter.
  *
  *   1. coffre neuf ou restauration d'une sauvegarde ;
  *   2. connexion au compte alex-app.fr ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
@@ -23,8 +27,8 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  *   6. assistant IA : choix de l'agent (Claude Code, ou OpenCode avec un modèle compatible OpenAI : Mistral…), puis
  *      liste de vérification (src/assistant-check.ts) — plugin Copilot, programme de l'agent, compte Claude ou modèle,
  *      agent choisi dans Copilot, outils juridiques — avec le bouton de chaque action ;
- *   7. fin : récapitulatif, premier dossier proposé ; en quittant cet écran, l'assistant est ouvert (s'il est
- *      installé) puis la configuration marquée terminée.
+ *   7. fin : récapitulatif (offre comprise), premier dossier proposé ; en quittant cet écran, l'assistant est ouvert
+ *      (s'il est installé) puis la configuration marquée terminée.
  *
  * Le mot de passe des copies anonymisées n'est jamais demandé : il est tiré au hasard (src/onboarding-data.ts,
  * Onboarding.ensureAnonymisationPassword) et revient avec les réglages du cabinet à la restauration.
@@ -32,6 +36,9 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  */
 
 type Mode = "neuf" | "restauration";
+
+/** Frise des étapes. */
+const STEPS = ["Départ", "Compte", "Avocat", "Identité", "Messagerie", "Assistant"];
 
 /** Propriétés de la fiche de l'avocat saisies à l'étape « identité du cabinet ». */
 const IDENTITE: [key: string, label: string, hint?: string][] = [
@@ -62,6 +69,8 @@ export class OnboardingWizard extends Modal {
   private fromAccount = false;
   /** Premier dossier à ouvrir une fois la configuration terminée. */
   private openDossier = false;
+  /** Offre du compte, lue à l'étape « Compte » (null : pas encore lue). */
+  private offer: AccountOffer | null = null;
 
   constructor(private plugin: AlexPlugin) {
     super(plugin.app);
@@ -85,18 +94,43 @@ export class OnboardingWizard extends Modal {
     void step();
   }
 
-  private intro(n: number, title: string, text?: string): HTMLElement {
+  /** Frise des étapes (l'étape `n` en cours), titre et phrase « pourquoi ». */
+  private intro(n: number, title: string, why?: string): HTMLElement {
     const el = this.contentEl;
-    el.createEl("p", { cls: "lcm-muted", text: `Étape ${n} sur 6` });
+    const steps = el.createEl("ol", { cls: "lcm-wizard-steps", attr: { "aria-label": `Étape ${n} sur ${STEPS.length}` } });
+    STEPS.forEach((label, i) => {
+      const li = steps.createEl("li", { text: label, cls: i + 1 < n ? "is-done" : i + 1 === n ? "is-current" : "" });
+      if (i + 1 === n) li.setAttr("aria-current", "step");
+    });
     el.createEl("h3", { text: title });
-    if (text) el.createEl("p", { text });
+    if (why) el.createEl("p", { cls: "lcm-wizard-why", text: why });
     return el;
+  }
+
+  /** Lien vers la page d'abonnement du compte (navigateur). */
+  private subscribeButton(s: Setting, label: string): void {
+    s.addButton((b) => b.setButtonText(label).onClick(() => window.open(`${this.plugin.account.endpoints.accountPage}/abonnement`)));
+  }
+
+  /** Ce que comprend l'offre du compte : une ligne par service, ✓ inclus ou « non inclus ». */
+  private renderOffer(el: HTMLElement, offer: AccountOffer): void {
+    const box = el.createDiv({ cls: "lcm-wizard-offer" });
+    if (!offer.subscribed) {
+      box.createEl("p", { text: "Votre compte n'a pas encore d'abonnement. Le cabinet fonctionne sans (dossiers, agenda, factures, courriels) ; l'abonnement ajoute les services ci-dessous, avec 30 jours d'essai gratuit." });
+    }
+    const ul = box.createEl("ul");
+    const line = (on: boolean, text: string) => ul.createEl("li", { cls: on ? "is-on" : "is-off", text: `${on ? "✓" : "—"} ${text}${on ? "" : " : non inclus"}` });
+    line(offer.subscribed, "Reconnaissance du texte des pièces");
+    line(offer.subscribed, "Outils juridiques de l'assistant (Légifrance, Judilibre)");
+    line(offer.backup, "Sauvegarde chiffrée et postes reliés");
+    line(offer.ia, "Assistant IA (Mistral AI, hébergé en Europe)");
+    if (!offer.subscribed || !offer.ia) this.subscribeButton(new Setting(box), offer.subscribed ? "Ajouter l'assistant IA" : "Choisir une offre");
   }
 
   // ---------------------------------------------------------------- 1. neuf ou restauration
 
   private stepStart(): void {
-    const el = this.intro(1, "Bienvenue dans alex-app.fr", "Quelques minutes pour préparer le cabinet. Chaque étape peut être faite plus tard (Ctrl+P → « Configuration initiale… »).");
+    const el = this.intro(1, "Bienvenue dans alex-app.fr", "Cinq minutes pour préparer le cabinet. Chaque étape peut attendre : Ctrl+P → « Configuration initiale… » la rouvre.");
     new Setting(el)
       .setName("Ce coffre est nouveau")
       .setDesc("Premier poste du cabinet, ou nouveau départ.")
@@ -105,16 +139,6 @@ export class OnboardingWizard extends Modal {
       .setName("Retrouver un coffre sauvegardé")
       .setDesc("Nouvel ordinateur, poste remplacé, réinstallation : la sauvegarde alex-app.fr ramène dossiers, fiches, modèles et réglages.")
       .addButton((b) => b.setButtonText("Restaurer").onClick(() => ((this.mode = "restauration"), this.go(() => this.stepAccount()))));
-    if (isEnabled(this.app, COPILOT_DEP.id))
-      new Setting(el)
-        .setName("En conversation avec l'assistant")
-        .setDesc("Facultatif : la même configuration, avec Copilot (agent Claude Code ou OpenCode) qui pose les questions et peut lire le site du cabinet pour remplir son identité.")
-        .addButton((b) =>
-          b.setButtonText("Ouvrir l'assistant").onClick(() => {
-            this.close();
-            void this.plugin.onboarding.openAssistantForOnboarding();
-          })
-        );
     new Setting(el).addButton((b) => b.setButtonText("Plus tard").onClick(() => this.close()));
   }
 
@@ -127,12 +151,16 @@ export class OnboardingWizard extends Modal {
       2,
       "Compte alex-app.fr",
       restore
-        ? "La restauration passe par votre compte : connectez ce poste, puis rejoignez la sauvegarde."
-        : "Le compte donne la reconnaissance de texte des pièces, les outils juridiques de l'assistant et la sauvegarde chiffrée."
+        ? "Pour retrouver votre coffre : connectez ce poste à votre compte, puis rejoignez la sauvegarde."
+        : "Pour reconnaître le texte des pièces, donner les outils juridiques à l'assistant et sauvegarder le cabinet."
     );
     const status = el.createEl("p", { text: "Vérification…" });
     const signedIn = await p.account.isSignedIn();
     status.setText(signedIn ? "✅ Ce poste est connecté au compte." : "Ce poste n'est pas encore connecté.");
+    if (signedIn) {
+      this.offer = await p.account.offer();
+      this.renderOffer(el, this.offer);
+    }
     if (!signedIn) {
       new Setting(el)
         .setName("Se connecter")
@@ -145,7 +173,15 @@ export class OnboardingWizard extends Modal {
           })
         );
     }
-    if (restore && signedIn) {
+    const noBackup = restore && signedIn && !this.offer?.backup;
+    if (noBackup) {
+      const s = new Setting(el)
+        .setName("La sauvegarde n'est pas incluse dans votre offre")
+        .setDesc("Sans elle, le coffre ne peut pas être retrouvé. Ajoutez-la, ou partez d'un coffre neuf.");
+      this.subscribeButton(s, "Voir les offres");
+      s.addButton((b) => b.setButtonText("Coffre neuf").onClick(() => ((this.mode = "neuf"), this.go(() => this.stepAvocat()))));
+    }
+    if (restore && signedIn && !noBackup) {
       el.createEl("p", { text: p.backup.active ? "✅ La sauvegarde est rejointe : la réception se poursuit (barre d'état)." : "Rejoignez la sauvegarde : par appairage avec un poste déjà relié (le plus simple), ou avec la phrase de récupération (12 mots)." });
       if (!p.backup.active)
         new Setting(el).addButton((b) =>
@@ -410,14 +446,19 @@ export class OnboardingWizard extends Modal {
   // ---------------------------------------------------------------- 6. assistant IA
 
   private stepAssistant(): void {
-    const el = this.intro(
-      6,
-      "Assistant IA",
-      "Pour rédiger, résumer et rechercher (Légifrance, Judilibre) sans quitter le coffre : le plugin Copilot, avec au choix Claude Code (compte Claude) ou un modèle compatible OpenAI comme Mistral Large (clé API du cabinet). Tout est facultatif : le reste du cabinet fonctionne sans."
-    );
+    const el = this.intro(6, "Assistant IA", "Pour rédiger, résumer et vérifier le droit sans quitter le coffre. Facultatif : le cabinet fonctionne sans.");
+    const offer = this.offer;
+    if (offer?.ia) {
+      el.createEl("p", { text: "✅ Inclus dans votre offre : l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe). Le plugin le règle pour vous ; il reste les points ci-dessous." });
+    } else {
+      const s = new Setting(el)
+        .setName(offer?.subscribed ? "Votre offre n'inclut pas l'assistant IA" : "L'assistant IA fait partie de l'offre IA")
+        .setDesc("Ajoutez-le à votre abonnement, ou utilisez votre propre fournisseur (Claude Code avec un compte Claude, ou un modèle comme Mistral avec la clé du cabinet).");
+      this.subscribeButton(s, offer?.subscribed ? "Ajouter l'assistant IA" : "Voir les offres");
+    }
     el.createEl("p", {
-      cls: "setting-item-description",
-      text: "Secret professionnel : une fois la configuration terminée, l'assistant ne lit que le bac à sable (copies anonymisées), la documentation et les Notes des dossiers (réglages de la section Assistant). Ce qu'il lit part chez le fournisseur du modèle (Anthropic, Mistral AI…).",
+      cls: "lcm-wizard-why",
+      text: "Secret professionnel : l'assistant ne lit que les copies anonymisées du bac à sable et la documentation.",
     });
     const box = el.createDiv({ cls: "lcm-assistant-check" });
     const nav = new Setting(el).addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())));
@@ -440,6 +481,12 @@ export class OnboardingWizard extends Modal {
     ul.createEl("li", { text: s.avocatParDefaut ? `Avocat par défaut : ${s.avocatParDefaut}` : "Avocat par défaut : à choisir (réglages)" });
     ul.createEl("li", { text: s.mailBackend === "outlook" ? "Messagerie : Outlook sur ce poste" : s.smtpHost ? `Messagerie : ${s.mailUser}` : "Messagerie : à configurer (réglages)" });
     ul.createEl("li", { text: "Copies anonymisées : protégées par un mot de passe créé pour vous." });
+    if (this.offer)
+      ul.createEl("li", {
+        text: this.offer.subscribed
+          ? `Offre : reconnaissance de texte, outils juridiques${this.offer.backup ? ", sauvegarde" : ""}${this.offer.ia ? ", assistant IA" : ""}.`
+          : "Offre : aucun abonnement pour l'instant (Paramètres → alex-app.fr → Compte).",
+      });
     ul.createEl("li", {
       text: isEnabled(this.app, COPILOT_DEP.id)
         ? "Assistant : bouton robot en bas à gauche, ou Ctrl+P → « Copilot »."
@@ -470,7 +517,7 @@ export class OnboardingWizard extends Modal {
     if (this.openDossier) executeCommand(p.app, `${p.manifest.id}:nouveau-dossier`);
   }
 
-  /** Configuration terminée : restriction de l'assistant rétablie, instructions retirées (Onboarding.changed). */
+  /** Configuration terminée (Onboarding.changed). */
   private async finish(): Promise<void> {
     const p = this.plugin;
     if (p.state.onboardingDone) return;

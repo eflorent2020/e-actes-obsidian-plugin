@@ -215,18 +215,9 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .lcm-backup-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4em; }
 .lcm-backup-actions-line { display: flex; gap: 0.5em; justify-content: flex-end; }
 
-/* Échéances (« Échéance - … ») : icône horloge (Lucide « clock ») devant le nom, dans l'explorateur */
-body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-title-content::before {
-  content: "";
-  display: inline-block;
-  width: 0.95em;
-  height: 0.95em;
-  margin-right: 0.35em;
-  vertical-align: -0.12em;
-  background-color: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E") center / contain no-repeat;
-}
+/* Échéances : icône horloge (Lucide « clock ») devant le nom, dans l'explorateur ; sélecteurs générés d'après les
+   dossiers d'agenda (src/ui/explorer-css.ts, echeanceIconCss), qui posent la classe sur ::before */
+body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E"); }
 
 /* liste de vérification de l'assistant (src/ui/assistant-panel.ts) */
 .lcm-assistant-install pre { user-select: text; white-space: pre-wrap; word-break: break-all; padding: 6px 10px; margin: 0 0 4px; }
@@ -241,3 +232,20 @@ body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-tit
 .alex-digitize-icon { text-align: center; color: var(--text-muted); }
 .alex-digitize-count { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); }
 .alex-digitize-where { margin: 4px 0 8px; padding-left: 0; list-style: none; }
+
+/* « Envoyer » en haut à droite d'un courriel pas encore envoyé : orange, comme le courriel dans l'explorateur (src/ui/mail-header.ts) */
+.view-action.fk-mail-send,
+.view-action.fk-mail-send:hover { color: var(--color-orange); }
+
+/* Assistant de configuration (src/onboarding-wizard.ts) : frise des étapes, pourquoi, offre du compte */
+.lcm-wizard-steps { display: flex; flex-wrap: wrap; gap: 4px 6px; list-style: none; padding: 0; margin: 0 0 8px; counter-reset: step; font-size: var(--font-ui-smaller); }
+.lcm-wizard-steps li { counter-increment: step; color: var(--text-muted); padding: 2px 8px; border-radius: var(--radius-s); background: var(--background-secondary); }
+.lcm-wizard-steps li::before { content: counter(step) ". "; }
+.lcm-wizard-steps li.is-done { color: var(--text-success); }
+.lcm-wizard-steps li.is-done::before { content: "✓ "; }
+.lcm-wizard-steps li.is-current { color: var(--text-on-accent); background: var(--interactive-accent); font-weight: var(--font-semibold); }
+.lcm-wizard-why { color: var(--text-muted); margin-top: 0; }
+.lcm-wizard-offer { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: 8px 12px; margin: 8px 0; }
+.lcm-wizard-offer ul { list-style: none; padding: 0; margin: 4px 0; }
+.lcm-wizard-offer li.is-on { color: var(--text-normal); }
+.lcm-wizard-offer li.is-off { color: var(--text-muted); }
