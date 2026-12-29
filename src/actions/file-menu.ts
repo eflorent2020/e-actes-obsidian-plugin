@@ -24,7 +24,7 @@ import { canSendBySmtp, cannotSendHere, sendBySmtp, sendUnavailableHelp } from "
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
-import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, returnToCase } from "../anonymisation";
+import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, preloadEngine, returnToCase } from "../anonymisation";
 
 /**
  * Entrées de la section « alex-app.fr » du clic droit (fichiers, dossiers, sélection multiple), selon l'endroit
@@ -213,7 +213,10 @@ function caseZoneEntries({ plugin, file }: MenuCtx): MenuEntry[] {
  * l'entrée native « Supprimer » (ui/context-menu.ts, sandboxKeepsDelete).
  */
 function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
-  if (canAnonymize(plugin, file)) return [entry("Anonymiser", "venetian-mask", () => void anonymizeCase(plugin, file))];
+  if (canAnonymize(plugin, file)) {
+    preloadEngine(plugin, "menu d'un dossier"); // le moteur charge pendant que l'on choisit « Anonymiser »
+    return [entry("Anonymiser", "venetian-mask", () => void anonymizeCase(plugin, file))];
+  }
   if (!anonRootOf(plugin.app, s.sandboxFolder, file)) return [];
   const out = [entry("Dé-anonymiser …", "key-round", () => void returnToCase(plugin, file))];
   if (isCopyRoot(plugin.app, s.sandboxFolder, file)) out.push(entry("Supprimer la copie …", "trash-2", () => deleteCopy(plugin, file)));

@@ -27,6 +27,7 @@ import { OpencodeMcp } from "./opencode-mcp";
 import { Account } from "./auth";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
+import { schedulePreload } from "./anonymisation";
 
 /**
  * Plugin « alex-app.fr » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -86,6 +87,7 @@ export default class AlexPlugin extends Plugin {
     this.onboarding.watchPanel(); // panneau de l'assistant fermé pendant la configuration initiale : terminée
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte alex-app.fr (src/ocr.ts)
+    schedulePreload(this); // moteur d'anonymisation préchargé 20 s après le coffre, s'il a déjà des copies (src/anonymisation/)
     record("démarrage · onload", performance.now() - t0);
 
     this.app.workspace.onLayoutReady(async () => {
