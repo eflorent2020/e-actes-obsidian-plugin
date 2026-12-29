@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymiser à nouveau un dossier met sa copie à jour au lieu de la refaire : seules les notes nouvelles, ou modifiées
+  depuis la date d'anonymisation (contenu changé), sont anonymisées, avec le dictionnaire existant (mêmes jetons pour
+  les mêmes noms, nouveaux noms ajoutés) ; date, dictionnaire et carte mis à jour.
 - Coffre neuf : une fois le poste connecté au compte alex-app.fr, l'étape « Identité du cabinet » de la configuration
   initiale est préremplie depuis le compte (raison sociale, adresse, SIRET, TVA intracommunautaire, courriel), à vérifier
   puis enregistrer dans la fiche de l'avocat par défaut (nouvelle route `GET /desktop/v1/account`).
