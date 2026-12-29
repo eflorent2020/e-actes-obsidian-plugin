@@ -14,6 +14,12 @@ import type { AuthEndpoints } from "../auth/config";
 /** Nom du serveur dans .mcp.json (préfixe des outils côté assistant : mcp__alex__…). */
 export const MCP_SERVER = "alex";
 
+/**
+ * Anciens noms du serveur, avant que l'application ne devienne alex-app.fr (« e-actes », https://mcp.e-actes.app,
+ * qui ne répond plus) : retirés partout au démarrage, sans quoi l'assistant signale un serveur injoignable.
+ */
+export const LEGACY_MCP_SERVERS = ["e-actes"] as const;
+
 /** Client OAuth des assistants MCP sur le compte alex-app.fr (dépôt alex-app.fr, DESIGN.md §1). */
 export const ASSISTANT_CLIENT_ID = "alex-assistant";
 

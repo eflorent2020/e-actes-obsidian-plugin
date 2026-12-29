@@ -223,22 +223,17 @@ export function preloadEngine(plugin: AlexPlugin, why: string): void {
   );
 }
 
-/** Le bac à sable contient déjà une copie anonymisée : ce coffre anonymise, le préchargement vaut sa mémoire. */
-function hasCopies(plugin: AlexPlugin): boolean {
-  const sandbox = normalizePath(plugin.settings.sandboxFolder) + "/";
-  return plugin.app.vault.getFiles().some((f) => f.name === ANON_NOTE && f.path.startsWith(sandbox));
-}
-
 /**
  * Préchargement différé, sans toucher au démarrage : 20 s après le chargement du coffre, quand Obsidian est inactif, et
- * seulement si le bac à sable contient déjà une copie (un coffre qui n'anonymise pas ne paie pas la mémoire du moteur).
+ * seulement si ce poste est connecté au compte alex-app.fr (un coffre sans compte ne paie pas la mémoire du moteur).
  */
 export function schedulePreload(plugin: AlexPlugin): void {
   plugin.app.workspace.onLayoutReady(() => {
     const id = window.setTimeout(() => {
-      const run = () => {
-        if (hasCopies(plugin)) preloadEngine(plugin, "après le chargement du coffre");
-      };
+      const run = () =>
+        void plugin.account.isSignedIn().then((on) => {
+          if (on) preloadEngine(plugin, "après le chargement du coffre");
+        });
       if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 10000 });
       else run();
     }, 20000);

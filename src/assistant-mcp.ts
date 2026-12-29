@@ -2,7 +2,7 @@ import { Notice, Platform, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
-import { MCP_CONFIG_PATH, MCP_SERVER, PLAUD_SERVER, assistantMcpEntry, mergeMcpConfig, plaudClaudeEntry } from "./vault-init/mcp-config";
+import { assistantMcpEntry, LEGACY_MCP_SERVERS, MCP_CONFIG_PATH, MCP_SERVER, mergeMcpConfig, PLAUD_SERVER, plaudClaudeEntry } from "./vault-init/mcp-config";
 
 /**
  * Outils juridiques (mcp.alex-app.fr) pour l'assistant (Copilot avec l'agent Claude Code), sans terminal
@@ -178,6 +178,8 @@ export class AssistantMcp {
   async apply(): Promise<void> {
     if (!this.available) return;
     await this.removeFromMcpJson();
+    // anciens serveurs (« e-actes ») : retirés de Claude Code, comme un serveur désactivé
+    for (const old of LEGACY_MCP_SERVERS) await this.declare(old, false, {});
     const s = this.plugin.settings;
     await this.declare(MCP_SERVER, s.assistantMcp, assistantMcpEntry(this.plugin.account.endpoints));
     await this.declare(PLAUD_SERVER, s.plaudMcp, plaudClaudeEntry());
@@ -210,15 +212,17 @@ export class AssistantMcp {
     await this.plugin.log("info", "mcp", done);
   }
 
-  /** L'entrée « Alex » de `.mcp.json` (version précédente : à approuver dans Claude Code) est retirée. */
+  /** Les entrées « Alex » et « e-actes » de `.mcp.json` (versions précédentes : à approuver dans Claude Code) sont retirées. */
   private async removeFromMcpJson(): Promise<void> {
     const a = this.plugin.app.vault.adapter;
     try {
       const current = (await a.exists(MCP_CONFIG_PATH)) ? await a.read(MCP_CONFIG_PATH) : null;
-      const next = mergeMcpConfig(current, MCP_SERVER, null);
+      // le serveur Alex, et ses anciens noms (« e-actes »)
+      let next: string | null = null;
+      for (const name of [MCP_SERVER, ...LEGACY_MCP_SERVERS]) next = mergeMcpConfig(next ?? current, name, null) ?? next;
       if (next === null) return;
       await a.write(normalizePath(MCP_CONFIG_PATH), next);
-      await this.plugin.log("info", "mcp", ".mcp.json : serveur Alex retiré (déclaré désormais dans Claude Code)");
+      await this.plugin.log("info", "mcp", ".mcp.json : serveur Alex et anciens serveurs « e-actes » retirés (déclarés désormais dans Claude Code)");
     } catch (e) {
       await this.plugin.log("warn", "mcp", `.mcp.json non nettoyé (${(e as Error).message})`, e);
     }

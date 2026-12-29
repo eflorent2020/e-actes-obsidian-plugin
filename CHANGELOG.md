@@ -5,8 +5,11 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 ## À venir
 
 - Anonymisation plus rapide à lancer : le moteur (≈ 1 s, 160 Mo de mémoire) est préchargé 20 s après le chargement du
-  coffre, quand Obsidian est inactif, si le bac à sable contient déjà une copie anonymisée ; et dès le clic droit sur un
-  dossier d'affaire. Le démarrage n'est pas alourdi ; un coffre qui n'anonymise pas ne charge rien.
+  coffre, quand Obsidian est inactif, si ce poste est connecté au compte alex-app.fr ; et dès le clic droit sur un
+  dossier d'affaire. Le démarrage n'est pas alourdi ; un poste sans compte ne charge rien.
+- Outils juridiques de l'assistant : l'ancien serveur MCP « e-actes » (mcp.e-actes.app, qui ne répond plus), laissé par
+  les versions d'avant alex-app.fr, est retiré au démarrage de Claude Code, d'OpenCode et de `.mcp.json` : plus
+  d'erreur de connexion à un serveur « e-actes ».
 - Coffre neuf : une fois le poste connecté au compte alex-app.fr, l'étape « Identité du cabinet » de la configuration
   initiale est préremplie depuis le compte (raison sociale, adresse, SIRET, TVA intracommunautaire, courriel), à vérifier
   puis enregistrer dans la fiche de l'avocat par défaut (nouvelle route `GET /desktop/v1/account`).
