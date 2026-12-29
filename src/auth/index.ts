@@ -80,8 +80,8 @@ export class Account {
   async fetch(service: ServiceId, path: string, req: Omit<ServiceRequest, "url">): Promise<HttpResponse> {
     const { services } = await this.wire();
     try {
-      // la sauvegarde et le compte sont servis par l'API, qui exige la version du plugin
-      const api = service === "backup" || service === "account";
+      // la sauvegarde, le compte et le routeur de modèles sont servis par l'API, qui exige la version du plugin
+      const api = service === "backup" || service === "account" || service === "llm";
       const headers = api ? { ...(req.headers ?? {}), "X-Alex-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
       return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
@@ -113,17 +113,26 @@ export class Account {
    *   autorisation la lui ajoute (même appareil, renouvelé) ;
    * - `ready` : un jeton de sauvegarde est obtenu.
    */
-  async backupAccess(): Promise<BackupAccess> {
+  backupAccess(): Promise<BackupAccess> {
+    return this.serviceAccess(RESOURCES.backup, "BACKUP_BETA");
+  }
+
+  /** Où en est l'accès au routeur de modèles (assistant IA de l'abonnement, rôle LLM_ROUTER) : comme backupAccess. */
+  llmAccess(): Promise<ServiceAccess> {
+    return this.serviceAccess(RESOURCES.llm, "LLM_ROUTER");
+  }
+
+  private async serviceAccess(resource: string, role: string): Promise<ServiceAccess> {
     if (!this.available || !(await this.isSignedIn())) return "signed-out";
     const { tokens } = await this.wire();
-    const ready = await tokens.get(RESOURCES.backup).then(
+    const ready = await tokens.get(resource).then(
       () => true,
       (e) => {
         if (e instanceof AuthError && e.code === "forbidden") return false;
         throw e;
       }
     );
-    return backupAccessFrom(ready, ready ? null : await this.anyRoles(tokens));
+    return serviceAccessFrom(ready, ready ? null : await this.anyRoles(tokens), role);
   }
 
   /**
@@ -202,6 +211,8 @@ export class Account {
       (await this.wire()).tokens.seed(RESOURCES.ocr, tokens);
       await this.plugin.log("info", "compte", `appareil connecté (${ep === LOCAL ? "pile locale" : "production"}) ; scope : ${tokens.scope || "aucun"}`);
       new Notice(tokens.scope ? "Compte alex-app.fr : connecté." : "Compte alex-app.fr : connecté, mais sans accès à l'OCR (abonnement ?).", 8000);
+      // assistant IA de l'abonnement : Copilot configuré avec le routeur de modèles (sans effet hors offre IA)
+      void this.plugin.llmRouter.provision();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!cancelled) new Notice(`Compte alex-app.fr : connexion impossible (${msg}).`, 10000);
@@ -222,6 +233,8 @@ export class Account {
   async signOut(): Promise<void> {
     try {
       const creds = await this.credentials();
+      // clé du routeur de modèles retirée de Copilot et révoquée (avant le jeton : la révocation l'exige)
+      await this.plugin.llmRouter.release();
       const rt = await creds.refreshToken();
       const revoked = rt ? await (await this.tokenClient()).revoke(rt) : true;
       this.wired?.tokens.clear();
@@ -246,16 +259,20 @@ function hostName(): string {
   }
 }
 
-export type BackupAccess = "signed-out" | "not-included" | "needs-consent" | "ready";
+export type ServiceAccess = "signed-out" | "not-included" | "needs-consent" | "ready";
+export type BackupAccess = ServiceAccess;
 
 /**
- * Accès à la sauvegarde, connecté : jeton de sauvegarde obtenu → prête ; sinon, rôle BACKUP_BETA dans les jetons des
+ * Accès à un service réservé à un rôle, connecté : jeton du service obtenu → prêt ; sinon, rôle dans les jetons des
  * autres services → autorisation à compléter sur ce poste ; sinon hors offre. (fonction pure, testée)
  */
-export function backupAccessFrom(backupToken: boolean, roles: unknown): BackupAccess {
-  if (backupToken) return "ready";
-  return Array.isArray(roles) && roles.includes("BACKUP_BETA") ? "needs-consent" : "not-included";
+export function serviceAccessFrom(token: boolean, roles: unknown, role: string): ServiceAccess {
+  if (token) return "ready";
+  return Array.isArray(roles) && roles.includes(role) ? "needs-consent" : "not-included";
 }
+
+/** Accès à la sauvegarde (rôle BACKUP_BETA). (fonction pure, testée) */
+export const backupAccessFrom = (backupToken: boolean, roles: unknown): BackupAccess => serviceAccessFrom(backupToken, roles, "BACKUP_BETA");
 
 /** Charge utile d'un jeton d'accès (lue sans vérification : le plugin ne s'en sert que pour lui-même). (pure, testée) */
 export function claimsOf(token: string): Record<string, unknown> {

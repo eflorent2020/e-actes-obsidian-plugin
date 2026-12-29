@@ -28,7 +28,7 @@ export const EP: AuthEndpoints = {
   jwksUri: `${BASE}/.well-known/jwks.json`,
   consentPage: "http://localhost:39095/autoriser",
   accountPage: "http://localhost:39095/compte",
-  services: { ocr: "http://unused", mcp: "http://unused", backup: `${BASE}/backup/v1`, account: `${BASE}/desktop/v1` },
+  services: { ocr: "http://unused", mcp: "http://unused", backup: `${BASE}/backup/v1`, account: `${BASE}/desktop/v1`, llm: `${BASE}/desktop/llm/v1` },
   mcpEndpoint: "http://unused",
 };
 export const te = new TextEncoder();

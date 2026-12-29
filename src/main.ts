@@ -18,6 +18,7 @@ import { closeRightDashboard, openDashboard } from "./actions/dashboard";
 import { UiControl } from "./ui";
 import { VaultInit } from "./vault-init";
 import { Copilot } from "./copilot";
+import { LlmRouter } from "./llm-router";
 import { Onboarding } from "./onboarding";
 import { DependencyManager } from "./dependencies";
 import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
@@ -53,6 +54,8 @@ export default class AlexPlugin extends Plugin {
   dependencies = new DependencyManager(this);
   /** Compte alex-app.fr : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
+  /** Assistant IA de l'abonnement : Copilot configuré avec le routeur de modèles alex-app.fr (src/llm-router.ts). */
+  llmRouter = new LlmRouter(this);
   /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
   backup = new BackupController(this);
   /** Outils juridiques (mcp.alex-app.fr) pour l'assistant : déclaration à Claude Code, connexion (src/assistant-mcp.ts). */
@@ -91,7 +94,8 @@ export default class AlexPlugin extends Plugin {
       // dossiers système manquants (src/arborescence.ts)
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
       // compte alex-app.fr : un rafraîchissement garde la connexion vivante (src/auth/)
-      void this.account.keepAlive();
+      // puis Copilot configuré avec l'assistant IA de l'abonnement (clé d'appareil, rotation ; sans effet hors offre IA)
+      void this.account.keepAlive().then(() => this.llmRouter.provision());
       // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
       window.setTimeout(() => void this.backup.rescan(), 10000);
       void this.assistantMcp.apply(); // serveur « Alex » déclaré à Claude Code

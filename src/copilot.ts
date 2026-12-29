@@ -195,32 +195,57 @@ export class Copilot {
    * s'il est chargé, il est déchargé, son data.json modifié, puis rechargé (les conversations ouvertes sont fermées).
    * Renvoie un message d'échec, ou null si c'est fait (ou déjà fait).
    */
-  async updateSettings(patch: CopilotPatch): Promise<string | null> {
+  updateSettings(patch: CopilotPatch): Promise<string | null> {
+    return this.rewrite((data) => withAgentSettings(data, patch), JSON.stringify(patch)).then((r) => (typeof r === "string" ? r : null));
+  }
+
+  /**
+   * data.json de Copilot transformé par `change` (null : rien à changer), Copilot déchargé puis rechargé s'il est
+   * chargé (il ne relit pas son fichier et l'écraserait). Message d'échec ; sinon true si le fichier a changé,
+   * false si rien n'était à changer. `what` : ce qui est journalisé.
+   */
+  async rewrite(change: (data: Record<string, unknown>) => Record<string, unknown> | null, what: string): Promise<string | boolean> {
     const a = this.app.vault.adapter;
     const path = this.dataPath;
     try {
       if (!isCopilotInstalled(this.app)) return "Copilot n'est pas installé.";
-      if (!(await a.exists(path))) return "Ouvrez Copilot une première fois, puis réessayez.";
-      const data = JSON.parse(await a.read(path)) as unknown;
-      if (!data || typeof data !== "object" || Array.isArray(data)) return "Réglages de Copilot illisibles.";
-      if (!withAgentSettings(data as Record<string, unknown>, patch)) return null;
+      const data = await this.rawData();
+      if (!data) return "Ouvrez Copilot une première fois, puis réessayez.";
+      if (!change(data)) return false;
       const pm = pluginManager(this.app);
-      const loaded = isCopilotEnabled(this.app) && !!pm?.plugins?.[COPILOT_ID];
-      if (loaded && !hasPluginReload(this.app)) return "Impossible de recharger Copilot avec cette version d'Obsidian : faites le réglage dans Paramètres → Copilot → Agents.";
+      const loaded = this.loaded;
+      if (loaded && !hasPluginReload(this.app)) return "Impossible de recharger Copilot avec cette version d'Obsidian : faites le réglage dans Paramètres → Copilot.";
       if (loaded) await pm!.disablePlugin!(COPILOT_ID);
       try {
         // relu après le déchargement : Copilot a pu enregistrer entre-temps
         const fresh = JSON.parse(await a.read(path)) as Record<string, unknown>;
-        const next = withAgentSettings(fresh, patch);
+        const next = change(fresh);
         if (next) await a.write(path, JSON.stringify(next, null, 2));
       } finally {
         if (loaded) await pm!.enablePlugin!(COPILOT_ID);
       }
-      await this.plugin.log("info", "copilot", `réglages de Copilot modifiés : ${JSON.stringify(patch)}`);
-      return null;
+      await this.plugin.log("info", "copilot", `réglages de Copilot modifiés : ${what}`);
+      return true;
     } catch (e) {
       await this.plugin.log("error", "copilot", "réglages de Copilot non modifiés", e);
       return (e as Error).message;
+    }
+  }
+
+  /** Copilot chargé (activé et instancié) ? */
+  get loaded(): boolean {
+    return isCopilotEnabled(this.app) && !!pluginManager(this.app)?.plugins?.[COPILOT_ID];
+  }
+
+  /** Contenu du data.json de Copilot ; null s'il est absent (Copilot jamais ouvert) ou illisible. */
+  async rawData(): Promise<Record<string, unknown> | null> {
+    const a = this.app.vault.adapter;
+    try {
+      if (!(await a.exists(this.dataPath))) return null;
+      const data = JSON.parse(await a.read(this.dataPath)) as unknown;
+      return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+    } catch {
+      return null;
     }
   }
 
