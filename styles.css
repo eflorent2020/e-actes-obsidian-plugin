@@ -230,3 +230,8 @@ body.lcm-echeance-icon .nav-file-title[data-path*="Échéance - "] .nav-file-tit
 
 /* liste de vérification de l'assistant (src/ui/assistant-panel.ts) */
 .lcm-assistant-install pre { user-select: text; white-space: pre-wrap; word-break: break-all; padding: 6px 10px; margin: 0 0 4px; }
+
+/* « Numériser toutes les pièces » sans connexion : l'essentiel en tête (src/ocr.ts, DigitizeAllModal). */
+.alex-digitize-signin { border: 1px solid var(--color-orange); border-radius: var(--radius-m); background: rgba(var(--color-orange-rgb), 0.08); padding: 8px 12px; margin-bottom: 12px; }
+.alex-digitize-signin > p:first-child { font-weight: var(--font-semibold); margin: 0 0 4px; }
+.alex-digitize-signin .setting-item { border: 0; padding: 4px 0 0; }

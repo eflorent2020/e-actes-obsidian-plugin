@@ -368,16 +368,17 @@ export class OcrModal extends Modal {
 // ------------------------------------------------------------------ numériser toutes les pièces d'un dossier
 
 /** Sort d'une pièce pour « Numériser toutes les pièces ». */
-export type DigitizeStatus = "a-numeriser" | "deja-numerisee" | "texte-present" | "sans-fichier";
+/** `connexion-requise` : un PDF ou une image, que seul le service du compte alex-app.fr reconnaît (poste non connecté). */
+export type DigitizeStatus = "a-numeriser" | "deja-numerisee" | "texte-present" | "connexion-requise" | "sans-fichier";
 
 /**
  * Seules les pièces sans `numerise_a` sont traitées ; une pièce sans fichier reconnaissable est laissée ; une note qui
  * a déjà du texte (observations, OCR antérieur à la propriété) n'est écrasée que si l'utilisateur coche « Écraser ».
  * (fonction pure, testée)
  */
-export function digitizeStatus(p: { digitized: boolean; body: boolean; file: boolean }): DigitizeStatus {
+export function digitizeStatus(p: { digitized: boolean; body: boolean; file: boolean; needsAccount?: boolean }): DigitizeStatus {
   if (p.digitized) return "deja-numerisee";
-  if (!p.file) return "sans-fichier";
+  if (!p.file) return p.needsAccount ? "connexion-requise" : "sans-fichier";
   return p.body ? "texte-present" : "a-numeriser";
 }
 
@@ -399,6 +400,7 @@ async function digitizeItems(plugin: AlexPlugin, caseFolder: string): Promise<Di
   const root = normalizePath(`${plugin.settings.casesFolder}/${caseFolder}/${PIECES_DIR}`);
   const notes = app.vault.getFiles().filter((f) => f.name === PIECE_NOTE && f.path.startsWith(root + "/")).sort((a, b) => a.path.localeCompare(b.path));
   const out: DigitizeItem[] = [];
+  const signedIn = await plugin.account.isSignedIn();
   for (const note of notes) {
     const fm = app.metadataCache.getFileCache(note)?.frontmatter;
     if (fm?.type !== "piece") continue;
@@ -406,7 +408,9 @@ async function digitizeItems(plugin: AlexPlugin, caseFolder: string): Promise<Di
     const found = digitized ? null : await pieceOcrFiles(plugin, note);
     const file = found ? autoOcrFile(found.files, pieceMainFile(app, note.path)?.path ?? null, () => true) : null;
     const body = !!file && hasBody(await app.vault.cachedRead(note));
-    out.push({ note, file, local: !!file && !!found?.local.has(file.path), status: digitizeStatus({ digitized, body, file: !!file }) });
+    // poste non connecté : un PDF ou une image attendrait le service d'OCR du compte
+    const needsAccount = !digitized && !file && !signedIn && pieceFileChoices(app, note).some((f) => ocrSupported(f.name));
+    out.push({ note, file, local: !!file && !!found?.local.has(file.path), status: digitizeStatus({ digitized, body, file: !!file, needsAccount }) });
   }
   return out;
 }
@@ -415,13 +419,13 @@ async function digitizeItems(plugin: AlexPlugin, caseFolder: string): Promise<Di
 export async function digitizeAllPieces(plugin: AlexPlugin, caseFolder: string): Promise<void> {
   const items = await digitizeItems(plugin, caseFolder);
   if (!items.length) return void new Notice(`« ${caseFolder} » : aucune pièce.`);
-  new DigitizeAllModal(plugin, caseFolder, items, await plugin.account.isSignedIn()).open();
+  new DigitizeAllModal(plugin, caseFolder, items).open();
 }
 
 class DigitizeAllModal extends Modal {
   private overwrite = false;
 
-  constructor(private plugin: AlexPlugin, private caseFolder: string, private items: DigitizeItem[], private signedIn: boolean) {
+  constructor(private plugin: AlexPlugin, private caseFolder: string, private items: DigitizeItem[]) {
     super(plugin.app);
   }
 
@@ -429,12 +433,31 @@ class DigitizeAllModal extends Modal {
     this.titleEl.setText(`Numériser toutes les pièces — ${this.caseFolder}`);
     const el = this.contentEl;
     const count = (st: DigitizeStatus) => this.items.filter((i) => i.status === st).length;
+    const blocked = count("connexion-requise");
+    if (blocked) {
+      // l'essentiel d'abord : rien ne se numérise sans le compte, ce n'est pas « zéro pièce »
+      const warn = el.createDiv({ cls: "alex-digitize-signin" });
+      warn.createEl("p", { text: "⚠ Ce poste n'est pas connecté à votre compte alex-app.fr." });
+      warn.createEl("p", {
+        cls: "setting-item-description",
+        text: `${blocked} pièce(s) (PDF, images) attendent la reconnaissance de texte, qui passe par le compte. Sans connexion, seuls les courriels sont convertis.`,
+      });
+      new Setting(warn).addButton((b) =>
+        b.setButtonText("Se connecter").setCta().onClick(async () => {
+          b.setDisabled(true);
+          await this.plugin.account.signIn();
+          this.close();
+          await digitizeAllPieces(this.plugin, this.caseFolder); // liste recalculée, une fois connecté
+        })
+      );
+    }
     const ul = el.createEl("ul");
     ul.createEl("li", { text: `${count("a-numeriser")} pièce(s) à numériser (sans « numerise_a », note sans texte).` });
+    if (blocked) ul.createEl("li", { text: `${blocked} en attente de connexion au compte alex-app.fr.` });
     if (count("deja-numerisee")) ul.createEl("li", { text: `${count("deja-numerisee")} déjà numérisée(s) (« numerise_a » renseignée) : ignorée(s).` });
     if (count("sans-fichier"))
       ul.createEl("li", {
-        text: `${count("sans-fichier")} sans fichier à reconnaître${this.signedIn ? "" : " (non connecté au compte alex-app.fr, seuls les courriels sont convertis : réglages, section « Compte alex-app.fr »)"} : ignorée(s).`,
+        text: `${count("sans-fichier")} sans fichier à reconnaître : ignorée(s).`,
       });
     if (count("texte-present"))
       new Setting(el)
@@ -465,7 +488,9 @@ class DigitizeAllModal extends Modal {
       info.setText(
         todo.length
           ? `${sent ? `${sent} fichier(s) envoyé(s) au service ocr.alex-app.fr (crédits décomptés)` : "Aucun fichier envoyé"}${todo.length - sent ? ` ; ${todo.length - sent} courriel(s) converti(s) sur ce poste` : ""}. Le texte reconnu est écrit dans chaque note _Piece et « numerise_a » reçoit la date et l'heure.`
-          : "Aucune pièce à numériser."
+          : blocked
+            ? `Connectez ce poste pour numériser ${blocked} pièce(s).`
+            : "Aucune pièce à numériser."
       );
       list.empty();
       for (const i of todo) list.createEl("li", { text: `${i.note.parent?.name ?? i.note.path} — ${i.file?.name ?? ""}${i.local ? " (courriel)" : ""}${i.status === "texte-present" ? " (texte remplacé)" : ""}` });
