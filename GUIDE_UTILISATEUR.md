@@ -6,6 +6,10 @@ Ce guide décrit l'utilisation au quotidien du plugin pour un utilisateur
 
 Le plus simple : téléchargez le **coffre de départ** `alex-coffre.zip` (dernière release, lien sur alex-app.fr).
 Il contient alex-app.fr, Templater et Copilot (l'assistant), déjà présents et activés.
+Vous naviguez au clavier ou avec un lecteur d'écran ? Prenez plutôt **`alex-coffre-accessible.zip`** : le même coffre,
+avec en plus [Accessibility Enhancer](https://community.obsidian.md/plugins/accessibility-enhancer), qui complète
+l'interface d'Obsidian (navigation au clavier, rôles et noms des éléments, focus visible, annonces, animations
+réduites ; chaque amélioration se règle dans Réglages → Accessibility Enhancer).
 
 1. Installez Obsidian (https://obsidian.md).
 2. Décompressez le dossier à un emplacement **non synchronisé** par OneDrive, Dropbox, iCloud ou Google Drive, par
