@@ -41,9 +41,10 @@ test("restriction de l'assistant : AGENTS.md remplacé par la version bac à sab
   assert.doesNotMatch(editorContent(false), /Assistant restreint au bac à sable/);
   const on = editorContent(true);
   assert.match(on, /^# AGENTS\.md — Assistant restreint au bac à sable/);
-  assert.match(on, /Interdit : utiliser Bash/);
+  assert.match(on, /N.utilise jamais Bash/);
   assert.match(on, /## Règles impératives/, "règles impératives reprises");
-  assert.match(on, /## Bac à sable/);
+  assert.match(on, /## Les copies anonymisées/);
+  assert.match(on, /^6\. \*\*Ne jamais supprimer/m, "règles numérotées de 1 à 6");
   assert.doesNotMatch(on, /## Facturation|## Classement depuis 00 A classer|# AGENTS\.md — Coffre de gestion/, "le reste n'est pas repris");
 });
 

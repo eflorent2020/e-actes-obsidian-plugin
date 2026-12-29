@@ -76,8 +76,8 @@ const withSections = (template: string): string => template.replace(/\{\{AGENTS:
 /**
  * AGENTS.md fourni par le plugin, une version par situation (jamais ajoutées l'une à l'autre) :
  *  - normale : templates/AGENTS.md ;
- *  - restriction au bac à sable : templates/AGENTS-bac-a-sable.md, qui la remplace (accès permis, règles impératives et
- *    sections utiles dans une copie, reprises d'AGENTS.md) ; accès aux Notes des dossiers si `caseNotes` (réglage
+ *  - restriction au bac à sable : templates/AGENTS-bac-a-sable.md, complet en lui-même, qui la remplace (accès permis,
+ *    règles impératives, copies anonymisées) ; accès aux Notes des dossiers si `caseNotes` (réglage
  *    « Autoriser les Notes des dossiers ») ;
  *  - configuration initiale en cours (`onboarding`) : templates/AGENTS-configuration-initiale.md, qui renvoie aux
  *    instructions cachées (src/onboarding.ts) ; la restriction est alors suspendue (`sandboxOnly` faux).
