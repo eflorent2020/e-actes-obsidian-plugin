@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { cabinetFromFiche } from "../src/cabinet";
-import { billingBody, billingKey, luhn, problemText, publishMessage, refusalOf } from "../src/billing-sync";
+import { billingBody, billingKey, ficheFromAccount, luhn, problemText, publishMessage, refusalOf } from "../src/billing-sync";
 
 // Identité de facturation publiée sur le compte : fiche de l'avocat par défaut (src/cabinet.ts).
 
@@ -61,4 +61,18 @@ test("SIRET mal saisi : refusé avant l'envoi, la propriété à corriger nommé
   assert.match(bad.missing[0], /SIREN 123456789 n'est pas valide/);
   assert.match(billingBody({ ...cabinet, siret: "73282932000075" }).missing[0], /73282932000075 n'est pas valide/);
   assert.deepEqual(billingBody({ ...cabinet, siret: "529672735" }).missing, []);
+});
+
+test("coffre neuf : la fiche de l'avocat reprend l'identité du compte", () => {
+  const fiche = ficheFromAccount({
+    email: "maitre@cabinet.fr",
+    billing: { company: "SCP Florent", address: { line1: "18 rue de la Loi", line2: "Bâtiment B", postalCode: "75007", city: "Paris", country: "FR" }, siren: "732829320", siret: "73282932000074", vatNumber: "FR44732829320" },
+  });
+  assert.deepEqual(fiche, { email: "maitre@cabinet.fr", cabinet: "SCP Florent", adresse: "18 rue de la Loi\nBâtiment B", code_postal: "75007", ville: "Paris", siret: "73282932000074", tva_intracommunautaire: "FR44732829320" });
+  // sans SIRET : le SIREN ; sans identité de facturation : le courriel seul
+  assert.equal(ficheFromAccount({ email: "a@b.fr", billing: { company: "X", address: { line1: "1 rue", postalCode: "69002", city: "Lyon" }, siren: "732829320", siret: null } }).siret, "732829320");
+  assert.deepEqual(ficheFromAccount({ email: "a@b.fr", billing: null }), { email: "a@b.fr" });
+  // l'aller-retour avec billingBody garde l'adresse champ par champ
+  const back = billingBody(cabinetFromFiche({ ...ficheFromAccount({ email: "", billing: { company: "SCP Florent", address: { line1: "18 rue de la Loi", postalCode: "75007", city: "Paris" }, siren: "732829320", siret: "73282932000074" } }) })).body!;
+  assert.deepEqual(back.address, { line1: "18 rue de la Loi", line2: null, postalCode: "75007", city: "Paris", country: "FR" });
 });

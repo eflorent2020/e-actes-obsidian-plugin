@@ -1,5 +1,6 @@
 import { Notice, Platform, requestUrl } from "obsidian";
 import { PublishResult, problemText, refusalOf } from "../billing-sync";
+import type { AccountInfo } from "../billing-sync";
 import type AlexPlugin from "../main";
 import { AuthEndpoints, LOCAL, PRODUCTION, RESOURCES, ServiceId, backupClientHeader } from "./config";
 import { DeviceCredentials } from "./credentials";
@@ -146,6 +147,20 @@ export class Account {
       return r.status === 200 ? "done" : { error: problemText(r.status, r.text) };
     } catch (e) {
       return refusalOf(e instanceof AuthError ? e.code : null, (e as Error).message);
+    }
+  }
+
+  /**
+   * Le compte (GET /desktop/v1/account) : courriel et identité de facturation, pour provisionner la fiche de l'avocat
+   * d'un coffre neuf. null hors connexion, sans autorisation du compte, ou si l'API ne répond pas.
+   */
+  async readAccount(): Promise<AccountInfo | null> {
+    if (!(await this.signedInHere())) return null;
+    try {
+      const r = await this.fetch("account", "/account", { method: "GET" });
+      return r.status === 200 ? (JSON.parse(r.text) as AccountInfo) : null;
+    } catch {
+      return null;
     }
   }
 
