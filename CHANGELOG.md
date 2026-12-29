@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Courriel pas encore envoyé : le bouton « Envoyer » en haut à droite de la note est orange, comme le courriel dans
+  l'explorateur.
 - Mots de passe de la messagerie (IMAP / SMTP) et des copies anonymisées rangés dans le trousseau d'Obsidian (chiffré
   par le système), plus en clair dans `data.json` ; repris du fichier s'il en contient encore, puis retirés. La
   sauvegarde chiffrée les partage entre les postes comme avant. Obsidian avant 1.11.4 : `data.json`, comme avant.

@@ -232,3 +232,7 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 .alex-digitize-icon { text-align: center; color: var(--text-muted); }
 .alex-digitize-count { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); }
 .alex-digitize-where { margin: 4px 0 8px; padding-left: 0; list-style: none; }
+
+/* « Envoyer » en haut à droite d'un courriel pas encore envoyé : orange, comme le courriel dans l'explorateur (src/ui/mail-header.ts) */
+.view-action.fk-mail-send,
+.view-action.fk-mail-send:hover { color: var(--color-orange); }
