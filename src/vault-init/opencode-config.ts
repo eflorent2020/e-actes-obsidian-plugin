@@ -1,7 +1,7 @@
 import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 import type { AuthEndpoints } from "../auth/config";
-import { ASSISTANT_CLIENT_ID, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
+import { ASSISTANT_CLIENT_ID, LEGACY_MCP_SERVERS, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
 import { dicteesFolder } from "./claude-permissions";
 
 /**
@@ -153,6 +153,7 @@ export function mergeOpencodeConfig(
   else delete servers[MCP_SERVER];
   if (plaud) servers[PLAUD_SERVER] = plaud;
   else delete servers[PLAUD_SERVER];
+  for (const old of LEGACY_MCP_SERVERS) delete servers[old]; // « e-actes » : ancien nom, serveur qui ne répond plus
   if (Object.keys(servers).length) mcpObj.servers = servers;
   else delete mcpObj.servers;
   if (Object.keys(mcpObj).length) next.mcp = mcpObj;

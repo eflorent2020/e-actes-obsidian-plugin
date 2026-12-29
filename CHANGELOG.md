@@ -4,6 +4,12 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Anonymisation plus rapide à lancer : le moteur (≈ 1 s, 160 Mo de mémoire) est préchargé 20 s après le chargement du
+  coffre, quand Obsidian est inactif, si ce poste est connecté au compte alex-app.fr ; et dès le clic droit sur un
+  dossier d'affaire. Le démarrage n'est pas alourdi ; un poste sans compte ne charge rien.
+- Outils juridiques de l'assistant : l'ancien serveur MCP « e-actes » (mcp.e-actes.app, qui ne répond plus), laissé par
+  les versions d'avant alex-app.fr, est retiré au démarrage de Claude Code, d'OpenCode et de `.mcp.json` : plus
+  d'erreur de connexion à un serveur « e-actes ».
 - Anonymiser à nouveau un dossier met sa copie à jour au lieu de la refaire : seules les notes nouvelles, ou modifiées
   depuis la date d'anonymisation (contenu changé), sont anonymisées, avec le dictionnaire existant (mêmes jetons pour
   les mêmes noms, nouveaux noms ajoutés) ; date, dictionnaire et carte mis à jour.

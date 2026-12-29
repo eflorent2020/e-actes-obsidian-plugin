@@ -38,7 +38,7 @@ import {
   uniqueTokens,
   unseal,
 } from "./core";
-import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline } from "./stella";
+import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline, stellaRequested } from "./stella";
 import { digitizeAllPieces, isDigitized } from "../ocr";
 import { PIECE_NOTE } from "../schema";
 import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redactor";
@@ -211,6 +211,37 @@ function password(plugin: AlexPlugin): string | null {
   if (pw) return pw;
   new Notice("Anonymisation : mot de passe des copies pas encore créé ; redémarrez Obsidian puis réessayez.");
   return null;
+}
+
+/**
+ * Moteur chargé d'avance (≈ 1 s et 160 Mo de mémoire au premier usage) : l'anonymisation démarre aussitôt. Sans effet
+ * s'il est déjà chargé ; un échec est ignoré (le chargement normal le refera et l'affichera).
+ */
+export function preloadEngine(plugin: AlexPlugin, why: string): void {
+  if (stellaRequested(ANON_LANGUAGE)) return;
+  const t0 = performance.now();
+  stellaPipeline(ANON_LANGUAGE).then(
+    () => void plugin.log("info", "anonymisation", `moteur préchargé (${why}) en ${Math.round(performance.now() - t0)} ms`),
+    () => undefined
+  );
+}
+
+/**
+ * Préchargement différé, sans toucher au démarrage : 20 s après le chargement du coffre, quand Obsidian est inactif, et
+ * seulement si ce poste est connecté au compte alex-app.fr (un coffre sans compte ne paie pas la mémoire du moteur).
+ */
+export function schedulePreload(plugin: AlexPlugin): void {
+  plugin.app.workspace.onLayoutReady(() => {
+    const id = window.setTimeout(() => {
+      const run = () =>
+        void plugin.account.isSignedIn().then((on) => {
+          if (on) preloadEngine(plugin, "après le chargement du coffre");
+        });
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 10000 });
+      else run();
+    }, 20000);
+    plugin.register(() => window.clearTimeout(id));
+  });
 }
 
 /** Personnes détectées par stella seule (premier passage) : leurs noms complètent la liste des noms connus. */
