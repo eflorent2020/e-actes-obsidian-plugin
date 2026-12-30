@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- « Nouvelle juridiction » : après une recherche dans l'annuaire officiel, **Ajouter les N fiches** crée toutes les
+  juridictions trouvées (celles déjà présentes sont complétées, rien n'est écrasé), avec une phrase de synthèse et le
+  statut de chaque ligne (nouvelle fiche, déjà dans vos fiches).
 - Libellés uniformisés : « Nouvelle échéance » (fenêtre, commande) et « Nouvel événement » (agenda du cabinet)
   deviennent « Nouvelle action », comme le menu des dossiers.
 - Skill `critique-conclusions` : chaque référence vérifiée (Légifrance, Judilibre) est citée en lien vers sa source.

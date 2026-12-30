@@ -226,7 +226,10 @@ La documentation fait office de catalogue, de Thesaurus.
   envoyé) :
   - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
     Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
-    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
+    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias). Une phrase dit ce qui a
+    été trouvé (« 4 juridictions trouvées : 3 nouvelles, 1 déjà dans vos fiches ») et chaque ligne son statut ;
+    **Ajouter les N fiches** les crée toutes d'un coup (une fiche déjà présente est complétée, rien n'y est écrasé ;
+    « Compléter » si toutes existent) ;
   - bouton **« Importer un département »** en haut de la vue des juridictions (à côté de « Nouvelle juridiction » ;
     aussi Ctrl+P → « Importer les juridictions d'un département ») : saisissez
     `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux
