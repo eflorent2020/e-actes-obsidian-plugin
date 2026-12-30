@@ -4,7 +4,7 @@ import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
 import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
 import { OfficialCourt, ressortOf } from "./juridictions/annuaire-officiel";
-import { allCours, existingCourt, officialValues, searchOfficial } from "./juridictions/import";
+import { allCours, existingCourt, importCourts, officialValues, searchOfficial } from "./juridictions/import";
 import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
@@ -262,6 +262,25 @@ export class NewPersonModal extends FormModal {
   }
 }
 
+/** Résultats de l'annuaire officiel affichés (et ajoutés par « Ajouter les fiches ») au plus. */
+const MAX_FOUND = 10;
+
+/**
+ * Phrase de synthèse d'une recherche : combien de juridictions, dont combien déjà dans les fiches ; au-delà de
+ * l'affichage, inviter à préciser. (fonction pure, testée)
+ */
+export function foundSummary(shown: number, known: number, total: number): string {
+  const what = `${shown} juridiction${shown > 1 ? "s" : ""} trouvée${shown > 1 ? "s" : ""}`;
+  const split = known === 0 ? "toutes nouvelles" : known === shown ? (shown > 1 ? "toutes déjà dans vos fiches" : "déjà dans vos fiches") : `${shown - known} nouvelle${shown - known > 1 ? "s" : ""}, ${known} déjà dans vos fiches`;
+  const more = total > shown ? ` (sur ${total} : précisez la recherche pour voir les autres)` : "";
+  return `${what}${more} : ${split}.`;
+}
+
+/** Bouton : le nombre exact de fiches nouvelles créées (celles déjà là ne sont pas proposées). (fonction pure, testée) */
+export function addAllLabel(fresh: number): string {
+  return fresh === 1 ? "Ajouter la fiche" : `Ajouter les ${fresh} fiches`;
+}
+
 /** Champs de la fenêtre « Nouvelle juridiction » (les autres valeurs de l'annuaire sont écrites telles quelles). */
 const FORM_KEYS = new Set(["type_juridiction", "formation", "juridiction_parente", "cour_appel", "adresse", "code_postal", "ville", "greffe", "telephone", "email", "site_internet", "horaires", "communication"]);
 
@@ -301,7 +320,11 @@ export class NewCourtModal extends FormModal {
     );
   }
 
-  /** Recherche dans l'annuaire officiel (nom de la juridiction ou ville) : un clic préremplit la fiche. */
+  /**
+   * Recherche dans l'annuaire officiel (nom de la juridiction ou ville). Legal design : une phrase dit ce qui a été
+   * trouvé (nouvelles fiches, fiches déjà là), chaque ligne son statut ; « Choisir » préremplit une fiche, « Ajouter
+   * les N fiches » les crée toutes (celles déjà là sont complétées sans rien écraser : importCourts).
+   */
   private officialSearch(el: HTMLElement): void {
     const results = el.createDiv();
     const run = async () => {
@@ -312,11 +335,7 @@ export class NewCourtModal extends FormModal {
         const found = await searchOfficial(this.query);
         results.empty();
         if (!found.length) return void results.createDiv({ cls: "setting-item-description", text: "Aucune juridiction trouvée." });
-        for (const c of found.slice(0, 10))
-          new Setting(results)
-            .setName(c.court)
-            .setDesc(c.nom)
-            .addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
+        this.renderFound(results, found);
       } catch (e) {
         results.empty();
         results.createDiv({ text: `⚠ ${(e as Error).message}` });
@@ -331,6 +350,35 @@ export class NewCourtModal extends FormModal {
       })
       .addButton((b) => b.setButtonText("Chercher").onClick(() => void run()));
     el.appendChild(results);
+  }
+
+  /**
+   * Résultats : synthèse, une ligne par juridiction. Rien n'est proposé à la création de ce qui existe déjà : une
+   * juridiction déjà dans les fiches s'ouvre (« Ouvrir »), les nouvelles se choisissent (« Choisir ») ou s'ajoutent
+   * toutes (« Ajouter les N fiches »).
+   */
+  private renderFound(results: HTMLElement, found: OfficialCourt[]): void {
+    const shown = found.slice(0, MAX_FOUND);
+    const folder = this.plugin.settings.courtsFolder;
+    const existing = new Map(shown.map((c) => [c, existingCourt(this.app, folder, c)]));
+    const fresh = shown.filter((c) => !existing.get(c));
+    results.createEl("p", { cls: "setting-item-description", text: foundSummary(shown.length, shown.length - fresh.length, found.length) });
+    for (const c of shown) {
+      const file = existing.get(c);
+      const row = new Setting(results).setName(c.court).setDesc(`${c.nom} · ${file ? `déjà dans vos fiches (« ${file.basename} »)` : "nouvelle fiche"}`);
+      if (file) row.addButton((b) => b.setButtonText("Ouvrir").onClick(() => (this.close(), void this.app.workspace.getLeaf().openFile(file))));
+      else row.addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
+    }
+    if (!fresh.length) return;
+    new Setting(results).setDesc("Adresses à vérifier ensuite dans chaque fiche.").addButton((b) =>
+      b
+        .setButtonText(addAllLabel(fresh.length))
+        .setCta()
+        .onClick(async () => {
+          this.close();
+          await importCourts(this.plugin, fresh, await allCours().catch(() => []));
+        })
+    );
   }
 
   private async pick(c: OfficialCourt): Promise<void> {

@@ -76,7 +76,7 @@ export class EcheanceModal extends Modal {
 
   async onOpen(): Promise<void> {
     [this.delais, this.actions] = await Promise.all([this.plugin.loadDelais(), this.plugin.loadActions()]);
-    this.titleEl.setText("Nouvelle échéance");
+    this.titleEl.setText("Nouvelle action");
     this.body = this.contentEl.createDiv();
     this.render();
   }

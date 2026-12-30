@@ -30,10 +30,10 @@ export class UnsentMailHighlight implements UiFeature {
 
   register(): void {
     const { app } = this.ctx.plugin;
-    this.ctx.plugin.registerEvent(app.metadataCache.on("changed", () => this.refresh()));
-    this.ctx.plugin.registerEvent(app.metadataCache.on("resolved", () => this.refresh()));
-    this.ctx.plugin.registerEvent(app.vault.on("rename", () => this.refresh()));
-    this.ctx.plugin.registerEvent(app.vault.on("delete", () => this.refresh()));
+    // un recalcul par lot (src/core/change-batch.ts) : fin d'indexation, renommage, ou un courriel sortant changé
+    // (auparavant à chaque note modifiée du coffre)
+    const p = this.ctx.plugin;
+    p.changes.on((b) => (b.initial || b.structural || b.files.some((f) => isOutgoingEmail(app, f))) && this.apply());
   }
 
   apply(): void {

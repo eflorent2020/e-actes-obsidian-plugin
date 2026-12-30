@@ -4,6 +4,33 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- « Nouvelle juridiction » : après une recherche dans l'annuaire officiel, **Ajouter les N fiches** crée toutes les
+  juridictions nouvelles trouvées, avec une phrase de synthèse et le statut de chaque ligne ; celles déjà dans les
+  fiches ne sont pas proposées à la création (**Ouvrir**).
+- Libellés uniformisés : « Nouvelle échéance » (fenêtre, commande) et « Nouvel événement » (agenda du cabinet)
+  deviennent « Nouvelle action », comme le menu des dossiers.
+- Skill `critique-conclusions` : chaque référence vérifiée (Légifrance, Judilibre) est citée en lien vers sa source.
+- AGENTS.md du bac à sable : les diagrammes de l'assistant sont en Mermaid dans la note (anonymisés et restitués avec
+  elle), jamais en Excalidraw ni en Canvas.
+- Explorateur : le dossier `copilot/` (dossier de travail du plugin Copilot) est masqué, comme `AGENTS.md` et
+  `CLAUDE.md`.
+- Performances pendant l'indexation d'Obsidian (nouveau poste, reconstruction du cache) : les changements de notes
+  sont regroupés (`src/core/change-batch.ts`) ; rien n'est recalculé pendant l'indexation, puis un seul passage à sa
+  fin. Ensuite, un passage par rafale : retri de l'explorateur seulement si une valeur de tri a changé (date d'un
+  courriel, d'une note d'agenda), décorations (échéances, pièces, courriels non envoyés) et en-têtes seulement si une
+  note qui les concerne a changé (les courriels non envoyés se recalculaient à chaque note du coffre).
+- Synchronisation : aucune passe automatique pendant l'indexation, et aucune note pas encore lue n'est réécrite
+  (`writeCaseDates` et `syncPayments` réécrivaient des _Dossier.md inchangés, faute de propriétés encore lues) ;
+  `writeCaseDates` ne parcourt que les affaires modifiées.
+- Import et envoi Outlook, conversion Word → PDF : leurs scripts (PowerShell, AppleScript) sont intégrés au plugin et
+  écrits dans son dossier au premier usage. Aucune installation ne les recevait (« Import Outlook : Script
+  introuvable » dans un coffre neuf).
+- Diagnostic des éléments internes d'Obsidian : `properties.property-key` n'est plus signalé absent quand le panneau
+  Propriétés est replié ou pas encore affiché (l'attribut existe toujours, vérifié dans Obsidian 1.16.2).
+- AGENTS.md du bac à sable : la structure d'une copie (fiche, procédures et actes, pièces, correspondance, agenda),
+  qui constitue le contexte du dossier, et la manière d'en prendre connaissance sans tout lire (fiche et notes
+  d'abord, liste des fichiers de la copie, en-têtes des pièces, lecture ciblée, synthèse enregistrée dans `Notes/`).
+  Courriels et téléphones désormais anonymisés : mention mise à jour.
 - Coffres de départ (`alex-coffre.zip`) : le contenu est à la racine du zip, sans dossier englobant. « Extraire tout »
   de Windows (et l'utilitaire d'archives de macOS) donne un seul dossier `alex-coffre`, et non plus
   `alex-coffre/alex-coffre`.

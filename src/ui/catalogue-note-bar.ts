@@ -23,9 +23,8 @@ export class CatalogueNoteBar implements UiFeature {
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
     // note créée ou propriétés modifiées : le frontmatter (type) n'est connu qu'après l'indexation
-    p.registerEvent(
-      p.app.metadataCache.on("changed", (f) => CATALOGUES.some((c) => f.path.startsWith(normalizePath(c.folder(p.settings)) + "/")) && later())
-    );
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => CATALOGUES.some((c) => f.path.startsWith(normalizePath(c.folder(p.settings)) + "/")))) && later());
   }
 
   apply(): void {

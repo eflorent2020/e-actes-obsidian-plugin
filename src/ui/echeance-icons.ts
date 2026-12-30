@@ -48,10 +48,8 @@ export class EcheanceIcons implements UiFeature {
   register(): void {
     const { app } = this.ctx.plugin;
     const p = this.ctx.plugin;
-    p.registerEvent(app.metadataCache.on("changed", (_f, _d, cache) => cache.frontmatter?.type === "echeance" && this.refresh()));
-    p.registerEvent(app.metadataCache.on("resolved", () => this.refresh()));
-    p.registerEvent(app.vault.on("rename", () => this.refresh()));
-    p.registerEvent(app.vault.on("delete", () => this.refresh()));
+    // un recalcul par lot (src/core/change-batch.ts) : fin d'indexation, renommage, ou une échéance changée
+    p.changes.on((b) => (b.initial || b.structural || b.files.some((f) => p.changes.frontmatter(f)?.type === "echeance")) && this.apply());
     // après l'explorateur (écouteur délégué sur son conteneur) : notre infobulle remplace la sienne, même délai
     p.registerDomEvent(document, "pointerover", (e: PointerEvent) => this.tooltip(e));
   }

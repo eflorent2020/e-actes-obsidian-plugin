@@ -100,6 +100,46 @@ async function completeCourt(app: App, file: TFile, values: Record<string, unkno
   });
 }
 
+/**
+ * Fiches de juridictions depuis l'annuaire officiel : créées, ou complétées sans rien écraser si elles existent
+ * (existingCourt) ; les cours d'abord, pour que le lien `cour_appel` des autres les trouve. `cours` : cours d'appel
+ * (ressort). Avancement, compte rendu et journal. Utilisé par l'import d'un département et « Nouvelle juridiction »
+ * (« Ajouter les fiches »).
+ */
+export async function importCourts(plugin: AlexPlugin, courts: OfficialCourt[], cours: OfficialCourt[]): Promise<void> {
+  if (!courts.length) return;
+  const { app } = plugin;
+  const folder = plugin.settings.courtsFolder;
+  const notice = new Notice(`Import des juridictions : 0 / ${courts.length}…`, 0);
+  // nom de fiche de chaque cour (existante ou créée dans cet import), pour le lien `cour_appel`
+  const nameOf = (c: OfficialCourt) => existingCourt(app, folder, c)?.basename ?? c.court;
+  let created = 0;
+  let completed = 0;
+  const errors: string[] = [];
+  const ordered = [...courts].sort((a, b) => Number(b.ressort.length > 0) - Number(a.ressort.length > 0)); // cours d'abord
+  for (const [i, c] of ordered.entries()) {
+    try {
+      const ressort = ressortOf(c, cours);
+      const values = await officialValues(plugin, c, ressort ? nameOf(ressort) : null);
+      const existing = existingCourt(app, folder, c);
+      if (existing) {
+        await completeCourt(app, existing, values);
+        completed++;
+      } else {
+        await createCourt(plugin, { name: c.court, values });
+        created++;
+      }
+    } catch (e) {
+      errors.push(`${c.court} : ${(e as Error).message}`);
+    }
+    notice.setMessage(`Import des juridictions : ${i + 1} / ${courts.length}…`);
+  }
+  notice.hide();
+  await plugin.log(errors.length ? "warn" : "info", "juridictions", `import : ${created} créée(s), ${completed} complétée(s)${errors.length ? ` ; échecs : ${errors.join(" ; ")}` : ""}`);
+  new Notice(`Juridictions : ${created} fiche(s) créée(s), ${completed} complétée(s)${errors.length ? `, ${errors.length} échec(s) (journal.log)` : ""}. Adresses à compléter.`, 10000);
+  plugin.scheduleSync();
+}
+
 /** Fenêtre « Importer les juridictions d'un département ». */
 export class ImportDepartementModal extends Modal {
   private dep = "";
@@ -169,35 +209,7 @@ export class ImportDepartementModal extends Modal {
   private async run(): Promise<void> {
     const rows = this.rows.filter((r) => r.checked);
     this.close();
-    if (!rows.length) return;
-    const notice = new Notice(`Import des juridictions : 0 / ${rows.length}…`, 0);
-    // nom de fiche de chaque cour (existante ou créée dans cet import), pour le lien `cour_appel`
-    const nameOf = (c: OfficialCourt) => existingCourt(this.app, this.plugin.settings.courtsFolder, c)?.basename ?? c.court;
-    let created = 0;
-    let completed = 0;
-    const errors: string[] = [];
-    const ordered = [...rows].sort((a, b) => Number(b.c.ressort.length > 0) - Number(a.c.ressort.length > 0)); // cours d'abord
-    for (const [i, r] of ordered.entries()) {
-      try {
-        const ressort = ressortOf(r.c, this.cours);
-        const values = await officialValues(this.plugin, r.c, ressort ? nameOf(ressort) : null);
-        const existing = existingCourt(this.app, this.plugin.settings.courtsFolder, r.c);
-        if (existing) {
-          await completeCourt(this.app, existing, values);
-          completed++;
-        } else {
-          await createCourt(this.plugin, { name: r.c.court, values });
-          created++;
-        }
-      } catch (e) {
-        errors.push(`${r.c.court} : ${(e as Error).message}`);
-      }
-      notice.setMessage(`Import des juridictions : ${i + 1} / ${rows.length}…`);
-    }
-    notice.hide();
-    await this.plugin.log(errors.length ? "warn" : "info", "juridictions", `import : ${created} créée(s), ${completed} complétée(s)${errors.length ? ` ; échecs : ${errors.join(" ; ")}` : ""}`);
-    new Notice(`Juridictions : ${created} fiche(s) créée(s), ${completed} complétée(s)${errors.length ? `, ${errors.length} échec(s) (journal.log)` : ""}. Adresses à compléter.`, 10000);
-    this.plugin.scheduleSync();
+    await importCourts(this.plugin, rows.map((r) => r.c), this.cours);
   }
 
   onClose(): void {

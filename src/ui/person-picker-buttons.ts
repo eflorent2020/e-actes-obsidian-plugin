@@ -27,7 +27,8 @@ export class PersonPickerButtons implements UiFeature {
     const later = () => window.setTimeout(() => this.apply(), 50);
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => this.kindOf(f) !== null && later()));
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => this.kindOf(f) !== null)) && later());
   }
 
   apply(): void {

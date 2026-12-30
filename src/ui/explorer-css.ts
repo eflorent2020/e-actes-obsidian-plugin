@@ -4,7 +4,7 @@ import type { UiContext, UiFeature } from "./feature";
  * Retouches de l'explorateur faites par CSS (styles.css + feuille générée) :
  *  - classes sur <body> : boutons natifs masqués (réglage), « Tout développer / Tout réduire » toujours masqué,
  *    icône horloge devant les échéances ;
- *  - fichiers masqués : CLAUDE.md, AGENTS.md et le réglage « Fichiers masqués dans l'explorateur ».
+ *  - fichiers masqués : CLAUDE.md, AGENTS.md, le dossier copilot/ et le réglage « Fichiers masqués dans l'explorateur ».
  * Inactif (pause) : tout est retiré.
  */
 
@@ -16,8 +16,12 @@ export const HIDE_EXPAND_ALL_CLASS = "lcm-hide-expand-all";
 /** Icône horloge devant le nom des échéances dans l'explorateur (hors pause ; echeanceIconCss, styles.css). */
 export const ECHEANCE_ICON_CLASS = "lcm-echeance-icon";
 
-/** Toujours masqués dans l'explorateur (instructions des assistants ; CLAUDE.md = renvoi vers AGENTS.md), en plus du réglage. */
-export const ALWAYS_HIDDEN = ["CLAUDE.md", "AGENTS.md"];
+/**
+ * Toujours masqués dans l'explorateur, en plus du réglage : instructions des assistants (CLAUDE.md = renvoi vers
+ * AGENTS.md) et `copilot/`, dossier de travail du plugin Copilot (ses skills, conversations), sans utilité pour le
+ * cabinet.
+ */
+export const ALWAYS_HIDDEN = ["CLAUDE.md", "AGENTS.md", "copilot"];
 
 /** Chemins à masquer (une ligne par chemin, depuis la racine du coffre ; « # » = commentaire). (fonction pure, testée) */
 export function parseHiddenPaths(text: string): string[] {
