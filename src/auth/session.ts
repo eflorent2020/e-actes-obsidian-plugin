@@ -39,11 +39,31 @@ export class AuthError extends Error {
 
 const MESSAGES: Record<AuthErrorCode, string> = {
   signed_out: "non connecté au compte alex-app.fr (réglages, section « Compte alex-app.fr »)",
-  sign_in_required: "connexion au compte alex-app.fr expirée ou appareil retiré : se reconnecter (réglages)",
+  sign_in_required: "connexion au compte alex-app.fr expirée ou appareil retiré",
   forbidden: "le compte alex-app.fr n'a pas accès à ce service (abonnement), ou l'appareil doit être autorisé à nouveau",
   rejected: "accès refusé par le service malgré un jeton neuf : vérifier la date et l'heure de l'ordinateur",
   unavailable: "compte alex-app.fr injoignable",
 };
+
+/**
+ * Pourquoi se reconnecter, dit à l'avocat d'après la raison donnée par le compte (`alex_reason`). (fonction pure, testée)
+ */
+export function signInRequiredMessage(reason: string): string {
+  switch (reason) {
+    case "expired":
+      return "connexion au compte alex-app.fr expirée (appareil inutilisé trop longtemps)";
+    case "revoked":
+      return "cet appareil a été retiré de votre compte alex-app.fr";
+    case "password_changed":
+      return "le mot de passe du compte alex-app.fr a changé : chaque appareil doit être reconnecté";
+    case "signed_out":
+      return "cet appareil a été déconnecté du compte alex-app.fr";
+    case "security":
+      return "connexion interrompue par sécurité (jeton de connexion présenté deux fois ou depuis un autre poste)";
+    default:
+      return MESSAGES.sign_in_required;
+  }
+}
 
 export const authError = (code: AuthErrorCode, detail?: string): AuthError => new AuthError(code, detail ? `${MESSAGES[code]} (${detail})` : MESSAGES[code]);
 
@@ -112,7 +132,7 @@ export class ServiceTokens {
         this.cache.clear();
         await this.creds.clear();
         if (e.wipe) this.onWipe?.();
-        throw e.wipe ? new AuthError("sign_in_required", MESSAGES.sign_in_required, true) : authError("sign_in_required");
+        throw new AuthError("sign_in_required", signInRequiredMessage(e.reason), e.wipe);
       }
       // service hors de l'offre du compte, ou pas encore autorisé sur cet appareil : le jeton de rafraîchissement reste bon
       if (e instanceof TokenError && e.code === "invalid_target") throw authError("forbidden");

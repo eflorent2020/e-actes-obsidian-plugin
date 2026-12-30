@@ -975,8 +975,11 @@ Les services alex-app.fr (OCR, puis outils juridiques) s'utilisent avec un compt
 
 - Ce coffre devient un **appareil** de votre compte (liste des appareils sur le site, où vous pouvez le retirer).
   Aucun mot de passe n'est enregistré dans Obsidian : seulement une clé propre à ce poste et un jeton, hors du coffre.
-- La connexion dure tant que le coffre est utilisé au moins une fois toutes les deux semaines (90 jours au plus) ;
-  ensuite, se reconnecter.
+- La connexion se renouvelle seule tant que le coffre sert (au démarrage, puis toutes les 12 h) ; elle n'expire
+  qu'après 30 jours sans ouvrir Obsidian. Perdue (expirée, appareil retiré, mot de passe changé), un avis en donne la
+  raison avec un bouton **Se reconnecter**, et la barre d'état affiche « alex-app.fr : à reconnecter » jusqu'à la
+  reconnexion (un clic sur « Autoriser » si vous êtes connecté au site). Si c'est la connexion de l'assistant à
+  Légifrance et Judilibre qui a expiré, l'avis propose **Reconnecter l'assistant**.
 - **Se déconnecter** retire l'appareil du compte et efface la clé et le jeton de ce poste.
 - **Avocat par défaut** (au-dessus de l'état) : champ de recherche parmi les fiches de `40 Personnes/Avocats` ; sans
   fiche à ce nom, un lien « créer la fiche » ouvre la fenêtre « Nouvelle personne » préremplie, sinon « Ouvrir la

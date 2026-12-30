@@ -26,6 +26,7 @@ import { appLocale, detectObsidianLocale, setAppLocale } from "./locale";
 import { AssistantMcp } from "./assistant-mcp";
 import { OpencodeMcp } from "./opencode-mcp";
 import { Account } from "./auth";
+import { KEEPALIVE_MS, Reconnect } from "./auth/reconnect";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
 import { schedulePreload } from "./anonymisation";
@@ -56,6 +57,8 @@ export default class AlexPlugin extends Plugin {
   dependencies = new DependencyManager(this);
   /** Compte alex-app.fr : connexion de l'appareil, jetons DPoP des services (src/auth/). */
   account = new Account(this);
+  /** Connexion perdue : avis « Se reconnecter » et indicateur ; assistant à reconnecter (src/auth/reconnect.ts). */
+  reconnect = new Reconnect(this);
   /** Assistant IA de l'abonnement : Copilot configuré avec le routeur de modèles alex-app.fr (src/llm-router.ts). */
   llmRouter = new LlmRouter(this);
   /** Sauvegarde chiffrée du coffre (src/backup/) : inactive tant qu'elle n'est pas activée sur ce coffre. */
@@ -83,6 +86,7 @@ export default class AlexPlugin extends Plugin {
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());
     this.changes.register(); // avant ses abonnés (synchronisation, tri, décorations)
+    this.reconnect.register();
     this.sync.register();
     registerCommands(this);
     this.ui.register();
@@ -100,7 +104,15 @@ export default class AlexPlugin extends Plugin {
       if (!this.ui.paused) await timed("démarrage · structure du coffre", () => this.vaultInit.run(false));
       // compte alex-app.fr : un rafraîchissement garde la connexion vivante (src/auth/)
       // puis Copilot configuré avec l'assistant IA de l'abonnement (clé d'appareil, rotation ; sans effet hors offre IA)
-      void this.account.keepAlive().then(() => this.llmRouter.provision());
+      this.reconnect.remind();
+      void this.account.keepAlive().then(async () => {
+        await this.llmRouter.provision();
+        await this.reconnect.checkAssistant();
+      });
+      // pendant la session aussi : la connexion reste vivante tant qu'Obsidian est ouvert
+      this.registerInterval(
+        window.setInterval(() => void this.account.keepAlive("en cours de session").then(() => this.reconnect.checkAssistant()), KEEPALIVE_MS)
+      );
       // sauvegarde : ce qui a changé pendant qu'Obsidian était fermé part (si elle est activée sur ce coffre)
       window.setTimeout(() => void this.backup.rescan(), 10000);
       void this.assistantMcp.apply(); // serveur « Alex » déclaré à Claude Code

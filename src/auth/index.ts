@@ -13,7 +13,8 @@ import { AuthError, ServiceClient, ServiceRequest, ServiceTokens } from "./sessi
 /**
  * Compte alex-app.fr de ce coffre (PLAN-auth.md, T3 à T5) : connexion (navigateur du système, retour sur 127.0.0.1,
  * PKCE + clé DPoP), état, déconnexion ; appels des services (`fetch`) avec un jeton DPoP par service, renouvelé
- * à la demande (session.ts). Au démarrage, un rafraîchissement garde la connexion vivante (14 jours sans usage).
+ * à la demande (session.ts). Au démarrage puis toutes les 12 h, un rafraîchissement garde la connexion vivante (elle
+ * expire après 30 jours sans usage) ; perdue, reconnect.ts propose de la refaire en un clic.
  * Application de bureau seulement (adresse de bouclage : module http de Node).
  */
 export class Account {
@@ -87,6 +88,7 @@ export class Account {
       const headers = api ? { ...(req.headers ?? {}), "X-Alex-Client": backupClientHeader(this.plugin.manifest.version) } : req.headers;
       return await services.fetch(RESOURCES[service], { ...req, headers, url: `${this.endpoints.services[service]}${path}` });
     } catch (e) {
+      if (e instanceof AuthError && e.code === "sign_in_required") void this.plugin.reconnect.lost(e.message);
       if (e instanceof AuthError && (e.code === "sign_in_required" || e.code === "signed_out")) this.changed();
       throw e;
     }
@@ -207,15 +209,18 @@ export class Account {
     return sid;
   }
 
-  /** Au démarrage : un rafraîchissement (jeton OCR) garde la connexion vivante ; échec signalé dans le journal. */
-  async keepAlive(): Promise<void> {
+  /**
+   * Au démarrage puis toutes les 12 h : un rafraîchissement (jeton OCR, renouvelé de force) garde la connexion vivante ;
+   * perdue, avis « Se reconnecter » (reconnect.ts). Un échec réseau ne déconnecte pas : nouvel essai au suivant.
+   */
+  async keepAlive(when = "au démarrage"): Promise<void> {
     if (!this.available || !(await this.isSignedIn())) return;
     try {
-      await (await this.wire()).tokens.get(RESOURCES.ocr);
-      await this.plugin.log("info", "compte", "connexion renouvelée au démarrage");
+      await (await this.wire()).tokens.get(RESOURCES.ocr, true);
+      await this.plugin.log("info", "compte", `connexion renouvelée ${when}`);
     } catch (e) {
-      await this.plugin.log("warn", "compte", `connexion non renouvelée au démarrage : ${(e as Error).message}`);
-      if (e instanceof AuthError && e.code === "sign_in_required") new Notice(`Compte alex-app.fr : ${e.message}.`, 10000);
+      await this.plugin.log("warn", "compte", `connexion non renouvelée ${when} : ${(e as Error).message}`);
+      if (e instanceof AuthError && e.code === "sign_in_required") await this.plugin.reconnect.lost(e.message);
       this.changed();
     }
   }
@@ -270,6 +275,7 @@ export class Account {
       const tokens = await (await this.tokenClient()).exchange(key, { code: back.code, verifier, redirectUri, resource: RESOURCES.ocr });
       await creds.setRefreshToken(tokens.refreshToken);
       (await this.wire()).tokens.seed(RESOURCES.ocr, tokens);
+      await this.plugin.reconnect.restored();
       await this.plugin.log("info", "compte", `appareil connecté (${ep === LOCAL ? "pile locale" : "production"}) ; scope : ${tokens.scope || "aucun"}`);
       new Notice(tokens.scope ? "Compte alex-app.fr : connecté." : "Compte alex-app.fr : connecté, mais sans accès à l'OCR (abonnement ?).", 8000);
       // assistant IA de l'abonnement : Copilot configuré avec le routeur de modèles (sans effet hors offre IA)
@@ -298,6 +304,7 @@ export class Account {
       const revoked = rt ? await (await this.tokenClient()).revoke(rt) : true;
       this.wired?.tokens.clear();
       await creds.clear();
+      await this.plugin.reconnect.restored(); // déconnexion voulue : rien à rappeler
       await this.plugin.log("info", "compte", `déconnecté${revoked ? "" : " (révocation non confirmée par le serveur)"}`);
       new Notice("Compte alex-app.fr : déconnecté.");
     } catch (e) {

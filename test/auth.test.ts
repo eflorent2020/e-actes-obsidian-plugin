@@ -6,7 +6,7 @@ import { LOCAL, PRODUCTION, RESOURCES, backupClientHeader } from "../src/auth/co
 import { DeviceCredentials, MemoryKeyStore, MemorySecretStore, MigratingSecretStore } from "../src/auth/credentials";
 import { newDeviceId, refreshSecretId } from "../src/auth/storage";
 import { HttpFn, HttpRequest, TokenClient, TokenError, Tokens, formBody, parseTokenResponse } from "../src/auth/token-client";
-import { AuthError, ServiceClient, ServiceTokens, challengeError } from "../src/auth/session";
+import { AuthError, ServiceClient, ServiceTokens, challengeError, signInRequiredMessage } from "../src/auth/session";
 import { callbackPage, startLoopback } from "../src/auth/loopback";
 
 // Compte alex-app.fr (src/auth/) : JOSE minimal pour DPoP, PKCE, retour d'autorisation. PLAN-auth.md, T1.
@@ -191,6 +191,23 @@ test("appareil retiré avec effacement : signalé par le point de jeton (alex_wi
   assert.equal(plain?.wipe, false);
 });
 
+test("reconnexion : la raison donnée par le compte (alex_reason) devient un message clair", () => {
+  const e = (() => {
+    try {
+      parseTokenResponse(400, JSON.stringify({ error: "invalid_grant", alex_reason: "password_changed" }), 0);
+    } catch (x) {
+      return x as TokenError;
+    }
+  })();
+  assert.equal(e?.reason, "password_changed");
+  assert.match(signInRequiredMessage("password_changed"), /mot de passe/);
+  assert.match(signInRequiredMessage("revoked"), /retiré de votre compte/);
+  assert.match(signInRequiredMessage("expired"), /inutilisé/);
+  assert.match(signInRequiredMessage("signed_out"), /déconnecté/);
+  assert.match(signInRequiredMessage("security"), /sécurité/);
+  assert.match(signInRequiredMessage(""), /expirée ou appareil retiré/);
+});
+
 test("parseTokenResponse : jetons, expiration, erreurs OAuth et réponses inattendues", () => {
   const ok = parseTokenResponse(200, JSON.stringify({ access_token: "a", token_type: "DPoP", expires_in: 300, refresh_token: "r", scope: "" }), 1000);
   assert.deepEqual(ok, { accessToken: "a", refreshToken: "r", expiresAt: 301_000, scope: "" });
@@ -343,7 +360,7 @@ test("ServiceTokens : non connecté, invalid_grant (identifiants effacés), poin
   await assert.rejects(empty.get("ocr"), (e: AuthError) => e.code === "signed_out");
   const creds = await signedIn();
   const revoked = new ServiceTokens(creds, { refresh: (async () => { throw new TokenError("invalid_grant", 400, "x"); }) as never });
-  await assert.rejects(revoked.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && /reconnecter/.test(e.message));
+  await assert.rejects(revoked.get("ocr"), (e: AuthError) => e.code === "sign_in_required" && /expirée ou appareil retiré/.test(e.message));
   assert.equal(await creds.isSignedIn(), false, "clé et jeton effacés");
   // retiré avec effacement : signalé une fois, quel que soit le service qui rafraîchit
   const credsW = await signedIn();
