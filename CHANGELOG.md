@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- « Classer dans un dossier… », étape 2 : « Tout sélectionner » avec le compte des pièces copiées, et la partie de
+  toutes les pièces cochées en un choix (« Les N pièces cochées sont produites par » : notre pièce, pièce adverse ou
+  autre) ; chaque pièce garde son propre choix (« Selon la pièce » quand elles diffèrent).
 - « Nouvelle juridiction » : après une recherche dans l'annuaire officiel, **Ajouter les N fiches** crée toutes les
   juridictions nouvelles trouvées, avec une phrase de synthèse et le statut de chaque ligne ; celles déjà dans les
   fiches ne sont pas proposées à la création (**Ouvrir**).

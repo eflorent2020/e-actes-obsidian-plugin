@@ -70,6 +70,11 @@ export function defaultPartie(incoming: boolean, match: Pick<CaseMatch, "role"> 
   return incoming && (match?.role === "avocat adverse" || match?.role === "partie adverse") ? "adverse" : "nous";
 }
 
+/** Partie commune à des pièces, ou null si elles diffèrent (ou s'il n'y en a aucune). (fonction pure, testée) */
+export function commonPartie(parties: string[]): string | null {
+  return parties.length && parties.every((p) => p === parties[0]) ? parties[0] : null;
+}
+
 /** Aperçu possible dans la fenêtre (rendu d'Obsidian). (fonction pure, testée) */
 export function previewable(ext: string): boolean {
   return /^(pdf|png|jpe?g|gif|webp|bmp|svg)$/i.test(ext);
@@ -336,8 +341,8 @@ class ClassementModal extends Modal {
     how.createEl("li", { text: "Non cochée : reste jointe au courriel. Rien n'est supprimé." });
     if (total > 1) {
       const all = chosen === total;
-      new Setting(el)
-        .setClass("lcm-select-all")
+      const bulk = el.createDiv({ cls: "lcm-bulk" });
+      new Setting(bulk)
         .setName(all ? "Tout désélectionner" : "Tout sélectionner")
         .setDesc(chosen ? `${chosen} pièce${chosen > 1 ? "s" : ""} sur ${total} ${chosen > 1 ? "seront copiées" : "sera copiée"} dans le dossier.` : `Aucune des ${total} pièces jointes ne sera copiée dans le dossier.`)
         .addToggle((t) =>
@@ -346,6 +351,24 @@ class ClassementModal extends Modal {
             this.render();
           })
         );
+      // partie de toutes les pièces cochées d'un coup ; chaque pièce garde son propre choix plus bas
+      if (chosen > 1) {
+        const common = commonPartie(this.candidates.filter((p) => p.piece).map((p) => p.partie));
+        new Setting(bulk)
+          .setName(`Les ${chosen} pièces cochées sont produites par`)
+          .setDesc(common === null ? "Pas toutes par la même partie : voir chaque pièce ci-dessous." : "Une pièce en particulier ? Changez-la ci-dessous.")
+          .then((s) =>
+            partieField(
+              s,
+              common ?? "",
+              (v) => {
+                for (const p of this.candidates) p.partie = v;
+                this.render();
+              },
+              common === null
+            )
+          );
+      }
     }
     for (const p of this.candidates) {
       const box = el.createDiv({ cls: "lcm-plan" });
@@ -480,19 +503,20 @@ export function acteFileCase(plugin: AlexPlugin, file: TAbstractFile): string | 
  * Qui produit la pièce : « Notre pièce », « Pièce adverse », ou « Autre… » avec une saisie libre (tiers, intervenant,
  * juridiction…) ; `onChange` reçoit la valeur de la propriété `partie`.
  */
-function partieField(s: Setting, value: string, onChange: (v: string) => void): void {
-  const known = value === "nous" || value === "adverse";
+function partieField(s: Setting, value: string, onChange: (v: string) => void, mixed = false): void {
+  const known = mixed || value === "nous" || value === "adverse";
   let other: HTMLInputElement | null = null;
-  s.addDropdown((d) =>
-    d
-      .addOptions({ nous: "Notre pièce", adverse: "Pièce adverse", __autre: "Autre…" })
-      .setValue(known ? value : "__autre")
+  s.addDropdown((d) => {
+    // parties différentes (choix global) : « Selon la pièce » affiché, pas proposé une fois une partie choisie
+    if (mixed) d.addOption("__mixte", "Selon la pièce");
+    d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse", __autre: "Autre…" })
+      .setValue(mixed ? "__mixte" : known ? value : "__autre")
       .onChange((v) => {
         other?.toggle(v === "__autre");
         if (v === "__autre") other?.focus();
-        else onChange(v);
-      })
-  );
+        else if (v !== "__mixte") onChange(v);
+      });
+  });
   s.addText((t) => {
     other = t.inputEl;
     other.toggle(!known);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { defaultPartie, isTechnicalFile, partieLabel, pieceDescription, previewable } from "../src/classer";
+import { commonPartie, defaultPartie, isTechnicalFile, partieLabel, pieceDescription, previewable } from "../src/classer";
 import { pieceName } from "../src/schema";
 import { linkedName } from "../src/import";
 
@@ -36,4 +36,11 @@ test("partie d'une pièce : nous, adverse, ou valeur libre (« Autre… ») ; li
   assert.equal(pieceName("nous", "Facture", "2026-12-30"), "2026-12-30 Facture");
   assert.equal(pieceName("adverse", "Facture"), "Facture (adverse)");
   assert.equal(pieceName("intervenant", "Facture"), "Facture (intervenant)");
+});
+
+test("commonPartie : la partie commune aux pièces cochées, null si elles diffèrent ou s'il n'y en a aucune", () => {
+  assert.equal(commonPartie(["nous", "nous"]), "nous");
+  assert.equal(commonPartie(["intervenant"]), "intervenant");
+  assert.equal(commonPartie(["nous", "adverse"]), null);
+  assert.equal(commonPartie([]), null);
 });
