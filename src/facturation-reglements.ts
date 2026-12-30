@@ -212,6 +212,11 @@ export function collectPayments(plugin: AlexPlugin): PaymentsPass {
 export const paymentAnomalies = (plugin: AlexPlugin): Anomaly[] => collectPayments(plugin).anomalies;
 
 /** Propriétés calculées des factures émises et des dossiers, réécrites seulement si elles changent. */
+/**
+ * Règlements → factures (réglé, reste dû, état) et totaux des _Dossier.md, réécrits seulement s'ils changent. Tout le
+ * coffre est relu (lecture du cache seulement) : un règlement peut être imputé à une facture d'une autre affaire, non
+ * marquée modifiée. Une note pas encore lue par Obsidian (indexation) n'est jamais écrite.
+ */
 export async function syncPayments(plugin: AlexPlugin): Promise<void> {
   const { app } = plugin;
   const pass = collectPayments(plugin);
@@ -235,7 +240,9 @@ export async function syncPayments(plugin: AlexPlugin): Promise<void> {
   for (const caseFolder of new Set([...perCase.keys(), ...pass.paidByCase.keys()])) {
     const note = app.vault.getAbstractFileByPath(normalizePath(`${s.casesFolder}/${caseFolder}/_Dossier.md`));
     if (!(note instanceof TFile)) continue;
-    const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+    const cache = app.metadataCache.getFileCache(note);
+    if (!cache) continue;
+    const fm = cache.frontmatter ?? {};
     const v = { facture_total_ht: perCase.get(caseFolder)?.ht ?? 0, regle_total: pass.paidByCase.get(caseFolder) ?? 0, reste_du: perCase.get(caseFolder)?.reste ?? 0 };
     if (same(fm.facture_total_ht, v.facture_total_ht) && same(fm.regle_total, v.regle_total) && same(fm.reste_du, v.reste_du)) continue;
     await app.fileManager.processFrontMatter(note, (f: Record<string, unknown>) => Object.assign(f, v));

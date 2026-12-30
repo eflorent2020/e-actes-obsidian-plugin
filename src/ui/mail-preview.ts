@@ -35,7 +35,8 @@ export class MailPreview implements UiFeature {
     const later = () => this.schedule();
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => f.name === PIECE_NOTE && later()));
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => f.name === PIECE_NOTE)) && later());
     p.registerEvent(p.app.vault.on("create", later));
     p.registerEvent(p.app.vault.on("delete", later));
     p.registerEvent(p.app.vault.on("rename", later));

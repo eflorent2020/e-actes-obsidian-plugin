@@ -1,4 +1,5 @@
 import { BackupController } from "./backup/controller";
+import { ChangeBatch } from "./core/change-batch";
 import { migrateMessageIdKey } from "./import";
 import { migrateRegistre } from "./facturation-emission";
 import { EnsureReason, ensureMailFolders, scheduleEnsureMailFolders } from "./mail-folders";
@@ -63,6 +64,8 @@ export default class AlexPlugin extends Plugin {
   assistantMcp = new AssistantMcp(this);
   /** Outils juridiques pour l'agent OpenCode de Copilot (modèle compatible OpenAI) : connexion (src/opencode-mcp.ts). */
   opencodeMcp = new OpencodeMcp(this);
+  /** Changements du coffre regroupés (rien pendant l'indexation, un lot par rafale) : tri, décorations, synchronisation. */
+  changes = new ChangeBatch(this);
 
   async onload(): Promise<void> {
     // étapes du démarrage chronométrées (« démarrage · … » dans la commande « Mesures de performance »)
@@ -79,6 +82,7 @@ export default class AlexPlugin extends Plugin {
     this.register(watchLongTasks());
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());
+    this.changes.register(); // avant ses abonnés (synchronisation, tri, décorations)
     this.sync.register();
     registerCommands(this);
     this.ui.register();

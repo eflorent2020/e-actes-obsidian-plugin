@@ -4,6 +4,14 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Performances pendant l'indexation d'Obsidian (nouveau poste, reconstruction du cache) : les changements de notes
+  sont regroupés (`src/core/change-batch.ts`) ; rien n'est recalculé pendant l'indexation, puis un seul passage à sa
+  fin. Ensuite, un passage par rafale : retri de l'explorateur seulement si une valeur de tri a changé (date d'un
+  courriel, d'une note d'agenda), décorations (échéances, pièces, courriels non envoyés) et en-têtes seulement si une
+  note qui les concerne a changé (les courriels non envoyés se recalculaient à chaque note du coffre).
+- Synchronisation : aucune passe automatique pendant l'indexation, et aucune note pas encore lue n'est réécrite
+  (`writeCaseDates` et `syncPayments` réécrivaient des _Dossier.md inchangés, faute de propriétés encore lues) ;
+  `writeCaseDates` ne parcourt que les affaires modifiées.
 - Import et envoi Outlook, conversion Word → PDF : leurs scripts (PowerShell, AppleScript) sont intégrés au plugin et
   écrits dans son dossier au premier usage. Aucune installation ne les recevait (« Import Outlook : Script
   introuvable » dans un coffre neuf).

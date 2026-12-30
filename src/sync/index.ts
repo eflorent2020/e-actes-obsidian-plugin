@@ -62,7 +62,12 @@ export class SyncEngine {
     const relevant = (path: string) =>
       !p.backup.received(path) &&
       (caseOfPath(path, p.settings) !== null || [p.settings.officeFolder, p.settings.peopleFolder, p.settings.courtsFolder].some((f) => inFolder(path, f)));
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => relevant(f.path) && this.schedule("changed", [f.path])));
+    // notes changées, par lot (src/core/change-batch.ts) : rien pendant l'indexation, puis une passe complète
+    p.changes.on((b) => {
+      if (b.initial) return this.schedule("fin d'indexation");
+      const paths = b.files.map((f) => f.path).filter(relevant);
+      if (paths.length) this.schedule("changed", paths);
+    });
     p.registerEvent(p.app.vault.on("delete", (f) => relevant(f.path) && this.schedule("delete", [f.path])));
     // fichier déposé dans un dossier d'affaire (pièce, correspondance…) : nouvelle passe (contrôles)
     p.app.workspace.onLayoutReady(() => p.registerEvent(p.app.vault.on("create", (f) => relevant(f.path) && this.schedule("create", [f.path]))));
@@ -111,6 +116,12 @@ export class SyncEngine {
       this.updateStatus();
       return;
     }
+    // pendant l'indexation, les propriétés ne sont pas encore lues : une passe écrirait des notes « vides » ; les
+    // affaires restent notées, la fin d'indexation relance une passe complète
+    if (!manual && p.changes.indexing) {
+      count("sync · passe repoussée (indexation)");
+      return;
+    }
     this.running = true;
     const cases = this.dirty.take(manual || trigger === "intervalle");
     const t0 = performance.now();
@@ -129,7 +140,7 @@ export class SyncEngine {
       const payments = await step("paymentAnomalies", () => paymentAnomalies(p));
       this.anomalies = await step("tri des anomalies", () => [...links, ...outgoing, ...invoices, ...payments].sort((a, b) => compareText(a.file.path, b.file.path)));
       await step("writeAgendaDerived", () => this.writeAgendaDerived());
-      await step("writeCaseDates", () => this.writeCaseDates());
+      await step("writeCaseDates", () => this.writeCaseDates(cases));
       await step("syncPieceFiles", () => syncPieceFiles(p));
       await step("syncPieceActes", () => syncPieceActes(p));
       await step("syncFacturation", () => syncFacturation(p));
@@ -188,14 +199,20 @@ export class SyncEngine {
     }
   }
 
-  /** Prochaine audience / échéance et retard recopiés dans chaque _Dossier.md (vidés s'il n'y a plus d'agenda daté). */
-  private async writeCaseDates(): Promise<void> {
+  /**
+   * Prochaine audience / échéance et retard recopiés dans chaque _Dossier.md (vidés s'il n'y a plus d'agenda daté).
+   * `cases` : affaires modifiées depuis la passe précédente (null : toutes, au démarrage, à l'intervalle — le
+   * changement de jour — ou en manuel). Une note pas encore lue par Obsidian (indexation) n'est jamais écrite.
+   */
+  private async writeCaseDates(cases: Set<string> | null): Promise<void> {
     const { app, settings } = this.plugin;
     const today = todayISO();
     for (const c of listCases(app, settings)) {
-      if (!c.caseNote) continue;
+      if (!c.caseNote || (cases && !cases.has(c.folder))) continue;
       const want = caseAgendaDates(this.items, c.folder, today);
-      const fm = app.metadataCache.getFileCache(c.caseNote)?.frontmatter ?? {};
+      const cache = app.metadataCache.getFileCache(c.caseNote);
+      if (!cache) continue;
+      const fm = cache.frontmatter ?? {};
       const keys = Object.keys(want) as (keyof typeof want)[];
       if (keys.every((k) => normalizeDate(fm[k]) === want[k] && k in fm)) continue;
       await app.fileManager.processFrontMatter(c.caseNote, (f: Record<string, unknown>) => Object.assign(f, want));
