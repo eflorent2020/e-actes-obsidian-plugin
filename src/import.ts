@@ -7,8 +7,10 @@ import { Platform } from "obsidian";
 import { asList, outlookAvailable, runScript } from "./mail";
 import { fetchImapMails } from "./imap-import";
 import { mailBackendOf } from "./settings";
-import { listProcedures } from "./procedure";
 import { CORRESPONDANCE_FOLDER_NOTE, toDatetime } from "./schema";
+import { CaseCandidate, caseCandidates, emailIndex, matchCase } from "./case-match";
+export { linkedName } from "./case-match";
+export type { CaseCandidate, CaseMatch, CaseRole } from "./case-match";
 
 export interface ImportedMail {
   messageId: string;
@@ -40,16 +42,6 @@ export interface ImportResult {
 }
 
 /** Rôle d'une personne dans une affaire (fiche liée dans _Dossier.md ou une procédure). */
-export type CaseRole = "client" | "avocat adverse" | "partie adverse" | "tiers";
-
-export interface CaseCandidate {
-  folder: string;
-  /** Statut du dossier différent de « clos ». */
-  open: boolean;
-  /** Personnes liées (nom de la fiche de 40 Personnes) → rôle : client(s), avocat adverse (dossier et procédures), parties adverses, tiers. */
-  contacts: Map<string, CaseRole>;
-}
-
 export interface ImportContext {
   inbox: string;
   emailToPerson: Map<string, string>; // lowercase email -> person note basename
@@ -99,37 +91,13 @@ function originalAddress(p: { name: string; email: string }): string {
   return p.email || p.name || "";
 }
 
-export interface CaseMatch {
-  folder: string;
-  /** Personne reconnue et son rôle, ex. « Me Martin (avocat adverse) ». */
-  reason: string;
-  role: CaseRole;
-}
-
-/**
- * Affaires où figure l'une des personnes `people` (noms de fiches) : dossiers ouverts d'abord, puis les plus
- * récents (numéro décroissant). (fonction pure, testée)
- */
-export function matchCases(people: string[], cases: CaseCandidate[]): CaseMatch[] {
-  const out: (CaseMatch & { open: boolean })[] = [];
-  for (const c of cases) {
-    const who = people.find((p) => c.contacts.has(p));
-    if (who) out.push({ folder: c.folder, role: c.contacts.get(who) as CaseRole, reason: `${who} (${c.contacts.get(who)})`, open: c.open });
-  }
-  out.sort((x, y) => Number(y.open) - Number(x.open) || y.folder.localeCompare(x.folder));
-  return out.map(({ folder, reason, role }) => ({ folder, reason, role }));
-}
-
-/** Correspondants qui désignent l'affaire : l'expéditeur d'un courriel reçu, les destinataires d'un courriel envoyé. (fonction pure, testée) */
-export function keyCorrespondents(mail: Pick<ImportedMail, "outgoing" | "senderEmail" | "to" | "cc">, emailToPerson: Map<string, string>): string[] {
-  const emails = mail.outgoing ? [...mail.to, ...mail.cc].map((p) => p.email) : [mail.senderEmail];
-  return [...new Set(emails.map((e) => emailToPerson.get((e ?? "").toLowerCase())).filter((x): x is string => !!x))];
-}
-
-/** Dossier suggéré pour un courriel : d'après l'adresse de l'expéditeur (destinataire si envoyé). (fonction pure, testée) */
+/** Dossier suggéré pour un courriel : d'après ses correspondants (adresses) et son objet (case-match.ts). (fonction pure, testée) */
 export function suggestCase(mail: ImportedMail, ctx: ImportContext): { folder: string; reason: string } | null {
-  const m = matchCases(keyCorrespondents(mail, ctx.emailToPerson), ctx.cases)[0];
-  return m ? { folder: m.folder, reason: `${mail.outgoing ? "destinataire" : "expéditeur"} ${m.reason}` } : null;
+  const addresses = mail.outgoing ? [...mail.to, ...mail.cc] : [{ name: mail.senderName, email: mail.senderEmail }];
+  const where = mail.outgoing ? "destinataire" : "expéditeur";
+  const correspondents = addresses.map((a) => ({ name: a.name ?? "", email: (a.email ?? "").toLowerCase(), where }) as const);
+  const m = matchCase({ correspondents, subject: mail.subject }, { cases: ctx.cases, emailToPerson: ctx.emailToPerson, personNames: [] })[0];
+  return m ? { folder: m.folder, reason: m.reason } : null;
 }
 
 function quoteBody(body: string): string {
@@ -203,51 +171,11 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
 
 // ------------------------------------------------------------------ Obsidian side
 
-/** Adresse (minuscules) → fiche de la personne (nom de la note), d'après la propriété `email` des fiches. */
-export function emailIndex(plugin: AlexPlugin): Map<string, string> {
-  const { app, settings } = plugin;
-  const emailToPerson = new Map<string, string>();
-  for (const f of app.vault.getMarkdownFiles()) {
-    if (!inFolder(f.path, settings.peopleFolder)) continue;
-    const email = String(app.metadataCache.getFileCache(f)?.frontmatter?.email ?? "").trim().toLowerCase();
-    if (email) emailToPerson.set(email, f.basename);
-  }
-  return emailToPerson;
-}
-
 function buildContext(plugin: AlexPlugin): ImportContext {
   const { settings } = plugin;
   const emailToPerson = emailIndex(plugin);
   return { inbox: normalizePath(settings.inboxFolder), emailToPerson, cases: caseCandidates(plugin), today: todayISO(), now: toDatetime(new Date()) };
 }
-
-/** Nom de fiche d'un lien (« [[40 Personnes/Avocats/Me Martin|Me Martin]] » → « Me Martin »), sinon "". */
-export function linkedName(v: unknown): string {
-  return /^\[\[([^\]|]+)/.exec(String(v ?? "").trim())?.[1]?.split("/").pop() ?? "";
-}
-
-/** Affaires de « 10 Dossiers » avec leurs personnes liées (client(s), avocat adverse du dossier et des procédures, parties adverses, tiers). */
-export function caseCandidates(plugin: AlexPlugin): CaseCandidate[] {
-  const { app, settings } = plugin;
-  return listCases(app, settings).map((c) => {
-    const fm = (c.caseNote ? app.metadataCache.getFileCache(c.caseNote)?.frontmatter : undefined) ?? {};
-    const contacts = new Map<string, CaseRole>();
-    const add = (keys: string[], role: CaseRole, from: Record<string, unknown> = fm) => {
-      for (const k of keys) for (const v of asList(from[k])) {
-        const n = linkedName(v);
-        if (n && !contacts.has(n)) contacts.set(n, role);
-      }
-    };
-    add(["client", "clients_associes"], "client");
-    add(["avocat_adverse"], "avocat adverse");
-    // avocat adverse des procédures (il peut changer en appel)
-    for (const p of listProcedures(app, settings, c.folder)) add(["avocat_adverse"], "avocat adverse", p.fm);
-    add(["partie_adverse", "autres_adverses"], "partie adverse");
-    add(["tiers"], "tiers");
-    return { folder: c.folder, open: String(fm.statut ?? "") !== "clos", contacts };
-  });
-}
-
 
 /** Message-ID des courriels déjà importés (archives comprises ; ancienne propriété encore lue). */
 function knownMessageIds(plugin: AlexPlugin): string[] {

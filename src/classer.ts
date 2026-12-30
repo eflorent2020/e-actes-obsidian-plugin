@@ -7,16 +7,14 @@ import { asList } from "./mail";
 import { EcheanceModal } from "./modals";
 import { createPiece } from "./pieces";
 import { acteOfPath, actesFolderOf } from "./bordereau";
-import { CaseCandidate, CaseMatch, caseCandidates, emailIndex, linkedName, matchCases } from "./import";
+import { CaseMatch, caseIndex, linkedName, mailCorrespondents, matchCase } from "./case-match";
 import { addressOf } from "./smtp";
-import { fold } from "./suggest";
 import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
 
 /**
  * Assistant « Classer dans un dossier… » d'un courriel de « 00 A classer » :
- *   1. le dossier : proposé d'après les correspondants du courriel (adresse ou nom : expéditeur, destinataires, et
- *      expéditeurs d'un message transféré), comparés aux fiches liées à chaque affaire (client(s), avocat adverse du
- *      dossier et des procédures, parties adverses, tiers) ; à défaut, tous les dossiers en autocomplétion ;
+ *   1. le dossier : proposé d'après les correspondants du courriel et son objet (case-match.ts : numéro ou RG,
+ *      adresses et noms reconnus dans les fiches liées au dossier, noms des parties) ; à défaut, tous les dossiers ;
  *   2. les pièces : les pièces jointes, avec un aperçu (PDF, images), à cocher pour en COPIER dans les pièces du
  *      dossier (Pièces/<pièce>/ avec sa note, sans numéro : c'est le bordereau qui numérote).
  * Le dossier du courriel (forme d'une correspondance : _Correspondance.md, original.eml|msg, pièces jointes à plat)
@@ -59,75 +57,6 @@ export function pieceDescription(name: string): string {
     .replace(/^\d{4}-\d{2}-\d{2}\s+/, "")
     .replace(/\s+/g, " ")
     .trim() || name;
-}
-
-/** Un correspondant du courriel : adresse et/ou nom, et où il figure. */
-export interface Correspondent {
-  email: string;
-  name: string;
-  where: string;
-}
-
-/** « Nom <adresse> », « adresse », « [[Fiche]] », séparés par , ou ; → noms et adresses. (fonction pure, testée) */
-export function parseAddresses(s: string): { name: string; email: string }[] {
-  const out: { name: string; email: string }[] = [];
-  for (const part of s.split(/[;,](?![^<]*>)/)) {
-    const t = part.trim();
-    if (!t) continue;
-    const link = linkedName(t) || t;
-    const m = /^(.*?)\s*<([^>]+@[^>]+)>\s*$/.exec(link) ?? /^()([^\s@<>]+@[^\s@<>]+)$/.exec(link);
-    if (m) out.push({ name: m[1].replace(/^["'\s]+|["'\s]+$/g, ""), email: m[2].trim().toLowerCase() });
-    else out.push({ name: link, email: "" });
-  }
-  return out;
-}
-
-/**
- * Correspondants qui peuvent désigner l'affaire, par ordre d'importance : expéditeur (reçu) ou destinataires (envoyé),
- * puis les autres destinataires, puis les expéditeurs et destinataires d'un message transféré ou cité (lignes
- * « De : », « À : », « Cc : » du texte). Le cabinet (`own`) est écarté, sans doublon. (fonction pure, testée)
- */
-export function mailCorrespondents(fm: Record<string, unknown>, body: string, own: string[]): Correspondent[] {
-  const incoming = String(fm.sens ?? "entrant") !== "sortant";
-  const out: Correspondent[] = [];
-  const seen = new Set(own.map((e) => e.toLowerCase()).filter(Boolean));
-  const add = (values: unknown, where: string) => {
-    for (const v of asList(values))
-      for (const a of parseAddresses(String(v ?? ""))) {
-        const key = a.email || fold(a.name);
-        if (!key || key === "nous" || seen.has(key)) continue;
-        seen.add(key);
-        out.push({ ...a, where });
-      }
-  };
-  if (incoming) add(fm.de, "expéditeur");
-  add(fm.a, "destinataire");
-  add(fm.cc, "en copie");
-  for (const line of body.split("\n")) {
-    const h = /^[>\s]*(?:\*\*)?(De|From|Envoyé par|À|A|To|Cc)(?:\*\*)?\s*:\s*(.+)$/i.exec(line);
-    if (h && /@|\[\[/.test(h[2])) add(h[2], "message transféré");
-  }
-  return out;
-}
-
-/**
- * Dossiers proposés : ceux où figure un correspondant (par son adresse, ou son nom de fiche), dans l'ordre des
- * correspondants ; la raison dit qui et par où. (fonction pure, testée)
- */
-export function proposeCases(people: Correspondent[], emailToPerson: Map<string, string>, personNames: string[], cases: CaseCandidate[]): CaseMatch[] {
-  const byName = new Map<string, string>();
-  for (const n of personNames) {
-    byName.set(fold(n), n);
-    byName.set(fold(n.replace(/^(Me|Maître|M\.|Mme)\s+/i, "")), n);
-  }
-  const out: CaseMatch[] = [];
-  for (const c of people) {
-    const person = (c.email && emailToPerson.get(c.email)) || byName.get(fold(c.name));
-    if (!person) continue;
-    for (const m of matchCases([person], cases))
-      if (!out.some((x) => x.folder === m.folder)) out.push({ ...m, reason: `${m.reason}, ${c.where}${c.email ? ` (${c.email})` : ""}` });
-  }
-  return out;
 }
 
 /** Partie qui produit la pièce : « adverse » si l'expéditeur est l'avocat adverse ou une partie adverse, sinon « nous ». (fonction pure, testée) */
@@ -245,12 +174,11 @@ class ClassementModal extends Modal {
     this.applyPartie();
   }
 
-  /** Dossiers où figure un correspondant du courriel (en-têtes, et texte s'il est donné). */
+  /** Dossiers du courriel (case-match.ts) : correspondants des en-têtes, et du texte s'il est donné ; objet. */
   private propose(body: string): CaseMatch[] {
-    const { app, settings } = this.plugin;
-    const own = [settings.mailUser, addressOf(settings.mailFrom ?? "")].map((x) => (x ?? "").trim().toLowerCase());
-    const people = app.vault.getMarkdownFiles().filter((f) => inFolder(f.path, settings.peopleFolder)).map((f) => f.basename);
-    return proposeCases(mailCorrespondents(this.fm, body, own), emailIndex(this.plugin), people, caseCandidates(this.plugin));
+    const { mailUser, mailFrom } = this.plugin.settings;
+    const own = [mailUser, addressOf(mailFrom ?? "")].map((x) => (x ?? "").trim().toLowerCase());
+    return matchCase({ correspondents: mailCorrespondents(this.fm, body, own), subject: String(this.fm.objet ?? "") }, caseIndex(this.plugin));
   }
 
   /** Partie par défaut des pièces d'après le rôle de l'expéditeur dans le dossier choisi. */
@@ -341,7 +269,7 @@ class ClassementModal extends Modal {
   private renderCase(el: HTMLElement): void {
     const proposals = this.matches.slice(0, 5);
     if (proposals.length) {
-      el.createDiv({ cls: "lcm-case-label", text: proposals.length > 1 ? "Dossiers proposés d'après les correspondants du courriel" : "Dossier proposé d'après les correspondants du courriel" });
+      el.createDiv({ cls: "lcm-case-label", text: proposals.length > 1 ? "Dossiers proposés d'après le courriel" : "Dossier proposé d'après le courriel" });
       const list = el.createDiv({ cls: "lcm-case-choices" });
       for (const m of proposals) {
         const card = list.createDiv({ cls: `lcm-case-choice${m.folder === this.caseFolder ? " is-selected" : ""}` });
@@ -356,7 +284,7 @@ class ClassementModal extends Modal {
     } else
       el.createDiv({
         cls: "lcm-case-label",
-        text: "Aucun correspondant de ce courriel (expéditeur, destinataires, message transféré) n'est connu dans vos dossiers : choisissez le dossier. Pour la prochaine fois, ajoutez son adresse à sa fiche (propriété « email »).",
+        text: "Ni l'objet ni les correspondants de ce courriel (expéditeur, destinataires, message transféré) ne désignent un de vos dossiers : choisissez le dossier. Pour la prochaine fois, ajoutez l'adresse du correspondant à sa fiche (propriété « email »).",
       });
     const other = this.caseFolder && !proposals.some((m) => m.folder === this.caseFolder) ? this.caseFolder : "";
     new Setting(el)
