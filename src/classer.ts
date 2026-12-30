@@ -33,7 +33,13 @@ export interface Bundle {
   msg: TFile | null;
 }
 
-type Partie = "nous" | "adverse";
+/** Qui produit la pièce : « nous », « adverse », ou une valeur libre (« Autre… »). */
+type Partie = string;
+
+/** Libellé d'une partie pour une pièce. (fonction pure, testée) */
+export function partieLabel(partie: string): string {
+  return partie === "nous" ? "notre pièce" : partie === "adverse" ? "pièce adverse" : `pièce de : ${partie}`;
+}
 
 interface Plan {
   file: TFile;
@@ -346,7 +352,7 @@ class ClassementModal extends Modal {
       const s = new Setting(box)
         .setName(`📎 ${p.file.name}`)
         .setDesc(
-          `${(p.file.stat.size / 1024).toFixed(0)} Ko · ${p.piece ? `devient la pièce « ${pieceDescription(p.file.name)} »${p.partie === "adverse" ? " (pièce adverse)" : ""}` : "reste jointe au courriel"}`
+          `${(p.file.stat.size / 1024).toFixed(0)} Ko · ${p.piece ? `devient la pièce « ${pieceDescription(p.file.name)} » (${partieLabel(p.partie)})` : "reste jointe au courriel"}`
         )
         .addToggle((t) =>
           t.setTooltip(p.piece ? "Ne pas en faire une pièce du dossier" : "En faire une pièce du dossier").setValue(p.piece).onChange((v) => {
@@ -354,16 +360,7 @@ class ClassementModal extends Modal {
             this.render();
           })
         );
-      if (p.piece)
-        s.addDropdown((d) =>
-          d
-            .addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" })
-            .setValue(p.partie)
-            .onChange((v) => {
-              p.partie = v as Partie;
-              this.render();
-            })
-        );
+      if (p.piece) partieField(s, p.partie, (v) => ((p.partie = v), this.render()));
       const isOpen = this.open_.has(p.file.path);
       if (previewable(p.file.extension))
         s.addExtraButton((b) =>
@@ -479,6 +476,32 @@ export function acteFileCase(plugin: AlexPlugin, file: TAbstractFile): string | 
   return actesFolderOf(file.path, plugin.settings)?.caseFolder ?? null;
 }
 
+/**
+ * Qui produit la pièce : « Notre pièce », « Pièce adverse », ou « Autre… » avec une saisie libre (tiers, intervenant,
+ * juridiction…) ; `onChange` reçoit la valeur de la propriété `partie`.
+ */
+function partieField(s: Setting, value: string, onChange: (v: string) => void): void {
+  const known = value === "nous" || value === "adverse";
+  let other: HTMLInputElement | null = null;
+  s.addDropdown((d) =>
+    d
+      .addOptions({ nous: "Notre pièce", adverse: "Pièce adverse", __autre: "Autre…" })
+      .setValue(known ? value : "__autre")
+      .onChange((v) => {
+        other?.toggle(v === "__autre");
+        if (v === "__autre") other?.focus();
+        else onChange(v);
+      })
+  );
+  s.addText((t) => {
+    other = t.inputEl;
+    other.toggle(!known);
+    t.setPlaceholder("tiers, intervenant…").setValue(known ? "" : value);
+    // valeur retenue en quittant le champ (pas à chaque frappe : la fenêtre se redessine)
+    t.inputEl.addEventListener("blur", () => t.inputEl.value.trim() && onChange(t.inputEl.value.trim()));
+  });
+}
+
 /** Partie proposée pour un fichier d'acte : celle de l'acte (`partie` de _Acte.md) si nous / adverse, sinon « nous ». */
 export function acteFilePartie(plugin: AlexPlugin, file: TFile): Partie {
   return acteOfPath(plugin.app, plugin.settings, file.path)?.partie === "adverse" ? "adverse" : "nous";
@@ -502,7 +525,7 @@ export class AddAsPieceModal extends Modal {
     new Setting(el).setName("Description").addText((t) => t.setValue(this.description).onChange((v) => (this.description = v)));
     new Setting(el)
       .setName("Pièce produite par")
-      .addDropdown((d) => d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" }).setValue(this.partie).onChange((v) => (this.partie = v as Partie)));
+      .then((s) => partieField(s, this.partie, (v) => (this.partie = v)));
     el.createEl("p", {
       cls: "setting-item-description",
       text: `Le fichier est copié dans Pièces/ de « ${this.caseFolder} », sans numéro (c'est le bordereau d'un acte qui numérote). L'original reste dans ${this.origine}.`,
