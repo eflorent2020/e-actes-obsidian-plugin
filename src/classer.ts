@@ -286,15 +286,15 @@ class ClassementModal extends Modal {
         cls: "lcm-case-label",
         text: "Ni l'objet ni les correspondants de ce courriel (expéditeur, destinataires, message transféré) ne désignent un de vos dossiers : choisissez le dossier. Pour la prochaine fois, ajoutez l'adresse du correspondant à sa fiche (propriété « email »).",
       });
-    const other = this.caseFolder && !proposals.some((m) => m.folder === this.caseFolder) ? this.caseFolder : "";
+    // toujours là : le dossier retenu (proposé ou non), à changer parmi tous les dossiers du cabinet
     new Setting(el)
-      .setName(proposals.length ? "Autre dossier" : "Dossier")
-      .setDesc("Cliquez pour voir la liste, ou tapez un numéro ou un nom.")
+      .setName("Dossier")
+      .setDesc(proposals.length ? "Une proposition ci-dessus, ou n'importe quel dossier : cliquez pour la liste, ou tapez un numéro ou un nom." : "Cliquez pour la liste de vos dossiers, ou tapez un numéro ou un nom.")
       .then((setting) => {
         const input = addSuggestField(this.app, setting, {
           values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
-          value: other,
-          placeholder: "Tous les dossiers ▾",
+          value: this.caseFolder ?? "",
+          placeholder: "Choisir un dossier ▾",
           onChange: (v) => v && this.pick(v),
         });
         input.addClass("lcm-combo");

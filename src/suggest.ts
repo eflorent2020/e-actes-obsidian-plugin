@@ -30,11 +30,22 @@ export const matchValue = (values: string[], typed: string): string | null => va
 
 /** Autocomplétion d'un champ texte sur une liste de valeurs (calculée à chaque frappe). */
 export class ListSuggest extends AbstractInputSuggest<string> {
-  constructor(app: App, private input: HTMLInputElement, private values: () => string[], private onPick: (v: string) => void, private max = 50) {
+  constructor(
+    app: App,
+    private input: HTMLInputElement,
+    private values: () => string[],
+    private onPick: (v: string) => void,
+    private max = 50,
+    /** Valeur retenue : tant que la saisie n'a pas changé, toute la liste est proposée (comme une liste déroulante). */
+    private current: () => string = () => ""
+  ) {
     super(app, input);
   }
   protected getSuggestions(query: string): string[] {
-    return suggestNames(this.values(), query).slice(0, this.max);
+    const all = this.values();
+    const cur = this.current();
+    if (cur && fold(query) === fold(cur)) return [cur, ...all.filter((v) => v !== cur)].slice(0, this.max);
+    return suggestNames(all, query).slice(0, this.max);
   }
   renderSuggestion(value: string, el: HTMLElement): void {
     el.setText(value);
@@ -72,7 +83,7 @@ export function addSuggestField(
       if (v !== raw) t.setValue(v);
       opts.onChange(v);
     };
-    new ListSuggest(app, input, opts.values, commit);
+    new ListSuggest(app, input, opts.values, commit, 50, () => current);
     input.addEventListener("blur", () => commit(input.value));
   });
   return input;
