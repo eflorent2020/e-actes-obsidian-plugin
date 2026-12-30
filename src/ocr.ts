@@ -263,7 +263,7 @@ async function autoOcr(plugin: AlexPlugin, path: string): Promise<void> {
   const auto = plugin.settings.ocrAuto ? files : files.filter((f) => local.has(f.path));
   const file = autoOcrFile(auto, pieceMainFile(plugin.app, note.path)?.path ?? null, () => true);
   if (!file) return; // pièce sans courriel ni (connecté, OCR automatique) fichier PDF / Word / image : rien à reconnaître
-  const wait = new Notice(`${local.has(file.path) ? "Conversion du courriel" : "OCR"} de la nouvelle pièce « ${note.parent?.name ?? ""} » en cours…`, 0);
+  const wait = new Notice(`${local.has(file.path) ? "Conversion du courriel" : "Reconnaissance d'écriture"} de la nouvelle pièce « ${note.parent?.name ?? ""} » en cours…`, 0);
   try {
     await ocrPiece(plugin, note, file, true);
   } catch (e) {
