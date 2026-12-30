@@ -34,21 +34,29 @@ IA n'intervient pas dans la configuration, et reste limité au bac à sable dès
    qui manque. Pour une restauration : **Rejoindre la sauvegarde…** (appairage ou phrase de récupération), puis la
    reconstitution ; les réglages du cabinet reviennent. Si l'offre n'inclut pas la sauvegarde, l'écran le dit et
    propose de partir d'un coffre neuf.
-3. **Avocat par défaut** : une fiche existante, ou une nouvelle (prénom, nom).
-4. **Identité du cabinet** (coffre neuf) : si ce poste est connecté au compte alex-app.fr (étape 2), raison sociale,
-   adresse, SIRET, n° de TVA et courriel sont **repris de votre compte** : vérifiez-les. Sinon, saisissez le SIREN ou
-   le SIRET puis **Rechercher** : ils sont repris de l'annuaire des entreprises (données publiques ; seul le numéro est
-   envoyé). Complétez barreau, téléphone, site, IBAN. Le modèle Word `Standard.docx` et la signature des
-   courriels sont remplis avec cette identité.
-5. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
+3. **Votre cabinet** : l'avocat par défaut et l'identité du cabinet, en un écran. Si ce poste est connecté au compte
+   alex-app.fr (étape 2), raison sociale, adresse, SIRET, n° de TVA et courriel sont **repris de votre compte** :
+   vérifiez-les. Sinon, saisissez le SIREN ou le SIRET puis **Rechercher** : ils sont repris de l'annuaire des
+   entreprises (données publiques ; seul le numéro est envoyé). Indiquez votre prénom et votre nom, complétez
+   barreau, téléphone, site, IBAN, puis **Enregistrer** : la fiche de l'avocat par défaut est créée dans
+   `40 Personnes/Avocats`, **nommée d'après la raison sociale** (à défaut « Me Prénom Nom »). Si des fiches d'avocat
+   existent déjà, l'une d'elles peut être choisie. Le modèle Word `Standard.docx` et la signature des courriels sont
+   remplis avec cette identité. Restauration : étape passée si l'avocat par défaut revient avec son SIRET.
+4. **Messagerie** : **Outlook sur ce poste** (Windows), ou **IMAP / SMTP** : adresse, mot de passe et fournisseur
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
-6. **Assistant IA** (facultatif) : si votre offre l'inclut, l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe)
-   est réglé pour vous. Sinon, l'écran propose de l'ajouter à l'abonnement, ou d'utiliser votre propre fournisseur : **Mistral / compatible OpenAI** (agent OpenCode, avec la clé API du
-   cabinet ; voir « Assistant avec Mistral » plus bas ; choix par défaut) ou **Claude** (Claude Code, votre compte
-   Claude). Le bouton règle aussi Copilot (rechargé). Suivez ensuite la liste de vérification, avec un bouton pour
-   chaque chose à faire. Avec Mistral : OpenCode est téléchargé par Copilot à la première ouverture de l'assistant
-   (« Install », un clic). Avec Claude Code :
+5. **Assistant IA** (facultatif) : si votre offre l'inclut, l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe)
+   est réglé pour vous. Sinon, l'écran propose de l'ajouter à l'abonnement. Deux choix : **Modèle proposé par Alex**
+   (agent OpenCode avec le fournisseur « alex-app.fr » de l'offre IA ; choix par défaut) ou **Amenez votre propre
+   agent** : une fenêtre propose **Claude Code** (votre compte Claude) ou **Un modèle avec votre clé API** (OpenCode,
+   Mistral ou fournisseur au format OpenAI ; voir « Assistant avec Mistral » plus bas), règle Copilot sur cet agent
+   (rechargé) et ouvre ses paramètres pour finir la configuration (connexion du compte Claude, ou fournisseur et clé). Puis **Tout configurer**, bouton principal de l'étape (une fois Copilot
+   installé : **Installer Copilot** sinon) : Copilot activé et réglé sur l'agent, OpenCode téléchargé s'il manque (environ 250 Mo, une fois
+   par poste), puis outils juridiques (Légifrance, Judilibre) connectés : la page d'autorisation alex-app.fr s'ouvre
+   dans le navigateur. Une fois l'assistant prêt, **Continuer** mène à l'écran de fin (premier dossier ; l'assistant
+   s'ouvre en le quittant). La liste de vérification détaillée
+   (un bouton par chose à faire, dont **Télécharger OpenCode** ; « prêt » une fois les outils juridiques connectés)
+   est dans Paramètres → alex-app.fr → Assistant. Ses éléments, avec Claude Code :
    - **Plugin Copilot** : « Installer Copilot » (boutique d'Obsidian) ou « Activer Copilot » ;
    - **Claude Code** : s'il n'est pas trouvé, la commande d'installation s'affiche, avec **Copier la commande** :
      collez-la dans PowerShell (Windows) ou le Terminal (macOS, Linux), puis redémarrez Obsidian. Copilot sait aussi
@@ -273,14 +281,15 @@ site, page « Mon compte ».
 
 ### Assistant avec Mistral (ou un autre modèle compatible OpenAI)
 
-1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Modèle compatible OpenAI : Mistral…**.
+1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Amenez votre propre agent** → **Un modèle
+   avec votre clé API** (les paramètres de Copilot s'ouvrent).
 2. Clé API : sur https://console.mistral.ai → **API Keys** → créez une clé (elle n'est montrée qu'une fois).
 3. Paramètres → **Copilot** → **Models** : ajoutez le fournisseur **Mistral**, collez la clé, choisissez **Mistral
    Large** et activez-le pour **OpenCode**. Autre fournisseur compatible OpenAI (hébergeur du cabinet, OVHcloud AI
    Endpoints, serveur interne…) : fournisseur **OpenAI Format**, avec son adresse (se termine en général par `/v1`),
    sa clé et le nom du modèle. La clé est gardée par Copilot dans le trousseau d'Obsidian, pas dans le coffre.
-4. Agent **OpenCode** : réglé par le bouton **Mistral / compatible OpenAI** (ou **Utiliser OpenCode** dans la liste) ;
-   Copilot télécharge OpenCode à la première ouverture de l'assistant (« Install »). Les modèles gratuits d'OpenCode
+4. Agent **OpenCode** : réglé par ce choix (ou **Utiliser OpenCode** dans la liste) ; OpenCode est téléchargé par
+   **Tout configurer** (ou **Télécharger OpenCode** dans la liste). Les modèles gratuits d'OpenCode
    (OpenCode Zen) sont masqués et refusés : seuls les fournisseurs ajoutés par le cabinet sont proposés.
 5. Revenez dans la section **Assistant** du plugin : **Vérifier à nouveau**, puis **Connecter l'assistant** pour les
    outils juridiques. Une fois la connexion acceptée, le plugin **recharge Copilot** (les conversations ouvertes sont
@@ -903,12 +912,16 @@ dans `15 Bac à sable`.
   Seules les notes (`.md`) sont copiées, dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` — toujours le
   même dossier pour un dossier d'affaire.
   Le **numéro de dossier** (`2026-047`, aussi écrit `2026-47` ou `20260047`) est **conservé en clair** partout, pour
-  savoir de quel dossier on parle. **Seuls les noms de
-  personnes** sont remplacés, par des jetons comme `EFL_1` : un trigramme (initiale du prénom et deux premières lettres du nom, ou trois premières lettres d'un nom seul : « Emmanuel FLORENT » → `EFL`, « Dupont » → `DUP` ; un nom de trois lettres ou moins n'est jamais donné en entier) et le numéro de la personne. Sans crochets : rien ne gêne le Markdown ni les propriétés. La même personne écrite avec une autre casse, `DUPONT` au lieu de `Dupont`, devient `DUP_1b`, pour être restituée à l'identique ; un `_` sépare le jeton d'une lettre ou d'un chiffre collé : `DUP_1_2024`. Le trigramme donne les initiales : c'est un indice sur la personne, à garder en tête avant de partager une copie ; les organisations, dates, adresses,
-  courriels, téléphones et autres numéros restent tels quels (un nom de personne qui y figure, par exemple dans une
-  adresse électronique ou le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le dossier. Les noms connus du
-  dossier (intitulé, fiches de `40 Personnes` liées, parties du dossier) sont remplacés partout, même en
-  minuscules ou en capitales.
+  savoir de quel dossier on parle. Les **noms de personnes**, les **adresses de courriel** et les **numéros de
+  téléphone** sont remplacés. Les personnes par des jetons comme `EFL_1` : un trigramme (initiale du prénom et deux premières lettres du nom, ou trois premières lettres d'un nom seul : « Emmanuel FLORENT » → `EFL`, « Dupont » → `DUP` ; un nom de trois lettres ou moins n'est jamais donné en entier) et le numéro de la personne. Sans crochets : rien ne gêne le Markdown ni les propriétés. La même personne écrite avec une autre casse, `DUPONT` au lieu de `Dupont`, devient `DUP_1b`, pour être restituée à l'identique ; un `_` sépare le jeton d'une lettre ou d'un chiffre collé : `DUP_1_2024`. Le trigramme donne les initiales : c'est un indice sur la personne, à garder en tête avant de partager une copie. Les courriels deviennent `courriel-1@anonyme.invalid`, les
+  téléphones `TEL-1` (formats français : espaces, points, tirets, `+33`) ; ils sont restitués à l'identique. Les
+  organisations, dates, adresses postales et autres numéros restent tels quels (un nom de personne qui y figure, par
+  exemple dans le nom d'une société, est tout de même remplacé). La même personne garde le même jeton dans tout le
+  dossier. Les noms connus du dossier sont remplacés partout, même en minuscules ou en capitales : intitulé, fiches de
+  `40 Personnes` liées (avec les **prénoms des enfants**, `enfant_1_prenoms`…), parties du dossier, et les noms des
+  **en-têtes de courriel** (« Margaux Rotivel <…> », même sans civilité). `de: nous` dans une correspondance n'est
+  pas un nom. Un prénom cité seul dans le texte (un enfant, un tiers) n'est reconnu que s'il figure dans une fiche :
+  renseignez-le avant d'anonymiser.
 - **Anonymiser à nouveau** : la copie est **mise à jour**, sans être refaite. Seules les notes **nouvelles**, ou
   **modifiées depuis la date de la dernière anonymisation** (et dont le contenu a changé), sont anonymisées ; les
   autres gardent leur copie. Le **dictionnaire de la copie est réutilisé** : un nom garde le même jeton (« DUP_2 »

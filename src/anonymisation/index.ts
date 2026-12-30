@@ -25,6 +25,8 @@ import {
   confirmedNames,
   intituleMaybeNames,
   intituleNames,
+  isPronoun,
+  mailHeaderNames,
   isoLocal,
   notesToAnonymize,
   newKdf,
@@ -38,7 +40,7 @@ import {
   uniqueTokens,
   unseal,
 } from "./core";
-import { StellaPipeline, StellaSession, personsOnly, stellaLabel, stellaPipeline, stellaRequested } from "./stella";
+import { StellaPipeline, StellaSession, anonymisedLabels, stellaLabel, stellaPipeline, stellaRequested } from "./stella";
 import { digitizeAllPieces, isDigitized } from "../ocr";
 import { PIECE_NOTE } from "../schema";
 import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redactor";
@@ -50,9 +52,10 @@ import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redact
  *   seulement) dans `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` (toujours le même dossier pour un
  *   dossier d'affaire), texte et noms de
  *   fichiers anonymisés par stella (@stll/anonymize) dans UNE session (même personne = même jeton dans tout le
- *   dossier). Seules les PERSONNES sont remplacées : organisations, dates, adresses, numéros… restent tels quels ;
- *   le numéro de dossier du cabinet aussi. Les noms connus de
- *   l'affaire (intitulé, fiches de 40 Personnes liées, parties du _Dossier.md, personnes détectées par stella) sont
+ *   dossier). Sont remplacés les PERSONNES, COURRIELS et TÉLÉPHONES (anonymisedLabels) : organisations, dates,
+ *   adresses postales, autres numéros… restent tels quels ; le numéro de dossier du cabinet aussi. Les noms connus de
+ *   l'affaire (intitulé, fiches de 40 Personnes liées et prénoms des enfants, parties du _Dossier.md sauf `nous`,
+ *   noms des en-têtes de courriel « Prénom Nom <adresse> », personnes détectées par stella) sont
  *   ajoutés aux détections de stella, pour qu'un nom de famille seul (« Dupont c. Dupont ») soit aussi remplacé.
  *   `_Anonymisation.md` reçoit le dictionnaire chiffré (mot de passe des réglages) et la date et l'heure.
  *   Anonymiser à nouveau met la copie existante à jour (updateCopy) seulement si aucune note modifiée ou ajoutée
@@ -138,11 +141,15 @@ function peopleRel(plugin: AlexPlugin, f: TFile): string {
   return `${PEOPLE_DIR}/${root ? f.path.slice(root.length + 1) : f.name}`;
 }
 
-/** Propriétés d'identité d'une fiche de personne, ajoutées aux noms à remplacer. */
-const IDENTITY_KEYS = ["prenom", "nom", "nom_naissance"];
+/** Propriétés d'identité d'une fiche de personne, ajoutées aux noms à remplacer (prénoms des enfants compris). */
+const IDENTITY_KEYS = ["prenom", "nom", "nom_naissance", ...[1, 2, 3, 4, 5].map((n) => `enfant_${n}_prenoms`)];
 
-/** Noms connus de l'affaire : intitulé, fiches de personnes liées (nom et identité), propriétés « personne » des notes. */
-function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: TFile[]): string[] {
+/**
+ * Noms connus de l'affaire : intitulé, fiches de personnes liées (nom, identité, prénoms des enfants), propriétés
+ * « personne » des notes (sauf les pronoms : `de: nous`), et les noms des en-têtes de courriel des textes
+ * (« Margaux Rotivel <…> », que stella ne détecte pas sans civilité).
+ */
+function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: TFile[], texts: string[]): string[] {
   const { app } = plugin;
   const names: string[] = [...intituleNames(folder.name)];
   for (const p of people) {
@@ -155,8 +162,9 @@ function caseNames(plugin: AlexPlugin, folder: TFolder, files: TFile[], people: 
   }
   for (const f of files) {
     const fm = app.metadataCache.getFileCache(f)?.frontmatter;
-    if (fm) for (const k of PERSON_KEYS) names.push(...linkTexts(fm[k]));
+    if (fm) for (const k of PERSON_KEYS) names.push(...linkTexts(fm[k]).filter((v) => !isPronoun(v)));
   }
+  for (const t of texts) names.push(...mailHeaderNames(t));
   return names;
 }
 
@@ -291,12 +299,12 @@ export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDig
     notice.setMessage(`Anonymisation de « ${folder.name} » : recherche des noms…`);
     await tick();
     const guessed = detectedPersons(pipeline, [folder.name, ...rels, ...texts, ...peopleRels, ...peopleTexts]);
-    const tokens = uniqueTokens([...caseNames(plugin, folder, files, people), ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
+    const tokens = uniqueTokens([...caseNames(plugin, folder, files, people, texts), ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
 
     const now = new Date();
     const sid = newSessionId();
     const numero = caseNumberOf(folder.name);
-    const red: Redactor = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(numero), personsOnly());
+    const red: Redactor = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(numero), anonymisedLabels());
     const limit = segmentLimit(app);
     let count = 0;
     const seg = (x: string, id: string) => {
@@ -450,7 +458,7 @@ async function updateCopy(plugin: AlexPlugin, root: TFolder, pipeline: StellaPip
     expectedSessionId: manifest.session,
   });
   const sid = manifest.session;
-  const red: Redactor = newRedactor(session, sid, c.tokens, caseNumberForms(c.numero), personsOnly());
+  const red: Redactor = newRedactor(session, sid, c.tokens, caseNumberForms(c.numero), anonymisedLabels());
   for (const [k, v] of Object.entries(carte.variantes ?? {})) red.variantes.set(k, v);
   let count = 0;
   const seg = (x: string, id: string) => {

@@ -4,6 +4,44 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Connexion au compte alex-app.fr : relancer « Se connecter » alors qu'une connexion attend dans le navigateur (page
+  abandonnée, « Retour » dans l'assistant de configuration) annule la précédente et rouvre la page, au lieu de refuser
+  (« Connexion déjà en cours »).
+- Anonymisation : les adresses de courriel (`courriel-1@anonyme.invalid`) et les numéros de téléphone (`TEL-1` ;
+  formats français, aussi ceux que stella rate, points compris) sont remplacés, et restitués à l'identique. Les noms
+  des en-têtes de courriel (« Margaux Rotivel <…> », que stella ne voit pas sans civilité) et les prénoms des enfants
+  des fiches (`enfant_N_prenoms`) sont remplacés partout dans le dossier. Corrigé : `de: nous` d'une correspondance
+  était pris pour un nom, et chaque « nous » des copies devenait un jeton (`NOU_6`).
+- Modèle proposé par Alex : « nombre maximal de clés atteint » (chaque poste ou coffre relié garde une clé
+  d'assistant IA) affiché dans l'étape « Assistant IA » et les réglages, avec **Gérer mes clés** (Mon compte →
+  Assistant IA) et **Réessayer** ; autres échecs de configuration de Copilot affichés de même.
+- Agent de l'assistant : **Modèle proposé par Alex** (OpenCode avec le fournisseur « alex-app.fr » de l'offre IA) au
+  lieu de « Mistral / compatible OpenAI » ; **Amenez votre propre agent** remplace « Claude » : une fenêtre propose
+  Claude Code (compte Claude) ou un modèle avec la clé API du cabinet (Mistral, format OpenAI), règle Copilot sur cet
+  agent et ouvre ses paramètres pour finir la configuration. Choix retenu (réglage `assistantByo`, partagé entre les
+  postes).
+- Configuration initiale, étape « Assistant IA » : sans la liste de vérification (de « Plugin Copilot » à
+  « L'assistant est prêt ») ; restent le choix de l'agent, **Tout configurer** et, s'il le faut, l'installation de
+  Copilot ou de Claude Code (nouvelle vérification au retour dans la fenêtre, sans « Vérifier à nouveau » ni
+  « Réglages de Copilot »). Bouton principal : « Tout configurer » (« Plus tard » à côté) ; échec du modèle proposé par Alex signalé.
+  Assistant prêt : « Continuer » vers l'écran de fin (premier dossier), quel que soit l'agent. La liste reste dans Paramètres → alex-app.fr → Assistant.
+- Configuration initiale : les étapes « Avocat par défaut » et « Identité du cabinet » ne font plus qu'une
+  (« Votre cabinet ») ; la fiche de l'avocat par défaut est créée à l'enregistrement, nommée d'après la raison sociale
+  (à défaut « Me Prénom Nom »).
+- Outils juridiques avec OpenCode : « Connecter l'assistant » échouait (« Failed ») sur un coffre neuf. Le service
+  de fond d'OpenCode 2, s'il a découvert le coffre avant l'écriture de `.opencode/opencode.json`, n'en relit pas les
+  serveurs MCP : serveur « alex » absent → `opencode reload`, puis attente de sa déclaration avant l'autorisation. Message d'échec d'OpenCode affiché en
+  entier.
+- Assistant IA (configuration initiale et réglages) : **Tout configurer** active Copilot, le règle sur l'agent choisi,
+  télécharge OpenCode s'il manque (paquets npm officiels `@opencode/cli-…`, empreinte sha512 vérifiée, installé dans
+  `~/.opencode/bin`), puis connecte les outils juridiques (Légifrance, Judilibre). Bouton
+  **Télécharger OpenCode** sur sa ligne, **Réglages de Copilot** toujours proposé. Les copies d'OpenCode téléchargées
+  par Copilot (`~/.obsidian-copilot/opencode/<version>`) sont reconnues, même venues d'un autre coffre. La copie
+  trouvée est indiquée à Copilot dans le profil du poste (`agentMode.deviceProfiles.<poste>`, seul endroit qu'il lit ;
+  copie de Copilot : « managed », qu'il continue de mettre à jour) : il ne propose plus de retélécharger OpenCode à la
+  première conversation. Corrigé :
+  l'assistant se disait « prêt » sans OpenCode ni outils juridiques connectés. Réglages de Copilot modifiables dans
+  un coffre neuf (Copilot jamais ouvert).
 - Configuration initiale : par l'assistant de configuration du plugin seulement. La configuration menée par l'assistant
   IA est retirée (instructions cachées `.claude/AGENT-onboarding.md`, version « configuration initiale » d'AGENTS.md,
   autorisations temporaires de Claude Code et d'OpenCode sur data.json et les fiches, demandes `connecterAssistant`,

@@ -162,4 +162,5 @@ test("textes d'état", () => {
   assert.match(routerStateText({ kind: "ready", models: 1, backend: "claude" }), /OpenCode/);
   assert.match(routerStateText({ kind: "not-included" }), /clé du cabinet/);
   assert.match(routerStateText({ kind: "error", detail: "HTTP 500" }), /HTTP 500/);
+  assert.match(routerStateText({ kind: "too-many-keys" }), /Nombre maximal de clés.*Mon compte → Assistant IA/s);
 });

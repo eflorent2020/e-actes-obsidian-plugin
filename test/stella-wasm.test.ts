@@ -4,9 +4,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { dictionaryValue, packedDictionaryModule, packedWasmModule, patchStellaWasm } from "../scripts/esbuild-stella-wasm.mjs";
 import * as zlib from "node:zlib";
-import { personsOnly, stellaPipeline } from "../src/anonymisation/stella";
-import { caseNumberForms, caseNumberOf, intituleNames, safeSegment, uniqueTokens } from "../src/anonymisation/core";
-import { newRedactor, redact } from "../src/anonymisation/redactor";
+import { anonymisedLabels, stellaPipeline } from "../src/anonymisation/stella";
+import { caseNumberForms, caseNumberOf, intituleNames, mailHeaderNames, safeSegment, uniqueTokens } from "../src/anonymisation/core";
+import { newRedactor, redact, restore } from "../src/anonymisation/redactor";
 
 // le moteur testé ici est celui du BUNDLE (scripts/run-tests.mjs applique le même plugin esbuild que main.js) :
 // WebAssembly et dictionnaires intégrés, sans fichier voisin
@@ -65,7 +65,7 @@ test("anonymisation de bout en bout : dossier saisi en minuscules (« 2026-001 d
   const p = await stellaPipeline("fr");
   const folder = "2026-001 dupont c. durand";
   const tokens = uniqueTokens([...intituleNames(folder), "dupont", "lunettes", "durand"]);
-  const red = newRedactor(p.createRedactionSession("ab12"), "ab12", tokens, caseNumberForms(caseNumberOf(folder)), personsOnly());
+  const red = newRedactor(p.createRedactionSession("ab12"), "ab12", tokens, caseNumberForms(caseNumberOf(folder)), anonymisedLabels());
   const name = safeSegment(redact(red, folder, "d").text);
   assert.match(name, /^2026-001 /, "numéro de dossier en clair");
   assert.doesNotMatch(name.toLowerCase(), /dupont|durand/, name);
@@ -77,18 +77,37 @@ test("mise à jour d'une copie : dictionnaire restauré, un nom garde son jeton,
   const p = await stellaPipeline("fr");
   const folder = "2026-002 Dupont c. Durand";
   const names = [...intituleNames(folder), "Dupont", "Durand"];
-  const first = newRedactor(p.createRedactionSession("cd34"), "cd34", uniqueTokens(names), caseNumberForms(caseNumberOf(folder)), personsOnly());
+  const first = newRedactor(p.createRedactionSession("cd34"), "cd34", uniqueTokens(names), caseNumberForms(caseNumberOf(folder)), anonymisedLabels());
   const a = redact(first, "M. Dupont a assigné M. Durand.", "t1").text;
   const dupont = /(\w+_\d+)[^\n]*assigné/.exec(a)?.[1];
   assert.ok(dupont, a);
   // la copie est refermée : session chiffrée dans _Anonymisation.md, puis rouverte pour la mise à jour
   const key = new Uint8Array(32).fill(9);
   const session = p.restoreEncryptedRedactionSession({ archive: first.session.toEncryptedArchive(key), key, expectedSessionId: "cd34" });
-  const again = newRedactor(session, "cd34", uniqueTokens([...names, "Garnier"]), caseNumberForms(caseNumberOf(folder)), personsOnly());
+  const again = newRedactor(session, "cd34", uniqueTokens([...names, "Garnier"]), caseNumberForms(caseNumberOf(folder)), anonymisedLabels());
   for (const [k, v] of first.variantes) again.variantes.set(k, v);
   const b = redact(again, "Nouvelle note : M. Dupont rencontre Maître Garnier.", "u1").text;
   assert.ok(b.includes(dupont!), `même jeton pour Dupont : ${a} / ${b}`);
   assert.doesNotMatch(b, /Dupont|Garnier/, b);
   const garnier = b.match(/\w+_\d+/g)!.find((t) => t !== dupont);
   assert.ok(garnier && garnier !== dupont, `nouveau jeton pour Garnier : ${b}`);
+});
+
+test("courriels, téléphones et noms des en-têtes de courriel remplacés, « nous » gardé, restitution à l'identique", async () => {
+  const p = await stellaPipeline("fr");
+  const text = [
+    "Cc : Noémie Barbier <noemie.barbier.93@gmail.com>, Margaux Rotivel \\<margauxrotivel.tsa3@gmail.com>",
+    "Bonjour, nous avons échangé ce matin avec Margaux Rotivel concernant la situation.",
+    "Joignable au 06 12 34 56 78, au cabinet 04.78.12.34.56 ou au +33 4 78 12 34 56.",
+  ].join("\n");
+  const names = mailHeaderNames(text);
+  assert.deepEqual(names, ["Noémie Barbier", "Margaux Rotivel"]);
+  const red = newRedactor(p.createRedactionSession("ef56"), "ef56", uniqueTokens(names), [], anonymisedLabels());
+  const out = redact(red, text, "m").text;
+  assert.doesNotMatch(out, /Rotivel|Margaux|Barbier|Noémie|@gmail|06 12 34|04\.78|\+33 4/, out);
+  assert.match(out, /courriel-\d+@anonyme\.invalid/, out);
+  assert.match(out, /TEL-\d+/, out);
+  assert.match(out, /\bnous avons\b/, "« nous » n'est pas un nom");
+  const variantes = Object.fromEntries(red.variantes);
+  assert.equal(restore(red.session, "ef56", variantes, out), text, "restitution exacte (points du numéro compris)");
 });

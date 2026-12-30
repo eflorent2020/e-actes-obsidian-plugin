@@ -5,12 +5,12 @@ import { NewPersonModal, avocatFile, avocatNames, defaultLawyerName } from "./an
 import { ListSuggest } from "./suggest";
 import { DESKTOP_INBOX_NAME, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 import { App, ButtonComponent, Modal, Notice, PluginSettingTab, Setting, TFile, normalizePath } from "obsidian";
-import { routerStateText } from "./llm-router";
+import { ROUTER_ACCOUNT_PAGE, routerStateText } from "./llm-router";
 import { OPENCODE_BACKEND } from "./copilot";
 import type AlexPlugin from "./main";
 import { ARBORESCENCE, ARBORESCENCE_KEYS, Arborescence } from "./arborescence";
 import { OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
-import { renderAssistantCheck } from "./ui/assistant-panel";
+import { mcpOf, renderAssistantCheck } from "./ui/assistant-panel";
 
 /**
  * Réglages du plugin (onglet des réglages, data.json). Les emplacements du coffre (dossiers système) n'en sont pas :
@@ -178,6 +178,11 @@ export interface LcmSettings extends Arborescence {
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
   /**
+   * Agent apporté par le cabinet (« Amenez votre propre agent » : Claude Code, ou OpenCode avec sa clé API) plutôt
+   * que le modèle proposé par alex-app.fr (OpenCode avec le fournisseur « alex-app.fr », src/llm-router.ts).
+   */
+  assistantByo: boolean;
+  /**
    * Enregistreur Plaud (plaud.ai) pour l'assistant : serveur MCP « plaud » déclaré à Claude Code et OpenCode. Désactivé
    * par défaut : les enregistrements sont des données des dossiers, NON anonymisées, hébergées par Plaud.
    */
@@ -245,6 +250,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
+  assistantByo: false, // modèle proposé par alex-app.fr
   skillsRemoved: [],
   modelesRemoved: [],
   plaudMcp: false,
@@ -491,8 +497,7 @@ export class LcmSettingTab extends PluginSettingTab {
     const mcpRow = new Setting(containerEl).setName("Déconnecter l'assistant des outils juridiques");
     mcpRow.addButton((b) =>
       b.setButtonText("Déconnecter").onClick(async () => {
-        if (assistantAgentOf(s) === "opencode") await this.plugin.opencodeMcp.logout();
-        else await this.plugin.assistantMcp.logout();
+        await mcpOf(this.plugin).logout();
         void renderAssistantCheck(this.plugin, check);
       })
     );
@@ -779,7 +784,9 @@ export class LcmSettingTab extends PluginSettingTab {
           row.setDesc("Autorisation en cours dans le navigateur…");
           void router.authorize();
         }));
-      if (st?.kind === "not-included") row.descEl.createEl("a", { text: " Voir les offres", href: `${this.plugin.account.endpoints.accountPage}/assistant-ia` });
+      const page = `${this.plugin.account.endpoints.accountPage}${ROUTER_ACCOUNT_PAGE}`;
+      if (st?.kind === "not-included") row.descEl.createEl("a", { text: " Voir les offres", href: page });
+      if (st?.kind === "too-many-keys") row.addButton((b) => b.setButtonText("Gérer mes clés").setCta().onClick(() => window.open(page)));
       if (st?.kind === "ready" && st.backend !== OPENCODE_BACKEND)
         row.addButton((b) => b.setButtonText("Utiliser OpenCode").onClick(async () => {
           const err = await this.plugin.copilot.setBackend("opencode");

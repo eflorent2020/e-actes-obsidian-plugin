@@ -1,6 +1,6 @@
 import { Notice, Platform, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
-import { runProcess } from "./core/process";
+import { hostPlatform, runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
 import { assistantMcpEntry, LEGACY_MCP_SERVERS, MCP_CONFIG_PATH, MCP_SERVER, mergeMcpConfig, PLAUD_SERVER, plaudClaudeEntry } from "./vault-init/mcp-config";
 
@@ -137,7 +137,7 @@ export class AssistantMcp {
     const fs = require("fs") as typeof import("fs");
     const os = require("os") as typeof import("os");
     const { claudePaths } = await this.plugin.copilot.config();
-    const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+    const platform = hostPlatform();
     const found = claudeCliCandidates(claudePaths, platform, process.env, os.homedir()).find((p) => {
       try {
         return fs.statSync(p).isFile();
@@ -242,7 +242,7 @@ export class AssistantMcp {
       const cli = await this.claudeCli();
       const cwd = vaultBasePath(this.plugin.app);
       if (!cli || !cwd) throw new Error("programme « claude » introuvable");
-      const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+      const platform = hostPlatform();
       const { cmd, args, readsUrl } = loginCommand(platform, cli, server);
       let output = "";
       let opened = false;

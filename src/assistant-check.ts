@@ -9,8 +9,9 @@ import type { AssistantMcpStatus } from "./assistant-mcp";
  *    configuré dans Copilot avec la clé API du cabinet.
  * Sans « obsidian » : fonctions pures, testées (test/assistant-check.test.ts).
  *
- * Le mode Auto (élément « mode ») est facultatif : il ne compte pas pour « prêt ». OpenCode (élément « programme ») est
- * téléchargé par Copilot à la première ouverture de l'assistant (un clic) : signalé, sans bloquer « prêt ».
+ * Le mode Auto (élément « mode ») et Plaud sont facultatifs : ils ne comptent pas pour « prêt ». OpenCode (élément
+ * « programme ») est téléchargé par le plugin (src/opencode-install.ts) ; tant qu'il manque, les outils juridiques ne
+ * peuvent pas être connectés : l'assistant n'est pas prêt.
  * Ordre : chaque élément dépend des précédents (programme introuvable : ni compte ni outils juridiques vérifiables).
  */
 
@@ -42,7 +43,7 @@ export interface AssistantState {
 export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
 
 /** Action proposée pour un élément (bouton). */
-export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "open-assistant" | "connect-mcp" | "connect-plaud" | null;
+export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "install-opencode" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "connect-mcp" | "connect-plaud" | null;
 
 export interface CheckRow {
   id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils" | "plaud";
@@ -72,13 +73,13 @@ function programRow(s: AssistantState, copilotOk: boolean): CheckRow {
   return {
     id: "programme",
     label: "OpenCode",
-    state: s.cli ? "ok" : !copilotOk ? "blocked" : "warn",
+    state: s.cli ? "ok" : !copilotOk ? "blocked" : "todo",
     detail: s.cli
       ? `Trouvé : ${s.cli}`
       : !copilotOk
         ? "Après l'installation de Copilot."
-        : "Copilot le télécharge lui-même : ouvrez l'assistant et acceptez « Install » (un clic), puis « Vérifier à nouveau ».",
-    action: s.cli || !copilotOk ? null : "open-assistant",
+        : "Le programme qui fait travailler l'assistant dans le coffre (environ 250 Mo, téléchargé une fois pour ce poste).",
+    action: s.cli || !copilotOk ? null : "install-opencode",
   };
 }
 
@@ -185,7 +186,6 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
 }
 
 /** L'assistant est-il prêt (tout est fait, outils juridiques compris s'ils sont activés) ? (fonction pure, testée) */
-export const assistantReady = (rows: CheckRow[]): boolean =>
-  rows.every((r) => r.id === "mode" || r.id === "plaud" || r.state === "ok" || r.state === "off" || (r.id === "programme" && r.state === "warn") || (r.id === "outils" && r.state === "blocked" && rows.some((x) => x.id === "programme" && x.state === "warn")));
+export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.id === "mode" || r.id === "plaud" || r.state === "ok" || r.state === "off");
 
 export const CHECK_ICONS: Record<CheckState, string> = { ok: "✅", todo: "⬜", warn: "⚠️", blocked: "⏳", off: "⏭" };
