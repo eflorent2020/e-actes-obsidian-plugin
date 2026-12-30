@@ -70,7 +70,6 @@ test("Nouvelle juridiction : synthèse de la recherche et bouton « Ajouter les 
   assert.equal(foundSummary(4, 1, 4), "4 juridictions trouvées : 3 nouvelles, 1 déjà dans vos fiches.");
   assert.equal(foundSummary(1, 1, 1), "1 juridiction trouvée : déjà dans vos fiches.");
   assert.equal(foundSummary(10, 0, 23), "10 juridictions trouvées (sur 23 : précisez la recherche pour voir les autres) : toutes nouvelles.");
-  assert.equal(addAllLabel(4, 1), "Ajouter les 4 fiches");
-  assert.equal(addAllLabel(1, 0), "Ajouter la fiche");
-  assert.equal(addAllLabel(3, 3), "Compléter les 3 fiches", "tout existe : rien n'est créé");
+  assert.equal(addAllLabel(3), "Ajouter les 3 fiches", "les seules nouvelles");
+  assert.equal(addAllLabel(1), "Ajouter la fiche");
 });

@@ -276,10 +276,9 @@ export function foundSummary(shown: number, known: number, total: number): strin
   return `${what}${more} : ${split}.`;
 }
 
-/** Bouton : ce qu'il fera exactement (ajouter, ou seulement compléter si tout existe). (fonction pure, testée) */
-export function addAllLabel(shown: number, known: number): string {
-  const verb = known === shown ? "Compléter" : "Ajouter";
-  return shown === 1 ? `${verb} la fiche` : `${verb} les ${shown} fiches`;
+/** Bouton : le nombre exact de fiches nouvelles créées (celles déjà là ne sont pas proposées). (fonction pure, testée) */
+export function addAllLabel(fresh: number): string {
+  return fresh === 1 ? "Ajouter la fiche" : `Ajouter les ${fresh} fiches`;
 }
 
 /** Champs de la fenêtre « Nouvelle juridiction » (les autres valeurs de l'annuaire sont écrites telles quelles). */
@@ -353,31 +352,33 @@ export class NewCourtModal extends FormModal {
     el.appendChild(results);
   }
 
-  /** Résultats : synthèse, une ligne par juridiction (statut, « Choisir »), puis « Ajouter les N fiches ». */
+  /**
+   * Résultats : synthèse, une ligne par juridiction. Rien n'est proposé à la création de ce qui existe déjà : une
+   * juridiction déjà dans les fiches s'ouvre (« Ouvrir »), les nouvelles se choisissent (« Choisir ») ou s'ajoutent
+   * toutes (« Ajouter les N fiches »).
+   */
   private renderFound(results: HTMLElement, found: OfficialCourt[]): void {
     const shown = found.slice(0, MAX_FOUND);
     const folder = this.plugin.settings.courtsFolder;
     const existing = new Map(shown.map((c) => [c, existingCourt(this.app, folder, c)]));
-    const known = [...existing.values()].filter(Boolean).length;
-    results.createEl("p", { cls: "setting-item-description", text: foundSummary(shown.length, known, found.length) });
+    const fresh = shown.filter((c) => !existing.get(c));
+    results.createEl("p", { cls: "setting-item-description", text: foundSummary(shown.length, shown.length - fresh.length, found.length) });
     for (const c of shown) {
       const file = existing.get(c);
-      new Setting(results)
-        .setName(c.court)
-        .setDesc(`${c.nom} · ${file ? `déjà dans vos fiches (« ${file.basename} »)` : "nouvelle fiche"}`)
-        .addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
+      const row = new Setting(results).setName(c.court).setDesc(`${c.nom} · ${file ? `déjà dans vos fiches (« ${file.basename} »)` : "nouvelle fiche"}`);
+      if (file) row.addButton((b) => b.setButtonText("Ouvrir").onClick(() => (this.close(), void this.app.workspace.getLeaf().openFile(file))));
+      else row.addButton((b) => b.setButtonText("Choisir").onClick(() => void this.pick(c)));
     }
-    new Setting(results)
-      .setDesc(known ? "Les fiches déjà présentes sont complétées, rien n'y est écrasé. Adresses à vérifier ensuite." : "Adresses à vérifier ensuite dans chaque fiche.")
-      .addButton((b) =>
-        b
-          .setButtonText(addAllLabel(shown.length, known))
-          .setCta()
-          .onClick(async () => {
-            this.close();
-            await importCourts(this.plugin, shown, await allCours().catch(() => []));
-          })
-      );
+    if (!fresh.length) return;
+    new Setting(results).setDesc("Adresses à vérifier ensuite dans chaque fiche.").addButton((b) =>
+      b
+        .setButtonText(addAllLabel(fresh.length))
+        .setCta()
+        .onClick(async () => {
+          this.close();
+          await importCourts(this.plugin, fresh, await allCours().catch(() => []));
+        })
+    );
   }
 
   private async pick(c: OfficialCourt): Promise<void> {
