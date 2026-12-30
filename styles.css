@@ -249,3 +249,6 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 .lcm-wizard-offer ul { list-style: none; padding: 0; margin: 4px 0; }
 .lcm-wizard-offer li.is-on { color: var(--text-normal); }
 .lcm-wizard-offer li.is-off { color: var(--text-muted); }
+
+/* Badge (« Inclus dans votre abonnement », choix de l'agent de l'assistant) */
+.lcm-badge { display: inline-block; margin-inline: 6px 10px; padding: 1px 8px; border-radius: 999px; font-size: var(--font-ui-smaller); line-height: 1.6; white-space: nowrap; color: var(--color-green); background: rgba(var(--color-green-rgb), 0.12); border: 1px solid rgba(var(--color-green-rgb), 0.35); }
