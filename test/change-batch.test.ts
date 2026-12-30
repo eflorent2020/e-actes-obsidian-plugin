@@ -16,7 +16,7 @@ test("BatchState : rien pendant l'indexation, un seul lot initial à sa fin", ()
   assert.equal(s.due(1000), true, "fin d'indexation : tout de suite");
   const b = s.take();
   assert.equal(b.initial, true);
-  assert.equal(b.files.length, 1000);
+  assert.equal(b.files.length, 0, "rien retenu pendant l'indexation : recalcul complet");
   assert.equal(s.due(2_000_000), false, "plus rien à transmettre");
   s.indexed();
   assert.equal(s.due(2_000_000), false, "une seule fin d'indexation");
