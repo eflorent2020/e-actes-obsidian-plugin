@@ -4,6 +4,7 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Skill `critique-conclusions` : chaque référence vérifiée (Légifrance, Judilibre) est citée en lien vers sa source.
 - AGENTS.md du bac à sable : les diagrammes de l'assistant sont en Mermaid dans la note (anonymisés et restitués avec
   elle), jamais en Excalidraw ni en Canvas.
 - Explorateur : le dossier `copilot/` (dossier de travail du plugin Copilot) est masqué, comme `AGENTS.md` et
