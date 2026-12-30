@@ -317,18 +317,39 @@ class ClassementModal extends Modal {
       .addToggle((t) => t.setValue(this.echeance).onChange((v) => (this.echeance = v)));
   }
 
+  /**
+   * Étape 2 (legal design) : une question, ce que devient une pièce jointe cochée ou non, « Tout sélectionner » avec le
+   * compte, puis chaque fichier avec sa destination en clair.
+   */
   private renderPieces(el: HTMLElement): void {
-    el.createDiv({
-      cls: "lcm-muted",
-      text: "Coche les pièces jointes à copier comme pièces du dossier (Pièces/<pièce>/ avec sa note, sans numéro : c'est le bordereau d'un acte qui numérote). Toutes les pièces jointes restent dans le dossier de la correspondance.",
-    });
+    const chosen = this.candidates.filter((p) => p.piece).length;
+    const total = this.candidates.length;
+    el.createDiv({ cls: "lcm-case-label", text: "Quelles pièces jointes deviennent des pièces du dossier ?" });
+    const how = el.createEl("ul", { cls: "lcm-muted lcm-steps" });
+    how.createEl("li", { text: "Cochée : copiée dans « Pièces » du dossier, avec sa fiche, sans numéro (c'est le bordereau qui numérote)." });
+    how.createEl("li", { text: "Non cochée : reste jointe au courriel. Rien n'est supprimé." });
+    if (total > 1) {
+      const all = chosen === total;
+      new Setting(el)
+        .setClass("lcm-select-all")
+        .setName(all ? "Tout désélectionner" : "Tout sélectionner")
+        .setDesc(chosen ? `${chosen} pièce${chosen > 1 ? "s" : ""} sur ${total} ${chosen > 1 ? "seront copiées" : "sera copiée"} dans le dossier.` : `Aucune des ${total} pièces jointes ne sera copiée dans le dossier.`)
+        .addToggle((t) =>
+          t.setValue(all).onChange((v) => {
+            for (const p of this.candidates) p.piece = v;
+            this.render();
+          })
+        );
+    }
     for (const p of this.candidates) {
       const box = el.createDiv({ cls: "lcm-plan" });
       const s = new Setting(box)
         .setName(`📎 ${p.file.name}`)
-        .setDesc(`${(p.file.stat.size / 1024).toFixed(0)} Ko${p.piece ? ` → Pièces/${pieceDescription(p.file.name)}${p.partie === "adverse" ? " (adverse)" : ""}/` : ""}`)
+        .setDesc(
+          `${(p.file.stat.size / 1024).toFixed(0)} Ko · ${p.piece ? `devient la pièce « ${pieceDescription(p.file.name)} »${p.partie === "adverse" ? " (pièce adverse)" : ""}` : "reste jointe au courriel"}`
+        )
         .addToggle((t) =>
-          t.setTooltip("Pièce du dossier").setValue(p.piece).onChange((v) => {
+          t.setTooltip(p.piece ? "Ne pas en faire une pièce du dossier" : "En faire une pièce du dossier").setValue(p.piece).onChange((v) => {
             p.piece = v;
             this.render();
           })
@@ -359,7 +380,7 @@ class ClassementModal extends Modal {
       }
     }
     const tech = this.plans.filter((p) => isTechnicalFile(p.file.name));
-    if (tech.length) el.createDiv({ cls: "lcm-muted", text: `Fichiers techniques (restent dans le dossier de la correspondance) : ${tech.map((p) => p.file.name).join(", ")}.` });
+    if (tech.length) el.createDiv({ cls: "lcm-muted", text: `Non proposés comme pièces (fichiers techniques : invitation, carte de visite, signature…), ils restent joints au courriel : ${tech.map((p) => p.file.name).join(", ")}.` });
   }
 
   /** Chemin libre `<parent>/<name>`, puis `<name> (2)`… */

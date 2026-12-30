@@ -273,3 +273,5 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 .lcm-case-choice-name { font-weight: 600; }
 .lcm-case-choice-why { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 input.lcm-combo { cursor: pointer; min-width: 260px; }
+.lcm-steps { margin: 4px 0 8px; padding-left: 18px; }
+.lcm-select-all { border-top: none; border-bottom: 1px solid var(--background-modifier-border); font-weight: 600; }
