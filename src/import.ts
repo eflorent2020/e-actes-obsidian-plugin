@@ -203,7 +203,8 @@ export function buildImportNote(mail: ImportedMail, ctx: ImportContext): string 
 
 // ------------------------------------------------------------------ Obsidian side
 
-function buildContext(plugin: AlexPlugin): ImportContext {
+/** Adresse (minuscules) → fiche de la personne (nom de la note), d'après la propriété `email` des fiches. */
+export function emailIndex(plugin: AlexPlugin): Map<string, string> {
   const { app, settings } = plugin;
   const emailToPerson = new Map<string, string>();
   for (const f of app.vault.getMarkdownFiles()) {
@@ -211,6 +212,12 @@ function buildContext(plugin: AlexPlugin): ImportContext {
     const email = String(app.metadataCache.getFileCache(f)?.frontmatter?.email ?? "").trim().toLowerCase();
     if (email) emailToPerson.set(email, f.basename);
   }
+  return emailToPerson;
+}
+
+function buildContext(plugin: AlexPlugin): ImportContext {
+  const { settings } = plugin;
+  const emailToPerson = emailIndex(plugin);
   return { inbox: normalizePath(settings.inboxFolder), emailToPerson, cases: caseCandidates(plugin), today: todayISO(), now: toDatetime(new Date()) };
 }
 

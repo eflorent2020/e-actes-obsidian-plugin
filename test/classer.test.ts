@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { defaultPartie, isTechnicalFile, pieceDescription, previewable } from "../src/classer";
+import { defaultPartie, isTechnicalFile, mailCorrespondents, parseAddresses, pieceDescription, previewable, proposeCases } from "../src/classer";
 import { CaseCandidate, ImportedMail, keyCorrespondents, linkedName, matchCases, suggestCase } from "../src/import";
 
 const cases: CaseCandidate[] = [
@@ -48,4 +48,31 @@ test("assistant : fichiers techniques, description de pièce, partie, aperçu", 
   assert.equal(defaultPartie(true, null), "nous");
   assert.equal(defaultPartie(false, { role: "avocat adverse" }), "nous", "courriel envoyé : nos pièces");
   assert.ok(previewable("PDF") && previewable("jpeg") && !previewable("docx"));
+});
+
+test("correspondants d'un courriel : en-têtes, puis message transféré ; cabinet écarté, sans doublon", () => {
+  assert.deepEqual(parseAddresses('Jean Dupont <Jean@Dupont.fr>; [[Me Martin]], x@y.fr'), [
+    { name: "Jean Dupont", email: "jean@dupont.fr" },
+    { name: "Me Martin", email: "" },
+    { name: "", email: "x@y.fr" },
+  ]);
+  const fm = { sens: "entrant", de: "confrere@exemple.fr", a: ["moi@cabinet.fr"], cc: [] };
+  const body = "> De : Paul Martin <martin@avocat.fr>\n> Envoyé : lundi\n> À : Confrère <confrere@exemple.fr>\n> Objet : dossier";
+  assert.deepEqual(mailCorrespondents(fm, body, ["moi@cabinet.fr"]), [
+    { name: "", email: "confrere@exemple.fr", where: "expéditeur" },
+    { name: "Paul Martin", email: "martin@avocat.fr", where: "message transféré" },
+  ]);
+});
+
+test("dossiers proposés : par l'adresse, sinon par le nom de la fiche ; dans l'ordre des correspondants, raison donnée", () => {
+  const people = [
+    { name: "", email: "inconnu@exemple.fr", where: "expéditeur" },
+    { name: "Paul Martin", email: "martin@avocat.fr", where: "message transféré" },
+    { name: "Jean DUPONT", email: "", where: "en copie" },
+  ];
+  const props = proposeCases(people, emails, ["Me Martin", "Jean Dupont"], cases);
+  assert.deepEqual(props.map((m) => m.folder), ["2026-020 Roux c. Petit", "2026-014 Dupont c. Dupont", "2025-031 Dupont c. Durand"]);
+  assert.equal(props[0].reason, "Me Martin (avocat adverse), message transféré (martin@avocat.fr)");
+  assert.equal(props[2].reason, "Jean Dupont (client), en copie");
+  assert.equal(proposeCases([{ name: "Martin", email: "", where: "expéditeur" }], new Map(), ["Me Martin"], cases)[0].folder, "2026-020 Roux c. Petit", "« Me » ignoré");
 });

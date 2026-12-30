@@ -264,3 +264,12 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 .lcm-linked-title { margin: 12px 0 4px; }
 .lcm-linked-open { white-space: nowrap; }
 .lcm-linked-advice { font-size: var(--font-ui-small); }
+/* Classer : dossiers proposés (src/classer.ts) */
+.lcm-case-label { margin: 8px 0 4px; font-weight: 600; }
+.lcm-case-choices { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.lcm-case-choice { padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); cursor: pointer; }
+.lcm-case-choice:hover, .lcm-case-choice:focus-visible { border-color: var(--interactive-accent); }
+.lcm-case-choice.is-selected { border-color: var(--interactive-accent); background: var(--background-modifier-hover); }
+.lcm-case-choice-name { font-weight: 600; }
+.lcm-case-choice-why { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+input.lcm-combo { cursor: pointer; min-width: 260px; }
