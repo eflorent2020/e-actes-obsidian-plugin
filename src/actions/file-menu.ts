@@ -25,6 +25,7 @@ import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
 import { DownloadLinkedModal, correspondanceNote, knownLinkedFiles } from "../linked-files";
+import { SIDE_LABELS, type PieceSide } from "../ui/piece-filter";
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, preloadEngine, returnToCase } from "../anonymisation";
 
 /**
@@ -227,6 +228,18 @@ function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   return out;
 }
 
+/** Sous-dossier « Pièces » d'un dossier ou d'une copie du bac à sable : n'afficher que nos pièces, les adverses, les autres, ou toutes. */
+function pieceFilterEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  const f = plugin.ui.pieceFilter;
+  if (!f.isPiecesFolder(file)) return [];
+  const cur = f.current(file);
+  const item = (side: PieceSide | null, title: string) => entry(title, cur === side ? "check" : side ? "filter" : "filter-x", () => f.set(file, side));
+  return [
+    ...(Object.keys(SIDE_LABELS) as PieceSide[]).map((side) => item(side, `Afficher ${SIDE_LABELS[side]}`)),
+    item(null, "Afficher toutes les pièces"),
+  ];
+}
+
 /** Groupes d'entrées, dans l'ordre d'affichage. */
 const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   inboxEntries,
@@ -243,6 +256,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   acteEntries,
   caseZoneEntries,
   sandboxEntries,
+  pieceFilterEntries,
 ];
 
 function buildFileMenu(plugin: AlexPlugin, menu: Menu, file: TAbstractFile): void {
