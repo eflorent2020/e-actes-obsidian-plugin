@@ -1,4 +1,4 @@
-import type { CallerDetection } from "./core";
+import { type CallerDetection, REPLACED_LABELS } from "./core";
 
 import appPackage from "../../package.json";
 
@@ -74,12 +74,14 @@ export function stellaRequested(language: string): boolean {
 }
 
 /**
- * Seules les personnes sont anonymisées : toutes les autres étiquettes de stella (organisation, date, adresse,
- * courriel, téléphone, IBAN…) sont conservées telles quelles (`keep`). Liste lue dans la bibliothèque (après chargement).
+ * Sont anonymisés les personnes, les adresses de courriel et les numéros de téléphone (REPLACED_LABELS) : toutes les
+ * autres étiquettes de stella (organisation, date, adresse postale, IBAN…) sont conservées telles quelles (`keep`).
+ * Liste lue dans la bibliothèque (après chargement).
  */
-export function personsOnly(): StellaOperators {
+export function anonymisedLabels(): StellaOperators {
   const labels = (mod as StellaModule).ENTITY_LABELS ?? [];
-  return { operators: Object.fromEntries(labels.filter((l) => l !== "person").map((l) => [l, "keep" as const])) };
+  const replaced = new Set<string>(REPLACED_LABELS);
+  return { operators: Object.fromEntries(labels.filter((l) => !replaced.has(l)).map((l) => [l, "keep" as const])) };
 }
 
 /** « @stll/anonymize-wasm 4.0.0 » : moteur noté dans le dictionnaire de chaque copie. */
