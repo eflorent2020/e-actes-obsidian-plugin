@@ -4,6 +4,10 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Choix de l'agent de l'assistant : « IA via alex-app » (avec le badge « Inclus dans votre abonnement » quand l'offre
+  comprend l'IA) et « Amenez votre IA » ; plus de texte explicatif sous les boutons.
+- Page « Connexion réussie » (retour de la connexion au compte, dans le navigateur) à la charte d'alex-app.fr :
+  logo, fond et police du site, sobre ; autonome (rien n'est chargé du réseau).
 - Connexion au compte alex-app.fr : relancer « Se connecter » alors qu'une connexion attend dans le navigateur (page
   abandonnée, « Retour » dans l'assistant de configuration) annule la précédente et rouvre la page, au lieu de refuser
   (« Connexion déjà en cours »).

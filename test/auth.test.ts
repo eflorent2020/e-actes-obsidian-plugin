@@ -260,6 +260,18 @@ test("startLoopback : délai dépassé, annulation ; page d'échec", async () =>
   assert.match(callbackPage(false), /Connexion interrompue/);
 });
 
+test("callbackPage : charte alex-app.fr, logo intégré, autonome et sobre", () => {
+  const ok = callbackPage(true);
+  assert.match(ok, /<h1>.*Connexion réussie<\/h1>/);
+  assert.match(ok, /fermer cet onglet/);
+  assert.match(ok, /<svg class="logo" role="img" aria-label="alex-app.fr"/);
+  assert.match(ok, /background:#0b0914/);
+  assert.match(ok, /'Inter'/);
+  assert.doesNotMatch(ok, /src=|<link|@import|url\(\s*["']?https?:/, "aucune ressource chargée du réseau");
+  assert.doesNotMatch(ok, /box-shadow|text-shadow|filter:/, "sobre : ni halo ni ombre");
+  assert.doesNotMatch(callbackPage(false), /Connexion réussie/);
+});
+
 test("deviceHint : « coffre — poste », suffixe réseau retiré, repli, 64 caractères au plus", () => {
   assert.equal(deviceHint("Cabinet Dupont", "PC-ACCUEIL"), "Cabinet Dupont — PC-ACCUEIL");
   assert.equal(deviceHint("  Cabinet   Dupont ", "macbook-de-marie.local"), "Cabinet Dupont — macbook-de-marie");

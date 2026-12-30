@@ -11,8 +11,8 @@ import { hostPlatform } from "../core/process";
 
 /**
  * Assistant (plugin Copilot) dans un conteneur, pour l'assistant de configuration initiale et les réglages :
- *  - choix de l'agent : « Modèle proposé par Alex » (OpenCode + fournisseur alex-app.fr) ou « Amenez votre propre
- *    agent » (Claude Code, ou OpenCode avec la clé du cabinet : ByoAgentModal) ;
+ *  - choix de l'agent : « IA via alex-app » (OpenCode + fournisseur alex-app.fr) ou « Amenez votre IA » (Claude
+ *    Code, ou OpenCode avec la clé du cabinet : ByoAgentModal) ;
  *  - échec de la configuration du modèle proposé par Alex (clés, autorisation…), avec l'action ;
  *  - liste de vérification (src/assistant-check.ts), une ligne par élément avec son bouton ; « Tout configurer »
  *    (autoSetup) ; « Vérifier à nouveau », « Réglages de Copilot », « Ouvrir l'assistant ».
@@ -90,7 +90,7 @@ async function busy(b: { setDisabled(d: boolean): unknown }, work: () => Promise
 /** Modèle proposé par Alex : Copilot configuré avec le fournisseur alex-app.fr ; échec signalé. */
 async function provisionAlex(plugin: AlexPlugin): Promise<void> {
   const state = await plugin.llmRouter.provision();
-  if (state.kind !== "ready") new Notice(`Modèle proposé par Alex : ${routerStateText(state)}`, 15000);
+  if (state.kind !== "ready") new Notice(`IA via alex-app : ${routerStateText(state)}`, 15000);
 }
 
 /** Agent choisi (réglages `assistantAgent`, `assistantByo`), Copilot réglé sur cet agent s'il est activé. */
@@ -102,22 +102,23 @@ async function chooseAgent(plugin: AlexPlugin, agent: AssistantAgent, byo: boole
   if (failed) new Notice(`Agent de Copilot : ${failed}`, 8000);
 }
 
+/**
+ * Choix de l'agent, deux boutons : « IA via alex-app » (OpenCode + fournisseur alex-app.fr ; badge « Inclus dans votre
+ * abonnement » quand l'offre comprend l'IA, lue après l'affichage) et « Amenez votre IA » (ByoAgentModal).
+ */
 function renderAgentPicker(plugin: AlexPlugin, box: HTMLElement, refresh: () => void): void {
   const byo = plugin.settings.assistantByo;
-  const desc = !byo
-    ? "Le modèle proposé par alex-app.fr (Mistral AI, hébergé en Europe), compris dans l'offre IA : Copilot est réglé pour vous."
-    : assistantAgentOf(plugin.settings) === "claude"
-      ? "Votre agent : Claude Code, avec votre compte Claude (abonnement Pro ou Max)."
-      : "Votre agent : OpenCode, avec le modèle et la clé API du cabinet configurés dans Copilot (Mistral Large ou tout fournisseur au format OpenAI).";
   new Setting(box)
     .setName("Agent de l'assistant")
-    .setDesc(desc)
     .addButton((b) => {
-      b.setButtonText("Modèle proposé par Alex").onClick(() => busy(b, async () => (await chooseAgent(plugin, "opencode", false), await provisionAlex(plugin)), refresh));
+      b.setButtonText("IA via alex-app").onClick(() => busy(b, async () => (await chooseAgent(plugin, "opencode", false), await provisionAlex(plugin)), refresh));
       if (!byo) b.setCta();
+      void plugin.account.offer().then((o) => {
+        if (o.ia && b.buttonEl.isConnected) b.buttonEl.insertAdjacentElement("afterend", createSpan({ cls: "lcm-badge", text: "Inclus dans votre abonnement" }));
+      });
     })
     .addButton((b) => {
-      b.setButtonText("Amenez votre propre agent").onClick(() => new ByoAgentModal(plugin, async (agent) => (await chooseAgent(plugin, agent, true), refresh())).open());
+      b.setButtonText("Amenez votre IA").onClick(() => new ByoAgentModal(plugin, async (agent) => (await chooseAgent(plugin, agent, true), refresh())).open());
       if (byo) b.setCta();
     });
 }
@@ -126,7 +127,7 @@ function renderAgentPicker(plugin: AlexPlugin, box: HTMLElement, refresh: () => 
 function renderRouterWarning(plugin: AlexPlugin, box: HTMLElement, refresh: () => void): void {
   const st = plugin.llmRouter.last;
   if (plugin.settings.assistantByo || !st || ["ready", "signed-out", "not-included", "no-copilot"].includes(st.kind)) return;
-  const warn = new Setting(box).setName("⚠️ Modèle proposé par Alex non configuré").setDesc(routerStateText(st));
+  const warn = new Setting(box).setName("⚠️ IA via alex-app non configurée").setDesc(routerStateText(st));
   warn.settingEl.addClass("mod-warning");
   if (st.kind === "too-many-keys") warn.addButton((b) => b.setButtonText("Gérer mes clés").setCta().onClick(() => window.open(`${plugin.account.endpoints.accountPage}${ROUTER_ACCOUNT_PAGE}`)));
   if (st.kind === "needs-consent") warn.addButton((b) => b.setButtonText("Autoriser l'assistant IA").setCta().onClick(() => void plugin.llmRouter.authorize()));
@@ -170,7 +171,7 @@ export async function assistantState(plugin: AlexPlugin): Promise<AssistantState
 }
 
 /**
- * « Amenez votre propre agent » : Claude Code (compte Claude) ou OpenCode avec la clé API du cabinet (Mistral, format
+ * « Amenez votre IA » : Claude Code (compte Claude) ou OpenCode avec la clé API du cabinet (Mistral, format
  * OpenAI). Le choix fait, Copilot est réglé sur cet agent et ses paramètres s'ouvrent pour finir la configuration.
  */
 class ByoAgentModal extends Modal {
@@ -179,7 +180,7 @@ class ByoAgentModal extends Modal {
   }
 
   onOpen(): void {
-    this.titleEl.setText("Amenez votre propre agent");
+    this.titleEl.setText("Amenez votre IA");
     this.contentEl.createEl("p", { text: "Utilisez votre abonnement ou la clé API du cabinet plutôt que le modèle proposé par alex-app.fr. Les protections du cabinet (bac à sable, copies anonymisées) et les outils juridiques s'appliquent de la même façon." });
     const then = " Puis revenez à l'assistant de configuration : « Tout configurer ».";
     this.option("claude", "Claude Code", "Avec votre compte Claude (abonnement Pro ou Max).", `Paramètres → Copilot → Agents → Claude : « Sign in » avec votre compte Claude.${then}`);

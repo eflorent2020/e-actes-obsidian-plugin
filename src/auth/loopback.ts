@@ -1,5 +1,6 @@
 import { createServer, Server } from "http";
 import type { AddressInfo } from "net";
+import { BRAND_LOGO_SVG } from "./brand-logo";
 
 /**
  * Adresse de bouclage du retour d'autorisation (DESIGN.md du dépôt alex-app.fr, §1, étapes 3 et 5) : écoute sur
@@ -15,11 +16,33 @@ export interface Loopback {
   close(): void;
 }
 
-/** Page affichée dans le navigateur après le retour. (fonction pure, testée) */
+/**
+ * Page affichée dans le navigateur après le retour, à la charte d'alex-app.fr (fond nuit teintée de violet, carte,
+ * Inter, logo), sobre : ni halo ni ombre. Autonome : styles et logo intégrés (servie par le plugin, hors ligne).
+ * (fonction pure, testée)
+ */
 export function callbackPage(ok: boolean): string {
   const title = ok ? "Connexion réussie" : "Connexion interrompue";
   const text = ok ? "Vous pouvez fermer cet onglet et revenir dans Obsidian." : "Revenez dans Obsidian pour réessayer.";
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;margin:4rem auto;max-width:32rem;text-align:center"><h1>${title}</h1><p>${text}</p></body></html>`;
+  const css = [
+    ":root{color-scheme:dark}",
+    "*{box-sizing:border-box}",
+    "body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem;background:#0b0914;color:#b6b1c8;" +
+      "font:400 1rem/1.65 'Inter Variable','Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}",
+    "main{width:100%;max-width:26rem;padding:2.25rem 2rem;text-align:center;background:#141021;" +
+      "border:1px solid rgba(168,130,255,.13);border-radius:14px}",
+    ".logo{display:block;width:56px;height:56px;margin:0 auto 1rem}",
+    ".brand{margin:0 0 1.5rem;color:#8b85a1;font-size:.875rem;letter-spacing:.01em}",
+    `h1{margin:0 0 .5rem;color:#f0edf8;font-size:1.375rem;font-weight:600;letter-spacing:-.01em}`,
+    `.status{color:${ok ? "#a882ff" : "#e9973f"}}`,
+    "p{margin:0}",
+  ].join("");
+  const logo = BRAND_LOGO_SVG.replace("<svg ", '<svg class="logo" role="img" aria-label="alex-app.fr" ');
+  return (
+    `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>${title} — alex-app.fr</title><style>${css}</style></head><body><main>${logo}<p class="brand">alex-app.fr</p>` +
+    `<h1><span class="status" aria-hidden="true">${ok ? "✓" : "!"}</span> ${title}</h1><p>${text}</p></main></body></html>`
+  );
 }
 
 /**
