@@ -7,6 +7,7 @@ import type { AccountOffer } from "./auth";
 import { executeCommand } from "./core/obsidian-internals";
 import { COPILOT_DEP, isEnabled } from "./dependencies";
 import { autoSetup, renderAssistantCheck } from "./ui/assistant-panel";
+import { mailTestLines, testMail } from "./mail-test";
 import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
 
 /**
@@ -389,13 +390,14 @@ export class OnboardingWizard extends Modal {
       const pr = MAIL_PRESETS[v.preset];
       if (pr?.note) hosts.createEl("p", { cls: "mod-warning", text: pr.note });
       if (pr) return void hosts.createEl("p", { cls: "setting-item-description", text: `Serveurs : ${pr.imapHost} (réception), ${pr.smtpHost} (envoi).` });
-      new Setting(hosts).setName("Serveur de réception (IMAP)").addText((t) => t.setPlaceholder("imap.exemple.fr").setValue(v.imapHost).onChange((x) => (v.imapHost = x.trim())));
-      new Setting(hosts).setName("Serveur d'envoi (SMTP)").addText((t) => t.setPlaceholder("smtp.exemple.fr").setValue(v.smtpHost).onChange((x) => (v.smtpHost = x.trim())));
+      new Setting(hosts).setName("Serveur de réception (IMAP)").addText((t) => t.setPlaceholder("imap.exemple.fr").setValue(v.imapHost).onChange((x) => ((v.imapHost = x.trim()), refresh())));
+      new Setting(hosts).setName("Serveur d'envoi (SMTP)").addText((t) => t.setPlaceholder("smtp.exemple.fr").setValue(v.smtpHost).onChange((x) => ((v.smtpHost = x.trim()), refresh())));
       hosts.createEl("p", { cls: "setting-item-description", text: "Ports et sécurité : 993 (TLS) et 465 (TLS) ; à changer si besoin dans les réglages, section Messagerie." });
     };
     new Setting(el).setName("Adresse de courriel").addText((t) =>
       t.setValue(v.email).onChange((x) => {
         v.email = x.trim();
+        refresh();
         const guess = presetForEmail(v.email);
         if (guess && guess !== v.preset) {
           v.preset = guess;
@@ -406,7 +408,7 @@ export class OnboardingWizard extends Modal {
     );
     new Setting(el).setName("Mot de passe").addText((t) => {
       t.inputEl.type = "password";
-      t.setValue(v.password).onChange((x) => (v.password = x));
+      t.setValue(v.password).onChange((x) => ((v.password = x), refresh()));
     });
     new Setting(el).setName("Fournisseur").addDropdown((d) => {
       d.addOption("", "Autre (serveurs à indiquer)");
@@ -414,32 +416,68 @@ export class OnboardingWizard extends Modal {
       d.setValue(v.preset).onChange((x) => {
         v.preset = x;
         renderHosts();
+        refresh();
       });
       provider = d;
     });
     el.appendChild(hosts);
     renderHosts();
+    // réglages saisis (préréglage du fournisseur appliqué), ou null s'il manque quelque chose
+    const entered = () => {
+      const pr = MAIL_PRESETS[v.preset];
+      const imapHost = pr?.imapHost ?? v.imapHost;
+      const smtpHost = pr?.smtpHost ?? v.smtpHost;
+      if (!v.email || !v.password || !imapHost || !smtpHost) return null;
+      return {
+        mailUser: v.email,
+        mailPassword: v.password,
+        imapHost,
+        smtpHost,
+        imapPort: pr?.imapPort ?? s.imapPort,
+        imapSecurity: pr?.imapSecurity ?? s.imapSecurity,
+        smtpPort: pr?.smtpPort ?? s.smtpPort,
+        smtpSecurity: pr?.smtpSecurity ?? s.smtpSecurity,
+      };
+    };
+    let tester: ButtonComponent | null = null;
+    const result = el.createDiv({ cls: "lcm-mail-test" });
+    function refresh(): void {
+      tester?.setDisabled(!entered());
+      result.empty();
+    }
     new Setting(el)
       .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())))
+      .addButton((b) => {
+        tester = b;
+        b.setButtonText("Tester")
+          .setTooltip("Vérifie la connexion aux serveurs de réception et d'envoi, sans rien envoyer")
+          .onClick(async () => {
+            const c = entered();
+            if (!c) return;
+            b.setDisabled(true).setButtonText("Test en cours…");
+            result.empty();
+            try {
+              for (const line of mailTestLines(await testMail(c))) result.createEl("p", { text: `${line.ok ? "✅" : "❌"} ${line.text}`, cls: line.ok ? "" : "mod-warning" });
+            } catch (e) {
+              result.createEl("p", { cls: "mod-warning", text: `❌ Test impossible : ${(e as Error).message}` });
+            } finally {
+              b.setButtonText("Tester").setDisabled(!entered());
+            }
+          });
+      })
       .addButton((b) =>
         b.setButtonText("Enregistrer").setCta().onClick(async () => {
-          const pr = MAIL_PRESETS[v.preset];
-          const imapHost = pr?.imapHost ?? v.imapHost;
-          const smtpHost = pr?.smtpHost ?? v.smtpHost;
-          if (!v.email || !v.password || !imapHost || !smtpHost) return void new Notice("Adresse, mot de passe et serveurs sont nécessaires.");
+          const c = entered();
+          if (!c) return void new Notice("Adresse, mot de passe et serveurs sont nécessaires.");
           Object.assign(s, {
             mailBackend: "imap",
-            mailUser: v.email,
-            mailPassword: v.password,
-            imapHost,
-            smtpHost,
-            ...(pr ? { imapPort: pr.imapPort, imapSecurity: pr.imapSecurity, smtpPort: pr.smtpPort, smtpSecurity: pr.smtpSecurity } : {}),
+            ...c,
             mailFrom: s.mailFrom || mailFromOf(this.fiche.prenom ?? "", this.fiche.nom ?? "", v.email),
           });
           await this.plugin.saveSettings();
           this.go(() => this.stepAssistant());
         })
-      );
+      );    refresh(); // « Tester » actif quand tout est rempli
   }
 
   // ---------------------------------------------------------------- 5. assistant IA
