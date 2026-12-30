@@ -5,15 +5,21 @@
  *   release/alex-coffre-accessible-<v>.zip  le même, avec les plugins d'accessibilité (« variants »: ["accessible"]
  *                                           dans starter-vault.json : Accessibility Enhancer)
  * (et alex-coffre.zip, alex-coffre-accessible.zip : noms stables pour le lien « dernière release » du site).
- * Le dossier décompressé s'appelle alex-coffre dans les deux cas.
  *
- *   alex-coffre/
+ * Le contenu du coffre est À LA RACINE du zip, sans dossier englobant : « Extraire tout » de Windows et l'utilitaire
+ * d'archives de macOS créent eux-mêmes un dossier au nom du zip (`alex-coffre`, pas `alex-coffre/alex-coffre`).
+ * La racine a toujours deux éléments : avec `.obsidian` seul, macOS l'extrairait tel quel (dossier caché, sans
+ * dossier englobant) ; `00 A classer/` (vide, créé de toute façon par le plugin au premier démarrage) l'en empêche.
+ * En ligne de commande : `unzip alex-coffre.zip -d alex-coffre`.
+ *
+ *   (racine du zip)
+ *     00 A classer/                      vide
  *     .obsidian/community-plugins.json   Alex, Templater, Print, Copilot (et Accessibility Enhancer) activés
  *     .obsidian/plugins/alex/         main.js, manifest.json, styles.css (tout juste construits)
  *     .obsidian/plugins/<id>/            plugins tiers de starter-vault.json (releases GitHub, sha256 vérifié), chacun
  *                                        avec sa licence (LICENSE : texte complet, lien vers le code source exact)
  *
- * Rien à la racine du coffre : les instructions sont sur alex-app.fr (/installation) ; les licences des plugins tiers,
+ * Rien d'autre à la racine du coffre : les instructions sont sur alex-app.fr (/installation) ; les licences des plugins tiers,
  * que leur redistribution impose (AGPL, MIT), sont dans le dossier de chacun, hors de la vue du coffre.
  *
  * Rien d'autre : au premier démarrage, le plugin crée la structure du coffre (src/vault-init) et lance la
@@ -37,6 +43,8 @@ const out = path.join(root, "release");
 const config = JSON.parse(fs.readFileSync(path.join(root, "starter-vault.json"), "utf8"));
 const OWN_FILES = ["main.js", "manifest.json", "styles.css"];
 const VAULT = "alex-coffre";
+/** Second élément de la racine du zip (voir l'en-tête) : le dossier « À classer » de la structure du coffre. */
+const INBOX = "00 A classer";
 /** Les variantes : leur nom d'archive et les plugins tiers qu'elles prennent. */
 const VARIANTS = [
   { zip: VAULT, variant: null },
@@ -128,7 +136,8 @@ async function buildVariant(version, { zip: name, variant }) {
     fs.mkdirSync(out, { recursive: true });
     const zip = path.join(out, `${name}-${version}.zip`);
     fs.rmSync(zip, { force: true });
-    execFileSync("zip", ["-qr", zip, VAULT], { cwd: stage, stdio: ["ignore", "ignore", "inherit"] });
+    fs.mkdirSync(path.join(vault, INBOX), { recursive: true });
+    execFileSync("zip", ["-qr", zip, INBOX, ".obsidian"], { cwd: vault, stdio: ["ignore", "ignore", "inherit"] });
     fs.copyFileSync(zip, path.join(out, `${name}.zip`));
     check(zip, plugins);
     console.log(path.relative(root, zip));
@@ -148,13 +157,17 @@ function assertNoSecret(v, where) {
 
 /** Contenu du zip : les fichiers attendus, rien de plus (data.json : seulement les réglages déclarés, sans secret). */
 function check(zip, plugins) {
-  const listed = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter((l) => l && !l.endsWith("/"));
+  const entries = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter(Boolean);
+  const listed = entries.filter((l) => !l.endsWith("/"));
+  // racine du zip : exactement le dossier « À classer » et .obsidian (aucun dossier englobant)
+  const tops = [...new Set(entries.map((l) => l.split("/")[0]))].sort();
+  if (JSON.stringify(tops) !== JSON.stringify([".obsidian", INBOX].sort())) throw new Error(`racine du zip inattendue : ${tops.join(", ")}`);
   const expected = [
-    `${VAULT}/.obsidian/community-plugins.json`,
-    ...OWN_FILES.map((f) => `${VAULT}/.obsidian/plugins/alex/${f}`),
-    ...plugins.flatMap((p) => [...Object.keys(p.files), "LICENSE"].map((f) => `${VAULT}/.obsidian/plugins/${p.id}/${f}`)),
+    ".obsidian/community-plugins.json",
+    ...OWN_FILES.map((f) => `.obsidian/plugins/alex/${f}`),
+    ...plugins.flatMap((p) => [...Object.keys(p.files), "LICENSE"].map((f) => `.obsidian/plugins/${p.id}/${f}`)),
   ];
-  const presets = plugins.filter((p) => p.data).map((p) => `${VAULT}/.obsidian/plugins/${p.id}/data.json`);
+  const presets = plugins.filter((p) => p.data).map((p) => `.obsidian/plugins/${p.id}/data.json`);
   for (const p of plugins) if (p.data) assertNoSecret(p.data, p.id);
   expected.push(...presets);
   const missing = expected.filter((e) => !listed.includes(e));
