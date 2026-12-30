@@ -378,7 +378,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
    */
   piece: {
     dossier: h("link", { required: true }),
-    partie: h("enum", { values: ["nous", "adverse"], required: true }), // qui produit la pièce
+    partie: h("enum", { values: ["nous", "adverse"], open: true, required: true }), // qui produit la pièce ; « Autre… » : saisie libre (tiers, intervenant…)
     nom: h("text", { optional: true }), // nom de la pièce, affiché (lien) dans le tableau du bordereau ; posé à la création (= description) ; à défaut, le nom du dossier de la pièce
     description: h("text", { required: true }),
     date_document: h("datetime"), // date et heure du document (AAAA-MM-JJTHH:mm) ; le nom du dossier de la pièce n'en garde que la date
@@ -708,9 +708,9 @@ export const DOSSIER_SUBFOLDERS = [
 /** Sous-dossiers créés pour chaque procédure : ses actes (Procédures/<procédure>/Actes/<acte>/). */
 export const PROCEDURE_SUBFOLDERS: string[] = [ACTES_DIR];
 
-/** Nom du sous-dossier d'une pièce : « 2018-01-25 Livret de famille », « … (adverse) ». Pas de numéro. */
+/** Nom du sous-dossier d'une pièce : « 2018-01-25 Livret de famille », « … (adverse) », « … (tiers) ». Pas de numéro. */
 export const pieceName = (partie: string, description: string, dateDocument?: string): string =>
-  `${dateDocument ? `${dateDocument.slice(0, 10)} ` : ""}${description}${partie === "adverse" ? " (adverse)" : ""}`;
+  `${dateDocument ? `${dateDocument.slice(0, 10)} ` : ""}${description}${partie && partie !== "nous" ? ` (${partie})` : ""}`;
 
 /** Note de chaque pièce, au nom fixe (comme _Dossier.md, _Procédure.md). */
 export const PIECE_NOTE = "_Piece.md";

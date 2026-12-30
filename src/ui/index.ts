@@ -18,6 +18,7 @@ import { ActeFolderClick } from "./acte-folder-click";
 import { InboxClick } from "./inbox-click";
 import { UnsentMailHighlight } from "./unsent-mail";
 import { PieceLabels } from "./piece-labels";
+import { PieceFilter } from "./piece-filter";
 import { EcheanceIcons } from "./echeance-icons";
 import { AttachmentsPreview } from "./attachments-preview";
 import { MailPreview } from "./mail-preview";
@@ -64,11 +65,14 @@ export const UI_CONTROL_ENABLED = true;
 
 export class UiControl implements UiContext {
   readonly propertiesFold: PropertiesFold;
+  /** Filtre des pièces (clic droit sur « Pièces » : nos pièces, adverses, autres, toutes). */
+  readonly pieceFilter: PieceFilter;
   private readonly features: UiFeature[];
 
   constructor(readonly plugin: AlexPlugin) {
     const cases = new CaseView(this);
     this.propertiesFold = new PropertiesFold(this);
+    this.pieceFilter = new PieceFilter(this);
     this.features = [
       new ContextMenu(this),
       new ExplorerCss(this),
@@ -87,6 +91,7 @@ export class UiControl implements UiContext {
       new PieceHeader(this),
       new UnsentMailHighlight(this),
       new PieceLabels(this),
+      this.pieceFilter,
       new EcheanceIcons(this),
       new AttachmentsPreview(this),
       new MailPreview(this),

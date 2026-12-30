@@ -23,7 +23,8 @@ import { ACTES_DIR, ACTE_NOTE, PROCEDURES_DIR, BORDEREAU_NOTE, CORRESPONDANCE_NO
 export const piecesRoot = (s: LcmSettings, caseFolder: string): string => normalizePath(`${s.casesFolder}/${caseFolder}/${PIECES_DIR}`);
 
 export interface NewPiece {
-  partie: "nous" | "adverse";
+  /** Qui produit la pièce : « nous », « adverse », ou une valeur libre (tiers, intervenant…). */
+  partie: string;
   /** Nom de la pièce (lien du bordereau) ; par défaut la description. */
   nom?: string;
   description: string;
