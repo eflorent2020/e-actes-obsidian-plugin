@@ -25,6 +25,8 @@ export const ROUTER_PROVIDER_ID = "alex-app-fr";
 export const ROUTER_DISPLAY_NAME = "alex-app.fr";
 /** Modèle virtuel du routeur : la première route accessible à l'offre, avec bascule. */
 export const AUTO_MODEL = "auto";
+/** Page du compte (après `accountPage`) : offre IA, clés d'assistant IA des postes. */
+export const ROUTER_ACCOUNT_PAGE = "/assistant-ia";
 
 /** Un modèle du routeur tel que Copilot le décrit (`configuredModels[].info`). */
 export interface RouterModel {
@@ -44,7 +46,7 @@ export interface DeviceKeyStatus {
 }
 
 export type RouterState =
-  | { kind: "signed-out" | "not-included" | "needs-consent" | "no-copilot" | "copilot-not-ready" | "no-keychain" }
+  | { kind: "signed-out" | "not-included" | "needs-consent" | "no-copilot" | "copilot-not-ready" | "no-keychain" | "too-many-keys" }
   | { kind: "ready"; models: number; backend: string }
   | { kind: "error"; detail: string };
 
@@ -200,6 +202,8 @@ export function routerStateText(s: RouterState): string {
       return "Copilot n'est pas installé.";
     case "copilot-not-ready":
       return "Ouvrez l'assistant (Copilot) une première fois, puis « Configurer Copilot ».";
+    case "too-many-keys":
+      return "Nombre maximal de clés d'assistant IA atteint : chaque poste ou coffre relié au compte en garde une. Révoquez celles des postes ou coffres que vous n'utilisez plus (Mon compte → Assistant IA), puis réessayez.";
     case "no-keychain":
       return "Trousseau d'Obsidian indisponible (Obsidian 1.11.4 ou plus requis).";
     case "ready":
@@ -251,7 +255,7 @@ export class LlmRouter {
       const code = e instanceof AuthError ? e.code : "";
       state = code === "signed_out" || code === "sign_in_required" ? { kind: "signed-out" } : code === "forbidden" ? { kind: "needs-consent" } : { kind: "error", detail: (e as Error).message };
     }
-    if (state.kind === "error") await this.plugin.log("warn", "assistant-ia", `Copilot non configuré avec alex-app.fr : ${state.detail}`);
+    if (state.kind === "error" || state.kind === "too-many-keys") await this.plugin.log("warn", "assistant-ia", `Copilot non configuré avec alex-app.fr : ${state.kind === "error" ? state.detail : routerStateText(state)}`);
     this.last = state;
     for (const cb of this.listeners) cb();
     if (state.kind === "needs-consent") this.offerConsent();
@@ -327,7 +331,7 @@ export class LlmRouter {
     if (stored.startsWith("alx_") && !needsRotation(JSON.parse(st.text) as DeviceKeyStatus, Date.now())) return { key: stored, fresh: false };
     const r = await account.fetch("llm", "/key", { method: "POST" });
     if (r.status === 403 && codeOf(r.text) === "LLM_ACCESS_REQUIRED") return { kind: "not-included" };
-    if (r.status === 409 && codeOf(r.text) === "TOO_MANY_KEYS") return { kind: "error", detail: "nombre maximal de clés atteint : révoquez-en une sur le site (Mon compte → Assistant IA)" };
+    if (r.status === 409 && codeOf(r.text) === "TOO_MANY_KEYS") return { kind: "too-many-keys" };
     if (r.status !== 201 && r.status !== 200) return { kind: "error", detail: problemText(r.status, r.text) };
     const key = str(obj(JSON.parse(r.text)).key);
     if (!key.startsWith("alx_")) return { kind: "error", detail: "clé d'appareil invalide" };

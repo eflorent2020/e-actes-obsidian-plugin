@@ -36,7 +36,7 @@ const PARTICULES = new Set(["de", "du", "des", "la", "le", "les", "d", "l", "van
 /** Mots d'un intitulé de dossier qui ne sont pas des noms (« Chadet - Dettes », « Accueil »). */
 /** Mots de liaison d'un nom écrit en minuscules (« dupont épouse martin », « durand et fils ») : jamais des noms. */
 const LIAISONS = new Set(["et", "ou", "c", "contre", "épouse", "epouse", "époux", "epoux", "veuve", "veuf", "née", "nee", "né", "ne", "dit", "dite", "fils", "fille", "consorts"]);
-const NON_NOMS = new Set(["accueil", "succession", "dettes", "divorce", "location", "bureau", "sci", "sarl", "sas", "sa", "eurl", "syndicat", "cour", "appel"]);
+const NON_NOMS = new Set(["nous", "vous", "moi", "accueil", "succession", "dettes", "divorce", "location", "bureau", "sci", "sarl", "sas", "sa", "eurl", "syndicat", "cour", "appel"]);
 /** Formules et fonctions que stella prend parfois pour un nom (« Bien cordialement », « Votre dévouée »). */
 const POLITESSE = new Set([
   "bien", "cordialement", "codialement", "bien-cordialement", "dévoué", "dévouée", "dévoués", "sincèrement", "salutations", "respectueusement",
@@ -718,4 +718,87 @@ export function parseManifestNote(text: string): AnonManifest | null {
   } catch {
     return null;
   }
+}
+
+// ------------------------------------------------------------------ courriels et téléphones
+
+/** Étiquettes de stella remplacées : personnes, adresses de courriel, numéros de téléphone ; le reste est gardé. */
+export const REPLACED_LABELS = ["person", "email address", "phone number"] as const;
+
+/** Adresse de courriel. */
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+/** Numéro de téléphone français : 0X ou +33 / 0033, puis quatre paires (espaces, points, tirets ou rien). */
+const PHONE_RE = /(?<![\p{L}\p{N}+])(?:(?:\+|00)33[\s.-]?(?:\(0\)[\s.-]?)?[1-9]|0[1-9])(?:[\s.-]?\d{2}){4}(?![\p{N}])/gu;
+
+/**
+ * Courriels et téléphones du texte, ajoutés aux détections de stella (qui en rate : « tél. 06 12 34 56 78 »).
+ * (fonction pure, testée)
+ */
+export function contactDetections(text: string, idPrefix = "c"): CallerDetection[] {
+  const out: CallerDetection[] = [];
+  const add = (re: RegExp, label: string) => {
+    for (const m of text.matchAll(re)) {
+      const start = m.index ?? 0;
+      out.push({ start, end: start + m[0].length, label, score: 1, providerId: "alex", detectionId: `${idPrefix}${label[0]}${start}` });
+    }
+  };
+  add(EMAIL_RE, "email address");
+  add(PHONE_RE, "phone number");
+  return out;
+}
+
+/**
+ * Texte remis à stella : les points d'un numéro de téléphone (« 04.78.12.34.56 », que stella refuse comme téléphone)
+ * deviennent des espaces, même longueur (positions inchangées). L'écriture d'origine revient au retour : le passage
+ * diffère du texte retenu pour son jeton, il reçoit un jeton de variante (withCaseVariants). (fonction pure, testée)
+ */
+export function stellaFriendly(text: string): string {
+  return text.replace(PHONE_RE, (m) => m.replace(/\./g, " "));
+}
+
+/**
+ * Jetons de stella des courriels et téléphones → jetons du bac à sable, lisibles et sans confusion possible avec un
+ * jeton de personne (`EFL_7`) : `[EMAIL_ADDRESS_k3f9_3]` → `courriel-3@anonyme.invalid` (forme d'adresse : l'assistant
+ * y reconnaît un courriel ; domaine réservé .invalid), `[PHONE_NUMBER_k3f9_3]` → `TEL-3` ; variante `_2` → lettre `b`.
+ * (fonction pure, testée)
+ */
+export function contactsToDisplay(text: string, sid: string): string {
+  const s = escapeRe(sid);
+  const v = (k: string | undefined) => (k ? variantLetters(Number(k)) : "");
+  return text
+    .replace(new RegExp(`\\[EMAIL_ADDRESS_${s}_(\\d+)(?:_(\\d+))?\\]`, "g"), (_m, n: string, k?: string) => `courriel-${n}${v(k)}@anonyme.invalid`)
+    .replace(new RegExp(`\\[PHONE_NUMBER_${s}_(\\d+)(?:_(\\d+))?\\]`, "g"), (_m, n: string, k?: string) => `TEL-${n}${v(k)}`);
+}
+
+/** Inverse de contactsToDisplay, avant la restauration. (fonction pure, testée) */
+export function contactsFromDisplay(text: string, sid: string): string {
+  const ph = (label: string, n: string, letters: string) => {
+    const k = letters ? variantNumber(letters) : 0;
+    return letters && (k < 2 || variantLetters(k) !== letters) ? null : `[${label}_${sid}_${n}${k ? `_${k}` : ""}]`;
+  };
+  return text
+    .replace(/courriel-(\d+)([a-z]*)@anonyme\.invalid/g, (m, n: string, l: string) => ph("EMAIL_ADDRESS", n, l) ?? m)
+    .replace(/(?<![\p{L}\p{N}_-])TEL-(\d+)([a-z]*)(?![\p{L}\p{N}])/gu, (m, n: string, l: string) => ph("PHONE_NUMBER", n, l) ?? m);
+}
+
+// ------------------------------------------------------------------ noms des en-têtes de courriel
+
+/** Pronoms écrits dans les propriétés de personne (`de: nous`) : jamais des noms. */
+const PRONOMS = new Set(["nous", "vous", "moi", "nous-mêmes", "nous-memes"]);
+
+/** Valeur de propriété « personne » qui n'est pas un nom (`nous`). (fonction pure, testée) */
+export const isPronoun = (v: string): boolean => PRONOMS.has(v.trim().toLowerCase());
+
+/**
+ * Noms des en-têtes de courriel : « Margaux Rotivel <margaux@…> » (aussi `\<…>` du Markdown, guillemets), comme
+ * l'écrivent Gmail, Outlook et les notes de correspondance. Un à quatre mots qui commencent par une majuscule
+ * (« Romane <…> », prénom composé, particule « de » admise) devant l'adresse ; les formules et fonctions
+ * (« Accueil », « Contact »…) sont écartées ensuite par nameTokens. (fonction pure, testée)
+ */
+export function mailHeaderNames(text: string): string[] {
+  const word = "\\p{Lu}[\\p{L}'’-]+";
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])["«]?((?:${word})(?:[ \\u00a0]+(?:(?:de|du|des|d'|le|la)[ \\u00a0]+)?${word}){0,3})["»]?[ \\u00a0]*\\\\?<[^<>\\s@]+@[^<>\\s]+>`, "gu");
+  const out = new Set<string>();
+  for (const m of text.matchAll(re)) out.add(m[1].replace(/ /g, " "));
+  return [...out];
 }

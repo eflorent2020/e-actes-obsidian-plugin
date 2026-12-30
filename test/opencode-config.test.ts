@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { OPENCODE_CALLBACK_PORT, mergeOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry, opencodeSandboxRules } from "../src/vault-init/opencode-config";
 import { PLAUD_URL, plaudClaudeEntry } from "../src/vault-init/mcp-config";
 import { loginCommand } from "../src/assistant-mcp";
-import { opencodeCliCandidates, parseOpencodeMcpList } from "../src/opencode-mcp";
+import { opencodeAuthError, opencodePending, opencodeCliCandidates, parseOpencodeMcpList } from "../src/opencode-mcp";
 import { terminalCommand } from "../src/assistant-mcp";
 
 // Agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…) : protections et outils juridiques dans
@@ -110,4 +110,17 @@ test("mergeOpencodeConfig : l'ancien serveur « e-actes » est retiré, les autr
   assert.equal(next.mcp.servers["e-actes"], undefined);
   assert.ok(next.mcp.servers.alex, "serveur Alex posé");
   assert.ok(next.mcp.servers.autre, "serveur du cabinet gardé");
+});
+
+test("opencodeAuthError : raison de l'échec de « opencode mcp auth », pas seulement « Failed »", () => {
+  const out = "┌  Authenticate an MCP server\r\n│\r\n\x1b[31m■\x1b[0m  MCP server not found: alex\r\n│\r\n└  Failed\r\n";
+  assert.equal(opencodeAuthError(out), "MCP server not found: alex");
+  assert.equal(opencodeAuthError("│ connexion refusée\n└  Failed"), "connexion refusée");
+  assert.equal(opencodeAuthError(""), "échec");
+});
+
+test("opencodePending : serveur en cours de connexion", () => {
+  assert.equal(opencodePending("\x1b[2m○\x1b[0m alex  pending"), true);
+  assert.equal(opencodePending("⚠ alex  needs authentication"), false);
+  assert.equal(opencodePending("○ alexandrie  pending"), false);
 });

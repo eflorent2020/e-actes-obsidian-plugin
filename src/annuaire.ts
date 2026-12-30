@@ -51,9 +51,10 @@ export const courtBody = (name: string): string =>
   `\n# ${name}\n\n## Informations pratiques\n- Accès / salle :\n- Parking :\n- Consignes :\n\n## Magistrats et usages\n\n${linkedViewSection(PROCEDURES_LIEES)}\n${linkedViewSection(AUDIENCES_A_VENIR)}`;
 
 /** Crée la fiche d'une personne ; erreur si elle existe déjà. */
-export async function createPerson(plugin: AlexPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string> }): Promise<TFile> {
+export async function createPerson(plugin: AlexPlugin, v: { name: string; role: string; folder?: string; values?: Record<string, string>; exactName?: boolean }): Promise<TFile> {
   const { app, settings: s } = plugin;
-  const name = sanitizeFileName(personFileName(v.name, v.role));
+  // exactName : nom gardé tel quel (fiche nommée d'après la raison sociale du cabinet, sans « Me »)
+  const name = sanitizeFileName(v.exactName ? v.name.trim().replace(/\s+/g, " ") : personFileName(v.name, v.role));
   if (!name) throw new Error("Nom manquant.");
   if (app.metadataCache.getFirstLinkpathDest(name, "")) throw new Error(`Une note « ${name} » existe déjà.`);
   const folder = normalizePath(`${s.peopleFolder}/${v.folder ?? folderForRole(v.role)}`);
