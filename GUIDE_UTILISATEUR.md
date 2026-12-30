@@ -46,9 +46,8 @@ IA n'intervient pas dans la configuration, et reste limité au bac à sable dès
    (Gmail, Microsoft 365, OVH, Gandi, IONOS, Orange, Free préréglés ; « Autre » : serveurs à indiquer).
 
 5. **Assistant IA** (facultatif) : si votre offre l'inclut, l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe)
-   est réglé pour vous. Sinon, l'écran propose de l'ajouter à l'abonnement. Deux choix : **Modèle proposé par Alex**
-   (agent OpenCode avec le fournisseur « alex-app.fr » de l'offre IA ; choix par défaut) ou **Amenez votre propre
-   agent** : une fenêtre propose **Claude Code** (votre compte Claude) ou **Un modèle avec votre clé API** (OpenCode,
+   est réglé pour vous. Sinon, l'écran propose de l'ajouter à l'abonnement. Deux choix : **IA via alex-app**
+   (agent OpenCode avec le fournisseur « alex-app.fr » de l'offre IA ; choix par défaut) ou **Amenez votre IA** : une fenêtre propose **Claude Code** (votre compte Claude) ou **Un modèle avec votre clé API** (OpenCode,
    Mistral ou fournisseur au format OpenAI ; voir « Assistant avec Mistral » plus bas), règle Copilot sur cet agent
    (rechargé) et ouvre ses paramètres pour finir la configuration (connexion du compte Claude, ou fournisseur et clé). Puis **Tout configurer**, bouton principal de l'étape (une fois Copilot
    installé : **Installer Copilot** sinon) : Copilot activé et réglé sur l'agent, OpenCode téléchargé s'il manque (environ 250 Mo, une fois
@@ -281,7 +280,7 @@ site, page « Mon compte ».
 
 ### Assistant avec Mistral (ou un autre modèle compatible OpenAI)
 
-1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Amenez votre propre agent** → **Un modèle
+1. Paramètres → alex-app.fr → **Assistant** → « Agent de l'assistant » : **Amenez votre IA** → **Un modèle
    avec votre clé API** (les paramètres de Copilot s'ouvrent).
 2. Clé API : sur https://console.mistral.ai → **API Keys** → créez une clé (elle n'est montrée qu'une fois).
 3. Paramètres → **Copilot** → **Models** : ajoutez le fournisseur **Mistral**, collez la clé, choisissez **Mistral
