@@ -264,3 +264,18 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 .lcm-linked-title { margin: 12px 0 4px; }
 .lcm-linked-open { white-space: nowrap; }
 .lcm-linked-advice { font-size: var(--font-ui-small); }
+/* Classer : dossiers proposés (src/classer.ts) */
+.lcm-case-label { margin: 8px 0 4px; font-weight: 600; }
+.lcm-case-choices { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.lcm-case-choice { padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); cursor: pointer; }
+.lcm-case-choice:hover, .lcm-case-choice:focus-visible { border-color: var(--interactive-accent); }
+.lcm-case-choice.is-selected { border-color: var(--interactive-accent); background: var(--background-modifier-hover); }
+.lcm-case-choice-name { font-weight: 600; }
+.lcm-case-choice-why { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+input.lcm-combo { cursor: pointer; min-width: 260px; }
+.lcm-steps { margin: 4px 0 8px; padding-left: 18px; }
+.lcm-bulk { border-bottom: 1px solid var(--background-modifier-border); margin-bottom: 0.5em; }
+.lcm-bulk .setting-item { border-top: none; }
+.lcm-bulk .setting-item-name { font-weight: 600; }
+/* Filtre des pièces (src/ui/piece-filter.ts) : icône Lucide « filter » */
+body { --lcm-filter-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3'/%3E%3C/svg%3E"); }

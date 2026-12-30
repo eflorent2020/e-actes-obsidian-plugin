@@ -7,13 +7,14 @@ import { asList } from "./mail";
 import { EcheanceModal } from "./modals";
 import { createPiece } from "./pieces";
 import { acteOfPath, actesFolderOf } from "./bordereau";
-import { CaseMatch, caseCandidates, linkedName, matchCases } from "./import";
+import { CaseMatch, caseIndex, linkedName, mailCorrespondents, matchCase } from "./case-match";
+import { addressOf } from "./smtp";
 import { CORRESPONDANCE_DIR, CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
 
 /**
  * Assistant « Classer dans un dossier… » d'un courriel de « 00 A classer » :
- *   1. le dossier : suggéré d'après l'adresse de l'expéditeur (destinataires pour un courriel envoyé), comparée aux
- *      fiches liées à chaque affaire (client(s), avocat adverse du dossier et des procédures, parties adverses, tiers) ;
+ *   1. le dossier : proposé d'après les correspondants du courriel et son objet (case-match.ts : numéro ou RG,
+ *      adresses et noms reconnus dans les fiches liées au dossier, noms des parties) ; à défaut, tous les dossiers ;
  *   2. les pièces : les pièces jointes, avec un aperçu (PDF, images), à cocher pour en COPIER dans les pièces du
  *      dossier (Pièces/<pièce>/ avec sa note, sans numéro : c'est le bordereau qui numérote).
  * Le dossier du courriel (forme d'une correspondance : _Correspondance.md, original.eml|msg, pièces jointes à plat)
@@ -32,7 +33,13 @@ export interface Bundle {
   msg: TFile | null;
 }
 
-type Partie = "nous" | "adverse";
+/** Qui produit la pièce : « nous », « adverse », ou une valeur libre (« Autre… »). */
+type Partie = string;
+
+/** Libellé d'une partie pour une pièce. (fonction pure, testée) */
+export function partieLabel(partie: string): string {
+  return partie === "nous" ? "notre pièce" : partie === "adverse" ? "pièce adverse" : `pièce de : ${partie}`;
+}
 
 interface Plan {
   file: TFile;
@@ -61,6 +68,11 @@ export function pieceDescription(name: string): string {
 /** Partie qui produit la pièce : « adverse » si l'expéditeur est l'avocat adverse ou une partie adverse, sinon « nous ». (fonction pure, testée) */
 export function defaultPartie(incoming: boolean, match: Pick<CaseMatch, "role"> | null): Partie {
   return incoming && (match?.role === "avocat adverse" || match?.role === "partie adverse") ? "adverse" : "nous";
+}
+
+/** Partie commune à des pièces, ou null si elles diffèrent (ou s'il n'y en a aucune). (fonction pure, testée) */
+export function commonPartie(parties: string[]): string | null {
+  return parties.length && parties.every((p) => p === parties[0]) ? parties[0] : null;
 }
 
 /** Aperçu possible dans la fenêtre (rendu d'Obsidian). (fonction pure, testée) */
@@ -142,6 +154,10 @@ class ClassementModal extends Modal {
   /** Composant des aperçus (rendus d'Obsidian), libéré à chaque redessin et à la fermeture. */
   private previews = new Component();
   private open_ = new Set<string>();
+  /** Dossier choisi par l'utilisateur : n'est plus remplacé par une proposition. */
+  private picked = false;
+  /** Sans proposition : dossier suggéré à l'import, ou celui du courriel précédent. */
+  private fallback: string | null = null;
 
   constructor(
     private plugin: AlexPlugin,
@@ -158,15 +174,22 @@ class ClassementModal extends Modal {
       normalizeDate(this.incoming ? this.fm.date_reception : this.fm.date_envoi) ??
       /^(\d{4}-\d{2}-\d{2})/.exec(b.note.basename)?.[1] ??
       new Date().toISOString().slice(0, 10);
-    // correspondants qui désignent l'affaire : l'expéditeur (reçu) ou les destinataires (envoyé)
-    const people = (this.incoming ? [this.fm.de] : [...asList(this.fm.a), ...asList(this.fm.cc)]).map(linkedName).filter(Boolean);
-    this.matches = matchCases(people, caseCandidates(plugin));
+    // dossiers proposés d'après les correspondants (en-têtes ; le texte, pour un message transféré, à l'ouverture)
+    this.matches = this.propose("");
     const cases = listCases(plugin.app, plugin.settings).map((c) => c.folder);
     const sugg = linkedName(this.fm.dossier_suggere);
     const suggFolder = cases.find((c) => c.startsWith(sugg + " ") || c === sugg) ?? null;
-    this.caseFolder = this.matches[0]?.folder ?? suggFolder ?? (lastCase && cases.includes(lastCase) ? lastCase : null);
+    this.fallback = suggFolder ?? (lastCase && cases.includes(lastCase) ? lastCase : null);
+    this.caseFolder = this.matches[0]?.folder ?? this.fallback;
     this.plans = b.attachments.map((f) => ({ file: f, piece: false, partie: "nous" }));
     this.applyPartie();
+  }
+
+  /** Dossiers du courriel (case-match.ts) : correspondants des en-têtes, et du texte s'il est donné ; objet. */
+  private propose(body: string): CaseMatch[] {
+    const { mailUser, mailFrom } = this.plugin.settings;
+    const own = [mailUser, addressOf(mailFrom ?? "")].map((x) => (x ?? "").trim().toLowerCase());
+    return matchCase({ correspondents: mailCorrespondents(this.fm, body, own), subject: String(this.fm.objet ?? "") }, caseIndex(this.plugin));
   }
 
   /** Partie par défaut des pièces d'après le rôle de l'expéditeur dans le dossier choisi. */
@@ -188,6 +211,17 @@ class ClassementModal extends Modal {
   onOpen(): void {
     this.modalEl.addClass("lcm-classer");
     this.render();
+    // message transféré : ses expéditeurs (« De : … <adresse> ») complètent les propositions
+    void this.app.vault.cachedRead(this.b.note).then((body) => {
+      const more = this.propose(body);
+      if (more.length === this.matches.length) return;
+      this.matches = more;
+      if (!this.picked) {
+        this.caseFolder = this.matches[0]?.folder ?? this.fallback;
+        this.applyPartie();
+      }
+      if (this.step === 1) this.render();
+    });
   }
 
   private render(): void {
@@ -229,29 +263,57 @@ class ClassementModal extends Modal {
     this.render();
   }
 
+  /** Choix du dossier par l'utilisateur. */
+  private pick(folder: string | null): void {
+    if (folder === this.caseFolder) return;
+    this.picked = true;
+    this.caseFolder = folder;
+    this.applyPartie();
+    this.render();
+  }
+
+  /**
+   * Étape 1 (legal design) : les dossiers proposés, chacun avec sa raison (qui, et par où : expéditeur, message
+   * transféré…), à choisir d'un clic ; puis « Autre dossier » : liste de tous les dossiers, ouverte au clic, filtrée
+   * à la frappe. Sans proposition, la raison est dite et le moyen de l'obtenir la prochaine fois.
+   */
   private renderCase(el: HTMLElement): void {
-    const m = this.matches.find((x) => x.folder === this.caseFolder);
-    const who = this.incoming ? "Expéditeur" : "Destinataire";
+    const proposals = this.matches.slice(0, 5);
+    if (proposals.length) {
+      el.createDiv({ cls: "lcm-case-label", text: proposals.length > 1 ? "Dossiers proposés d'après le courriel" : "Dossier proposé d'après le courriel" });
+      const list = el.createDiv({ cls: "lcm-case-choices" });
+      for (const m of proposals) {
+        const card = list.createDiv({ cls: `lcm-case-choice${m.folder === this.caseFolder ? " is-selected" : ""}` });
+        card.setAttr("role", "radio");
+        card.setAttr("aria-checked", String(m.folder === this.caseFolder));
+        card.tabIndex = 0;
+        card.createDiv({ cls: "lcm-case-choice-name", text: `${m.folder === this.caseFolder ? "● " : "○ "}${m.folder}` });
+        card.createDiv({ cls: "lcm-case-choice-why", text: m.reason });
+        card.onclick = () => this.pick(m.folder);
+        card.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), this.pick(m.folder));
+      }
+    } else
+      el.createDiv({
+        cls: "lcm-case-label",
+        text: "Ni l'objet ni les correspondants de ce courriel (expéditeur, destinataires, message transféré) ne désignent un de vos dossiers : choisissez le dossier. Pour la prochaine fois, ajoutez l'adresse du correspondant à sa fiche (propriété « email »).",
+      });
+    // toujours là : le dossier retenu (proposé ou non), à changer parmi tous les dossiers du cabinet
     new Setting(el)
       .setName("Dossier")
-      .setDesc(m ? `${who} : ${m.reason}.` : this.matches.length ? "" : `${who} inconnu dans les dossiers : choisis le dossier.`)
-      .then((setting) =>
-        // dossiers reconnus d'après l'expéditeur / les destinataires d'abord, puis tous les autres
-        addSuggestField(this.app, setting, {
-          values: () => {
-            const matched = this.matches.map((x) => x.folder);
-            return [...matched, ...listCases(this.app, this.plugin.settings).map((c) => c.folder).filter((f) => !matched.includes(f))];
-          },
+      .setDesc(proposals.length ? "Une proposition ci-dessus, ou n'importe quel dossier : cliquez pour la liste, ou tapez un numéro ou un nom." : "Cliquez pour la liste de vos dossiers, ou tapez un numéro ou un nom.")
+      .then((setting) => {
+        const input = addSuggestField(this.app, setting, {
+          values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
           value: this.caseFolder ?? "",
-          placeholder: "Numéro ou nom du dossier…",
-          onChange: (v) => {
-            if ((v || null) === this.caseFolder) return;
-            this.caseFolder = v || null;
-            this.applyPartie();
-            this.render();
-          },
-        })
-      );
+          placeholder: "Choisir un dossier ▾",
+          onChange: (v) => v && this.pick(v),
+        });
+        input.addClass("lcm-combo");
+        // liste ouverte au clic, comme une liste déroulante
+        const show = () => input.dispatchEvent(new Event("input"));
+        input.addEventListener("focus", show);
+        input.addEventListener("click", show);
+      });
     const n = this.b.attachments.length;
     el.createDiv({
       cls: "lcm-muted",
@@ -266,32 +328,62 @@ class ClassementModal extends Modal {
       .addToggle((t) => t.setValue(this.echeance).onChange((v) => (this.echeance = v)));
   }
 
+  /**
+   * Étape 2 (legal design) : une question, ce que devient une pièce jointe cochée ou non, « Tout sélectionner » avec le
+   * compte, puis chaque fichier avec sa destination en clair.
+   */
   private renderPieces(el: HTMLElement): void {
-    el.createDiv({
-      cls: "lcm-muted",
-      text: "Coche les pièces jointes à copier comme pièces du dossier (Pièces/<pièce>/ avec sa note, sans numéro : c'est le bordereau d'un acte qui numérote). Toutes les pièces jointes restent dans le dossier de la correspondance.",
-    });
+    const chosen = this.candidates.filter((p) => p.piece).length;
+    const total = this.candidates.length;
+    el.createDiv({ cls: "lcm-case-label", text: "Quelles pièces jointes deviennent des pièces du dossier ?" });
+    const how = el.createEl("ul", { cls: "lcm-muted lcm-steps" });
+    how.createEl("li", { text: "Cochée : copiée dans « Pièces » du dossier, avec sa fiche, sans numéro (c'est le bordereau qui numérote)." });
+    how.createEl("li", { text: "Non cochée : reste jointe au courriel. Rien n'est supprimé." });
+    if (total > 1) {
+      const all = chosen === total;
+      const bulk = el.createDiv({ cls: "lcm-bulk" });
+      new Setting(bulk)
+        .setName(all ? "Tout désélectionner" : "Tout sélectionner")
+        .setDesc(chosen ? `${chosen} pièce${chosen > 1 ? "s" : ""} sur ${total} ${chosen > 1 ? "seront copiées" : "sera copiée"} dans le dossier.` : `Aucune des ${total} pièces jointes ne sera copiée dans le dossier.`)
+        .addToggle((t) =>
+          t.setValue(all).onChange((v) => {
+            for (const p of this.candidates) p.piece = v;
+            this.render();
+          })
+        );
+      // partie de toutes les pièces cochées d'un coup ; chaque pièce garde son propre choix plus bas
+      if (chosen > 1) {
+        const common = commonPartie(this.candidates.filter((p) => p.piece).map((p) => p.partie));
+        new Setting(bulk)
+          .setName(`Les ${chosen} pièces cochées sont produites par`)
+          .setDesc(common === null ? "Pas toutes par la même partie : voir chaque pièce ci-dessous." : "Une pièce en particulier ? Changez-la ci-dessous.")
+          .then((s) =>
+            partieField(
+              s,
+              common ?? "",
+              (v) => {
+                for (const p of this.candidates) p.partie = v;
+                this.render();
+              },
+              common === null
+            )
+          );
+      }
+    }
     for (const p of this.candidates) {
       const box = el.createDiv({ cls: "lcm-plan" });
       const s = new Setting(box)
         .setName(`📎 ${p.file.name}`)
-        .setDesc(`${(p.file.stat.size / 1024).toFixed(0)} Ko${p.piece ? ` → Pièces/${pieceDescription(p.file.name)}${p.partie === "adverse" ? " (adverse)" : ""}/` : ""}`)
+        .setDesc(
+          `${(p.file.stat.size / 1024).toFixed(0)} Ko · ${p.piece ? `devient la pièce « ${pieceDescription(p.file.name)} » (${partieLabel(p.partie)})` : "reste jointe au courriel"}`
+        )
         .addToggle((t) =>
-          t.setTooltip("Pièce du dossier").setValue(p.piece).onChange((v) => {
+          t.setTooltip(p.piece ? "Ne pas en faire une pièce du dossier" : "En faire une pièce du dossier").setValue(p.piece).onChange((v) => {
             p.piece = v;
             this.render();
           })
         );
-      if (p.piece)
-        s.addDropdown((d) =>
-          d
-            .addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" })
-            .setValue(p.partie)
-            .onChange((v) => {
-              p.partie = v as Partie;
-              this.render();
-            })
-        );
+      if (p.piece) partieField(s, p.partie, (v) => ((p.partie = v), this.render()));
       const isOpen = this.open_.has(p.file.path);
       if (previewable(p.file.extension))
         s.addExtraButton((b) =>
@@ -308,7 +400,7 @@ class ClassementModal extends Modal {
       }
     }
     const tech = this.plans.filter((p) => isTechnicalFile(p.file.name));
-    if (tech.length) el.createDiv({ cls: "lcm-muted", text: `Fichiers techniques (restent dans le dossier de la correspondance) : ${tech.map((p) => p.file.name).join(", ")}.` });
+    if (tech.length) el.createDiv({ cls: "lcm-muted", text: `Non proposés comme pièces (fichiers techniques : invitation, carte de visite, signature…), ils restent joints au courriel : ${tech.map((p) => p.file.name).join(", ")}.` });
   }
 
   /** Chemin libre `<parent>/<name>`, puis `<name> (2)`… */
@@ -407,6 +499,33 @@ export function acteFileCase(plugin: AlexPlugin, file: TAbstractFile): string | 
   return actesFolderOf(file.path, plugin.settings)?.caseFolder ?? null;
 }
 
+/**
+ * Qui produit la pièce : « Notre pièce », « Pièce adverse », ou « Autre… » avec une saisie libre (tiers, intervenant,
+ * juridiction…) ; `onChange` reçoit la valeur de la propriété `partie`.
+ */
+function partieField(s: Setting, value: string, onChange: (v: string) => void, mixed = false): void {
+  const known = mixed || value === "nous" || value === "adverse";
+  let other: HTMLInputElement | null = null;
+  s.addDropdown((d) => {
+    // parties différentes (choix global) : « Selon la pièce » affiché, pas proposé une fois une partie choisie
+    if (mixed) d.addOption("__mixte", "Selon la pièce");
+    d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse", __autre: "Autre…" })
+      .setValue(mixed ? "__mixte" : known ? value : "__autre")
+      .onChange((v) => {
+        other?.toggle(v === "__autre");
+        if (v === "__autre") other?.focus();
+        else if (v !== "__mixte") onChange(v);
+      });
+  });
+  s.addText((t) => {
+    other = t.inputEl;
+    other.toggle(!known);
+    t.setPlaceholder("tiers, intervenant…").setValue(known ? "" : value);
+    // valeur retenue en quittant le champ (pas à chaque frappe : la fenêtre se redessine)
+    t.inputEl.addEventListener("blur", () => t.inputEl.value.trim() && onChange(t.inputEl.value.trim()));
+  });
+}
+
 /** Partie proposée pour un fichier d'acte : celle de l'acte (`partie` de _Acte.md) si nous / adverse, sinon « nous ». */
 export function acteFilePartie(plugin: AlexPlugin, file: TFile): Partie {
   return acteOfPath(plugin.app, plugin.settings, file.path)?.partie === "adverse" ? "adverse" : "nous";
@@ -430,7 +549,7 @@ export class AddAsPieceModal extends Modal {
     new Setting(el).setName("Description").addText((t) => t.setValue(this.description).onChange((v) => (this.description = v)));
     new Setting(el)
       .setName("Pièce produite par")
-      .addDropdown((d) => d.addOptions({ nous: "Notre pièce", adverse: "Pièce adverse" }).setValue(this.partie).onChange((v) => (this.partie = v as Partie)));
+      .then((s) => partieField(s, this.partie, (v) => (this.partie = v)));
     el.createEl("p", {
       cls: "setting-item-description",
       text: `Le fichier est copié dans Pièces/ de « ${this.caseFolder} », sans numéro (c'est le bordereau d'un acte qui numérote). L'original reste dans ${this.origine}.`,
