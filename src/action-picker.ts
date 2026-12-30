@@ -6,7 +6,7 @@ import type AlexPlugin from "./main";
 /**
  * Propriété `action` des échéances : LIEN vers une note du catalogue des actions (`actionsFolder`, src/arborescence.ts,
  * `60 Documentation/Actions/`, une note par action, reprise de REDACTES ; vue `Actions.base`). Deux points d'entrée :
- * - champ « Action » de « Nouvelle échéance » (autocomplétion `ActionSuggest`, insère le lien) ;
+ * - champ « Action » de « Nouvelle action » (autocomplétion `ActionSuggest`, insère le lien) ;
  * - commande / clic droit « Choisir l'action… » sur une échéance (`ActionPickerModal`).
  * Le catalogue reste ouvert : un code libre (hors catalogue, anciennes échéances) est accepté tel quel (pas d'anomalie).
  */

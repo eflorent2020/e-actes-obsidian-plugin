@@ -206,7 +206,7 @@ Tableaux Bases de `Tableaux de bord/`, recalculés en direct depuis les notes :
 La documentation fait office de catalogue, de Thesaurus.
 
 - clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
-- Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+- Les délais alimentent « Nouvelle action » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
   Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
   supprimables ; un dossier `Actions` existant n'est jamais complété.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes

@@ -132,7 +132,7 @@ function agendaEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
 
 /** Agenda du cabinet : échéances hors dossier (pas d'audience : une audience relève toujours d'une procédure). */
 function officeEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
-  return inFolder(file.path, s.officeFolder) ? [entry("Nouvel événement …", "calendar-days", () => new EcheanceModal(plugin, null).open())] : [];
+  return inFolder(file.path, s.officeFolder) ? [entry("Nouvelle action …", "alarm-clock", () => new EcheanceModal(plugin, null).open())] : [];
 }
 
 /**

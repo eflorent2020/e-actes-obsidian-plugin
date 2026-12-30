@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Libellés uniformisés : « Nouvelle échéance » (fenêtre, commande) et « Nouvel événement » (agenda du cabinet)
+  deviennent « Nouvelle action », comme le menu des dossiers.
 - Skill `critique-conclusions` : chaque référence vérifiée (Légifrance, Judilibre) est citée en lien vers sa source.
 - AGENTS.md du bac à sable : les diagrammes de l'assistant sont en Mermaid dans la note (anonymisés et restitués avec
   elle), jamais en Excalidraw ni en Canvas.
