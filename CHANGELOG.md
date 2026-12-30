@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Coffres de départ (`alex-coffre.zip`) : le contenu est à la racine du zip, sans dossier englobant. « Extraire tout »
+  de Windows (et l'utilitaire d'archives de macOS) donne un seul dossier `alex-coffre`, et non plus
+  `alex-coffre/alex-coffre`.
 - Choix de l'agent de l'assistant : « IA via alex-app » (avec le badge « Inclus dans votre abonnement » quand l'offre
   comprend l'IA) et « Amenez votre IA » ; plus de texte explicatif sous les boutons.
 - Page « Connexion réussie » (retour de la connexion au compte, dans le navigateur) à la charte d'alex-app.fr :
