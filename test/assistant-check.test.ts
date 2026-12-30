@@ -29,18 +29,19 @@ test("assistantChecklist : coffre neuf, rien d'installé", () => {
   assert.equal(r.outils.state, "blocked");
   assert.equal(r.outils.action, null, "pas de connexion sans programme");
   const o = byId({ ...mistral, copilot: "missing", cli: null, models: [], backend: "", mcp: "unknown" });
-  assert.equal(o.programme.state, "blocked", "OpenCode : Copilot le télécharge, après Copilot");
+  assert.equal(o.programme.state, "blocked", "OpenCode : téléchargé après l'installation de Copilot");
   assert.equal(o.compte.state, "blocked");
 });
 
 test("assistantChecklist : OpenCode à télécharger, modèle à configurer, mauvais agent", () => {
   const o = byId({ ...mistral, cli: null, models: [], backend: "claude", mcp: "unknown" });
-  assert.equal(o.programme.state, "warn", "Copilot l'installe à la première ouverture : signalé");
-  assert.equal(o.programme.action, "open-assistant");
+  assert.equal(o.programme.state, "todo", "téléchargé par le plugin");
+  assert.equal(o.programme.action, "install-opencode");
   assert.equal(o.compte.action, "copilot-settings");
   assert.match(o.compte.detail, /Mistral.*OpenAI Format/s);
   assert.equal(o.agent.action, "copilot-agent", "Copilot réglé directement par le bouton");
-  assert.equal(assistantReady(assistantChecklist({ ...mistral, cli: null, mcp: "unknown" })), true, "OpenCode pas encore téléchargé : ne bloque pas");
+  assert.equal(assistantReady(assistantChecklist({ ...mistral, cli: null, mcp: "unknown" })), false, "OpenCode manquant : outils juridiques non connectés, pas prêt");
+  assert.equal(assistantReady(assistantChecklist({ ...mistral, mcp: "needs_auth" })), false, "outils juridiques à connecter : pas prêt");
 });
 
 test("assistantChecklist : Copilot désactivé, autre agent, compte non connecté, outils à connecter", () => {

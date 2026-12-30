@@ -18,7 +18,8 @@ import { AuthError, ServiceClient, ServiceRequest, ServiceTokens } from "./sessi
  */
 export class Account {
   private creds: DeviceCredentials | null = null;
-  private signingIn: { cancel: () => void } | null = null;
+  /** Connexion en cours : son annulation, et sa fin (une nouvelle connexion l'attend après l'avoir annulée). */
+  private signingIn: { cancel: () => void; done: Promise<void> } | null = null;
   /** Point de jeton, jetons des services, client des services : un seul jeu par environnement. */
   private wired: { env: AuthEndpoints; client: TokenClient; tokens: ServiceTokens; services: ServiceClient } | null = null;
   /** Appelés après une connexion ou une déconnexion (onglet des réglages). */
@@ -219,13 +220,36 @@ export class Account {
     }
   }
 
-  /** Connexion : page de consentement dans le navigateur du système, retour sur 127.0.0.1, échange du code. */
+  /**
+   * Connexion : page de consentement dans le navigateur du système, retour sur 127.0.0.1, échange du code. Une
+   * connexion déjà ouverte (page du navigateur abandonnée, « Retour » puis « Se connecter » dans l'assistant de
+   * configuration) est annulée et remplacée par la nouvelle, qui rouvre la page : jamais de refus.
+   */
   async signIn(): Promise<void> {
     if (!this.available) return void new Notice("Connexion au compte alex-app.fr : application de bureau seulement.");
-    if (this.signingIn) return void new Notice("Connexion déjà en cours : terminez-la dans le navigateur.");
+    const previous = this.signingIn;
+    if (previous) {
+      previous.cancel();
+      await previous.done;
+    }
+    let cancelled = false;
+    let lb: Awaited<ReturnType<typeof startLoopback>> | null = null;
+    let finish!: () => void;
+    const current = { cancel: () => ((cancelled = true), lb?.close()), done: new Promise<void>((r) => (finish = r)) };
+    this.signingIn = current;
+    try {
+      await this.runSignIn(() => cancelled, (l) => (lb = l));
+    } finally {
+      if (this.signingIn === current) this.signingIn = null;
+      finish();
+      this.changed();
+    }
+  }
+
+  /** Une connexion (signIn) : `cancelled` lu après chaque attente, `onLoopback` reçoit le serveur de retour. */
+  private async runSignIn(cancelled: () => boolean, onLoopback: (lb: Awaited<ReturnType<typeof startLoopback>>) => void): Promise<void> {
     const ep = this.endpoints;
     const notice = new Notice("Compte alex-app.fr : connexion dans le navigateur…", 0);
-    let cancelled = false;
     try {
       const creds = await this.credentials();
       const key = await creds.ensureKey();
@@ -233,7 +257,11 @@ export class Account {
       const { verifier, challenge } = await pkcePair();
       const state = randomB64url();
       const lb = await startLoopback(undefined, (q) => checkCallback(q, state, ep.issuer).ok);
-      this.signingIn = { cancel: () => ((cancelled = true), lb.close()) };
+      onLoopback(lb);
+      if (cancelled()) {
+        lb.close();
+        throw new Error("connexion remplacée");
+      }
       const redirectUri = redirectUriFor(lb.port);
       window.open(authorizeUrl(ep, { redirectUri, challenge, state, jkt, deviceHint: deviceHint(this.plugin.app.vault.getName(), hostName()) }));
       const back = checkCallback(await lb.result, state, ep.issuer);
@@ -248,12 +276,10 @@ export class Account {
       void this.plugin.llmRouter.provision();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!cancelled) new Notice(`Compte alex-app.fr : connexion impossible (${msg}).`, 10000);
-      await this.plugin.log(cancelled ? "info" : "warn", "compte", `connexion ${cancelled ? "annulée" : `impossible : ${msg}`}`, cancelled ? undefined : e);
+      if (!cancelled()) new Notice(`Compte alex-app.fr : connexion impossible (${msg}).`, 10000);
+      await this.plugin.log(cancelled() ? "info" : "warn", "compte", `connexion ${cancelled() ? "annulée" : `impossible : ${msg}`}`, cancelled() ? undefined : e);
     } finally {
-      this.signingIn = null;
       notice.hide();
-      this.changed();
     }
   }
 

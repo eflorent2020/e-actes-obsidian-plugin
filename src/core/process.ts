@@ -31,6 +31,9 @@ export function windowsScriptCommand(cmd: string, args: string[]): string {
   return [quote(cmd), ...args.map(quote)].join(" ");
 }
 
+/** Système de ce poste, réduit aux trois pris en charge (autre Unix : « linux »). */
+export const hostPlatform = (): "win32" | "darwin" | "linux" => (process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux");
+
 /** Script Windows (.cmd, .bat) : lancé par cmd.exe. (fonction pure, testée) */
 export const isWindowsScript = (cmd: string): boolean => /\.(cmd|bat)$/i.test(cmd);
 

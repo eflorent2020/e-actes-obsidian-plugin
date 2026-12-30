@@ -59,6 +59,9 @@ export const AUTO_MODE = "auto";
 /** Variable d'environnement d'OpenCode qui masque ses modèles gratuits (OpenCode Zen). */
 export const OPENCODE_NO_FREE_MODELS = "OPENCODE_DISABLE_FREE_MODELS";
 
+/** Objet JSON, ou {} (valeur absente ou d'un autre type). */
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
 /** Ce que le plugin règle dans Copilot. */
 export interface CopilotPatch {
   /** Agent à utiliser (`agentMode.activeBackend`). */
@@ -74,7 +77,6 @@ export interface CopilotPatch {
  * Claude (`autoModePermission`) n'est jamais touché : jamais « bypassPermissions » d'office. (fonction pure, testée)
  */
 export function withAgentSettings(data: Record<string, unknown>, patch: CopilotPatch): Record<string, unknown> | null {
-  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
   const am = { ...obj(data.agentMode) };
   const backends = { ...obj(am.backends) };
   const claude = { ...obj(backends.claude) };
@@ -91,6 +93,38 @@ export function withAgentSettings(data: Record<string, unknown>, patch: CopilotP
     (!patch.auto || (before.claude.defaultMode === AUTO_MODE && before.opencode.defaultMode === AUTO_MODE)) &&
     (!patch.noFreeModels || obj(before.opencode.envOverrides)[OPENCODE_NO_FREE_MODELS] === "1");
   return unchanged ? null : { ...data, agentMode: { ...am, backends: { ...backends, claude, opencode } } };
+}
+
+/** Programme OpenCode à indiquer à Copilot pour ce poste. */
+export interface OpencodeBinary {
+  path: string;
+  version: string;
+  /** « managed » : copie téléchargée par Copilot (~/.obsidian-copilot), qu'il met à jour ; « custom » : autre copie. */
+  source: "managed" | "custom";
+}
+
+/** Clé du stockage local du coffre où Copilot garde l'identifiant de ce poste (UUID v4). */
+export const COPILOT_DEVICE_KEY = "obsidian-copilot:device-id:v1";
+
+/**
+ * Réglages de Copilot où OpenCode est `bin` pour le poste `device`. Copilot ne lit le programme d'un agent que dans
+ * le profil du poste (`agentMode.deviceProfiles.<poste>.opencode`) : ailleurs, il l'ignore et propose de le
+ * télécharger. null si c'est déjà le cas. (fonction pure, testée)
+ */
+export function withOpencodeBinary(data: Record<string, unknown>, device: string, bin: OpencodeBinary): Record<string, unknown> | null {
+  const am = obj(data.agentMode);
+  const profiles = obj(am.deviceProfiles);
+  const profile = obj(profiles[device]);
+  const opencode = obj(profile.opencode);
+  if (opencode.binaryPath === bin.path && opencode.binarySource === bin.source) return null;
+  const next = { ...opencode, binaryPath: bin.path, binarySource: bin.source, ...(bin.version ? { binaryVersion: bin.version } : {}) };
+  return { ...data, agentMode: { ...am, deviceProfiles: { ...profiles, [device]: { ...profile, opencode: next } } } };
+}
+
+/** Programme OpenCode du profil du poste `device` dans les réglages de Copilot, ou "". (fonction pure, testée) */
+export function deviceOpencodePath(data: unknown, device: string): string {
+  const p = obj(obj(obj(obj(obj(data).agentMode).deviceProfiles)[device]).opencode).binaryPath;
+  return typeof p === "string" ? p : "";
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -185,6 +219,35 @@ export class Copilot {
     return this.updateSettings({ auto: true });
   }
 
+  /**
+   * Identifiant de ce poste pour Copilot (stockage local du coffre) ; créé comme Copilot le ferait (UUID v4) s'il
+   * n'existe pas encore (Copilot jamais chargé dans ce coffre).
+   */
+  deviceId(): string {
+    const current = this.app.loadLocalStorage(COPILOT_DEVICE_KEY);
+    if (typeof current === "string" && current) return current;
+    const id = (require("crypto") as typeof import("crypto")).randomUUID();
+    this.app.saveLocalStorage(COPILOT_DEVICE_KEY, id);
+    return id;
+  }
+
+  /** Programme OpenCode que Copilot utilisera sur ce poste, s'il existe toujours ; "" sinon. */
+  async deviceOpencode(): Promise<string> {
+    const path = deviceOpencodePath(await this.rawData(), this.deviceId());
+    if (!path) return "";
+    try {
+      return (require("fs") as typeof import("fs")).statSync(path).isFile() ? path : "";
+    } catch {
+      return "";
+    }
+  }
+
+  /** Programme OpenCode indiqué à Copilot pour ce poste (Copilot rechargé). Message d'échec, ou null. */
+  setOpencodeBinary(bin: OpencodeBinary): Promise<string | null> {
+    const device = this.deviceId();
+    return this.rewrite((data) => withOpencodeBinary(data, device, bin), `OpenCode (${bin.source}) : ${bin.path}`).then((r) => (typeof r === "string" ? r : null));
+  }
+
   /** Agent de Copilot : Claude Code, ou OpenCode (modèles gratuits masqués). Message d'échec, ou null. */
   setBackend(agent: "claude" | "opencode"): Promise<string | null> {
     return this.updateSettings(agent === "opencode" ? { backend: OPENCODE_BACKEND, noFreeModels: true } : { backend: CLAUDE_BACKEND });
@@ -210,7 +273,7 @@ export class Copilot {
     try {
       if (!isCopilotInstalled(this.app)) return "Copilot n'est pas installé.";
       const data = await this.rawData();
-      if (!data) return "Ouvrez Copilot une première fois, puis réessayez.";
+      if (!data) return "Réglages de Copilot illisibles : faites le réglage dans Paramètres → Copilot.";
       if (!change(data)) return false;
       const pm = pluginManager(this.app);
       const loaded = this.loaded;
@@ -218,7 +281,8 @@ export class Copilot {
       if (loaded) await pm!.disablePlugin!(COPILOT_ID);
       try {
         // relu après le déchargement : Copilot a pu enregistrer entre-temps
-        const fresh = JSON.parse(await a.read(path)) as Record<string, unknown>;
+        const fresh = await this.rawData();
+        if (!fresh) throw new Error("réglages de Copilot illisibles");
         const next = change(fresh);
         if (next) await a.write(path, JSON.stringify(next, null, 2));
       } finally {
@@ -237,11 +301,11 @@ export class Copilot {
     return isCopilotEnabled(this.app) && !!pluginManager(this.app)?.plugins?.[COPILOT_ID];
   }
 
-  /** Contenu du data.json de Copilot ; null s'il est absent (Copilot jamais ouvert) ou illisible. */
+  /** Contenu du data.json de Copilot ; {} s'il est absent (Copilot jamais chargé), null s'il est illisible. */
   async rawData(): Promise<Record<string, unknown> | null> {
     const a = this.app.vault.adapter;
     try {
-      if (!(await a.exists(this.dataPath))) return null;
+      if (!(await a.exists(this.dataPath))) return {}; // Copilot jamais chargé : il complétera par ses valeurs par défaut
       const data = JSON.parse(await a.read(this.dataPath)) as unknown;
       return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
     } catch {

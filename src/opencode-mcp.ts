@@ -1,9 +1,10 @@
 import { Notice, Platform } from "obsidian";
 import type AlexPlugin from "./main";
-import { runProcess } from "./core/process";
+import { hostPlatform, runProcess } from "./core/process";
 import { vaultBasePath } from "./core/paths";
 import { MCP_SERVER } from "./vault-init/mcp-config";
 import { AssistantMcpStatus, SERVER_LABELS, authorizeUrlFrom, stripAnsi, terminalCommand } from "./assistant-mcp";
+import { COPILOT_DATA_DIR, downloadOpencode, managedOpencodePaths, opencodeBinaryOf } from "./opencode-install";
 
 /**
  * Outils juridiques (mcp.alex-app.fr) pour l'agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…).
@@ -26,6 +27,25 @@ export function parseOpencodeMcpList(output: string, server = MCP_SERVER): Assis
   if (/disabled/i.test(line)) return "absent";
   if (/connected|authenticated|✓|●/i.test(line)) return "connected";
   return "unknown";
+}
+
+/** Serveur en cours de connexion dans `opencode mcp list` (« ○ alex  pending »). (fonction pure, testée) */
+export function opencodePending(output: string, server = MCP_SERVER): boolean {
+  return stripAnsi(output)
+    .split(/\r?\n/)
+    .some((l) => new RegExp(`(^|[^A-Za-z0-9_-])${server}([^A-Za-z0-9_-]|$)`).test(l) && /\bpending\b/i.test(l));
+}
+
+/**
+ * Raison d'un échec de `opencode mcp auth` : ses lignes d'erreur (« ■  MCP server not found: alex »), sinon les deux
+ * dernières lignes utiles (cadre « │ └ » retiré). (fonction pure, testée)
+ */
+export function opencodeAuthError(output: string): string {
+  const lines = stripAnsi(output).split(/\r?\n/);
+  const text = (l: string) => l.replace(/^[\s│└┌■◆●▲]+/u, "").trim();
+  const marked = lines.filter((l) => /^\s*[■▲]/u.test(l)).map(text).filter(Boolean);
+  const last = lines.map(text).filter((l) => l && !/^failed$/i.test(l)).slice(-2);
+  return (marked.length ? marked : last).join(" ") || "échec";
 }
 
 /**
@@ -54,15 +74,26 @@ export class OpencodeMcp {
     return Platform.isDesktopApp;
   }
 
-  /** Programme `opencode` : chemin de Copilot, sinon emplacements habituels ; mémorisé s'il est trouvé. */
+  /**
+   * Programme `opencode` : chemin de Copilot, puis copies téléchargées par Copilot (même dans un autre coffre :
+   * ~/.obsidian-copilot), puis emplacements habituels ; mémorisé s'il est trouvé.
+   */
   async opencodeCli(): Promise<string | null> {
     if (this.cli) return this.cli;
     const fs = require("fs") as typeof import("fs");
     const os = require("os") as typeof import("os");
+    const path = require("path") as typeof import("path");
     const { opencodePaths } = await this.plugin.copilot.config();
-    const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+    const platform = hostPlatform();
+    let versions: string[] = [];
+    try {
+      versions = fs.readdirSync(path.join(os.homedir(), COPILOT_DATA_DIR, "opencode"));
+    } catch {
+      /* Copilot n'a rien téléchargé */
+    }
+    const managed = managedOpencodePaths(os.homedir(), versions, platform === "win32");
     this.cli =
-      opencodeCliCandidates(opencodePaths, platform, process.env, os.homedir()).find((p) => {
+      opencodeCliCandidates([...opencodePaths, ...managed], platform, process.env, os.homedir()).find((p) => {
         try {
           return fs.statSync(p).isFile();
         } catch {
@@ -72,6 +103,47 @@ export class OpencodeMcp {
     return this.cli;
   }
 
+  /**
+   * OpenCode téléchargé par le plugin (src/opencode-install.ts) puis indiqué à Copilot (registerWithCopilot). Avis de
+   * progression ; renvoie le chemin, ou null en cas d'échec (signalé).
+   */
+  async install(): Promise<string | null> {
+    if (this.busy) return null;
+    this.busy = true;
+    const notice = new Notice("OpenCode : téléchargement (environ 250 Mo)…", 0);
+    try {
+      const { path, version } = await downloadOpencode((f) => notice.setMessage(`OpenCode : téléchargement… ${Math.round(f * 100)} %`));
+      this.cli = path;
+      await this.plugin.log("info", "assistant", `OpenCode ${version} installé : ${path}`);
+      await this.registerWithCopilot();
+      new Notice(`OpenCode ${version} est installé.`, 6000);
+      return path;
+    } catch (e) {
+      await this.plugin.log("warn", "assistant", `installation d'OpenCode : ${(e as Error).message}`, e);
+      new Notice(`OpenCode : installation impossible (${(e as Error).message}). Copilot peut aussi l'installer : Paramètres → Copilot → Agents → OpenCode.`, 12000);
+      return null;
+    } finally {
+      notice.hide();
+      this.busy = false;
+    }
+  }
+
+  /**
+   * Copilot utilise-t-il sur ce poste un programme OpenCode qui existe ? Sinon, celui trouvé ici (copie de Copilot
+   * venue d'un autre coffre, ou téléchargée par le plugin) lui est indiqué : sans cela, Copilot proposerait de
+   * télécharger OpenCode à la première conversation. Copilot est alors rechargé. Rien si Copilot n'est pas
+   * installé. Message d'échec, ou null.
+   */
+  async registerWithCopilot(): Promise<string | null> {
+    const cli = await this.opencodeCli();
+    if (!cli || (await this.plugin.copilot.deviceOpencode())) return null;
+    const r = await runProcess(cli, ["--version"], { timeoutMs: 30_000, stdout: true });
+    const bin = { path: cli, ...opencodeBinaryOf(cli, `${r.stdout ?? ""}`) };
+    const failed = await this.plugin.copilot.setOpencodeBinary(bin);
+    await this.plugin.log(failed ? "warn" : "info", "assistant", failed ? `OpenCode non indiqué à Copilot : ${failed}` : `OpenCode indiqué à Copilot (${bin.source} ${bin.version}) : ${cli}`);
+    return failed;
+  }
+
   /** État d'un serveur (« alex » par défaut, « plaud ») dans OpenCode, pour ce coffre. */
   async status(server = MCP_SERVER): Promise<AssistantMcpStatus> {
     if (!this.available) return "unknown";
@@ -79,8 +151,32 @@ export class OpencodeMcp {
     const cwd = vaultBasePath(this.plugin.app);
     if (!cli || !cwd) return "no_cli";
     await this.plugin.vaultInit.applyOpencodeMcp();
-    const r = await runProcess(cli, ["mcp", "list"], { cwd, timeoutMs: 60_000, stdout: true });
-    return parseOpencodeMcpList(`${r.stdout ?? ""}\n${r.stderr}`, server);
+    return this.listed(cli, cwd, server, 6);
+  }
+
+  /**
+   * État du serveur d'après `opencode mcp list`. OpenCode 2 passe par un service de fond, partagé entre les dossiers :
+   * s'il a découvert le coffre avant que .opencode/opencode.json n'y soit écrit, il n'en relit pas les serveurs MCP et
+   * n'en liste aucun (`mcp auth` répond alors « MCP server not found »). Serveur absent : `opencode reload` (une fois),
+   * puis nouvel essai chaque seconde tant qu'il est absent ou en cours de connexion (« pending »), `tries` au plus.
+   */
+  private async listed(cli: string, cwd: string, server: string, tries: number): Promise<AssistantMcpStatus> {
+    let status: AssistantMcpStatus = "absent";
+    let reloaded = false;
+    for (let i = 0; i < tries; i++) {
+      if (i) await new Promise((r) => window.setTimeout(r, 1000));
+      const r = await runProcess(cli, ["mcp", "list"], { cwd, timeoutMs: 60_000, stdout: true });
+      const out = `${r.stdout ?? ""}\n${r.stderr}`;
+      status = parseOpencodeMcpList(out, server);
+      if (status === "absent" && !reloaded) {
+        reloaded = true;
+        const rl = await runProcess(cli, ["reload"], { cwd, timeoutMs: 60_000, stdout: true });
+        await this.plugin.log("info", "mcp", `OpenCode : serveur « ${server} » non listé, configuration rechargée (code ${rl.code})`);
+        continue;
+      }
+      if (status !== "absent" && !opencodePending(out, server)) return status;
+    }
+    return status;
   }
 
   /** Connexion : `opencode mcp auth alex` (page de consentement dans le navigateur), 5 minutes au plus. */
@@ -94,7 +190,11 @@ export class OpencodeMcp {
       const cli = await this.opencodeCli();
       const cwd = vaultBasePath(this.plugin.app);
       if (!cli || !cwd) throw new Error("programme « opencode » introuvable (Paramètres → Copilot → Agents → OpenCode)");
-      const platform = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+      // serveur déclaré par le service d'OpenCode (différé, voir listed) avant de demander l'autorisation
+      const before = await this.listed(cli, cwd, server, 15);
+      if (before === "absent") throw new Error(`serveur « ${server} » non déclaré à OpenCode (.opencode/opencode.json)`);
+      if (before === "connected") return true;
+      const platform = hostPlatform();
       const { cmd, args, readsUrl } = terminalCommand(platform, cli, ["mcp", "auth", server], `Assistant - connexion ${server}`);
       let output = "";
       let shown = false;
@@ -113,7 +213,8 @@ export class OpencodeMcp {
           }
         },
       });
-      if (r.code !== 0) throw new Error(r.timedOut ? "délai dépassé" : stripAnsi(r.stderr || r.stdout || `code ${r.code}`).split("\n").filter((l) => l.trim()).slice(-2).join(" "));
+      const all = `${r.stdout ?? ""}\n${r.stderr}`;
+      if (r.code !== 0 || /└\s*Failed/.test(stripAnsi(all))) throw new Error(r.timedOut ? "délai dépassé" : opencodeAuthError(all) || `code ${r.code}`);
       await this.plugin.log("info", "mcp", `OpenCode connecté : ${label} (${server})`);
       // le processus OpenCode de Copilot ne voit la connexion qu'après redémarrage : Copilot rechargé
       const reloaded = await this.plugin.copilot.reload();

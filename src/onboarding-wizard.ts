@@ -1,4 +1,4 @@
-import { Modal, Notice, Platform, Setting, TFile, requestUrl } from "obsidian";
+import { ButtonComponent, Modal, Notice, Platform, Setting, requestUrl } from "obsidian";
 import type AlexPlugin from "./main";
 import { avocatFile, avocatNames, createPerson } from "./annuaire";
 import { EnableBackupModal } from "./backup/ui";
@@ -6,7 +6,7 @@ import { ficheFromAccount } from "./billing-sync";
 import type { AccountOffer } from "./auth";
 import { executeCommand } from "./core/obsidian-internals";
 import { COPILOT_DEP, isEnabled } from "./dependencies";
-import { renderAssistantCheck } from "./ui/assistant-panel";
+import { autoSetup, renderAssistantCheck } from "./ui/assistant-panel";
 import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmail, sirenOf, tvaFromSiren } from "./onboarding-data";
 
 /**
@@ -18,16 +18,17 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
  *   1. coffre neuf ou restauration d'une sauvegarde ;
  *   2. connexion au compte alex-app.fr ; pour une restauration, jonction de la sauvegarde (EnableBackupModal) : les
  *      fiches, modèles et réglages du cabinet reviennent (src/shared-settings.ts) ;
- *   3. avocat par défaut : choisi parmi les fiches, ou créé ;
- *   4. identité du cabinet dans sa fiche (coffre neuf) : reprise du compte alex-app.fr si le poste est connecté
- *      (raison sociale, adresse, SIRET, TVA, courriel : GET /desktop/v1/account), sinon recherche par SIREN / SIRET dans
- *      l'annuaire des entreprises (données publiques, seul le numéro est envoyé) ; vérifiée et complétée à la main ; Standard.docx et la signature des
- *      courriels sont remplis ensuite ;
- *   5. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
- *   6. assistant IA : choix de l'agent (Claude Code, ou OpenCode avec un modèle compatible OpenAI : Mistral…), puis
- *      liste de vérification (src/assistant-check.ts) — plugin Copilot, programme de l'agent, compte Claude ou modèle,
- *      agent choisi dans Copilot, outils juridiques — avec le bouton de chaque action ;
- *   7. fin : récapitulatif (offre comprise), premier dossier proposé ; en quittant cet écran, l'assistant est ouvert
+ *   3. cabinet : fiche de l'avocat par défaut et identité du cabinet, en un écran. Coffre neuf : la fiche est créée,
+ *      nommée d'après la raison sociale (à défaut « Me Prénom Nom ») ; identité reprise du compte alex-app.fr si le
+ *      poste est connecté (raison sociale, adresse, SIRET, TVA, courriel : GET /desktop/v1/account), sinon recherche
+ *      par SIREN / SIRET dans l'annuaire des entreprises (données publiques, seul le numéro est envoyé) ; vérifiée et
+ *      complétée à la main ; Standard.docx et la signature des courriels sont remplis ensuite. Fiches déjà là : l'une
+ *      d'elles peut être choisie (restauration : étape passée si l'avocat par défaut revient avec son SIRET) ;
+ *   4. messagerie : Outlook sur ce poste (Windows) ou IMAP / SMTP (préréglages des messageries courantes) ;
+ *   5. assistant IA : choix de l'agent (modèle proposé par Alex, ou le sien : src/ui/assistant-panel.ts), bouton
+ *      principal « Tout configurer » (Copilot, OpenCode, outils juridiques), puis « Continuer » une fois prêt ; la
+ *      liste de vérification (src/assistant-check.ts) reste dans les réglages ;
+ *   6. fin : récapitulatif (offre comprise), premier dossier proposé ; en quittant cet écran, l'assistant est ouvert
  *      (s'il est installé) puis la configuration marquée terminée.
  *
  * Le mot de passe des copies anonymisées n'est jamais demandé : il est tiré au hasard (src/onboarding-data.ts,
@@ -38,9 +39,9 @@ import { MAIL_PRESETS, entrepriseUrl, mailFromOf, parseEntreprise, presetForEmai
 type Mode = "neuf" | "restauration";
 
 /** Frise des étapes. */
-const STEPS = ["Départ", "Compte", "Avocat", "Identité", "Messagerie", "Assistant"];
+const STEPS = ["Départ", "Compte", "Cabinet", "Messagerie", "Assistant"];
 
-/** Propriétés de la fiche de l'avocat saisies à l'étape « identité du cabinet ». */
+/** Identité du cabinet, saisie à l'étape « Cabinet » (propriétés de la fiche de l'avocat). */
 const IDENTITE: [key: string, label: string, hint?: string][] = [
   ["cabinet", "Raison sociale", "À défaut, le nom de l'avocat"],
   ["adresse", "Adresse", "Numéro et rue"],
@@ -55,6 +56,8 @@ const IDENTITE: [key: string, label: string, hint?: string][] = [
   ["iban", "IBAN", "Facultatif : imprimé sur les factures"],
   ["bic", "BIC", "Facultatif"],
 ];
+/** Propriétés de la fiche de l'avocat saisies à l'étape « Cabinet » : prénom, nom, puis l'identité du cabinet. */
+const FICHE_KEYS = ["prenom", "nom", ...IDENTITE.map(([k]) => k)];
 
 export class OnboardingWizard extends Modal {
   private mode: Mode = "neuf";
@@ -65,10 +68,14 @@ export class OnboardingWizard extends Modal {
   /** Écran de fin affiché : en le quittant, l'assistant est ouvert puis la configuration marquée terminée. */
   private atEnd = false;
   private ended = false;
-  /** Identité reprise du compte alex-app.fr (coffre neuf, poste connecté) : signalée à l'étape « Identité du cabinet ». */
+  /** Identité reprise du compte alex-app.fr (coffre neuf, poste connecté) : signalée à l'étape « Cabinet ». */
   private fromAccount = false;
   /** Premier dossier à ouvrir une fois la configuration terminée. */
   private openDossier = false;
+  /** Fiche de l'avocat choisie à l'étape « Cabinet » ("" : nouvelle fiche, créée à l'enregistrement). */
+  private chosen = "";
+  /** Champs de l'étape « Cabinet » déjà préparés (fiche choisie, compte alex-app.fr). */
+  private cabinetLoaded = false;
   /** Offre du compte, lue à l'étape « Compte » (null : pas encore lue). */
   private offer: AccountOffer | null = null;
 
@@ -179,7 +186,7 @@ export class OnboardingWizard extends Modal {
         .setName("La sauvegarde n'est pas incluse dans votre offre")
         .setDesc("Sans elle, le coffre ne peut pas être retrouvé. Ajoutez-la, ou partez d'un coffre neuf.");
       this.subscribeButton(s, "Voir les offres");
-      s.addButton((b) => b.setButtonText("Coffre neuf").onClick(() => ((this.mode = "neuf"), this.go(() => this.stepAvocat()))));
+      s.addButton((b) => b.setButtonText("Coffre neuf").onClick(() => ((this.mode = "neuf"), this.go(() => this.stepCabinet()))));
     }
     if (restore && signedIn && !noBackup) {
       el.createEl("p", { text: p.backup.active ? "✅ La sauvegarde est rejointe : la réception se poursuit (barre d'état)." : "Rejoignez la sauvegarde : par appairage avec un poste déjà relié (le plus simple), ou avec la phrase de récupération (12 mots)." });
@@ -191,7 +198,7 @@ export class OnboardingWizard extends Modal {
           })
         );
     }
-    const next = restore ? () => this.stepRestored() : () => this.stepAvocat();
+    const next = restore ? () => this.stepRestored() : () => this.stepCabinet();
     new Setting(el)
       .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepStart())))
       .addButton((b) => b.setButtonText(signedIn ? "Continuer" : "Plus tard").setCta().onClick(() => this.go(next)));
@@ -205,95 +212,59 @@ export class OnboardingWizard extends Modal {
     el.createEl("p", { text: n ? `✅ ${n} fiche(s) d'avocat reçue(s).` : "Aucune fiche d'avocat reçue pour l'instant : patientez, puis « Actualiser »." });
     new Setting(el)
       .addButton((b) => b.setButtonText("Actualiser").onClick(() => this.go(() => this.stepRestored())))
-      .addButton((b) => b.setButtonText("Continuer").setCta().onClick(() => this.go(() => this.stepAvocat())));
+      .addButton((b) => b.setButtonText("Continuer").setCta().onClick(() => this.go(() => (this.restoredCabinet() ? this.stepMail() : this.stepCabinet()))));
   }
 
-  // ---------------------------------------------------------------- 3. avocat par défaut
-
-  private stepAvocat(): void {
-    const p = this.plugin;
-    const s = p.settings;
-    const names = avocatNames(p.app, s);
-    const el = this.intro(3, "Avocat par défaut", "L'avocat qui suit les nouveaux dossiers. Sa fiche porte l'identité du cabinet (factures, modèles, signature).");
-    let chosen = names.includes(s.avocatParDefaut) ? s.avocatParDefaut : "";
-    if (names.length) {
-      new Setting(el).setName("Choisir une fiche existante").addDropdown((d) => {
-        d.addOption("", "—");
-        for (const n of names) d.addOption(n, n);
-        d.setValue(chosen).onChange((v) => (chosen = v));
-      });
-    }
-    let prenom = "";
-    let nom = "";
-    if (this.mode === "neuf" || !names.length) {
-      el.createEl("p", { cls: "setting-item-description", text: names.length ? "Ou créer une nouvelle fiche :" : "Créer la fiche de l'avocat :" });
-      new Setting(el).setName("Prénom").addText((t) => {
-        t.onChange((v) => (prenom = v));
-        if (!names.length) window.setTimeout(() => t.inputEl.focus(), 0); // fiche à créer : curseur dans le prénom
-      });
-      new Setting(el).setName("Nom").addText((t) => t.onChange((v) => (nom = v)));
-    }
-    new Setting(el)
-      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAccount())))
-      .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepMail())))
-      .addButton((b) =>
-        b.setButtonText("Continuer").setCta().onClick(async () => {
-          try {
-            if (prenom.trim() && nom.trim()) {
-              const f = await createPerson(p, { name: `${prenom.trim()} ${nom.trim()}`, role: "avocat", values: { civilite: "Maître", prenom: prenom.trim(), nom: nom.trim() } });
-              chosen = f.basename;
-            }
-            if (!chosen) return void new Notice("Choisissez une fiche, ou indiquez le prénom et le nom.");
-            s.avocatParDefaut = chosen;
-            await p.saveSettings();
-            const fm = this.ficheFm();
-            this.fiche = Object.fromEntries(IDENTITE.map(([k]) => [k, String(fm[k] ?? "")]));
-            this.fiche.prenom = String(fm.prenom ?? prenom);
-            this.fiche.nom = String(fm.nom ?? nom);
-            if (this.mode === "neuf") await this.provisionFromAccount();
-            // restauration : l'identité est déjà dans la fiche revenue
-            this.go(() => (this.mode === "restauration" && this.fiche.siret ? this.stepMail() : this.stepIdentite()));
-          } catch (e) {
-            new Notice((e as Error).message);
-          }
-        })
-      );
+  /** Restauration : avocat par défaut revenu, avec l'identité du cabinet (SIRET) dans sa fiche ? */
+  private restoredCabinet(): boolean {
+    const f = avocatFile(this.plugin.app, this.plugin.settings);
+    return !!f && !!this.plugin.app.metadataCache.getFileCache(f)?.frontmatter?.siret;
   }
+
+  // ---------------------------------------------------------------- 3. cabinet (avocat par défaut et identité)
 
   /**
-   * Coffre neuf, poste connecté : l'identité du cabinet est reprise du compte alex-app.fr (raison sociale, adresse,
-   * SIRET, TVA, courriel) dans les champs encore vides de la fiche ; l'avocat la vérifie puis l'enregistre.
+   * Fiche de l'avocat par défaut et identité du cabinet, en un écran. Coffre neuf : la fiche est créée à
+   * l'enregistrement, nommée d'après la raison sociale (à défaut : « Me Prénom Nom »). Fiches déjà là (restauration,
+   * réouverture) : l'une d'elles peut être choisie, son identité est alors reprise et complétée.
    */
-  private async provisionFromAccount(): Promise<void> {
-    const account = await this.plugin.account.readAccount();
-    if (!account) return;
-    let filled = 0;
-    for (const [k, v] of Object.entries(ficheFromAccount(account))) {
-      if (!this.fiche[k]) {
-        this.fiche[k] = v;
-        filled++;
-      }
+  private async stepCabinet(): Promise<void> {
+    const p = this.plugin;
+    const names = avocatNames(p.app, p.settings);
+    if (!this.cabinetLoaded) {
+      this.cabinetLoaded = true;
+      this.chosen = names.includes(p.settings.avocatParDefaut) ? p.settings.avocatParDefaut : "";
+      this.loadFiche();
+      if (this.mode === "neuf") await this.provisionFromAccount();
     }
-    this.fromAccount = filled > 0;
-    if (filled) await this.plugin.log("info", "onboarding", `identité du cabinet reprise du compte (${filled} champ(s))`);
-  }
-
-  private ficheFile(): TFile | null {
-    return avocatFile(this.plugin.app, this.plugin.settings);
-  }
-
-  private ficheFm(): Record<string, unknown> {
-    const f = this.ficheFile();
-    return (f && this.plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {};
-  }
-
-  // ---------------------------------------------------------------- 4. identité du cabinet
-
-  private stepIdentite(): void {
-    const el = this.intro(4, "Identité du cabinet", "Imprimée sur les factures, l'en-tête des documents Word et la signature des courriels.");
+    const el = this.intro(3, "Votre cabinet", "L'avocat qui suit les nouveaux dossiers, et l'identité imprimée sur les factures, l'en-tête des documents Word et la signature des courriels.");
     if (this.fromAccount) el.createEl("p", { text: "✅ Reprise de votre compte alex-app.fr : vérifiez-la, complétez-la, puis « Enregistrer »." });
-    let numero = this.fiche.siret;
+    if (names.length)
+      new Setting(el)
+        .setName("Fiche de l'avocat")
+        .setDesc("Une fiche existante, ou une nouvelle, nommée d'après la raison sociale.")
+        .addDropdown((d) => {
+          d.addOption("", "Nouvelle fiche");
+          for (const n of names) d.addOption(n, n);
+          d.setValue(this.chosen).onChange((v) => {
+            this.chosen = v;
+            this.loadFiche();
+            this.go(() => this.stepCabinet());
+          });
+        });
     const fields = new Map<string, (v: string) => void>();
+    const field = (key: string, label: string, hint?: string, focus = false) =>
+      new Setting(el).setName(label).addText((t) => {
+        t.setPlaceholder(hint ?? "").setValue(this.fiche[key] ?? "").onChange((v) => (this.fiche[key] = v));
+        fields.set(key, (v) => {
+          this.fiche[key] = v;
+          t.setValue(v);
+        });
+        if (focus) window.setTimeout(() => t.inputEl.focus(), 0);
+      });
+    field("prenom", "Votre prénom", undefined, !this.chosen && !this.fiche.prenom);
+    field("nom", "Votre nom");
+    let numero = this.fiche.siret;
     new Setting(el)
       .setName("SIREN ou SIRET")
       .setDesc("Remplit la raison sociale, l'adresse, le SIRET et le n° de TVA depuis l'annuaire des entreprises (données publiques ; seul ce numéro est envoyé).")
@@ -316,45 +287,73 @@ export class OnboardingWizard extends Modal {
           }
         })
       );
-    for (const [key, label, hint] of IDENTITE) {
-      new Setting(el).setName(label).addText((t) => {
-        t.setPlaceholder(hint ?? "").setValue(this.fiche[key] ?? "").onChange((v) => (this.fiche[key] = v));
-        fields.set(key, (v) => {
-          this.fiche[key] = v;
-          t.setValue(v);
-        });
-      });
-    }
+    for (const [key, label, hint] of IDENTITE) field(key, label, hint);
     new Setting(el)
-      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAvocat())))
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAccount())))
       .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepMail())))
-      .addButton((b) => b.setButtonText("Enregistrer").setCta().onClick(() => void this.saveIdentite()));
+      .addButton((b) => b.setButtonText("Enregistrer").setCta().onClick(() => void this.saveCabinet()));
   }
 
-  private async saveIdentite(): Promise<void> {
-    const p = this.plugin;
-    const f = this.ficheFile();
-    if (!f) return void new Notice("Fiche de l'avocat introuvable : revenez à l'étape précédente.");
-    if (!this.fiche.tva_intracommunautaire && sirenOf(this.fiche.siret)) this.fiche.tva_intracommunautaire = tvaFromSiren(this.fiche.siret);
-    const written: Record<string, unknown> = {};
-    await p.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
-      for (const [key] of IDENTITE) {
-        const v = (this.fiche[key] ?? "").trim();
-        if (v) fm[key] = v; // code postal, SIRET : chaînes (zéros de tête gardés)
+  /** Champs de l'écran « cabinet » repris de la fiche choisie (vides pour une nouvelle fiche). */
+  private loadFiche(): void {
+    const f = this.chosen ? avocatFile(this.plugin.app, this.plugin.settings, this.chosen) : null;
+    const fm = (f && this.plugin.app.metadataCache.getFileCache(f)?.frontmatter) || {};
+    this.fiche = Object.fromEntries(FICHE_KEYS.map((k) => [k, String(fm[k] ?? "")]));
+    this.fromAccount = false;
+  }
+
+  /**
+   * Coffre neuf, poste connecté : l'identité du cabinet est reprise du compte alex-app.fr (raison sociale, adresse,
+   * SIRET, TVA, courriel) dans les champs encore vides ; l'avocat la vérifie puis l'enregistre.
+   */
+  private async provisionFromAccount(): Promise<void> {
+    const account = await this.plugin.account.readAccount();
+    if (!account) return;
+    let filled = 0;
+    for (const [k, v] of Object.entries(ficheFromAccount(account))) {
+      if (!this.fiche[k]) {
+        this.fiche[k] = v;
+        filled++;
       }
-      Object.assign(written, fm);
-    });
-    await p.onboarding.fillCabinetTemplates(written);
-    await p.log("info", "onboarding", `identité du cabinet enregistrée dans ${f.path}`);
-    this.go(() => this.stepMail());
+    }
+    this.fromAccount = filled > 0;
+    if (filled) await this.plugin.log("info", "onboarding", `identité du cabinet reprise du compte (${filled} champ(s))`);
   }
 
-  // ---------------------------------------------------------------- 5. messagerie
+  /** Fiche de l'avocat créée (ou celle choisie), identité enregistrée, avocat par défaut réglé. */
+  private async saveCabinet(): Promise<void> {
+    const p = this.plugin;
+    const v = Object.fromEntries(Object.entries(this.fiche).map(([k, x]) => [k, (x ?? "").trim()]));
+    try {
+      let f = this.chosen ? avocatFile(p.app, p.settings, this.chosen) : null;
+      if (!f) {
+        // nouvelle fiche : nommée d'après la raison sociale (à défaut « Me Prénom Nom ») ; propriétés écrites ci-dessous
+        if (!v.cabinet && !(v.prenom && v.nom)) return void new Notice("Indiquez la raison sociale, ou votre prénom et votre nom.");
+        f = await createPerson(p, { name: v.cabinet || `${v.prenom} ${v.nom}`, exactName: !!v.cabinet, role: "avocat", values: { civilite: "Maître" } });
+        this.chosen = f.basename;
+      }
+      if (!v.tva_intracommunautaire && sirenOf(v.siret)) v.tva_intracommunautaire = tvaFromSiren(v.siret);
+      const written: Record<string, unknown> = {};
+      await p.app.fileManager.processFrontMatter(f, (fm: Record<string, unknown>) => {
+        for (const key of FICHE_KEYS) if (v[key]) fm[key] = v[key]; // code postal, SIRET : chaînes (zéros de tête gardés)
+        Object.assign(written, fm);
+      });
+      p.settings.avocatParDefaut = f.basename;
+      await p.saveSettings();
+      await p.onboarding.fillCabinetTemplates(written);
+      await p.log("info", "onboarding", `cabinet enregistré dans ${f.path} (avocat par défaut)`);
+      this.go(() => this.stepMail());
+    } catch (e) {
+      new Notice((e as Error).message);
+    }
+  }
+
+  // ---------------------------------------------------------------- 4. messagerie
 
   private stepMail(): void {
     const p = this.plugin;
     const s = p.settings;
-    const el = this.intro(5, "Messagerie", "Pour envoyer les courriels depuis les dossiers et importer ceux que vous recevez.");
+    const el = this.intro(4, "Messagerie", "Pour envoyer les courriels depuis les dossiers et importer ceux que vous recevez.");
     const restored = s.mailBackend === "imap" && !!s.smtpHost && !!s.mailPassword;
     if (restored) el.createEl("p", { text: `✅ Messagerie revenue avec les réglages du cabinet : ${s.mailUser} (${s.smtpHost}).` });
     const choose = new Setting(el).setName("Votre messagerie");
@@ -369,7 +368,7 @@ export class OnboardingWizard extends Modal {
     choose.addButton((b) => b.setButtonText(restored ? "Garder" : "Autre messagerie (IMAP / SMTP)").setCta().onClick(() => (restored ? void this.useImap() : this.go(() => this.stepImap()))));
     if (restored) choose.addButton((b) => b.setButtonText("Modifier").onClick(() => this.go(() => this.stepImap())));
     new Setting(el)
-      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepAvocat())))
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepCabinet())))
       .addButton((b) => b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepAssistant())));
   }
 
@@ -381,7 +380,7 @@ export class OnboardingWizard extends Modal {
 
   private stepImap(): void {
     const s = this.plugin.settings;
-    const el = this.intro(5, "Messagerie IMAP / SMTP");
+    const el = this.intro(4, "Messagerie IMAP / SMTP");
     const v = { email: s.mailUser, password: s.mailPassword, preset: presetForEmail(s.mailUser), imapHost: s.imapHost, smtpHost: s.smtpHost };
     let provider: { setValue: (x: string) => unknown } | null = null;
     const hosts = el.createDiv();
@@ -443,13 +442,13 @@ export class OnboardingWizard extends Modal {
       );
   }
 
-  // ---------------------------------------------------------------- 6. assistant IA
+  // ---------------------------------------------------------------- 5. assistant IA
 
   private stepAssistant(): void {
-    const el = this.intro(6, "Assistant IA", "Pour rédiger, résumer et vérifier le droit sans quitter le coffre. Facultatif : le cabinet fonctionne sans.");
+    const el = this.intro(5, "Assistant IA", "Pour rédiger, résumer et vérifier le droit sans quitter le coffre. Facultatif : le cabinet fonctionne sans.");
     const offer = this.offer;
     if (offer?.ia) {
-      el.createEl("p", { text: "✅ Inclus dans votre offre : l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe). Le plugin le règle pour vous ; il reste les points ci-dessous." });
+      el.createEl("p", { text: "✅ Inclus dans votre offre : l'assistant d'alex-app.fr (Mistral AI, hébergé en Europe). « Tout configurer » le règle pour vous." });
     } else {
       const s = new Setting(el)
         .setName(offer?.subscribed ? "Votre offre n'inclut pas l'assistant IA" : "L'assistant IA fait partie de l'offre IA")
@@ -461,13 +460,31 @@ export class OnboardingWizard extends Modal {
       text: "Secret professionnel : l'assistant ne lit que les copies anonymisées du bac à sable et la documentation.",
     });
     const box = el.createDiv({ cls: "lcm-assistant-check" });
-    const nav = new Setting(el).addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())));
-    let next: { setButtonText: (t: string) => unknown } | null = null;
-    nav.addButton((b) => {
-      next = b;
-      b.setButtonText("Plus tard").setCta().onClick(() => this.go(() => this.stepEnd()));
-    });
-    void renderAssistantCheck(this.plugin, box, () => next?.setButtonText("Continuer"));
+    // bouton principal : « Tout configurer » tant que c'est possible, « Continuer » (écran de fin) une fois prêt ;
+    // « Plus tard » à côté tant que l'assistant n'est pas prêt
+    let ready = false;
+    let later!: ButtonComponent;
+    let main!: ButtonComponent;
+    const refresh = () =>
+      void renderAssistantCheck(this.plugin, box, (isReady, automatable) => {
+        ready = isReady;
+        main.setButtonText(ready ? "Continuer" : "Tout configurer").setDisabled(false);
+        main.buttonEl.toggle(ready || automatable);
+        later.buttonEl.toggle(!ready);
+      }, true);
+    new Setting(el)
+      .addButton((b) => b.setButtonText("Retour").onClick(() => this.go(() => this.stepMail())))
+      .addButton((b) => (later = b.setButtonText("Plus tard").onClick(() => this.go(() => this.stepEnd()))))
+      .addButton((b) => {
+        main = b.setCta().onClick(async () => {
+          if (ready) return this.go(() => this.stepEnd());
+          b.setDisabled(true).setButtonText("Configuration…");
+          await autoSetup(this.plugin);
+          refresh();
+        });
+        b.buttonEl.toggle(false);
+      });
+    refresh();
   }
 
   // ---------------------------------------------------------------- fin
