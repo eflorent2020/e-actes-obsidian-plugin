@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
+import { mailTestLines } from "../src/mail-test";
 import { MAIL_PRESETS, mailFromOf, needsAnonymisationPassword, parseEntreprise, presetForEmail, randomAnonymisationPassword, sirenOf, tvaFromSiren } from "../src/onboarding-data";
 
 // Assistant de configuration initiale : identité du cabinet, messagerie, mot de passe des copies anonymisées.
@@ -56,4 +57,14 @@ test("mot de passe des copies anonymisées : créé s'il est vide ou « 1234 »,
   const a = randomAnonymisationPassword();
   assert.match(a, /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(a, randomAnonymisationPassword());
+});
+
+test("test de la messagerie : une ligne par serveur, réussite ou problème", () => {
+  assert.deepEqual(mailTestLines({ imap: null, smtp: null }), [
+    { ok: true, text: "Réception (IMAP) : connexion réussie." },
+    { ok: true, text: "Envoi (SMTP) : connexion réussie." },
+  ]);
+  const ko = mailTestLines({ imap: "identifiant ou mot de passe refusé par le serveur IMAP.", smtp: null });
+  assert.equal(ko[0].ok, false);
+  assert.match(ko[0].text, /^Réception \(IMAP\) : identifiant/);
 });
