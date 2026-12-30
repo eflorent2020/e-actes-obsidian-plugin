@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TFile, TFolder, normalizePath } from "obsidian";
+import { bundledScript } from "./core/bundled-scripts";
 import { addSuggestField } from "./suggest";
 import { absPath } from "./core/paths";
 import { runProcess } from "./core/process";
@@ -267,10 +268,10 @@ async function runScriptRaw(plugin: AlexPlugin, mode: ScriptMode, payload: unkno
   const os = require("os") as typeof import("os");
   const path = require("path") as typeof import("path");
 
-  // réglage vide = script fourni avec le plugin (<dossier du plugin>/scripts/windows/outlook-envoi.ps1)
-  const scriptRel = plugin.settings.outlookScript.trim() || `${plugin.manifest.dir}/${BUNDLED_OUTLOOK_SCRIPT}`;
-  const script = absPath(plugin.app, normalizePath(scriptRel));
-  if (!fs.existsSync(script)) return { status: "error", message: `Script introuvable : ${scriptRel}` };
+  // réglage vide = script intégré au plugin, écrit dans son dossier (scripts/windows/outlook-envoi.ps1)
+  const custom = plugin.settings.outlookScript.trim();
+  const script = custom ? absPath(plugin.app, normalizePath(custom)) : bundledScript(absPath(plugin.app, plugin.manifest.dir ?? ""), BUNDLED_OUTLOOK_SCRIPT);
+  if (!fs.existsSync(script)) return { status: "error", message: `Script introuvable : ${custom || script}` };
 
   const tag = `lcm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const jsonPath = path.join(os.tmpdir(), `${tag}.json`);

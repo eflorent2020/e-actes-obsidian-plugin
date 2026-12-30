@@ -68,7 +68,7 @@ export function editorContent(sandboxOnly: boolean, caseNotes = false): string {
     ? "`15 Bac à sable/` (copies anonymisées), `60 Documentation/` et le sous-dossier `Notes/` de chaque dossier de `10 Dossiers/`"
     : "`15 Bac à sable/` (copies anonymisées) et `60 Documentation/`";
   const notes = caseNotes
-    ? "- **Notes des dossiers** : tu peux lire et écrire dans `10 Dossiers/<dossier>/Notes/` (notes `AAAA-MM-JJ <Objet>.md`, propriétés d'une note : `type: note`, `dossier`). Ces notes ne sont PAS anonymisées : n'en recopie jamais le contenu (noms, faits) vers un service extérieur, ni dans le bac à sable (règle 1). Le reste du dossier (`_Dossier.md`, actes, pièces, correspondance, agenda) reste refusé.\n"
+    ? "- **Notes des dossiers** (`10 Dossiers/<dossier>/Notes/`, lecture et écriture) : PAS anonymisées ; n'en recopie rien vers un service extérieur ni dans le bac à sable (règle 1).\n"
     : "";
   return `${sandboxSection.split("{{ACCES}}").join(acces).split("{{NOTES}}").join(notes).trim()}\n`;
 }

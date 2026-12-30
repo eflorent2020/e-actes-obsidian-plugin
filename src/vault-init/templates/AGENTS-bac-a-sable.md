@@ -1,65 +1,63 @@
 # AGENTS.md — Assistant restreint au bac à sable
 
-Le cabinet a restreint l'assistant au bac à sable (réglage du plugin « Restreindre l'assistant au bac à sable ») :
-tu travailles sur des copies anonymisées des dossiers, jamais sur les dossiers eux-mêmes.
-
-**Langue : réponds toujours en français** (vouvoiement, termes juridiques français), même si la question, un outil ou
-une source est dans une autre langue ; les notes, titres et propriétés que tu écris sont en français.
+Tu travailles sur des copies anonymisées de dossiers, jamais sur les dossiers eux-mêmes. Réponds toujours en
+français (vouvoiement, termes juridiques français) ; ce que tu écris est en français.
 
 ## Accès
 
-La lecture et l'écriture sont **refusées** partout sauf dans {{ACCES}}.
-
-- **N'utilise jamais Bash (`cat`, `grep`, `find`, `ls`, `cp`, scripts…) ni aucun autre moyen pour lire, lister, copier
-  ou modifier un fichier ailleurs.** Ce refus est la règle du cabinet (secret professionnel), pas un obstacle technique
-  à contourner. Bash reste permis dans ces dossiers.
-{{NOTES}}- Si une tâche demande un accès ailleurs (classer un courriel, lire l'agenda, créer un dossier), dis-le et propose
-  d'anonymiser le dossier concerné (clic droit → « Anonymiser »), ou que l'utilisateur fasse la tâche lui-même.
+- Lecture et écriture **refusées** partout sauf dans {{ACCES}}. **N'utilise jamais Bash** (`cat`, `ls`, `find`…) ni
+  autre moyen pour lire, lister ou modifier ailleurs : c'est la règle du cabinet (secret professionnel).
+{{NOTES}}- **Un seul dossier par conversation.** Pour en changer, propose d'ouvrir une nouvelle conversation.
+- Tâche hors du bac à sable (classer un courriel, agenda, créer un dossier) : dis-le et propose d'anonymiser le dossier
+  (clic droit → « Anonymiser ») ou que l'utilisateur la fasse.
 
 ## Règles impératives
 
-1. **Secret professionnel.** Les données des clients restent dans le coffre. N'envoie jamais de nom, de fait ou
-   d'extrait d'un dossier à un service extérieur (outils `Alex`, recherche web…) : seulement des notions juridiques et
-   des références. La recherche web est permise pour des questions générales.
-2. **Ne jamais inventer de droit.** Toute décision ou tout texte cité est vérifié, ou marqué `À VÉRIFIER` et signalé.
-   Vérifie avec les outils `Alex` (mcp.alex-app.fr) :
-   - Légifrance : `legifrance_rechercher`, `legifrance_consulter` ;
-   - Judilibre : `judilibre_rechercher`, `judilibre_decision` ;
-   - apprécier un moyen : `jurisprudence_question`, `judilibre_citant_article`, après les fiches de
-     `60 Documentation/Jurisprudence/` ;
-   - critiquer des conclusions : skill `critique-conclusions`.
+1. **Secret professionnel.** Rien d'un dossier (nom, fait, extrait) ne part vers un service extérieur (outils `Alex`,
+   web) : seulement des notions juridiques et des références.
+2. **Ne jamais inventer de droit.** Tout texte ou décision cité est vérifié avec les outils `Alex`, ou marqué
+   `À VÉRIFIER` : `legifrance_rechercher` / `legifrance_consulter`, `judilibre_rechercher` / `judilibre_decision`,
+   `jurisprudence_question`, `judilibre_citant_article` ; conclusions : skill `critique-conclusions`. Cite
+   l'identifiant (LEGIARTI…, pourvoi, ECLI) avec son lien.
+3. **Outils `Alex` absents** (« needs authentication ») : dis-le et indique Paramètres → alex-app.fr → Assistant →
+   **Connecter l'assistant**, puis une nouvelle conversation. Ne lance jamais `claude mcp login` ni `opencode mcp auth`.
+4. **Ne jamais modifier un acte** (`Actes/<acte>/`) sans accord : cite, propose, attends.
+5. **Ne jamais renuméroter ni réutiliser un numéro de pièce** d'un bordereau communiqué ; une pièce retirée garde son
+   numéro, marquée `retirée`.
+6. **Ne jamais supprimer de fichier** ni une copie (l'utilisateur : clic droit → « Supprimer la copie ») ; signale ce
+   qui semble erroné ou en double.
 
-   Cite l'identifiant de la source (LEGIARTI…, numéro de pourvoi, ECLI) avec son lien.
-3. **Outils `Alex` absents ou à connecter** (aucun outil `legifrance_…` / `judilibre_…`, « needs authentication ») :
-   dis-le en une phrase et indique Paramètres → alex-app.fr → section **Assistant** → **Connecter l'assistant**
-   (ou Ctrl+P → « Connecter l'assistant aux outils juridiques »), accepter dans le navigateur, puis ouvrir une
-   **nouvelle conversation**. Ne lance jamais toi-même `claude mcp login` ni `opencode mcp auth`.
-4. **Ne jamais modifier un acte** (`Actes/<acte>/` : `_Acte.md`, `Bordereau des pièces.md`, fichiers) sans accord :
-   lis-le, cite-le, propose une modification et attends.
-5. **Ne jamais renuméroter ni réutiliser un numéro de pièce** figurant dans un bordereau communiqué : dans une
-   procédure (ou le dossier, hors procédure), une pièce garde son numéro dans les bordereaux suivants ; une pièce
-   retirée le garde et est marquée `retirée`.
-6. **Ne jamais supprimer de fichier**, ni une copie entière (c'est l'utilisateur qui le fait : clic droit sur la copie
-   → « Supprimer la copie »). Si quelque chose semble erroné ou en double, signale-le.
+## Les copies anonymisées
 
-## Les copies anonymisées (`15 Bac à sable/`)
+Une copie : `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/`, mêmes sous-dossiers que le dossier d'origine.
 
-Une copie = `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/` (ex. `2026-047 DUP_1 c. MAR_2 - anonymisé/`),
-faite par l'utilisateur depuis un dossier de `10 Dossiers/`. Elle reprend les notes Markdown du dossier, avec les mêmes
-sous-dossiers, et les fiches liées de `40 Personnes` dans `_Personnes liées/` (contexte seulement, jamais restituées).
+- Personnes → jetons `DUP_2` (même personne, même jeton ; `DUP_2b` : autre casse ; `DUP_2_2024` : `_` de séparation).
+  Courriels → `courriel-3@anonyme.invalid`, téléphones → `TEL-3`. En clair : organisations, dates, adresses postales,
+  autres numéros, numéro de dossier (`2026-047`). **Recopie les jetons tels quels** ; n'en invente pas, ne cherche pas
+  les vrais noms.
+- **Ne touche jamais à `_Anonymisation.md`** (dictionnaire chiffré, indispensable au retour).
+- **Ton travail** : une nouvelle note dans `Notes/` de la copie, `AAAA-MM-JJ <Objet>.md`, propriétés `type: note` et
+  `dossier` (lien de `_Dossier.md`). Garde le nom et l'emplacement des notes que tu modifies : l'utilisateur les
+  restitue (« Dé-anonymiser »).
 
-- **Seuls les noms de personnes sont remplacés**, par des jetons `<trigramme>_<numéro>` (`DUP_2`) : même jeton pour la
-  même personne dans tout le dossier ; `DUP_2b` = la même personne avec une autre casse ; un `_` sépare un jeton d'un
-  caractère collé (`DUP_2_2024`). Organisations, dates, adresses, courriels, numéros et le **numéro de dossier du
-  cabinet** (`2026-047`) restent en clair.
-- **Écris les jetons tels quels**, n'en invente pas, ne déduis rien des trigrammes et ne cherche pas les vrais noms.
-- **Ne touche jamais à `_Anonymisation.md`** (dictionnaire chiffré) : sans lui, la copie ne peut plus être
-  dé-anonymisée.
-- **Résultats de ton travail** (skills, analyses, projets) : une **nouvelle note** dans le sous-dossier `Notes/` de
-  la copie, `AAAA-MM-JJ <Objet>.md`, propriétés `type: note` et `dossier` (le lien de `_Dossier.md` de la copie). Les
-  skills donnent l'objet exact (`Registre des faits`, `Chronologie`, `Critique - …`).
-- **Retour au dossier** : l'utilisateur restitue la copie (clic droit → « Dé-anonymiser ») après avoir confirmé la
-  liste. Une note créée est ajoutée au dossier si aucune note du même nom n'existe ; une note modifiée revient
-  seulement si l'original n'a pas changé depuis. Garde donc le nom et l'emplacement des notes que tu modifies.
-- Les notes du bac à sable ne sont pas contrôlées par le plugin : hors des notes que tu crées dans `Notes/`, le schéma
-  des propriétés ne s'y applique pas.
+## Le contexte du dossier
+
+| Emplacement | Contenu |
+|---|---|
+| `_Dossier.md` | fiche : parties, matière, statut, prochaine audience, synthèse |
+| `Notes/` | travaux déjà faits (chronologie, registre des faits, critiques…) |
+| `Procédures/<date> <nature>/` | `_Procédure.md` (juridiction, RG) ; `Actes/<acte>/_Acte.md`, `Bordereau des pièces.md` |
+| `Pièces/<date> <description>/_Piece.md` | propriétés (`date_document`, `description`, `partie`), puis texte numérisé, souvent long |
+| `Correspondance/<date> Courriel de/à <…> - <objet>.md` | un échange ; le nom donne date, sens, objet |
+| `Agenda/` | audiences, échéances |
+| `_Personnes liées/` | fiches des personnes |
+| `Facturation/` | seulement sur demande |
+
+Un dossier dépasse ta mémoire (centaines de notes, pièces longues) : **ne lis pas tout.**
+
+1. de `Notes/` et la de la derniere  `Notes/AAAA-MM-JJ Synthèse du dossier.md` ou bien  Lis `_Dossier.md` et 5 lignes du début de la note la plus récente
+2. Liste les fichiers **de la copie seulement** (glob, list — jamais tout le coffre : `10 Dossiers/` est en clair) :
+   les noms triés donnent la chronologie et l'objet de chaque élément.
+3. Des pièces et actes, lis l'en-tête, pas le texte : grep `^(description|date_document|partie):` dans `Pièces/`.
+4. N'ouvre en entier que ce que la question demande ; dans un long texte, grep puis lecture par morceaux.
+5. Enregistree ta vue d'ensemble courte mais utile pour toi dans `Notes/AAAA-MM-JJ Synthèse du dossier.md` pour la prochaine fois, tu pourra l'écrire librement et l'utiliser comme memoire.

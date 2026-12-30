@@ -182,8 +182,10 @@ const PROBES: Probe[] = [
         box = l.view.containerEl.querySelector<HTMLElement>(".metadata-container");
       });
       if (!box) return "non vérifiable"; // aucune note à propriétés ouverte (ou mode source)
-      const b = box as HTMLElement;
-      return b.querySelector(".metadata-property[data-property-key]") ? "ok" : ["absent", "attribut data-property-key introuvable sur .metadata-property"];
+      // panneau replié ou pas encore dessiné : aucune ligne à inspecter, rien à conclure (l'alerte venait de là)
+      const rows = (box as HTMLElement).querySelectorAll(".metadata-property");
+      if (!rows.length) return "non vérifiable";
+      return Array.from(rows).some((r) => r.hasAttribute("data-property-key")) ? "ok" : ["absent", "lignes .metadata-property sans attribut data-property-key"];
     },
   },
   {

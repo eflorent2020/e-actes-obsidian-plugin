@@ -1,4 +1,5 @@
 import { Platform } from "obsidian";
+import { bundledScript } from "../core/bundled-scripts";
 import { runOrThrow } from "../core/process";
 import { electronRemote } from "../core/obsidian-internals";
 import { printHtmlToPdf } from "./pdf-electron";
@@ -151,13 +152,13 @@ function cleanupOld(n: Node, tmp: string): void {
 async function viaWord(pluginDir: string, input: string, output: string, n: Node, pdfa = false): Promise<void> {
   if (Platform.isMacOS) {
     try {
-      await run("osascript", [n.path.join(pluginDir, WORD_PDF_APPLESCRIPT), input, output], MAC_WORD_TIMEOUT_MS);
+      await run("osascript", [bundledScript(pluginDir, WORD_PDF_APPLESCRIPT), input, output], MAC_WORD_TIMEOUT_MS);
     } catch (e) {
       throw new Error(macWordError((e as Error).message));
     }
     return;
   }
-  const script = n.path.join(pluginDir, WORD_PDF_SCRIPT);
+  const script = bundledScript(pluginDir, WORD_PDF_SCRIPT);
   await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-In", input, "-Out", output, ...(pdfa ? ["-PdfA"] : [])]);
 }
 
