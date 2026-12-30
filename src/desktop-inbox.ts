@@ -1,9 +1,11 @@
 import { App, Modal, Notice, Platform, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, listCases, sanitizeFileName } from "./agenda";
-import { readFileMetadata } from "./metadata";
+import { readFileMetadata, sha256 } from "./metadata";
+import { findPieceByHash, noticeDuplicate } from "./piece-duplicates";
 import { pieceDescription } from "./classer";
 import { NewPiece, pieceFrontmatter, piecesRoot, uniquePieceName } from "./pieces";
+import { pieceMainFile } from "./mail";
 import { PIECE_NOTE } from "./schema";
 import { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 
@@ -16,6 +18,8 @@ export { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, 
  * PIÈCE À CLASSER dans « 00 A classer » : un dossier « AAAA-MM-JJ <nom> » avec la note `_Piece.md` (lien `dossier`
  * vide, métadonnées et empreinte) et le fichier, numérisée automatiquement (src/ocr.ts registerAutoOcr). L'original est
  * déplacé dans le sous-dossier « Importés » du dossier du Bureau : rien n'est supprimé, rien n'est importé deux fois.
+ * Fichier identique (même empreinte SHA-256) à une pièce à classer ou d'un dossier : pas de nouvelle pièce,
+ * notification ; l'original va quand même dans « Importés » (src/piece-duplicates.ts).
  * Classement : clic droit → « Classer la pièce dans un dossier… » (déplacée dans Pièces/ du dossier choisi).
  * Application de bureau seulement.
  */
@@ -72,6 +76,7 @@ export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Pr
   const root = watchedDir(plugin);
   const errors: string[] = [];
   let done = 0;
+  let skipped = 0;
   try {
     await ensureDesktopInbox(plugin);
     const files = importableFiles((rel) =>
@@ -87,7 +92,8 @@ export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Pr
       try {
         const st = await fs.promises.stat(abs);
         const bytes = await fs.promises.readFile(abs);
-        await writeInboxPiece(plugin, path.basename(abs), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, st.mtime);
+        const piece = await writeInboxPiece(plugin, path.basename(abs), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, st.mtime);
+        if (!piece) skipped++;
         // original déplacé dans Importés/<même chemin> (jamais supprimé ; nom libre si déjà présent)
         const destDir = path.join(root, IMPORTED_DIR, ...rel.split("/").slice(0, -1));
         await fs.promises.mkdir(destDir, { recursive: true });
@@ -101,9 +107,9 @@ export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Pr
       }
     }
     notice.hide();
-    await plugin.log(errors.length ? "warn" : "info", "bureau", `${done} fichier(s) importé(s) depuis ${root}${errors.length ? ` ; échecs : ${errors.join(" ; ")}` : ""}`);
+    await plugin.log(errors.length ? "warn" : "info", "bureau", `${done} fichier(s) importé(s) depuis ${root}${skipped ? ` dont ${skipped} déjà présent(s), passé(s)` : ""}${errors.length ? ` ; échecs : ${errors.join(" ; ")}` : ""}`);
     new Notice(
-      `${done} fichier(s) du Bureau importé(s) dans « ${plugin.settings.inboxFolder} » (pièces à classer)${errors.length ? `\n${errors.length} échec(s) : voir journal.log` : ""}.`,
+      `${done - skipped} fichier(s) du Bureau importé(s) dans « ${plugin.settings.inboxFolder} » (pièces à classer)${skipped ? `, ${skipped} déjà présent(s) passé(s)` : ""}${errors.length ? `\n${errors.length} échec(s) : voir journal.log` : ""}.`,
       errors.length ? 0 : 8000
     );
   } catch (e) {
@@ -114,10 +120,20 @@ export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Pr
   }
 }
 
-/** Pièce à classer dans « 00 A classer » : dossier « AAAA-MM-JJ <description> », fichier, note `_Piece.md`. */
-async function writeInboxPiece(plugin: AlexPlugin, fileName: string, bytes: ArrayBuffer, mtime: Date): Promise<TFile> {
+/**
+ * Pièce à classer dans « 00 A classer » : dossier « AAAA-MM-JJ <description> », fichier, note `_Piece.md`. null (rien
+ * créé, notification) si le fichier est déjà une pièce, à classer ou d'un dossier en cours.
+ */
+async function writeInboxPiece(plugin: AlexPlugin, fileName: string, bytes: ArrayBuffer, mtime: Date): Promise<TFile | null> {
   const { app, settings: s } = plugin;
   const inbox = normalizePath(s.inboxFolder);
+  const roots = [inbox, ...listCases(app, s).map((c) => piecesRoot(s, c.folder))];
+  const twin = await findPieceByHash(app, roots, await sha256(bytes), bytes.byteLength);
+  if (twin) {
+    noticeDuplicate(fileName, twin);
+    await plugin.log("info", "bureau", `${fileName} non importé : même empreinte que ${twin.path}`);
+    return null;
+  }
   const description = pieceDescription(fileName);
   const folderName = freeName(sanitizeFileName(`${isoDay(mtime)} ${description}`), "", (n) => !!app.vault.getAbstractFileByPath(`${inbox}/${n}`));
   const folder = `${inbox}/${folderName}`;
@@ -141,11 +157,25 @@ export function inboxPieceOf(app: App, inboxFolder: string, target: TAbstractFil
   return note instanceof TFile && app.metadataCache.getFileCache(note)?.frontmatter?.type === "piece" ? note : null;
 }
 
-/** Déplace la pièce à classer dans Pièces/ du dossier : nom de pièce du dossier, liens `dossier` et `partie` posés. */
-export async function classInboxPiece(plugin: AlexPlugin, note: TFile, caseFolder: string, partie: "nous" | "adverse"): Promise<string> {
+/**
+ * Déplace la pièce à classer dans Pièces/ du dossier : nom de pièce du dossier, liens `dossier` et `partie` posés.
+ * Pièce déjà présente dans le dossier (même empreinte du fichier principal) : laissée dans « 00 A classer »,
+ * notification, null.
+ */
+export async function classInboxPiece(plugin: AlexPlugin, note: TFile, caseFolder: string, partie: "nous" | "adverse"): Promise<string | null> {
   const { app, settings: s } = plugin;
   const folder = note.parent!;
   const fm = app.metadataCache.getFileCache(note)?.frontmatter ?? {};
+  const main = pieceMainFile(app, note.path);
+  if (main) {
+    const hash = String(fm.empreinte ?? "").trim() || (await sha256(await app.vault.readBinary(main)));
+    const twin = await findPieceByHash(app, [piecesRoot(s, caseFolder)], hash, main.stat.size);
+    if (twin) {
+      noticeDuplicate(folder.name, twin);
+      await plugin.log("info", "bureau", `${note.path} non classée dans ${caseFolder} : même empreinte que ${twin.path}`);
+      return null;
+    }
+  }
   const piece: NewPiece = { partie, nom: String(fm.nom ?? ""), description: String(fm.description ?? folder.name), date_document: String(fm.date_document ?? "").slice(0, 10) || undefined };
   const name = uniquePieceName(plugin, caseFolder, piece);
   await ensureFolder(app, piecesRoot(s, caseFolder));
@@ -191,7 +221,8 @@ export class ClassInboxPiecesModal extends Modal {
     const done: string[] = [];
     for (const note of this.notes) {
       try {
-        done.push(await classInboxPiece(this.plugin, note, this.caseFolder, this.partie));
+        const moved = await classInboxPiece(this.plugin, note, this.caseFolder, this.partie);
+        if (moved) done.push(moved); // sinon déjà présente : notifiée
       } catch (e) {
         new Notice(`« ${note.parent?.name} » non classée : ${(e as Error).message}`, 0);
         await this.plugin.log("error", "bureau", `classement de ${note.path} impossible`, e);

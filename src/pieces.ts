@@ -6,6 +6,7 @@ import { LcmSettings } from "./settings";
 import { procedureDropdown, procedureLink } from "./procedure";
 import { todayISO } from "./dates";
 import { FileMetadata, readFileMetadata } from "./metadata";
+import { findPieceByHash, noticeDuplicate } from "./piece-duplicates";
 import { appLocale } from "./locale";
 import { correspondanceDeLActe } from "./vues-liees";
 import { ACTES_DIR, ACTE_NOTE, PROCEDURES_DIR, BORDEREAU_NOTE, CORRESPONDANCE_NOTE, NATURES_ACTE, PIECES_DIR, PIECE_NOTE, SCHEMA, acteLink, fileFormat, pieceName, renderFrontmatter } from "./schema";
@@ -112,10 +113,20 @@ export function pieceFrontmatter(caseFolder: string | null, piece: NewPiece, mai
   });
 }
 
-export async function createPiece(plugin: AlexPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile> {
+/**
+ * Crée la pièce (voir pieceFrontmatter). Fichier identique (même empreinte SHA-256) à celui d'une pièce du dossier :
+ * rien n'est créé, notification, null.
+ */
+export async function createPiece(plugin: AlexPlugin, caseFolder: string, p: NewPiece, file?: TFile, copy = false): Promise<TFile | null> {
   const { app, settings: s } = plugin;
-  // métadonnées du fichier (date de prise de vue / de création, coordonnées GPS) : avant le nom, qui porte la date
+  // métadonnées du fichier (date de prise de vue / de création, coordonnées GPS, empreinte) : avant le nom, qui porte la date
   const meta = file ? await readFileMetadata(app, file) : {};
+  const twin = file && meta.hash ? await findPieceByHash(app, [piecesRoot(s, caseFolder)], meta.hash, file.stat.size) : null;
+  if (file && twin) {
+    noticeDuplicate(file.name, twin);
+    await plugin.log("info", "pièce", `${file.path} non ajoutée à ${caseFolder} : même empreinte que ${twin.path}`);
+    return null;
+  }
   const piece: NewPiece = { ...p, date_document: p.date_document || meta.date };
   const name = uniquePieceName(plugin, caseFolder, piece);
   const folder = `${piecesRoot(s, caseFolder)}/${name}`;
