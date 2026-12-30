@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { OCR_MAX_RETRIES, autoOcrFile, digitizeSelection, digitizeStatus, hasBody, isDigitized, ocrErrorMessage, ocrLanguageOf, ocrRetryDelay, ocrSupported, replaceBody } from "../src/ocr";
+import { OCR_MAX_RETRIES, autoOcrFile, digitizeSelection, digitizeStatus, hasBody, isDigitized, ocrErrorMessage, ocrLanguageOf, ocrRetryDelay, ocrSupported, replaceBody, stripLargeImages } from "../src/ocr";
 
 test("OCR : formats acceptés par l'API (PDF, Word .doc / .docx, images), pas les résultats d'OCR ni les tableurs", () => {
   for (const n of ["a.pdf", "b.PDF", "c.docx", "c2.doc", "c3.DOC", "d.jpg", "e.jpeg", "f.png", "g.tif", "h.tiff", "i.webp", "j.bmp"]) assert.ok(ocrSupported(n), n);
@@ -87,4 +87,19 @@ test("OCR : numerise_a, pièces à numériser pour « Numériser toutes les piè
   const items = (["a-numeriser", "deja-numerisee", "texte-present", "sans-fichier"] as const).map((status) => ({ status }));
   assert.deepEqual(digitizeSelection(items, false).map((i) => i.status), ["a-numeriser"]);
   assert.deepEqual(digitizeSelection(items, true).map((i) => i.status), ["a-numeriser", "texte-present"], "case « Écraser » cochée");
+});
+
+test("OCR : images incorporées de plus de 64 Ko retirées, petites gardées", () => {
+  const img = (bytes: number, alt = "img") => `![${alt}](data:image/png;base64,${"A".repeat(Math.ceil(bytes / 3) * 4)})`;
+  const small = img(1000, "logo");
+  const md = `# Titre\n\n${small}\n\nTexte.\n\n${img(200 * 1024)}\n\nSuite ${img(64 * 1024 - 2)} fin.\n\n${img(65 * 1024)}`;
+  const r = stripLargeImages(md);
+  assert.equal(r.removed, 2);
+  assert.equal(r.markdown, `# Titre\n\n${small}\n\nTexte.\n\nSuite ${img(64 * 1024 - 2)} fin.\n\n`);
+  // seuil en octets décodés, padding et retours à la ligne ignorés
+  assert.equal(stripLargeImages("![](data:image/jpeg;base64,QUJD\nREVG==)", 4).removed, 1);
+  assert.equal(stripLargeImages("![](data:image/jpeg;base64,QUJD\nREVG==)", 6).removed, 0);
+  // liens ordinaires et texte sans image intacts
+  const plain = "Voir ![x](annexe.png) et [lien](https://a.fr).";
+  assert.deepEqual(stripLargeImages(plain), { markdown: plain, removed: 0 });
 });
