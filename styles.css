@@ -254,3 +254,13 @@ body.lcm-echeance-icon { --lcm-clock-mask: url("data:image/svg+xml,%3Csvg xmlns=
 
 /* Badge (« Inclus dans votre abonnement », choix de l'agent de l'assistant) */
 .lcm-badge { display: inline-block; margin-inline: 6px 10px; padding: 1px 8px; border-radius: 999px; font-size: var(--font-ui-smaller); line-height: 1.6; white-space: nowrap; color: var(--color-green); background: rgba(var(--color-green-rgb), 0.12); border: 1px solid rgba(var(--color-green-rgb), 0.35); }
+/* Fichiers en lien d'un courriel (src/linked-files.ts) */
+.lcm-linked-list { list-style: none; padding-left: 0; }
+.lcm-linked-list li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--background-modifier-border); }
+.lcm-linked-name { font-weight: 600; overflow-wrap: anywhere; }
+.lcm-linked-source { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.lcm-linked-state { margin-left: auto; font-size: var(--font-ui-smaller); }
+.lcm-linked-summary { font-weight: 600; }
+.lcm-linked-title { margin: 12px 0 4px; }
+.lcm-linked-open { white-space: nowrap; }
+.lcm-linked-advice { font-size: var(--font-ui-small); }

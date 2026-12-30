@@ -3,6 +3,7 @@ import { isFolderNote, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOu
 import { openReply, replyTarget } from "../reply";
 import { canSendBySmtp, cannotSendHere, sendBySmtp, sendUnavailableHelp } from "../smtp";
 import { CORRESPONDANCE_FOLDER_NOTE } from "../schema";
+import { DownloadLinkedModal, correspondanceNote, hasPendingLinks, knownLinkedFiles } from "../linked-files";
 import type { UiContext, UiFeature } from "./feature";
 
 /**
@@ -11,7 +12,8 @@ import type { UiContext, UiFeature } from "./feature";
  *   - courriel sortant pas encore envoyé : [Envoyer] (send) → aperçu puis envoi SMTP (« Envoyer le courriel… ») ou
  *     « Préparer l'envoi dans Outlook », selon la messagerie des réglages ; rien n'est envoyé sans le clic de
  *     l'utilisateur sur Envoyer (aperçu SMTP ou fenêtre Outlook) ;
- *   - courriel reçu, ou envoyé : [Répondre] [Répondre à tous] (reply / reply-all) → fenêtre de réponse (src/reply.ts).
+ *   - courriel reçu, ou envoyé : [Répondre] [Répondre à tous] (reply / reply-all) → fenêtre de réponse (src/reply.ts) ;
+ *   - fichiers envoyés en lien (Google Drive, Dropbox…) : [Télécharger] (download) → src/linked-files.ts.
  * Même mécanique que ui/acte-header.ts (addAction pose à gauche : on ajoute de droite à gauche). Retirés en pause.
  */
 
@@ -63,6 +65,11 @@ export class MailHeader implements UiFeature {
       out.push({ id: "reply", icon: "reply", title: "Répondre…", run: (f) => void openReply(p, f, false) });
       out.push({ id: "reply-all", icon: "reply-all", title: "Répondre à tous…", run: (f) => void openReply(p, f, true) });
     }
+    // note lue à part (une fois par version) : le bouton apparaît quand c'est fait
+    // affiché tant qu'un fichier en lien n'est pas dans le dossier du courriel (par son nom)
+    const linked = correspondanceNote(p, file) ? knownLinkedFiles(p, file, () => this.apply()) : undefined;
+    if (linked && hasPendingLinks(p, file, linked))
+      out.push({ id: "download", icon: "download", title: "Télécharger les fichiers en lien…", run: (f) => new DownloadLinkedModal(p, f).open() });
     return out;
   }
 
