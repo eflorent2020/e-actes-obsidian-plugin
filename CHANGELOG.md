@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Explorateur : le dossier `copilot/` (dossier de travail du plugin Copilot) est masqué, comme `AGENTS.md` et
+  `CLAUDE.md`.
 - Performances pendant l'indexation d'Obsidian (nouveau poste, reconstruction du cache) : les changements de notes
   sont regroupés (`src/core/change-batch.ts`) ; rien n'est recalculé pendant l'indexation, puis un seul passage à sa
   fin. Ensuite, un passage par rafale : retri de l'explorateur seulement si une valeur de tri a changé (date d'un
