@@ -26,7 +26,8 @@ export class PieceHeader implements UiFeature {
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
     // note créée : son type (piece) n'est connu qu'après l'indexation
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => f.name === PIECE_NOTE && later()));
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => f.name === PIECE_NOTE)) && later());
   }
 
   apply(): void {

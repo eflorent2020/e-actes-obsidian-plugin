@@ -108,7 +108,7 @@ export function registerCommands(plugin: AlexPlugin): void {
     { id: "corriger-liens", name: "Corriger les propriétés des notes", callback: () => new FixLinksModal(p).open() },
 
     // agenda
-    { id: "nouvelle-echeance", name: "Nouvelle échéance", callback: () => newEcheance(p) },
+    { id: "nouvelle-echeance", name: "Nouvelle action", callback: () => newEcheance(p) }, // id gardé (raccourcis attribués)
     { id: "nouvelle-audience", name: "Nouvelle audience", callback: () => newAudience(p) },
     when("marquer-fait", "Marquer l'échéance comme faite / l'audience comme tenue", () => { const it = activeItem(p); return it && isActive(it) && it; }, (it) => void markDone(p, it)),
     when("choisir-action", "Choisir l'action de l'échéance", () => { const it = activeItem(p); return it && it.kind === "echeance" && it; }, (it) => void pickAction(p, it.file)),

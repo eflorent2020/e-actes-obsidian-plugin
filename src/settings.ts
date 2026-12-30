@@ -235,7 +235,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   mentionTvaZero: "TVA non applicable, art. 293 B du CGI.",
   paused: false,
   hideNavButtons: false,
-  hiddenFiles: "", // en plus de CLAUDE.md et AGENTS.md, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
+  hiddenFiles: "", // en plus de CLAUDE.md, AGENTS.md et copilot/, toujours masqués (ALWAYS_HIDDEN, ui/explorer-css.ts)
   folderIcons: true,
   casesReverseSort: true,
   showAllCases: true,

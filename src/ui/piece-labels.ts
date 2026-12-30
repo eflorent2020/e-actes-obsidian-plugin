@@ -45,10 +45,8 @@ export class PieceLabels implements UiFeature {
   register(): void {
     const { app } = this.ctx.plugin;
     const p = this.ctx.plugin;
-    p.registerEvent(app.metadataCache.on("changed", (f) => (f.name === PIECE_NOTE || f.name === BORDEREAU_NOTE) && this.refresh()));
-    p.registerEvent(app.metadataCache.on("resolved", () => this.refresh()));
-    p.registerEvent(app.vault.on("rename", () => this.refresh()));
-    p.registerEvent(app.vault.on("delete", () => this.refresh()));
+    // un recalcul par lot (src/core/change-batch.ts) : fin d'indexation, renommage, ou une pièce / un bordereau changé
+    p.changes.on((b) => (b.initial || b.structural || b.files.some((f) => f.name === PIECE_NOTE || f.name === BORDEREAU_NOTE)) && this.apply());
   }
 
   apply(): void {

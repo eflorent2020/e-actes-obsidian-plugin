@@ -45,6 +45,9 @@ Une à une, selon `raisonnement-juridique` (§ 5) : `legifrance_consulter` pour 
 le numéro de pourvoi puis `judilibre_decision` pour une décision. N'envoie que la référence, jamais le passage de
 l'acte qui la cite. Chaque référence introuvable (❌) ou douteuse (⚠️ chambre, date, version) est reprise avec la
 correction proposée.
+Chaque référence vérifiée est citée **en lien markdown** vers sa source, avec l'`url` que donne l'outil :
+`[Cass. 2e civ., 23 janv. 2020, n° 18-19.080](https://www.courdecassation.fr/decision/…)`,
+`[C. civ., art. 1240](https://www.legifrance.gouv.fr/codes/article_lc/…)`. Sans `url` fournie, pas de lien inventé.
 
 ## 4. Moyens décisifs
 

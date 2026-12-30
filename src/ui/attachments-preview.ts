@@ -57,7 +57,8 @@ export class AttachmentsPreview implements UiFeature {
     const later = () => this.schedule();
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => f.name === CORRESPONDANCE_FOLDER_NOTE && later()));
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => f.name === CORRESPONDANCE_FOLDER_NOTE)) && later());
     // fichier ajouté, retiré ou renommé dans un dossier-correspondance
     p.registerEvent(p.app.vault.on("create", later));
     p.registerEvent(p.app.vault.on("delete", later));

@@ -40,7 +40,8 @@ export class MailHeader implements UiFeature {
     p.registerEvent(p.app.workspace.on("file-open", later));
     p.registerEvent(p.app.workspace.on("layout-change", later));
     // propriétés connues après l'indexation ; envoi constaté (envoye: true) → Envoyer remplacé par Répondre
-    p.registerEvent(p.app.metadataCache.on("changed", (f) => f.name === CORRESPONDANCE_FOLDER_NOTE && later()));
+    // un passage par lot de changements (src/core/change-batch.ts), pas un par note pendant l'indexation
+    p.changes.on((b) => (b.initial || b.files.some((f) => f.name === CORRESPONDANCE_FOLDER_NOTE)) && later());
   }
 
   apply(): void {

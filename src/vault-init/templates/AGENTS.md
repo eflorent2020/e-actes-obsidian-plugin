@@ -279,7 +279,7 @@ Ex. `Conclusions - n°2.md`, `2026-12-04 Audience - Mise en état.md`. Les notes
 type: echeance
 dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]"   # vide pour le cabinet
 procedure: "[[2026-014 Dupont c. Dupont/Procédures/2026-02-20 Divorce - JAF Lyon/_Procédure|Divorce - JAF Lyon]]"   # vide si hors procédure (relance, prescription avant action)
-action: "[[60 Documentation/Actions/CCLS|CCLS]]"   # LIEN vers une note du catalogue des actions ; suggéré par « Nouvelle échéance » / « Choisir l'action… ». Un code libre (hors catalogue, anciennes échéances) est accepté. Vide si aucune. (Remplace l'ancienne propriété `nature`, doublon supprimé.)
+action: "[[60 Documentation/Actions/CCLS|CCLS]]"   # LIEN vers une note du catalogue des actions ; suggéré par « Nouvelle action » / « Choisir l'action… ». Un code libre (hors catalogue, anciennes échéances) est accepté. Vide si aucune. (Remplace l'ancienne propriété `nature`, doublon supprimé.)
 date: 2026-12-01               # date d'expiration du délai
 point_de_depart: 2026-10-15    # acte ou événement qui fait courir le délai
 criticite: fatale              # fatale (forclusion, caducité) | importante | interne

@@ -1,4 +1,4 @@
-import { normalizePath } from "obsidian";
+import { TFile, normalizePath } from "obsidian";
 import { count } from "../core/perf";
 import { caseOfPath } from "../agenda";
 import { appLocale } from "../locale";
@@ -112,20 +112,13 @@ export class CaseView implements UiFeature {
         if (file) this.expandCaseOf(file.path);
       })
     );
-    // date d'envoi / de réception modifiée : retri de Correspondance/ ; `date` d'une note d'agenda : retri d'Agenda/
-    this.ctx.plugin.registerEvent(
-      this.ctx.plugin.app.metadataCache.on("changed", (file) => {
-        if (!this.wrapped || !this.ctx.active) return;
-        const fm = this.ctx.plugin.app.metadataCache.getFileCache(file)?.frontmatter;
-        const agenda = file.parent?.name === this.settings.agendaSubfolder || file.parent?.path === normalizePath(this.settings.officeFolder);
-        if (file.name !== CORRESPONDANCE_FOLDER_NOTE && !agenda) return;
-        // retri seulement si la date a changé (pas à chaque enregistrement pendant la saisie)
-        const date = agenda ? sortableDate(fm?.date) : correspondanceDate(fm);
-        if (this.sortedDates.get(file.path) === date) return;
-        this.sortedDates.set(file.path, date);
-        requestSort(this.wrapped.view);
-      })
-    );
+    // un retri par lot de changements (src/core/change-batch.ts) : aucun pendant l'indexation, un seul à sa fin ;
+    // ensuite, seulement si une valeur de tri a changé (date d'envoi / de réception d'un courriel, `date` d'une note
+    // d'agenda), pas à chaque enregistrement pendant la saisie
+    this.ctx.plugin.changes.on((batch) => {
+      if (!this.wrapped || !this.ctx.active) return;
+      if (batch.initial || sortValuesChanged(batch.files, this.sortedDates, (f) => this.sortValueOf(f))) requestSort(this.wrapped.view);
+    });
     this.ctx.plugin.registerEvent(
       ws.on("layout-change", () => {
         count("explorateur · layout-change");
@@ -136,6 +129,14 @@ export class CaseView implements UiFeature {
         if (view) requestSort(view);
       })
     );
+  }
+
+  /** Valeur de tri d'une note (null : note sans effet sur le tri de l'explorateur). */
+  private sortValueOf(file: TFile): string | null {
+    const agenda = file.parent?.name === this.settings.agendaSubfolder || file.parent?.path === normalizePath(this.settings.officeFolder);
+    if (file.name !== CORRESPONDANCE_FOLDER_NOTE && !agenda) return null;
+    const fm = this.ctx.plugin.changes.frontmatter(file);
+    return agenda ? sortableDate(fm?.date) : correspondanceDate(fm);
   }
 
   /** Enveloppe le tri de l'explorateur (une fois par explorateur) et relance le tri. Réglages et pause lus à chaque tri. */
@@ -254,4 +255,19 @@ export class CaseView implements UiFeature {
     const root = normalizePath(this.settings.casesFolder);
     collapseFolders(view, (p) => p === root || p.startsWith(root + "/"));
   }
+}
+
+/**
+ * Une valeur de tri a-t-elle changé parmi `files` ? `seen` : valeurs du dernier tri (mises à jour). `valueOf` : null
+ * pour une note sans effet sur le tri. (fonction pure, testée)
+ */
+export function sortValuesChanged<F extends { path: string }>(files: F[], seen: Map<string, string>, valueOf: (f: F) => string | null): boolean {
+  let changed = false;
+  for (const f of files) {
+    const v = valueOf(f);
+    if (v === null || seen.get(f.path) === v) continue;
+    seen.set(f.path, v);
+    changed = true;
+  }
+  return changed;
 }

@@ -262,7 +262,7 @@ class ClassementModal extends Modal {
     });
     new Setting(el)
       .setName("Créer une échéance ensuite")
-      .setDesc("Ouvre « Nouvelle échéance » sur ce dossier après le classement (ex. délai pour répondre).")
+      .setDesc("Ouvre « Nouvelle action » sur ce dossier après le classement (ex. délai pour répondre).")
       .addToggle((t) => t.setValue(this.echeance).onChange((v) => (this.echeance = v)));
   }
 

@@ -63,3 +63,13 @@ test("annuaire officiel : département", () => {
   assert.equal(normalizeDepartement("974"), "974");
   for (const bad of ["20", "00", "96", "977", "abc", ""]) assert.equal(normalizeDepartement(bad), null, bad);
 });
+
+test("Nouvelle juridiction : synthèse de la recherche et bouton « Ajouter les fiches » (legal design)", async () => {
+  const { foundSummary, addAllLabel } = await import("../src/annuaire");
+  assert.equal(foundSummary(4, 0, 4), "4 juridictions trouvées : toutes nouvelles.");
+  assert.equal(foundSummary(4, 1, 4), "4 juridictions trouvées : 3 nouvelles, 1 déjà dans vos fiches.");
+  assert.equal(foundSummary(1, 1, 1), "1 juridiction trouvée : déjà dans vos fiches.");
+  assert.equal(foundSummary(10, 0, 23), "10 juridictions trouvées (sur 23 : précisez la recherche pour voir les autres) : toutes nouvelles.");
+  assert.equal(addAllLabel(3), "Ajouter les 3 fiches", "les seules nouvelles");
+  assert.equal(addAllLabel(1), "Ajouter la fiche");
+});

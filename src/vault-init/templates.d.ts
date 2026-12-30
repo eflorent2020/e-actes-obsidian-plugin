@@ -8,6 +8,14 @@ declare module "*.md" {
   const content: string;
   export default content;
 }
+declare module "*.ps1" {
+  const content: Uint8Array;
+  export default content;
+}
+declare module "*.applescript" {
+  const content: Uint8Array;
+  export default content;
+}
 declare module "*.docx" {
   const content: Uint8Array;
   export default content;

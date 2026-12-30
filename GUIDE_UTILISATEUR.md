@@ -206,7 +206,7 @@ Tableaux Bases de `Tableaux de bord/`, recalculés en direct depuis les notes :
 La documentation fait office de catalogue, de Thesaurus.
 
 - clic droit mais aussi : Ctrl+P proposent « Nouveau délai », « Nouvelle action », « Nouveau client »…, « Supprimer … » ; 
-- Les délais alimentent « Nouvelle échéance » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
+- Les délais alimentent « Nouvelle action » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
   Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
   supprimables ; un dossier `Actions` existant n'est jamais complété.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
@@ -226,7 +226,10 @@ La documentation fait office de catalogue, de Thesaurus.
   envoyé) :
   - « Nouvelle juridiction » → champ **Annuaire officiel** : cherchez « tribunal judiciaire Lyon », « prud'hommes
     Villefranche »… puis **Choisir** : la fiche est préremplie (nom usuel « TJ Lyon », type, ville, téléphone, site,
-    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias) ;
+    horaires, communication, cour d'appel du ressort, identifiants, nom officiel en alias). Une phrase dit ce qui a
+    été trouvé (« 4 juridictions trouvées : 3 nouvelles, 1 déjà dans vos fiches ») et chaque ligne son statut ;
+    **Ajouter les N fiches** crée d'un coup toutes les **nouvelles** ; une juridiction déjà dans vos fiches n'est pas
+    proposée à la création (**Ouvrir** l'affiche) ;
   - bouton **« Importer un département »** en haut de la vue des juridictions (à côté de « Nouvelle juridiction » ;
     aussi Ctrl+P → « Importer les juridictions d'un département ») : saisissez
     `69`, `01`, `2A`, `974`… ; toutes ses juridictions (TJ, tribunaux de proximité, prud'hommes, commerce, tribunaux

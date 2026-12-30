@@ -52,7 +52,7 @@ export function renderUiSettings(ui: UiControl, el: HTMLElement, save: () => Pro
   );
   new Setting(el)
     .setName("Fichiers masqués dans l'explorateur")
-    .setDesc("Un chemin par ligne depuis la racine du coffre (fichier ou dossier). Masquage visuel seulement : le fichier reste sur le disque et lisible par les assistants. CLAUDE.md et AGENTS.md (instructions des assistants) sont toujours masqués ; ajoute ici d'autres chemins.")
+    .setDesc("Un chemin par ligne depuis la racine du coffre (fichier ou dossier). Masquage visuel seulement : le fichier reste sur le disque et lisible par les assistants. CLAUDE.md et AGENTS.md (instructions des assistants) et le dossier copilot/ (dossier de travail de Copilot) sont toujours masqués ; ajoute ici d'autres chemins.")
     .addTextArea((t) => {
       t.inputEl.rows = 3;
       t.setPlaceholder("autre/chemin.md").setValue(s.hiddenFiles).onChange(async (v) => {
