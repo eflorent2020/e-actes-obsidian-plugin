@@ -8,6 +8,7 @@ import { AttachPiecesModal, NewMailModal, canAttachPieces, isOutgoingEmail, isSe
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
 import { MainFileModal, pieceNoteOf } from "../pieces";
+import { pickPartie } from "../piece-partie";
 import { MetadataModal } from "../metadata-modal";
 import { OcrModal } from "../ocr";
 import { DeleteCardModal, NewCourtModal, NewPersonModal, annuaireCardKind, peopleSubfolderOf } from "../annuaire";
@@ -164,6 +165,7 @@ function pieceEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   const pieceNote = pieceNoteOf(plugin.app, file);
   if (!pieceNote) return [];
   return [
+    entry("Choisir la partie…", "users", () => pickPartie(plugin, pieceNote)),
     entry("Choisir le fichier principal…", "file-check", () => new MainFileModal(plugin, pieceNote).open()),
     entry("Reconnaissance optique de caractères …", "scan-text", () => new OcrModal(plugin, pieceNote).open()),
   ];
