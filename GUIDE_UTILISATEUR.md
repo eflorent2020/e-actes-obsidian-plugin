@@ -1202,3 +1202,51 @@ Rien ne casse quand un élément manque : la fonction concernée cesse simplemen
 `10 Dossiers`, propriétés dépliées).
 
 Pour rétablir il vous faudras mettre à jour le Plugin alex-app.fr
+
+## Du courriel reçu à la pièce du dossier
+
+Ce que deviennent les courriels, leurs pièces jointes et les fichiers du Bureau à partir de `00 A classer`.
+
+```mermaid
+flowchart TD
+    subgraph Entrees["Ce qui arrive dans « 00 A classer »"]
+        IMAP["Messagerie (IMAP)<br/>ou Outlook"] -->|"import des courriels"| MAIL
+        BUREAU["Dossier « A classer Alex »<br/>du Bureau"] -->|"un fichier = une pièce à classer<br/>(original déplacé dans « Importés »)"| PAC
+    end
+
+    MAIL["Courriel à classer<br/>_Correspondance.md + original.eml<br/>+ pièces jointes à plat"]
+    PAC["Pièce à classer<br/>_Piece.md + fichier<br/>(empreinte SHA-256)"]
+
+    PAC -.->|"automatique"| OCR["Reconnaissance d'écriture<br/>(images de plus de 64 Ko retirées de la note)"]
+    MAIL -->|"clic droit : Télécharger les fichiers en lien…<br/>(Drive, Dropbox, OneDrive)"| MAIL
+
+    MAIL -->|"clic droit : Classer dans un dossier…"| E1
+    subgraph Assistant["Assistant de classement"]
+        E1["Étape 1 : le dossier<br/>proposé d'après l'objet et les correspondants"]
+        E1 --> Q{"Pièces jointes<br/>proposables ?"}
+        Q -->|oui| E2["Étape 2 : les pièces<br/>Tout sélectionner / une par une<br/>partie : pour toutes ou par pièce"]
+        Q -->|"non (fichiers techniques seulement)"| GO
+        E2 --> GO["Classer"]
+    end
+
+    GO --> DUP{"Pièce identique<br/>déjà dans le dossier ?"}
+    DUP -->|oui| SKIP["Pas de nouvelle pièce<br/>(notification)"]
+    DUP -->|non| PIECES["Copie dans Pièces/ du dossier<br/>avec sa fiche, sans numéro"]
+    GO --> CORR["Courriel déplacé dans<br/>Correspondance/ du dossier<br/>(pièces jointes conservées)"]
+    PIECES -.->|"automatique"| OCR
+    GO -->|"si « Créer une échéance ensuite »"| ACTION["Nouvelle action<br/>(échéance, délai pour répondre)"]
+
+    PAC -->|"clic droit : Classer la pièce dans un dossier…"| DUP2{"Pièce identique<br/>déjà dans le dossier ?"}
+    DUP2 -->|non| PIECES2["Déplacée dans Pièces/ du dossier"]
+    DUP2 -->|oui| SKIP
+
+    CORR -->|"clic droit sur une pièce jointe :<br/>Ajouter comme pièce au dossier…"| DUP
+    PIECES --> BORD["Bordereau d'un acte<br/>(numérotation des pièces)"]
+    PIECES2 --> BORD
+```
+
+- **Copie ou déplacement** : une pièce jointe devenue pièce du dossier est **copiée** ; l'original reste dans la
+  correspondance. Une pièce venue du Bureau est **déplacée**.
+- **Doublons** : à chaque entrée dans `Pièces/`, l'empreinte SHA-256 du fichier est comparée à celles du dossier ;
+  une pièce identique n'est pas créée une seconde fois (une notification le signale).
+- **Numérotation** : une pièce entre dans `Pièces/` sans numéro. C'est le bordereau d'un acte qui la numérote.
