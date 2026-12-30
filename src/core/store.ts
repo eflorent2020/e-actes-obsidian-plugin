@@ -38,6 +38,8 @@ export interface PluginState {
    * clé DPoP (IndexedDB) et le jeton de rafraîchissement (secrets d'Obsidian) de ce coffre (src/auth/storage.ts).
    */
   authDeviceId: string;
+  /** Connexion au compte perdue (expirée, appareil retiré…) : la raison, jusqu'à la reconnexion (src/auth/reconnect.ts). */
+  authLost: string;
   /** Règles deny posées par le plugin dans .claude/settings.json (restriction au bac à sable), pour les retirer. */
   claudeRules: string[];
   /** Règles allow posées par le plugin dans .claude/settings.json pendant la configuration initiale, pour les retirer. */
@@ -85,6 +87,7 @@ export const DEFAULT_STATE: PluginState = {
   vaultConfigApplied: [],
   mailFoldersSignature: "",
   authDeviceId: "",
+  authLost: "",
   claudeRules: [],
   claudeAllowRules: [],
   opencodeRules: [],
@@ -127,6 +130,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
     vaultConfigApplied: Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [],
     mailFoldersSignature: str(st.mailFoldersSignature),
     authDeviceId: /^[0-9a-f]{32}$/.test(str(st.authDeviceId)) ? str(st.authDeviceId) : "",
+    authLost: str(st.authLost),
     claudeRules: strings(st.claudeRules),
     claudeAllowRules: strings(st.claudeAllowRules),
     opencodeRules: strings(st.opencodeRules),

@@ -2,6 +2,7 @@
 
 .lcm-status { cursor: pointer; }
 .lcm-status-late { color: var(--text-error); font-weight: 600; }
+.lcm-notice-actions { display: flex; gap: 8px; margin-top: 8px; }
 
 .lcm-notice { cursor: pointer; }
 
