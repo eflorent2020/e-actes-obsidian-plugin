@@ -333,7 +333,8 @@ class ClassementModal extends Modal {
       let pieces = 0;
       for (const p of this.plans) {
         if (!p.piece || isTechnicalFile(p.file.name)) continue;
-        await createPiece(this.plugin, caseFolder, { partie: p.partie, description: pieceDescription(p.file.name) }, p.file, true);
+        // pièce déjà présente dans le dossier (même fichier) : passée, notifiée par createPiece
+        if (!(await createPiece(this.plugin, caseFolder, { partie: p.partie, description: pieceDescription(p.file.name) }, p.file, true))) continue;
         pieces++;
         done.push(p.file.path);
       }
@@ -444,6 +445,7 @@ export class AddAsPieceModal extends Modal {
     this.close();
     try {
       const note = await createPiece(this.plugin, this.caseFolder, { partie: this.partie, description }, this.file, true);
+      if (!note) return; // déjà présente : notifiée par createPiece
       await this.plugin.log("info", "pièce", `${this.file.path} → ${note.parent?.path}`);
       new Notice(`✔ Pièce ajoutée : ${note.parent?.name}.`);
       this.plugin.scheduleSync();

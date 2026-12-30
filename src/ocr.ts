@@ -47,6 +47,25 @@ export function replaceBody(content: string, markdown: string): string {
   return `${fm}${fm && !fm.endsWith("\n") ? "\n" : ""}${body ? `\n${body}\n` : ""}`;
 }
 
+/** Taille maximale (octets décodés) d'une image gardée dans la note ; au-delà, elle est retirée. */
+export const OCR_MAX_INLINE_IMAGE = 64 * 1024;
+
+/**
+ * Images incorporées (`![…](data:image/…;base64,…)`) de plus de `max` octets (décodés) retirées du Markdown : un scan
+ * pleine page en base64 alourdit la note de plusieurs Mo sans rien apporter au texte (le fichier source reste dans la
+ * pièce). Les petites images (logos, signatures, tampons) sont gardées. (fonction pure, testée)
+ */
+export function stripLargeImages(markdown: string, max = OCR_MAX_INLINE_IMAGE): { markdown: string; removed: number } {
+  let removed = 0;
+  const out = markdown.replace(/!\[[^\]\n]*\]\(\s*data:image\/[\w.+-]+;base64,([A-Za-z0-9+/=\s]*)\)/g, (all, b64: string) => {
+    const chars = b64.replace(/\s+/g, "").replace(/=+$/, "").length;
+    if (Math.floor((chars * 3) / 4) <= max) return all;
+    removed++;
+    return "";
+  });
+  return { markdown: removed ? out.replace(/\n{3,}/g, "\n\n") : out, removed };
+}
+
 const ERROR_MESSAGES: Record<string, string> = {
   INVALID_TOKEN: "accès refusé par le service : vérifier la date et l'heure de l'ordinateur, ou se reconnecter (réglages, section « Compte alex-app.fr »)",
   INSUFFICIENT_SCOPE: "le compte alex-app.fr n'a pas accès à l'OCR (abonnement)",
@@ -157,16 +176,18 @@ export async function ocrPiece(plugin: AlexPlugin, note: TFile, file: TFile, aut
   if (await isMailFile(plugin.app, file)) return mailPiece(plugin, note, file, auto, quiet);
   const lang = ocrLanguageOf(language);
   const r = await convertToMarkdown(plugin, file, lang);
+  const { markdown, removed } = stripLargeImages(r.markdown);
   let written = false;
   await plugin.app.vault.process(note, (c) => {
     if (auto && hasBody(c)) return c;
     written = true;
-    return replaceBody(c, r.markdown);
+    return replaceBody(c, markdown);
   });
   if (written) await markDigitized(plugin, note);
   const pages = r.document?.page_count ?? 0;
   const credits = r.usage?.credits ?? 0;
-  await plugin.log("info", "ocr", `${auto ? "auto " : ""}${file.path} (${lang}) : ${pages} page(s), ${r.usage?.ocr_pages ?? 0} en OCR, ${credits} crédit(s)${written ? "" : ", NON écrit (la note a déjà du texte)"}`);
+  const dropped = removed ? `, ${removed} image(s) de plus de ${OCR_MAX_INLINE_IMAGE / 1024} Ko retirée(s)` : "";
+  await plugin.log("info", "ocr", `${auto ? "auto " : ""}${file.path} (${lang}) : ${pages} page(s), ${r.usage?.ocr_pages ?? 0} en OCR, ${credits} crédit(s)${dropped}${written ? "" : ", NON écrit (la note a déjà du texte)"}`);
   const warn = r.warnings?.length ? ` ${r.warnings.length} avertissement(s) : ${r.warnings.map((w) => w.message).join(" ; ")}` : "";
   const where = note.parent?.name ?? note.path;
   if (quiet) return written;
