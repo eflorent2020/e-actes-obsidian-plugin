@@ -39,6 +39,8 @@ Une copie : `15 Bac à sable/<numéro> <intitulé anonymisé> - anonymisé/`, m�
 - **Ton travail** : une nouvelle note dans `Notes/` de la copie, `AAAA-MM-JJ <Objet>.md`, propriétés `type: note` et
   `dossier` (lien de `_Dossier.md`). Garde le nom et l'emplacement des notes que tu modifies : l'utilisateur les
   restitue (« Dé-anonymiser »).
+- **Diagrammes** (chronologie, étapes d'une procédure, parties, arbre de décision) : en **Mermaid**, dans un bloc
+  ` ```mermaid ` de la note ; jamais Excalidraw ni Canvas, même si un outil le propose (ni anonymisés ni restitués).
 
 ## Le contexte du dossier
 

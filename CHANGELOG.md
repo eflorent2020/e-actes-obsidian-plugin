@@ -4,6 +4,8 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- AGENTS.md du bac à sable : les diagrammes de l'assistant sont en Mermaid dans la note (anonymisés et restitués avec
+  elle), jamais en Excalidraw ni en Canvas.
 - Explorateur : le dossier `copilot/` (dossier de travail du plugin Copilot) est masqué, comme `AGENTS.md` et
   `CLAUDE.md`.
 - Performances pendant l'indexation d'Obsidian (nouveau poste, reconstruction du cache) : les changements de notes
