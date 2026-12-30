@@ -24,6 +24,7 @@ import { canSendBySmtp, cannotSendHere, sendBySmtp, sendUnavailableHelp } from "
 import { openReply, replyTarget } from "../reply";
 import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catalogues";
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
+import { DownloadLinkedModal, correspondanceNote, knownLinkedFiles } from "../linked-files";
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, preloadEngine, returnToCase } from "../anonymisation";
 
 /**
@@ -90,6 +91,9 @@ function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
     out.push(entry("Préparer l'envoi dans Outlook", "send", () => void prepareInOutlook(plugin, note)));
   else if (cannotSendHere(plugin, note)) out.push(entry("Envoyer le courriel…", "send", () => sendUnavailableHelp(plugin)));
   if (canAttachPieces(plugin, note)) out.push(entry("Ajouter une pièce jointe…", "paperclip", () => new AttachPiecesModal(plugin, note).open()));
+  // fichiers envoyés en lien (Google Drive, Dropbox…) : proposé tant que la note n'est pas connue pour n'en avoir aucun
+  if (correspondanceNote(plugin, note) && knownLinkedFiles(plugin, note)?.length !== 0)
+    out.push(entry("Télécharger les fichiers en lien…", "download", () => new DownloadLinkedModal(plugin, note).open()));
   const reply = replyTarget(plugin, note);
   if (reply) {
     out.push(entry("Répondre…", "reply", () => void openReply(plugin, reply, false)));
