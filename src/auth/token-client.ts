@@ -40,7 +40,9 @@ export class TokenError extends Error {
     readonly status: number,
     message: string,
     /** Appareil retiré avec demande d'effacement du coffre (sauvegarde, `alex_wipe`). */
-    readonly wipe = false
+    readonly wipe = false,
+    /** Pourquoi se reconnecter (`alex_reason`, dit à la seule clé de l'appareil) : expired, revoked, password_changed… */
+    readonly reason = ""
   ) {
     super(message);
   }
@@ -64,7 +66,8 @@ export function parseTokenResponse(status: number, text: string, now: number): T
   if (status !== 200) {
     const code = typeof json?.error === "string" ? json.error : `http_${status}`;
     const desc = typeof json?.error_description === "string" ? json.error_description : "";
-    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code, json?.alex_wipe === true);
+    const reason = typeof json?.alex_reason === "string" ? json.alex_reason : "";
+    throw new TokenError(code, status, desc ? `${code} : ${desc}` : code, json?.alex_wipe === true, reason);
   }
   const access = json?.access_token;
   const refresh = json?.refresh_token;
