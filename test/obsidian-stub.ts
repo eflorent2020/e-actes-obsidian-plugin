@@ -8,6 +8,7 @@ export const apiVersion = "test";
 export const Platform = { isDesktop: true, isMobile: false, isWin: false, isMacOS: false };
 export const debounce = <T extends (...a: never[]) => unknown>(fn: T) => fn;
 export const setIcon = (): void => {};
+export const getIcon = (): SVGSVGElement | null => null;
 export const displayTooltip = (): void => {};
 export const addIcon = (): void => {};
 export const sanitizeHTMLToDom = (_html: string): never => {

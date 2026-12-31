@@ -2,7 +2,7 @@ import { App, normalizePath } from "obsidian";
 import type { LcmSettings } from "../settings";
 import type { AuthEndpoints } from "../auth/config";
 import { ASSISTANT_CLIENT_ID, LEGACY_MCP_SERVERS, MCP_SERVER, PLAUD_SERVER, PLAUD_URL } from "./mcp-config";
-import { dicteesFolder } from "./claude-permissions";
+import { dicteesFolder, sandboxClosedFolders, top } from "./claude-permissions";
 
 /**
  * Agent OpenCode de Copilot (modèle compatible OpenAI : Mistral…) : configuration de projet
@@ -45,14 +45,9 @@ export interface OpencodeRule {
   effect: "allow" | "ask" | "deny";
 }
 
-const top = (path: string) => normalizePath(path).split("/")[0];
-
 /** Règles de la restriction au bac à sable, d'après l'arborescence fixe. (fonction pure, testée) */
 export function opencodeSandboxRules(s: LcmSettings): OpencodeRule[] {
-  const allowed = new Set([top(s.sandboxFolder), top(s.delaisFolder)]);
-  const folders = [s.inboxFolder, s.casesFolder, top(s.sidebarDashboard), s.officeFolder, s.peopleFolder, s.courtsFolder, s.archivesFolder]
-    .map(top)
-    .filter((f, i, all) => f && !allowed.has(f) && all.indexOf(f) === i);
+  const folders = sandboxClosedFolders(s);
   const cases = top(s.casesFolder);
   const both = (resource: string, effect: OpencodeRule["effect"]): OpencodeRule[] => [
     { action: "read", resource, effect },

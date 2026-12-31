@@ -27,6 +27,7 @@ import { catalogueOf, catalogueOfFolder, openCreate, openRemove } from "../catal
 import { ClassInboxPiecesModal, importDesktopFiles, inboxPieceOf } from "../desktop-inbox";
 import { DownloadLinkedModal, correspondanceNote, knownLinkedFiles } from "../linked-files";
 import { SIDE_LABELS, type PieceSide } from "../ui/piece-filter";
+import { archiveCase, canArchive, canRestore, restoreArchive } from "../archive";
 import { anonRootOf, anonymizeCase, canAnonymize, deleteCopy, isCopyRoot, preloadEngine, returnToCase } from "../anonymisation";
 
 /**
@@ -230,6 +231,13 @@ function sandboxEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   return out;
 }
 
+/** Dossier d'affaire : « Archiver … » (zip dans 70 Archives, puis retrait du coffre) ; son zip : « Restaurer l'archive … » (src/archive.ts). */
+function archiveEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  if (canArchive(plugin, file)) return [entry("Archiver …", "archive", () => void archiveCase(plugin, file))];
+  if (canRestore(plugin, file)) return [entry("Restaurer l'archive …", "archive-restore", () => void restoreArchive(plugin, file))];
+  return [];
+}
+
 /** Sous-dossier « Pièces » d'un dossier ou d'une copie du bac à sable : n'afficher que nos pièces, les adverses, les autres, ou toutes. */
 function pieceFilterEntries({ plugin, file }: MenuCtx): MenuEntry[] {
   const f = plugin.ui.pieceFilter;
@@ -258,6 +266,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   acteEntries,
   caseZoneEntries,
   sandboxEntries,
+  archiveEntries,
   pieceFilterEntries,
 ];
 
