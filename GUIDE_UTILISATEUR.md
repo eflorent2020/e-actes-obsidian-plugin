@@ -691,8 +691,10 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   barrée. Week-ends et jours fériés sur fond gris. Clic : ouvre la note (Ctrl : nouvel onglet) ;
   clic droit : même menu que dans l'explorateur (« Fait », « Renvoyer l'audience… ») ; « +N » dans une case du mois :
   ouvre la semaine de ce jour. Le filtre ci-dessus s'applique aussi au calendrier. Nécessite Obsidian 1.10 ou plus.
-- Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
-  (ils réapparaissent quand le plugin est en pause).
+- Les tableaux de bord de `20 Tableaux de bord` (Agenda, Rôle, Échéances, Audiences, Correspondance) sont en
+  **lecture seule** : on choisit la vue et on clique sur un lien pour ouvrir la note, mais on ne modifie ni les
+  cellules ni les colonnes ; les boutons d'Obsidian « Tri », « Groupe », « Filtre », « Propriétés », « Affichage » et
+  « + Nouveau » sont masqués. Tout redevient modifiable quand le plugin est en pause.
 - Rappels par défaut : **échéance** le jour même (`[0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
   alex-app.fr → Rappels.

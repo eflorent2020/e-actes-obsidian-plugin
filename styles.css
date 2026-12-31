@@ -315,3 +315,18 @@ body { --lcm-filter-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .lcm-color-picker { width: 2em; height: 1.5em; padding: 0; border: none; background: none; cursor: pointer; flex: none; }
 /* Pastille de couleur des actions (Actions.base, formule « pastille ») */
 .fk-swatch { display: inline-block; width: 1.1em; height: 1.1em; border-radius: 50%; vertical-align: -0.2em; border: 1px solid var(--background-modifier-border); }
+
+/* Tableaux de bord en lecture seule (ui/readonly-dashboards.ts) : boutons natifs de modification masqués, cellules et
+   en-têtes figés (les liens restent cliquables) */
+.fk-readonly-base .bases-toolbar .bases-toolbar-sort-menu,
+.fk-readonly-base .bases-toolbar .bases-toolbar-group-menu,
+.fk-readonly-base .bases-toolbar .bases-toolbar-filter-menu,
+.fk-readonly-base .bases-toolbar .bases-toolbar-properties-menu,
+.fk-readonly-base .bases-toolbar .bases-toolbar-display-menu,
+.fk-readonly-base .bases-toolbar .bases-toolbar-new-item-menu,
+.fk-readonly-base .bases-table-header-resizer { display: none; }
+.fk-readonly-base .bases-td input,
+.fk-readonly-base .bases-td [contenteditable],
+.fk-readonly-base .bases-td .metadata-input,
+.fk-readonly-base .bases-td .multi-select-input { pointer-events: none; }
+.fk-readonly-base .bases-thead { cursor: default; }

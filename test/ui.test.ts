@@ -8,6 +8,7 @@ import { previewFiles, startsCollapsed, thumbKind } from "../src/ui/attachments-
 import { formatSize } from "../src/mail";
 import { folderIconFor } from "../src/ui/folder-icons";
 import { folderViews, folderViewsCss } from "../src/ui/folder-views";
+import { isReadonlyDashboard } from "../src/ui/readonly-dashboards";
 import { DEFAULT_SETTINGS } from "../src/settings";
 
 const folder = (name: string) => ({ file: { name, children: [] } });
@@ -288,4 +289,14 @@ test("explorateur : horloge sur les notes d'agenda (dossiers, cabinet), pas sur 
   assert.ok(css.includes('[data-path^="30 Agenda Cabinet/"]'));
   assert.ok(css.includes(':not([data-path*="Audience - "])'));
   assert.ok(css.includes('[data-path*="Échéance - "]'));
+});
+
+test("isReadonlyDashboard : bases posées directement dans 20 Tableaux de bord ; sous-dossiers et autres fichiers exclus", () => {
+  const dash = "20 Tableaux de bord/Agenda.base";
+  for (const p of ["Agenda.base", "Rôle.base", "Échéances.base", "Audiences.base", "Correspondance.base"]) assert.ok(isReadonlyDashboard(`20 Tableaux de bord/${p}`, dash), p);
+  assert.ok(!isReadonlyDashboard("20 Tableaux de bord/Facturation/Factures.base", dash), "sous-dossier");
+  assert.ok(!isReadonlyDashboard("20 Tableaux de bord/Notes.md", dash));
+  assert.ok(!isReadonlyDashboard("60 Documentation/Actions.base", dash));
+  assert.ok(!isReadonlyDashboard("20 Tableaux de bord bis/Agenda.base", dash));
+  assert.ok(!isReadonlyDashboard("Agenda.base", "Agenda.base"), "tableau de bord à la racine : rien");
 });
