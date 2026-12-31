@@ -4,10 +4,11 @@ import type { UiContext, UiFeature } from "./feature";
 import { openUserGuide } from "./guide-modal";
 
 /**
- * Boutons en bas du volet de gauche, à droite de Paramètres (zone interne `.workspace-drawer-vault-actions`) ;
- * dans le ruban si cette zone n'existe pas :
- *  - bouclier : pause / reprise du plugin ;
- *  - robot : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts). Disponible aussi en pause.
+ * Boutons ajoutés :
+ *  - bouclier : pause / reprise du plugin, en bas du volet de gauche, à droite de Paramètres (zone interne
+ *    `.workspace-drawer-vault-actions`) ; dans le ruban si cette zone n'existe pas ;
+ *  - robot, dans le ruban : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts) ; allumé quand il est
+ *    ouvert. Disponible aussi en pause.
  * Deux boutons natifs de cette zone sont détournés (en pause ou API absente : comportement natif intact) :
  *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet alex-app.fr (API interne app.setting) ;
  *  - Aide (?) : ouvre le guide utilisateur du plugin (guide-modal.ts) au lieu de l'aide d'Obsidian.
@@ -143,7 +144,8 @@ export class SidebarButtons implements UiFeature {
       await this.ctx.plugin.copilot.togglePanel();
       this.updateRobot();
     };
-    this.robot = this.place("lcm-assistant-button", "bot", () => void run(), () => this.pause);
+    this.robot = this.ctx.plugin.addRibbonIcon("bot", "Assistant (Copilot)", () => void run());
+    this.robot.addClass("lcm-assistant-button");
     this.updateRobot();
   }
 
