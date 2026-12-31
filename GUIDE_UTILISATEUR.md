@@ -89,7 +89,7 @@ L'arborescence est installée au premier lancement:
 | `Tableaux de bord` | voir plus bas |
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
-| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` ; `Juridictions/` (une fiche par juridiction, vue `Juridictions.base`) |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` ; `Juridictions/` (une note par juridiction ; clic droit → « Nouvelle juridiction … », « Importer un département … ») |
 | `Archives` | `Dossiers/` : un zip par dossier archivé, par année, avec les fiches des personnes liées (voir « Archiver un dossier »). |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;

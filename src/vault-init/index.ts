@@ -162,7 +162,7 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
     const dir = n(c.folder(s) || "");
     if (!dir || dir === "/") continue;
     folder(dir);
-    file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
+    if (c.baseTemplate) file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
     for (const d of c.seeds?.(s) ?? []) seed(dir, `${d.name}.md`, d.content);
   }
 

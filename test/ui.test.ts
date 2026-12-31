@@ -86,7 +86,6 @@ test("dossiers vue des catalogues : contenu, flèche et .base masqués ; suivent
     ["40 Personnes/Parties adverses", "40 Personnes/Parties adverses.base", "personnes-adverse"],
     ["40 Personnes/Avocats", "40 Personnes/Avocats.base", "personnes-avocat"],
     ["40 Personnes/Experts et intervenants", "40 Personnes/Experts et intervenants.base", "personnes-expert"],
-    ["60 Documentation/Juridictions", "60 Documentation/Juridictions.base", "juridictions"],
   ]);
   const custom = pairs({ ...DEFAULT_SETTINGS, actionsFolder: "Doc/Catalogue/", delaisFolder: "", peopleFolder: "Annuaire" });
   assert.deepEqual(custom[0], ["Doc/Catalogue", "Doc/Catalogue.base", "actions"]);

@@ -10,7 +10,6 @@ import { ImportDepartementModal } from "./juridictions/import";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
-import juridictionsBase from "./vault-init/templates/Juridictions.base";
 import matieresBase from "./vault-init/templates/Matières.base";
 import actesBase from "./vault-init/templates/Actes types.base";
 import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
@@ -50,13 +49,19 @@ export interface CatalogueDef {
   title: string;
   /** Libellés des boutons et commandes. */
   newLabel: string;
-  /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
-  toolbarButtons?: { label: string; icon: string; run: (plugin: AlexPlugin) => void }[];
+  /**
+   * Actions propres au catalogue : clic droit sur son dossier (actions/file-menu.ts) et, s'il a une vue .base, boutons
+   * de sa barre après « Nouveau … » (src/ui/folder-views.ts).
+   */
+  actions?: { label: string; icon: string; run: (plugin: AlexPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
-  /** Modèle de la vue `<dossier>.base` (`{{catalogueFolder}}` = le dossier ; autres variables : vault-init). */
-  baseTemplate: string;
+  /**
+   * Modèle de la vue `<dossier>.base` (`{{catalogueFolder}}` = le dossier ; autres variables : vault-init) : le dossier
+   * est alors un dossier « vue » (ui/folder-views.ts). Sans modèle : dossier ordinaire, notes visibles dans l'explorateur.
+   */
+  baseTemplate?: string;
   /** Fenêtres propres au catalogue (sinon : fenêtres génériques ci-dessous). */
   create?: (plugin: AlexPlugin) => void;
   remove?: (plugin: AlexPlugin, file: TFile) => void;
@@ -310,7 +315,8 @@ export const CATALOGUES: CatalogueDef[] = [
       linkedViews: [[DOSSIERS_LIES, []]],
     })
   ),
-  // fiches de juridictions : fenêtres de l'annuaire
+  // fiches de juridictions (60 Documentation/Juridictions/, une note par juridiction) : dossier ordinaire, sans vue
+  // .base ; fenêtres de l'annuaire
   {
     id: "juridictions",
     type: "juridiction",
@@ -319,11 +325,10 @@ export const CATALOGUES: CatalogueDef[] = [
     newLabel: "Nouvelle juridiction",
     deleteLabel: "Supprimer la fiche",
     commandIds: { create: "nouvelle-fiche-juridiction", remove: "supprimer-fiche-juridiction" },
-    baseTemplate: juridictionsBase,
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
     // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
-    toolbarButtons: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
+    actions: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
     linkedViews: [
       [PROCEDURES_LIEES, ["Dossiers"]],
       [AUDIENCES_A_VENIR, []],

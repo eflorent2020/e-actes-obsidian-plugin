@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { delaiSeeds } from "../src/catalogues";
+import { folderViews } from "../src/ui/folder-views";
 import { configToApply, renderTemplate, RIBBON_HIDDEN, ribbonToHide, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
@@ -13,7 +14,7 @@ test("structure attendue : dossiers système, tableaux de bord, archives", () =>
   for (const p of [
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
     "30 Agenda Cabinet", "40 Personnes/Avocats", "60 Documentation/Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Actes", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
-    "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "60 Documentation/Juridictions.base",
+    "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base",
     "70 Archives/Dossiers",
   ]) assert.ok(paths.includes(p), p);
   // archives : seulement Dossiers/ (personnes dans les zip, src/archive.ts)
@@ -183,4 +184,11 @@ test("ribbonToHide : boutons de RIBBON_HIDDEN visibles, une fois par coffre (com
   assert.deepEqual(ribbonToHide(items, ["ribbon:graph"], false).map((i) => i.id), ["canvas:Create new canvas", "templater-obsidian:Templater"]);
   assert.equal(ribbonToHide(items, ["ribbon:graph"], true).length, 3);
   assert.deepEqual(RIBBON_HIDDEN, ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian", "copilot"]);
+});
+
+test("juridictions : dossier ordinaire de 60 Documentation (une note par juridiction), sans vue .base ni dossier vue", () => {
+  const paths = vaultSpec({ ...DEFAULT_SETTINGS }).map((i) => i.path);
+  assert.ok(paths.includes("60 Documentation/Juridictions"));
+  assert.ok(!paths.some((p) => /Juridictions\.base$/.test(p)));
+  assert.ok(!folderViews({ ...DEFAULT_SETTINGS }).some(([dir]) => dir === "60 Documentation/Juridictions"));
 });

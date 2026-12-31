@@ -43,7 +43,7 @@ Le cabinet peut donner accès à ses enregistrements Plaud (serveur MCP `plaud` 
    Avocats/              confrères adverses, collègues
    Experts et intervenants/  médiateurs, notaires, assistants sociaux, experts judiciaires
 60 Documentation/        documentation du cabinet
-   Juridictions/         une note par juridiction ou chambre : adresse, greffe, usages ; vue Juridictions.base
+   Juridictions/         une note par juridiction ou chambre : adresse, greffe, usages
    Délais/               catalogue des délais de procédure : une note par délai ; vue Délais.base
    Actions/              catalogue des actions : une note par action (code, libelle, agenda) ; vue Actions.base
    Matières/             catalogue des matières : une note par matière (code, libelle, famille), avec ses actes ; vue Matières.base
