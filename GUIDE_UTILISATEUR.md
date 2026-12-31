@@ -91,7 +91,7 @@ L'arborescence est installée au premier lancement:
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
 | `Juridictions` | — |
 | `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
-| `Archives` | `Agenda Cabinet/`, `Dossiers/`, `Personnes/` (avec `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/`) sont archivés avec le dossier, si les personnes ne sont plus liées. |
+| `Archives` | `Dossiers/` : un zip par dossier archivé, par année, avec les fiches des personnes liées (voir « Archiver un dossier »). |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
 `AGENTS.md` donne à l'assistant les règles du coffre (classement, propriétés, actes, bac à sable…). Les adapter au
@@ -904,6 +904,29 @@ en haut de la note.
 
 - Les messages d'erreur indiquent la cause (mot de passe refusé, serveur introuvable, port ou sécurité à revoir).
 - Le détail est écrit dans `journal.log`, dans le dossier du plugin : à transmettre à ton informaticien.
+
+## Archiver un dossier
+
+Clic droit sur un dossier d'affaire de `10 Dossiers` → « Archiver … ». Une fenêtre indique ce qui sera archivé et
+demande confirmation (« Annuler » par défaut) :
+
+- le dossier entier (notes, pièces, pièces jointes) est rangé dans **une archive zip**,
+  `70 Archives/Dossiers/<année>/<dossier>.zip`, avec `statut: clos` dans `_Dossier.md` ;
+- les **fiches des personnes** liées depuis le dossier sont copiées dans l'archive, dans son dossier `40 Personnes/` ;
+- l'archive est relue et vérifiée, puis le dossier est **retiré** de `10 Dossiers` (corbeille, selon le réglage
+  « Fichiers supprimés » d'Obsidian) ;
+- une fiche de personne qui n'est **plus liée** par aucune autre note du coffre est elle aussi retirée ; une fiche
+  encore liée ailleurs (autre dossier, agenda…) reste dans `40 Personnes`. La fiche de l'avocat par défaut reste toujours.
+
+Les factures et règlements archivés ne
+figurent plus dans l'export comptable (le registre des factures garde leurs numéros). Si l'archive existe déjà, rien
+n'est fait.
+
+**Restaurer** : clic droit sur l'archive `.zip` dans `70 Archives/Dossiers/<année>/` → « Restaurer l'archive … ». Après
+confirmation, le dossier revient dans `10 Dossiers` à son nom d'origine (sous-dossiers vides compris), avec le statut
+qu'il avait avant l'archivage ; les fiches de personnes qui ne sont plus dans le coffre sont recréées, celles encore
+présentes restent telles quelles. L'archive part ensuite à la corbeille. Si un dossier du même nom existe déjà dans
+`10 Dossiers`, rien n'est fait : renommez-le ou retirez-le d'abord.
 
 ## Bac à sable : anonymiser un dossier
 

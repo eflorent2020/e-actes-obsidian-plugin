@@ -73,7 +73,7 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
   display: none;
 }
 
-/* Bouton pause / reprise (bas du panneau de gauche ou ruban) : couleur d'accent quand actif, atténué en pause */
+/* Bouton pause / reprise du ruban (balance) : couleur d'accent comme les icônes des dossiers racine, atténué en pause */
 .lcm-pause-button { color: var(--color-accent); }
 .lcm-pause-button.is-paused { color: var(--text-faint); }
 /* Bouton Claudian : couleur d'accent quand son panneau est ouvert (claudian.ts) */

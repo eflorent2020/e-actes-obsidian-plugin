@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
+import { delaiSeeds } from "../src/catalogues";
+import { configToApply, renderTemplate, RIBBON_HIDDEN, ribbonToHide, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
@@ -13,10 +14,12 @@ test("structure attendue : dossiers système, tableaux de bord, archives", () =>
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
     "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Actes", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
     "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "50 Juridictions.base",
-    "70 Archives/Dossiers", "70 Archives/Personnes/Clients", "70 Archives/Agenda Cabinet",
+    "70 Archives/Dossiers",
   ]) assert.ok(paths.includes(p), p);
+  // archives : seulement Dossiers/ (personnes dans les zip, src/archive.ts)
+  assert.deepEqual(paths.filter((p) => p.startsWith("70 Archives/")), ["70 Archives/Dossiers"]);
   // parents avant enfants
-  assert.ok(paths.indexOf("70 Archives") < paths.indexOf("70 Archives/Personnes/Clients"));
+  assert.ok(paths.indexOf("70 Archives") < paths.indexOf("70 Archives/Dossiers"));
   assert.equal(new Set(paths).size, paths.length);
 });
 
@@ -165,4 +168,19 @@ test("contenu de départ (seedOf) : modèles et catalogues, pas les vues recré�
   assert.ok(seeds.has("60 Documentation/Modèles/Présentations/Standard.docx"));
   assert.ok(seeds.has("60 Documentation/Modèles/Actes/ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md"));
   assert.ok(![...seeds].some((p) => p.endsWith(".base")), "vues : pas du contenu de départ");
+});
+
+test("ribbonToHide : boutons de RIBBON_HIDDEN visibles, une fois par coffre (commande : tous) ; titre traduit sans effet", () => {
+  const items = [
+    { id: "graph:Ouvrir la vue graphique", hidden: false },
+    { id: "canvas:Create new canvas", hidden: false },
+    { id: "daily-notes:Ouvrir la note quotidienne", hidden: true },
+    { id: "switcher:Ouvrir le sélecteur rapide", hidden: false },
+    { id: "templater-obsidian:Templater", hidden: false },
+  ];
+  assert.deepEqual(ribbonToHide(items, [], false).map((i) => i.id), ["graph:Ouvrir la vue graphique", "canvas:Create new canvas", "templater-obsidian:Templater"]);
+  // déjà masqué une fois puis réaffiché par l'utilisateur : laissé, sauf par la commande
+  assert.deepEqual(ribbonToHide(items, ["ribbon:graph"], false).map((i) => i.id), ["canvas:Create new canvas", "templater-obsidian:Templater"]);
+  assert.equal(ribbonToHide(items, ["ribbon:graph"], true).length, 3);
+  assert.deepEqual(RIBBON_HIDDEN, ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian", "copilot"]);
 });

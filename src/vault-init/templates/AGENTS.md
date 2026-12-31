@@ -55,14 +55,12 @@ Le cabinet peut donner accès à ses enregistrements Plaud (serveur MCP `plaud` 
       Courriels/          Signature.md : signature ajoutée aux courriels envoyés par SMTP (pas avec Outlook) ; fournie à l'initialisation
       Factures/           Facture.md : modèle Markdown de la facture imprimée (variables entre doubles accolades) ; fourni à l'initialisation
 70 Archives/             LECTURE SEULE (règle 2)
-   Agenda Cabinet/       échéances du cabinet passées
-   Dossiers/             dossiers clos, par année de clôture : 70 Archives/Dossiers/2026/2026-014 Dupont c. Dupont/
-   Personnes/            fiches de personnes archivées (Clients/, Parties adverses/, Avocats/, Experts et intervenants/)
+   Dossiers/             dossiers clos, un zip par dossier, par année d'archivage : 70 Archives/Dossiers/2026/2026-014 Dupont c. Dupont.zip (fiches des personnes liées comprises)
 agenda.ics               export calendrier, régénéré par le plugin (à la racine du coffre)
 .obsidian/plugins/alex/   le plugin du cabinet (sources dans src/)
 ```
 
-Les dossiers racine ci-dessus (et le contenu par défaut de `20 Tableaux de bord/`, `40 Personnes/`, `60 Documentation/`, ainsi que les sous-dossiers vides de `70 Archives/`) sont créés par le plugin s'ils manquent (commande « Initialiser la structure du coffre ») ; il ne modifie jamais ce qui existe. Ce fichier `AGENTS.md` est lui aussi fourni par le plugin et mis à jour à chaque démarrage : ne modifie pas le texte entre les marques « alex-app.fr » ; les instructions propres au cabinet s'écrivent sous la marque de fin.
+Les dossiers racine ci-dessus (et le contenu par défaut de `20 Tableaux de bord/`, `40 Personnes/`, `60 Documentation/`, ainsi que le sous-dossier vide `70 Archives/Dossiers/`) sont créés par le plugin s'ils manquent (commande « Initialiser la structure du coffre ») ; il ne modifie jamais ce qui existe. Ce fichier `AGENTS.md` est lui aussi fourni par le plugin et mis à jour à chaque démarrage : ne modifie pas le texte entre les marques « alex-app.fr » ; les instructions propres au cabinet s'écrivent sous la marque de fin.
 
 ## Dossier d'une affaire
 
@@ -437,7 +435,7 @@ Vues : `20 Tableaux de bord/Facturation/` (Factures : impayées par ancienneté,
 
 ## Clôture d'un dossier
 
-Uniquement sur demande explicite de l'utilisateur : passe `statut: clos`, puis déplace le dossier dans `70 Archives/Dossiers/<année de clôture>/` (crée le sous-dossier de l'année s'il n'existe pas). Il devient alors en lecture seule (règle 2).
+Faite par l'utilisateur, avec le clic droit « Archiver … » sur le dossier : le plugin range le dossier et les fiches des personnes liées dans `70 Archives/Dossiers/<année>/<dossier>.zip`, passe `statut: clos`, puis retire du coffre le dossier et les fiches qui ne sont plus liées ailleurs. « Restaurer l'archive … » (clic droit sur le zip) le remet en place. Ne fais pas l'archivage toi-même.
 
 ## Bac à sable (`15 Bac à sable/`)
 

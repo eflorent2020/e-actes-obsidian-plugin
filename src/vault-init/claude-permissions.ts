@@ -30,14 +30,22 @@ export const DICTEES_SUBFOLDER = "Dictées";
 export const dicteesFolder = (s: Pick<LcmSettings, "inboxFolder">): string => normalizePath(`${s.inboxFolder}/${DICTEES_SUBFOLDER}`);
 
 /** Premier niveau d'un chemin du coffre (« 20 Tableaux de bord/Agenda.base » → « 20 Tableaux de bord »). */
-const top = (path: string) => normalizePath(path).split("/")[0];
+export const top = (path: string) => normalizePath(path).split("/")[0];
+
+/**
+ * Dossiers racine fermés à l'assistant restreint au bac à sable (Claude Code et OpenCode) : tous sauf 15 Bac à sable
+ * et 60 Documentation, sans doublon. (fonction pure, testée par les règles)
+ */
+export function sandboxClosedFolders(s: LcmSettings): string[] {
+  const allowed = new Set([top(s.sandboxFolder), top(s.delaisFolder)]);
+  return [s.inboxFolder, s.casesFolder, s.sidebarDashboard, s.officeFolder, s.peopleFolder, s.courtsFolder, s.archivesFolder]
+    .map(top)
+    .filter((f, i, all) => f && !allowed.has(f) && all.indexOf(f) === i);
+}
 
 /** Règles `deny` de la restriction au bac à sable, d'après l'arborescence fixe. (fonction pure, testée) */
 export function sandboxDenyRules(s: LcmSettings): string[] {
-  const allowed = new Set([top(s.sandboxFolder), top(s.delaisFolder)]); // 15 Bac à sable, 60 Documentation
-  const folders = [s.inboxFolder, s.casesFolder, top(s.sidebarDashboard), s.officeFolder, s.peopleFolder, s.courtsFolder, s.archivesFolder]
-    .map(top)
-    .filter((f, i, all) => f && !allowed.has(f) && all.indexOf(f) === i);
+  const folders = sandboxClosedFolders(s);
   const cases = top(s.casesFolder);
   const inbox = top(s.inboxFolder);
   return [

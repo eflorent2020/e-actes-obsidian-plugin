@@ -1,20 +1,25 @@
-import { setIcon } from "obsidian";
+import { getIcon, setIcon } from "obsidian";
 import { openSettingsTab } from "../core/obsidian-internals";
 import type { UiContext, UiFeature } from "./feature";
 import { openUserGuide } from "./guide-modal";
 
 /**
- * Boutons en bas du volet de gauche, à droite de Paramètres (zone interne `.workspace-drawer-vault-actions`) ;
- * dans le ruban si cette zone n'existe pas :
- *  - bouclier : pause / reprise du plugin ;
- *  - robot : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts). Disponible aussi en pause.
+ * Boutons du ruban :
+ *  - balance (Lucide « scale ») : pause / reprise du plugin ; couleur d'accent comme les icônes des dossiers racine
+ *    (folder-icons.ts) quand actif, atténuée en pause ;
+ *  - assistant, avec l'icône de Copilot (`copilot-agent`, déclarée par ce plugin ; robot s'il est absent) : ouvre /
+ *    ferme son panneau (copilot.ts) ; allumé quand il est ouvert. Disponible aussi en pause. Le bouton du ruban de
+ *    Copilot lui-même est masqué (RIBBON_HIDDEN, src/vault-init/index.ts).
  * Deux boutons natifs de cette zone sont détournés (en pause ou API absente : comportement natif intact) :
  *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet alex-app.fr (API interne app.setting) ;
  *  - Aide (?) : ouvre le guide utilisateur du plugin (guide-modal.ts) au lieu de l'aide d'Obsidian.
  */
 
-/** Icône du bouton pause / reprise (bouclier : le plugin « protège » ; barré = en pause). */
-export const PAUSE_ICON = { active: "shield", paused: "shield-off" };
+/** Icône du bouton pause / reprise (la couleur dit l'état : accent actif, atténuée en pause). */
+export const PAUSE_ICON = { active: "scale", paused: "scale" };
+
+/** Icône de Copilot (déclarée par son plugin), sinon robot. */
+const assistantIcon = (): string => (getIcon("copilot-agent") ? "copilot-agent" : "bot");
 
 /** Libellé du bouton Paramètres natif d'Obsidian (FR/EN ; versions anciennes — sans libellé depuis 1.15) — (fonction pure, testée). */
 export const isSettingsLabel = (label: string | null): boolean => /param[eè]tres|settings/i.test(label ?? "");
@@ -51,7 +56,7 @@ export class SidebarButtons implements UiFeature {
     p.registerEvent(p.app.workspace.on("layout-change", () => this.updateRobot()));
   }
 
-  /** Icône du bouclier selon la pause. */
+  /** Couleur de la balance selon la pause. */
   apply(): void {
     const btn = this.pause;
     if (!btn) return;
@@ -68,25 +73,9 @@ export class SidebarButtons implements UiFeature {
     this.pause = this.robot = null;
   }
 
-  /** Bouton placé après `after` dans la zone du bas, sinon dans le ruban. */
-  private place(cls: string, icon: string, onClick: () => void, after: (actions: HTMLElement) => Element | null): HTMLElement {
-    const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
-    if (!actions) {
-      const btn = this.ctx.plugin.addRibbonIcon(icon, "", onClick);
-      btn.addClass(cls);
-      return btn;
-    }
-    const btn = createDiv({ cls: `clickable-icon ${cls}` });
-    btn.onclick = onClick;
-    const ref = after(actions);
-    if (ref) ref.insertAdjacentElement("afterend", btn);
-    else actions.appendChild(btn);
-    return btn;
-  }
-
   private addPause(): void {
-    // à droite de l'icône Paramètres (icône lucide-settings, libellé FR/EN en repli) ; sinon en dernière position
-    this.pause = this.place("lcm-pause-button", PAUSE_ICON.active, () => void this.togglePause(), settingsButton);
+    this.pause = this.ctx.plugin.addRibbonIcon(PAUSE_ICON.active, "alex-app.fr actif / en pause", () => void this.togglePause());
+    this.pause.addClass("lcm-pause-button");
     this.apply();
   }
 
@@ -143,7 +132,8 @@ export class SidebarButtons implements UiFeature {
       await this.ctx.plugin.copilot.togglePanel();
       this.updateRobot();
     };
-    this.robot = this.place("lcm-assistant-button", "bot", () => void run(), () => this.pause);
+    this.robot = this.ctx.plugin.addRibbonIcon(assistantIcon(), "Assistant (Copilot)", () => void run());
+    this.robot.addClass("lcm-assistant-button");
     this.updateRobot();
   }
 
@@ -152,7 +142,7 @@ export class SidebarButtons implements UiFeature {
     if (!btn) return;
     const open = this.ctx.plugin.copilot.panelOpen;
     btn.empty();
-    setIcon(btn, "bot");
+    setIcon(btn, assistantIcon());
     btn.setAttr("aria-label", open ? "Fermer l'assistant (Copilot)" : "Ouvrir l'assistant (Copilot)");
     btn.toggleClass("is-active", open);
   }

@@ -71,6 +71,27 @@ export function setVaultConfig(app: App, key: string, value: unknown): void {
 }
 export const hasVaultConfig = (app: App): boolean => isFn(configVault(app).getConfig) && isFn(configVault(app).setConfig);
 
+// ---------------------------------------------------------------- ruban (app.workspace.leftRibbon)
+
+/** Bouton du ruban : `id` = « <id du plugin>:<titre> » (titre dans la langue d'Obsidian). */
+export type RibbonItem = { id: string; hidden: boolean };
+type Ribbon = { items?: RibbonItem[]; onChange?: (save: boolean) => void };
+const leftRibbon = (app: App) => (app.workspace as unknown as { leftRibbon?: Ribbon }).leftRibbon;
+
+/** Boutons du ruban de gauche (masqués compris), ou null si l'API manque. */
+export function ribbonItems(app: App): RibbonItem[] | null {
+  const items = leftRibbon(app)?.items;
+  return Array.isArray(items) ? items : null;
+}
+
+/** Masque ces boutons du ruban, comme le clic droit natif sur le ruban (affichage mis à jour, enregistré). */
+export function hideRibbonItems(app: App, items: RibbonItem[]): void {
+  const r = leftRibbon(app);
+  if (!isFn(r?.onChange)) throw new Error("API d'Obsidian indisponible (leftRibbon.onChange)");
+  for (const it of items) it.hidden = true;
+  r.onChange(true);
+}
+
 // ---------------------------------------------------------------- types des propriétés (app.metadataTypeManager)
 
 type TypeManager = { getAssignedWidget?: (key: string) => string | null | undefined; setType?: (key: string, type: string) => void };
