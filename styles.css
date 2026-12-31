@@ -73,9 +73,11 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
   display: none;
 }
 
-/* Bouton pause / reprise (bas du panneau de gauche ou ruban) : couleur d'accent quand actif, atténué en pause */
-.lcm-pause-button { color: var(--color-accent); }
+/* Bouton pause / reprise du ruban (emblème d'alex-app.fr, ui/icons.ts) : atténué en pause */
 .lcm-pause-button.is-paused { color: var(--text-faint); }
+/* Tiroir de l'emblème : bronze de la marque (assets/banner.svg), plus clair en thème sombre */
+.lcm-brand-fill { fill: #8a5a2b; }
+.theme-dark .lcm-brand-fill { fill: #d4a373; }
 /* Bouton Claudian : couleur d'accent quand son panneau est ouvert (claudian.ts) */
 .lcm-assistant-button.is-active { color: var(--color-accent); }
 

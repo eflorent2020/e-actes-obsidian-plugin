@@ -2,20 +2,20 @@ import { setIcon } from "obsidian";
 import { openSettingsTab } from "../core/obsidian-internals";
 import type { UiContext, UiFeature } from "./feature";
 import { openUserGuide } from "./guide-modal";
+import { ICON_ALEX_OFF, ICON_ALEX_ON, registerIcons } from "./icons";
 
 /**
- * Boutons ajoutés :
- *  - bouclier : pause / reprise du plugin, en bas du volet de gauche, à droite de Paramètres (zone interne
- *    `.workspace-drawer-vault-actions`) ; dans le ruban si cette zone n'existe pas ;
- *  - robot, dans le ruban : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts) ; allumé quand il est
- *    ouvert. Disponible aussi en pause.
+ * Boutons du ruban :
+ *  - emblème d'alex-app.fr (icons.ts) : pause / reprise du plugin ; tiroir plein = actif, au trait et barré = en pause ;
+ *  - robot : ouvre / ferme le panneau de l'assistant, Copilot (copilot.ts) ; allumé quand il est ouvert. Disponible
+ *    aussi en pause.
  * Deux boutons natifs de cette zone sont détournés (en pause ou API absente : comportement natif intact) :
  *  - Paramètres (engrenage) : ouvre les réglages sur l'onglet alex-app.fr (API interne app.setting) ;
  *  - Aide (?) : ouvre le guide utilisateur du plugin (guide-modal.ts) au lieu de l'aide d'Obsidian.
  */
 
-/** Icône du bouton pause / reprise (bouclier : le plugin « protège » ; barré = en pause). */
-export const PAUSE_ICON = { active: "shield", paused: "shield-off" };
+/** Icône du bouton pause / reprise : emblème d'alex-app.fr, plein (actif) ou barré (en pause). */
+export const PAUSE_ICON = { active: ICON_ALEX_ON, paused: ICON_ALEX_OFF };
 
 /** Libellé du bouton Paramètres natif d'Obsidian (FR/EN ; versions anciennes — sans libellé depuis 1.15) — (fonction pure, testée). */
 export const isSettingsLabel = (label: string | null): boolean => /param[eè]tres|settings/i.test(label ?? "");
@@ -42,6 +42,7 @@ export class SidebarButtons implements UiFeature {
 
   register(): void {
     const p = this.ctx.plugin;
+    registerIcons();
     p.app.workspace.onLayoutReady(() => {
       this.addPause();
       this.addRobot();
@@ -52,7 +53,7 @@ export class SidebarButtons implements UiFeature {
     p.registerEvent(p.app.workspace.on("layout-change", () => this.updateRobot()));
   }
 
-  /** Icône du bouclier selon la pause. */
+  /** Emblème plein ou barré selon la pause. */
   apply(): void {
     const btn = this.pause;
     if (!btn) return;
@@ -69,25 +70,9 @@ export class SidebarButtons implements UiFeature {
     this.pause = this.robot = null;
   }
 
-  /** Bouton placé après `after` dans la zone du bas, sinon dans le ruban. */
-  private place(cls: string, icon: string, onClick: () => void, after: (actions: HTMLElement) => Element | null): HTMLElement {
-    const actions = document.querySelector<HTMLElement>(".workspace-drawer-vault-actions");
-    if (!actions) {
-      const btn = this.ctx.plugin.addRibbonIcon(icon, "", onClick);
-      btn.addClass(cls);
-      return btn;
-    }
-    const btn = createDiv({ cls: `clickable-icon ${cls}` });
-    btn.onclick = onClick;
-    const ref = after(actions);
-    if (ref) ref.insertAdjacentElement("afterend", btn);
-    else actions.appendChild(btn);
-    return btn;
-  }
-
   private addPause(): void {
-    // à droite de l'icône Paramètres (icône lucide-settings, libellé FR/EN en repli) ; sinon en dernière position
-    this.pause = this.place("lcm-pause-button", PAUSE_ICON.active, () => void this.togglePause(), settingsButton);
+    this.pause = this.ctx.plugin.addRibbonIcon(PAUSE_ICON.active, "alex-app.fr actif / en pause", () => void this.togglePause());
+    this.pause.addClass("lcm-pause-button");
     this.apply();
   }
 
