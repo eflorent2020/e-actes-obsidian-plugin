@@ -490,8 +490,10 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 
     date: h("date", { required: true }),
     heure: h("text", { pattern: /^\d{2}:\d{2}$/, patternHint: "HH:MM" }),
+    // fiche de 50 Juridictions (pas de texte libre) : reprise de la procédure, autocomplétion dans « Nouvelle audience »
     juridiction: h("link", { from: "courts" }),
     salle: h("text"),
+    // liste ouverte : proposée par l'autocomplétion de « Nouvelle audience », saisie libre acceptée
     objet: h("enum", { open: true, values: ["plaidoirie", "AOMP", "mise en état", "délibéré", "médiation"] }),
     rappels: h("list"),
     statut: h("enum", { values: Object.values(STATUT_AUDIENCE), default: STATUT_AUDIENCE.A_VENIR, required: true }),

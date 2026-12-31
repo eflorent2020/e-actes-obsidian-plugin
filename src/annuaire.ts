@@ -2,6 +2,7 @@ import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, normalizePath
 import type AlexPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
+import { addSuggestField } from "./suggest";
 import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
 import { OfficialCourt, ressortOf } from "./juridictions/annuaire-officiel";
 import { allCours, existingCourt, importCourts, officialValues, searchOfficial } from "./juridictions/import";
@@ -71,6 +72,33 @@ export function courtNames(app: App, s: LcmSettings): string[] {
     .filter((f) => inFolder(f.path, root))
     .map((f) => f.basename)
     .sort((a, b) => a.localeCompare(b, "fr"));
+}
+
+/**
+ * Champ « Juridiction » d'une fenêtre : autocomplétion sur les fiches de 50 Juridictions (courtNames) ; saisie hors
+ * liste refusée sauf si le schéma l'accepte (`allowText`) ; bouton « + » : nouvelle fiche, cherchée dans l'annuaire
+ * officiel (NewCourtModal), aussitôt choisie. Renvoie le champ (pour y remettre une valeur).
+ */
+export function addCourtField(
+  plugin: AlexPlugin,
+  setting: Setting,
+  opts: { value: string; free?: boolean; onChange: (name: string) => void }
+): HTMLInputElement {
+  const courts = courtNames(plugin.app, plugin.settings);
+  const input = addSuggestField(plugin.app, setting, { values: () => courts, value: opts.value, free: opts.free, onChange: opts.onChange });
+  setting.addExtraButton((b) =>
+    b
+      .setIcon("plus")
+      .setTooltip("Nouvelle juridiction (recherche dans l'annuaire officiel)")
+      .onClick(() =>
+        new NewCourtModal(plugin, (f) => {
+          if (!courts.includes(f.basename)) courts.push(f.basename);
+          input.value = f.basename;
+          opts.onChange(f.basename);
+        }).open()
+      )
+  );
+  return input;
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */

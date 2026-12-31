@@ -15,6 +15,9 @@ import { computeDeadline, DeadlineResult, formatDate, normalizeDate, nonWorkingR
 import { parseNumberList } from "./settings";
 import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown, procedureJuridiction, procedureLink } from "./procedure";
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
+import { addCourtField } from "./annuaire";
+import { SCHEMA } from "./schema";
+import { addSuggestField } from "./suggest";
 import { ActionSuggest, actionOfValue, echeanceName } from "./action-picker";
 import type { ActionType } from "./agenda";
 
@@ -370,16 +373,25 @@ export class AudienceModal extends Modal {
         false
       );
     }
-    new Setting(el).setName("Objet").setDesc("ex. plaidoirie, mise en état, AOMP").addText((t) => t.setValue(this.d.objet).onChange((v) => (this.d.objet = v)));
+    // listes du schéma (audience.objet : liste ouverte ; audience.juridiction : fiche de 50 Juridictions)
+    const objet = SCHEMA.audience.objet;
+    addSuggestField(this.app, new Setting(el).setName("Objet"), {
+      values: () => objet.values ?? [],
+      value: this.d.objet,
+      placeholder: "plaidoirie, mise en état, AOMP…",
+      free: !!objet.open,
+      onChange: (v) => (this.d.objet = v),
+    });
     dateInput(new Setting(el).setName("Date"), this.d.date, (v) => (this.d.date = v));
     new Setting(el).setName("Heure").addText((t) => {
       t.inputEl.type = "time";
       t.setValue(this.d.heure).onChange((v) => (this.d.heure = v));
     });
-    let jurInput: HTMLInputElement | null = null;
-    new Setting(el).setName("Juridiction").addText((t) => {
-      jurInput = t.inputEl;
-      t.setValue(this.d.juridiction).onChange((v) => (this.d.juridiction = v));
+    const jurSetting = new Setting(el).setName("Juridiction").setDesc("Reprise de la procédure ; à choisir parmi les juridictions.");
+    const jurInput: HTMLInputElement = addCourtField(this.plugin, jurSetting, {
+      value: this.d.juridiction,
+      free: !!SCHEMA.audience.juridiction.allowText,
+      onChange: (v) => (this.d.juridiction = v),
     });
     new Setting(el).setName("Salle").addText((t) => t.setValue(this.d.salle).onChange((v) => (this.d.salle = v)));
     new Setting(el).addButton((b) => b.setButtonText("Créer").setCta().onClick(() => void this.submit()));
