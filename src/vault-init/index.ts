@@ -15,7 +15,7 @@ import signatureNote from "./templates/Signature.md";
 import invoiceModelNote from "./templates/Facture.md";
 import standardPresentation from "./templates/Standard.docx";
 import assignationDivorce from "./templates/Assignation en divorce JAF.md";
-import { CATALOGUES, catalogueBasePath, delaiSeeds } from "../catalogues";
+import { CATALOGUES, catalogueBasePath } from "../catalogues";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
@@ -59,9 +59,6 @@ export interface InitItem {
   seedOf?: string;
 }
 
-/** Délais de départ (défini dans catalogues.ts, réexporté pour les tests). */
-export { delaiSeeds };
-
 /** Tableaux de bord créés à côté de celui de l'agenda (nom de fichier → modèle). */
 const DASHBOARDS: [string, string][] = [
   ["Rôle.base", roleBase],
@@ -71,7 +68,7 @@ const DASHBOARDS: [string, string][] = [
 ];
 
 /** Sous-dossier des tableaux de bord de la facturation, et ses vues (factures, règlements, temps non facturé). */
-export const FACTURATION_DASHBOARD_DIR = "Facturation";
+const FACTURATION_DASHBOARD_DIR = "Facturation";
 const FACTURATION_DASHBOARDS: [string, string][] = [
   ["Factures.base", facturesBase],
   ["Règlements.base", reglementsBase],
@@ -79,7 +76,7 @@ const FACTURATION_DASHBOARDS: [string, string][] = [
 ];
 
 /** Sous-dossiers de la documentation. Modèles contient Présentations, Actes et Courriels (signature SMTP). */
-export const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels", "Agent", "Agent/Skills"];
+const DOCUMENTATION_SUBFOLDERS = ["Modèles", "Modèles/Présentations", "Modèles/Actes", "Modèles/Courriels", "Agent", "Agent/Skills"];
 
 /**
  * Modèle Word de départ du dossier des présentations (export des actes, factures) : en-tête et pied de page génériques
@@ -91,12 +88,12 @@ export const STANDARD_PRESENTATION = "Standard.docx";
  * Modèle d'acte de départ (dossier `modelesFolder`) : créé seulement avec le dossier (coffre neuf). Ses variables
  * `{{prenom}}`… sont celles des modèles d'actes (src/modeles.ts), remplies à la génération : pas de `renderTemplate`.
  */
-export const ACTE_MODEL_SEEDS: [string, string][] = [
+const ACTE_MODEL_SEEDS: [string, string][] = [
   ["ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md", assignationDivorce],
 ];
 
-/** Sous-dossiers des archives (créés vides) : seulement Dossiers/, où « Archiver … » range les zip (src/archive.ts). */
-export const ARCHIVE_SUBFOLDERS = ["Dossiers"];
+/** Sous-dossier des archives (créé vide), où « Archiver … » range les zip (src/archive.ts). */
+const ARCHIVE_SUBFOLDER = "Dossiers";
 
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
@@ -119,6 +116,9 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   const items: InitItem[] = [];
   const folder = (p: string) => p && items.push({ kind: "folder", path: n(p) });
   const file = (p: string, t: string) => items.push({ kind: "file", path: n(p), content: renderTemplate(t, s) });
+  /** Contenu de départ du dossier `dir` (InitItem.seedOf) : texte tel quel, ou binaire. */
+  const seed = (dir: string, name: string, content: string | Uint8Array) =>
+    items.push({ kind: "file", path: n(`${dir}/${name}`), seedOf: dir, ...(typeof content === "string" ? { content } : { binary: content }) });
 
   folder(s.inboxFolder);
   if (s.plaudMcp) folder(dicteesFolder(s)); // dictées de l'enregistreur Plaud (skill dictee-correspondance)
@@ -148,10 +148,10 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   file(s.invoiceModel, invoiceModelNote); // modèle de la facture imprimée, créé s'il manque (jamais réécrit)
   const pres = n(s.presentationsFolder);
   folder(pres);
-  items.push({ kind: "file", path: n(`${pres}/${STANDARD_PRESENTATION}`), binary: standardPresentation, seedOf: pres });
+  seed(pres, STANDARD_PRESENTATION, standardPresentation);
   const actes = n(s.modelesFolder);
   folder(actes);
-  for (const [name, content] of ACTE_MODEL_SEEDS) items.push({ kind: "file", path: n(`${actes}/${name}`), content, seedOf: actes });
+  for (const [name, content] of ACTE_MODEL_SEEDS) seed(actes, name, content);
   // catalogues (src/catalogues.ts : actions, délais, fiches de personnes) : le dossier et sa vue .base à côté ;
   // contenu de départ (`seeds` : actions, délais, matières, actes) seulement dans un dossier neuf
   for (const c of CATALOGUES) {
@@ -159,11 +159,11 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
     if (!dir || dir === "/") continue;
     folder(dir);
     file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
-    for (const d of c.seeds?.(s) ?? []) items.push({ kind: "file", path: n(`${dir}/${d.name}.md`), content: d.content, seedOf: dir });
+    for (const d of c.seeds?.(s) ?? []) seed(dir, `${d.name}.md`, d.content);
   }
 
   folder(s.archivesFolder);
-  for (const sub of ARCHIVE_SUBFOLDERS) folder(`${s.archivesFolder}/${sub}`);
+  folder(`${s.archivesFolder}/${ARCHIVE_SUBFOLDER}`);
 
   // dédoublonne (deux réglages peuvent désigner le même dossier) en gardant le premier
   const seen = new Set<string>();
@@ -211,42 +211,31 @@ export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApp
   return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
 }
 
-/** Propriétés numériques du schéma (tous types de notes), à déclarer « nombre » dans Obsidian. (fonction pure, testée) */
-export function numberProperties(): string[] {
+/** Types Obsidian imposés par le schéma : « nombre » et « date et heure ». */
+export type SchemaPropertyType = "number" | "datetime";
+
+/** Propriétés du schéma (tous types de notes) de ce type, triées. (fonction pure, testée) */
+export function schemaProperties(type: SchemaPropertyType): string[] {
   const keys = new Set<string>();
-  for (const fields of Object.values(SCHEMA)) for (const [k, f] of Object.entries(fields)) if (f.kind === "number") keys.add(k);
+  for (const fields of Object.values(SCHEMA)) for (const [k, f] of Object.entries(fields)) if (f.kind === type) keys.add(k);
   return [...keys].sort();
 }
 
-/** Propriétés « date et heure » du schéma (type Obsidian « datetime »). (fonction pure, testée) */
-export function datetimeProperties(): string[] {
-  const keys = new Set<string>();
-  for (const fields of Object.values(SCHEMA)) for (const [k, f] of Object.entries(fields)) if (f.kind === "datetime") keys.add(k);
-  return [...keys].sort();
-}
-
-/** Propriétés dont le type Obsidian n'est pas encore « datetime ». (fonction pure, testée) */
-export function datetimeTypesToSet(current: (key: string) => string | undefined): string[] {
-  return datetimeProperties().filter((k) => current(k) !== "datetime");
-}
-
-/** Propriétés dont le type Obsidian n'est pas encore « number ». (fonction pure, testée) */
-export function numberTypesToSet(current: (key: string) => string | undefined): string[] {
-  return numberProperties().filter((k) => current(k) !== "number");
+/** Propriétés de ce type dont le type Obsidian (`current`) est différent. (fonction pure, testée) */
+export function propertyTypesToSet(type: SchemaPropertyType, current: (key: string) => string | undefined): string[] {
+  return schemaProperties(type).filter((k) => current(k) !== type);
 }
 
 /**
- * Type « nombre » des propriétés numériques du schéma dans le panneau Propriétés d'Obsidian (saisie numérique,
- * tri) : appliqué à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
+ * Types des propriétés du schéma dans le panneau Propriétés d'Obsidian (« nombre » : saisie numérique, tri ; « date
+ * et heure ») : appliqués à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
  */
 export function ensurePropertyTypes(app: App): { changed: string[]; failed: string[] } {
   if (!hasPropertyTypes(app)) return { changed: [], failed: ["types des propriétés (API d'Obsidian indisponible)"] };
   const changed: string[] = [];
   const failed: string[] = [];
-  const wanted: [string, string][] = [
-    ...numberTypesToSet((key) => propertyType(app, key)).map((k): [string, string] => [k, "number"]),
-    ...datetimeTypesToSet((key) => propertyType(app, key)).map((k): [string, string] => [k, "datetime"]),
-  ];
+  const types: SchemaPropertyType[] = ["number", "datetime"];
+  const wanted = types.flatMap((type) => propertyTypesToSet(type, (key) => propertyType(app, key)).map((k) => [k, type] as const));
   for (const [k, type] of wanted) {
     try {
       setPropertyType(app, k, type);
@@ -428,6 +417,36 @@ export class VaultInit {
     if (notice) new Notice(restricted ? "Assistant restreint au bac à sable : ouvrir une nouvelle conversation dans Copilot." : "Restriction de l'assistant retirée : ouvrir une nouvelle conversation dans Copilot.");
   }
 
+  /**
+   * Fichiers fournis par le plugin et suivis par empreinte (src/vault-init/skills.ts) : skills de l'assistant et
+   * modèles d'actes du CNB (CNB/<année>/<acte>/ des modèles d'actes) ; puis copies des skills pour les agents.
+   * Empreintes et fichiers retirés par le cabinet enregistrés.
+   */
+  private async providedFiles(): Promise<{ changed: string[]; failed: string[] }> {
+    const p = this.plugin;
+    const s = p.settings;
+    const changed: string[] = [];
+    const failed: string[] = [];
+    const track = async (r: { hashes: Record<string, string>; removed: string[]; changed: string[]; failed: string[]; kept: string[] }, removedKey: "skillsRemoved" | "modelesRemoved", kept: string) => {
+      if (JSON.stringify(r.hashes) !== JSON.stringify(p.state.skillHashes) || JSON.stringify(r.removed) !== JSON.stringify(s[removedKey])) {
+        p.state.skillHashes = r.hashes;
+        s[removedKey] = r.removed;
+        await p.saveSettings();
+      }
+      changed.push(...r.changed);
+      failed.push(...r.failed);
+      if (r.kept.length) await p.log("info", "structure", `${kept} : ${r.kept.join(" ; ")}`);
+    };
+    await track(await seedSkills(p.app, skillsFolder(s.delaisFolder), p.state.skillHashes, s.skillsRemoved), "skillsRemoved", "skill modifiée par le cabinet, conservée");
+    await track(await seedProvidedFiles(p.app, normalizePath(s.modelesFolder), CNB_MODELES, p.state.skillHashes, s.modelesRemoved), "modelesRemoved", "modèle du CNB modifié par le cabinet, conservé");
+    const copies = await syncSkills(p.app, skillsFolder(s.delaisFolder));
+    changed.push(...copies.changed);
+    failed.push(...copies.failed);
+    if (copies.skipped.length) await p.log("info", "structure", `skill déjà posée autrement (lien de Copilot ou du cabinet), non copiée : ${copies.skipped.join(" ; ")}`);
+    await p.copilot.refreshSkills();
+    return { changed, failed };
+  }
+
   /** `verbose` : notice même si rien n'a été créé (commande). */
   async run(verbose: boolean): Promise<void> {
     const p = this.plugin;
@@ -452,30 +471,9 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
-    const skills = await seedSkills(p.app, skillsFolder(p.settings.delaisFolder), p.state.skillHashes, p.settings.skillsRemoved);
-    if (JSON.stringify(skills.hashes) !== JSON.stringify(p.state.skillHashes) || JSON.stringify(skills.removed) !== JSON.stringify(p.settings.skillsRemoved)) {
-      p.state.skillHashes = skills.hashes;
-      p.settings.skillsRemoved = skills.removed;
-      await p.saveSettings();
-    }
-    // modèles d'actes du CNB (dossier CNB/<année>/<acte>/ des modèles d'actes) : mêmes règles que les skills
-    const cnb = await seedProvidedFiles(p.app, normalizePath(p.settings.modelesFolder), CNB_MODELES, p.state.skillHashes, p.settings.modelesRemoved);
-    if (JSON.stringify(cnb.hashes) !== JSON.stringify(p.state.skillHashes) || JSON.stringify(cnb.removed) !== JSON.stringify(p.settings.modelesRemoved)) {
-      p.state.skillHashes = cnb.hashes;
-      p.settings.modelesRemoved = cnb.removed;
-      await p.saveSettings();
-    }
-    failed.push(...cnb.failed);
-    created.push(...cnb.changed);
-    if (cnb.kept.length) await p.log("info", "structure", `modèle du CNB modifié par le cabinet, conservé : ${cnb.kept.join(" ; ")}`);
-    const copies = await syncSkills(p.app, skillsFolder(p.settings.delaisFolder));
-    failed.push(...copies.failed);
-    created.push(...copies.changed);
-    if (copies.skipped.length) await p.log("info", "structure", `skill déjà posée autrement (lien de Copilot ou du cabinet), non copiée : ${copies.skipped.join(" ; ")}`);
-    await p.copilot.refreshSkills();
-    failed.push(...skills.failed);
-    created.push(...skills.changed);
-    if (skills.kept.length) await p.log("info", "structure", `skill modifiée par le cabinet, conservée : ${skills.kept.join(" ; ")}`);
+    const provided = await this.providedFiles();
+    failed.push(...provided.failed);
+    created.push(...provided.changed);
     if (created.length) await p.log("info", "structure", `créé : ${created.join(" ; ")}`);
     if (config.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${config.changed.join(" ; ")}`);
     if (failed.length) await p.log("warn", "structure", `non créé : ${failed.join(" ; ")}`);

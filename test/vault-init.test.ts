@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { configToApply, delaiSeeds, renderTemplate, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
+import { delaiSeeds } from "../src/catalogues";
+import { configToApply, renderTemplate, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
