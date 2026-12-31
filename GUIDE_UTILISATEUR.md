@@ -679,6 +679,8 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 
 - L'icône **Agenda** du ruban, la barre d'état et Ctrl+P → « Ouvrir l'agenda » ouvrent le tableau de bord
   `20 Tableaux de bord/Agenda.base` dans un onglet.
+- Boutons **« Nouvelle action »** et **« Nouvelle audience »** de la barre d'outils de l'agenda : ouvrent les
+  mêmes fenêtres que Ctrl+P → « Nouvelle action » / « Nouvelle audience » (dossier à choisir dans la fenêtre).
 - Le bouton **« Filtre : Tous ▾ »** de la barre d'outils de l'agenda montre **Tous**, **Échéances**,
   **Audiences** ou **Agenda cabinet** (échéances de `30 Agenda Cabinet`). Le choix vaut pour **toutes les
   vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.

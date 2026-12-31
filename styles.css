@@ -126,6 +126,10 @@ body.lcm-hide-expand-all .nav-header .nav-action-button[aria-label="Collapse all
 .fk-catalog-view .bases-toolbar .bases-toolbar-properties-menu,
 .fk-catalog-view .bases-toolbar .bases-toolbar-new-item-menu { display: none; }
 .fk-agenda-filter.is-filtered .text-icon-button { color: var(--text-accent); }
+/* Boutons « Nouvelle action » / « Nouvelle audience » de la barre de l'agenda : mis en avant (couleur d'accent) */
+.fk-agenda-cta .text-icon-button { background-color: var(--interactive-accent); color: var(--text-on-accent); border-radius: var(--button-radius); }
+.fk-agenda-cta .text-icon-button:hover { background-color: var(--interactive-accent-hover); }
+.fk-agenda-cta + .fk-agenda-cta { margin-left: var(--size-4-1); }
 
 /* Note d'un catalogue (actions, délais) : barre retour à la liste / suppression (src/ui/catalogue-note-bar.ts) */
 .fk-catalog-bar { display: flex; gap: 0.5em; justify-content: space-between; align-items: center; padding: 0.4em var(--file-margins, 1em); border-bottom: 1px solid var(--background-modifier-border); }
