@@ -34,8 +34,8 @@ import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodeP
  *
  * Les chemins viennent de src/arborescence.ts (emplacements fixes). Les modèles sont de vrais fichiers dans
  * `templates/` (embarqués dans main.js) ; `{{casesFolder}}` et `{{officeFolder}}` y sont remplacés par les réglages.
- * « 70 Archives » : le dossier et ses sous-dossiers vides (Agenda Cabinet, Dossiers, Personnes/<catégories>) ;
- * jamais de fichier dedans (règle 2 d'AGENTS.md).
+ * « 70 Archives » : le dossier et son sous-dossier vide Dossiers/ (les fiches de personnes sont dans les zip des
+ * dossiers archivés) ; jamais de fichier dedans (règle 2 d'AGENTS.md).
  *
  * Instructions des assistants (AGENTS.md, contenu de l'éditeur, et CLAUDE.md) : créées ou mises à jour à chaque
  * passage (src/vault-init/agents.ts) ; les instructions propres au cabinet, sous la marque de fin, sont conservées.
@@ -95,8 +95,8 @@ export const ACTE_MODEL_SEEDS: [string, string][] = [
   ["ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md", assignationDivorce],
 ];
 
-/** Sous-dossiers des archives (créés vides ; le contenu y est déplacé par l'utilisateur ou sur sa demande). */
-export const ARCHIVE_SUBFOLDERS = ["Agenda Cabinet", "Dossiers", "Personnes"];
+/** Sous-dossiers des archives (créés vides) : seulement Dossiers/, où « Archiver … » range les zip (src/archive.ts). */
+export const ARCHIVE_SUBFOLDERS = ["Dossiers"];
 
 const dirOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
@@ -164,7 +164,6 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
 
   folder(s.archivesFolder);
   for (const sub of ARCHIVE_SUBFOLDERS) folder(`${s.archivesFolder}/${sub}`);
-  for (const { folder: sub } of PEOPLE_FOLDERS) folder(`${s.archivesFolder}/Personnes/${sub}`);
 
   // dédoublonne (deux réglages peuvent désigner le même dossier) en gardant le premier
   const seen = new Set<string>();

@@ -13,10 +13,12 @@ test("structure attendue : dossiers système, tableaux de bord, archives", () =>
     "00 A classer", "10 Dossiers", "20 Tableaux de bord/Agenda.base", "20 Tableaux de bord/Correspondance.base",
     "30 Agenda Cabinet", "40 Personnes/Avocats", "50 Juridictions", "60 Documentation/Modèles", "60 Documentation/Modèles/Présentations", "60 Documentation/Modèles/Actes", "60 Documentation/Actions", "60 Documentation/Actions.base", "60 Documentation/Délais", "60 Documentation/Délais.base", "60 Documentation/Délais/appel.md",
     "40 Personnes/Clients.base", "40 Personnes/Parties adverses.base", "40 Personnes/Avocats.base", "40 Personnes/Experts et intervenants.base", "50 Juridictions.base",
-    "70 Archives/Dossiers", "70 Archives/Personnes/Clients", "70 Archives/Agenda Cabinet",
+    "70 Archives/Dossiers",
   ]) assert.ok(paths.includes(p), p);
+  // archives : seulement Dossiers/ (personnes dans les zip, src/archive.ts)
+  assert.deepEqual(paths.filter((p) => p.startsWith("70 Archives/")), ["70 Archives/Dossiers"]);
   // parents avant enfants
-  assert.ok(paths.indexOf("70 Archives") < paths.indexOf("70 Archives/Personnes/Clients"));
+  assert.ok(paths.indexOf("70 Archives") < paths.indexOf("70 Archives/Dossiers"));
   assert.equal(new Set(paths).size, paths.length);
 });
 
