@@ -17,6 +17,7 @@ import standardPresentation from "./templates/Standard.docx";
 import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath } from "../catalogues";
 import { withCalendarView } from "../agenda-calendar";
+import { defaultActionColor, isColor, withColorColumn } from "../couleurs";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, hideRibbonItems, propertyType, ribbonItems, setPropertyType, setVaultConfig, type RibbonItem } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
@@ -216,7 +217,7 @@ export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApp
 }
 
 /** Types Obsidian imposés par le schéma : « nombre » et « date et heure ». */
-export type SchemaPropertyType = "number" | "datetime";
+export type SchemaPropertyType = "number" | "datetime" | "color";
 
 /**
  * Boutons du ruban masqués (id du plugin, première partie de l'id du bouton : indépendant de la langue) : vue
@@ -257,33 +258,68 @@ export function ensureRibbon(app: App, s: Pick<PluginState, "vaultConfigApplied"
   return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
 }
 
-/** Clé de `vaultConfigApplied` : vue Calendrier déjà ajoutée une fois à Agenda.base. */
-const CALENDAR_VIEW_KEY = "base:agenda-calendrier";
-
 /**
- * Agenda.base d'un coffre existant : onglet « Calendrier » ajouté une fois (le modèle l'a déjà pour un coffre neuf) ;
- * supprimé ensuite par l'utilisateur, il n'est pas remis. Sans l'API des vues Bases (avant Obsidian 1.10) : rien.
- * Renvoie le libellé du changement, ou null. Jamais d'exception.
+ * Mise à jour d'un coffre existant faite une seule fois (clé retenue dans `vaultConfigApplied`) : ce que l'utilisateur
+ * défait ensuite n'est pas refait. `run` renvoie le libellé du changement, ou null s'il n'y avait rien à faire.
+ * Erreur : journalisée, réessayée au démarrage suivant. Jamais d'exception.
  */
-export async function ensureCalendarView(plugin: AlexPlugin): Promise<string | null> {
-  const { app, settings: s, state } = plugin;
-  if (typeof plugin.registerBasesView !== "function" || state.vaultConfigApplied.includes(CALENDAR_VIEW_KEY)) return null;
-  const f = app.vault.getAbstractFileByPath(normalizePath(s.sidebarDashboard));
-  if (!(f instanceof TFile)) return null;
-  let added = false;
+async function once(plugin: AlexPlugin, key: string, what: string, run: () => Promise<string | null>): Promise<string | null> {
+  const state = plugin.state;
+  if (state.vaultConfigApplied.includes(key)) return null;
+  let done: string | null;
   try {
-    await app.vault.process(f, (text) => {
-      const next = withCalendarView((parseYaml(text) ?? {}) as Record<string, unknown>);
-      added = !!next;
-      return next ? stringifyYaml(next) : text;
-    });
+    done = await run();
   } catch (e) {
-    await plugin.log("warn", "structure", `${f.path} : onglet Calendrier non ajouté`, e);
+    await plugin.log("warn", "structure", `${what} : non fait`, e);
     return null;
   }
-  state.vaultConfigApplied = [...state.vaultConfigApplied, CALENDAR_VIEW_KEY];
+  state.vaultConfigApplied = [...state.vaultConfigApplied, key];
   await plugin.saveSettings();
-  return added ? `${f.path} : onglet Calendrier` : null;
+  return done;
+}
+
+/** Fichier .base modifié par `transform` (objet YAML → nouvel objet, ou null si rien à changer). */
+async function editBase(app: App, path: string, transform: (doc: Record<string, unknown>) => Record<string, unknown> | null): Promise<boolean> {
+  const f = app.vault.getAbstractFileByPath(normalizePath(path));
+  if (!(f instanceof TFile)) return false;
+  let changed = false;
+  await app.vault.process(f, (text) => {
+    const next = transform((parseYaml(text) ?? {}) as Record<string, unknown>);
+    changed = !!next;
+    return next ? stringifyYaml(next) : text;
+  });
+  return changed;
+}
+
+/**
+ * Mises à jour des coffres existants (les modèles les ont déjà pour un coffre neuf), une fois chacune :
+ *  - Agenda.base : onglet « Calendrier » (seulement avec l'API des vues Bases, Obsidian 1.10+) ;
+ *  - Actions.base : colonne « Couleur » ;
+ *  - actions du catalogue sans couleur : couleur de leur famille (src/couleurs.ts), si l'action est connue.
+ * Renvoie les libellés des changements.
+ */
+export async function upgradeVault(plugin: AlexPlugin): Promise<string[]> {
+  const { app, settings: s } = plugin;
+  const out: (string | null)[] = [];
+  if (typeof plugin.registerBasesView === "function")
+    out.push(await once(plugin, "base:agenda-calendrier", "onglet Calendrier", async () => ((await editBase(app, s.sidebarDashboard, withCalendarView)) ? `${s.sidebarDashboard} : onglet Calendrier` : null)));
+  const actionsBase = catalogueBasePath(s.actionsFolder);
+  out.push(await once(plugin, "base:actions-couleur", "colonne Couleur", async () => ((await editBase(app, actionsBase, withColorColumn)) ? `${actionsBase} : colonne Couleur` : null)));
+  out.push(
+    await once(plugin, "actions:couleur", "couleurs des actions", async () => {
+      let n = 0;
+      for (const f of app.vault.getMarkdownFiles()) {
+        if (!f.path.startsWith(normalizePath(s.actionsFolder) + "/")) continue;
+        const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+        const color = fm?.type === "action" && !isColor(fm.couleur) ? defaultActionColor(String(fm.code ?? f.basename)) : null;
+        if (!color) continue;
+        await app.fileManager.processFrontMatter(f, (m: Record<string, unknown>) => (m.couleur = color));
+        n++;
+      }
+      return n ? `couleur ajoutée à ${n} action(s)` : null;
+    })
+  );
+  return out.filter((x): x is string => !!x);
 }
 
 /** Propriétés du schéma (tous types de notes) de ce type, triées. (fonction pure, testée) */
@@ -300,13 +336,13 @@ export function propertyTypesToSet(type: SchemaPropertyType, current: (key: stri
 
 /**
  * Types des propriétés du schéma dans le panneau Propriétés d'Obsidian (« nombre » : saisie numérique, tri ; « date
- * et heure ») : appliqués à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
+ * et heure » ; « couleur » : sélecteur de couleur) : appliqués à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
  */
 export function ensurePropertyTypes(app: App): { changed: string[]; failed: string[] } {
   if (!hasPropertyTypes(app)) return { changed: [], failed: ["types des propriétés (API d'Obsidian indisponible)"] };
   const changed: string[] = [];
   const failed: string[] = [];
-  const types: SchemaPropertyType[] = ["number", "datetime"];
+  const types: SchemaPropertyType[] = ["number", "datetime", "color"]; // « color » : type du plugin, ui/color-property.ts
   const wanted = types.flatMap((type) => propertyTypesToSet(type, (key) => propertyType(app, key)).map((k) => [k, type] as const));
   for (const [k, type] of wanted) {
     try {
@@ -557,8 +593,7 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
-    const calendar = await ensureCalendarView(p);
-    if (calendar) created.push(calendar);
+    created.push(...(await upgradeVault(p)));
     const provided = await this.providedFiles();
     failed.push(...provided.failed);
     created.push(...provided.changed);

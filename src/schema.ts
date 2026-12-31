@@ -7,7 +7,7 @@
 
 import { ETAT_PAIEMENT, STATUT_AUDIENCE, STATUT_DOSSIER, STATUT_ECHEANCE, STATUT_FACTURE, STATUT_PROCEDURE } from "./vocabulaire";
 
-export type FieldKind = "text" | "enum" | "date" | "datetime" | "link" | "list" | "number" | "checkbox";
+export type FieldKind = "text" | "enum" | "date" | "datetime" | "link" | "list" | "number" | "checkbox" | "color";
 
 /** H = saisie humaine, P = calculée par le plugin, I = posée à l'import. */
 export type Owner = "H" | "P" | "I";
@@ -614,6 +614,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
     code: h("text", { required: true }), // valeur stockée dans la propriété `action` des échéances ; unique
     libelle: h("text"),
     agenda: h("checkbox", { default: false }), // action d'agenda (PLANNING de REDACTES)
+    couleur: h("color", { optional: true }), // #rrggbb : calendrier de l'agenda, Actions.base (src/couleurs.ts ; COULAK de REDACTES)
     tags: TAGS,
   },
   /** Catalogue des matières : une note par matière dans le dossier du dossier `matieresFolder` (src/arborescence.ts) (amorcé avec MATIERES). */
@@ -804,6 +805,7 @@ export function fieldIssues(type: NoteType, values: Record<string, unknown>): Fi
     if (f.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(s)) add(key, "date", "date attendue au format AAAA-MM-JJ.");
     if (f.kind === "datetime" && !DATETIME.test(s)) add(key, "date", "date et heure attendues au format AAAA-MM-JJTHH:mm.");
     if (f.kind === "number" && !isFinite(Number(s))) add(key, "number", "nombre attendu.");
+    if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(s)) add(key, "pattern", "couleur attendue au format #rrggbb.");
     if (f.pattern && typeof v === "string" && !f.pattern.test(s)) add(key, "pattern", `format attendu ${f.patternHint ?? f.pattern.source}.`);
   }
   return out;

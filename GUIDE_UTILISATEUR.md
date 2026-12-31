@@ -209,6 +209,12 @@ La documentation fait office de catalogue, de Thesaurus.
 - Les délais alimentent « Nouvelle action » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
   Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
   supprimables ; un dossier `Actions` existant n'est jamais complété.
+- **Couleur des actions** : propriété `couleur` (type « Couleur » : sélecteur de couleur dans le panneau Propriétés,
+  et dans « Nouvelle action »), colonne « Couleur » de `Actions.base`. Elle colore l'action dans le calendrier de
+  l'agenda. Couleurs de départ par famille, reprises de REDACTES : actes de procédure et mise en état en **violet**,
+  délibéré en **rose**, rendez-vous et expertises en **vert**, absences et permanences en **noir**, tâches en
+  **bleu**, facturation et règlements en **orange**, divers en **gris** ; les audiences sont en **rouge**. Une
+  action sans couleur prend celle de la criticité de l'échéance.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
@@ -678,9 +684,10 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.
   Mêmes choix par Ctrl+P → « Agenda : afficher … ».
 - Onglet **Calendrier** du tableau de bord : les échéances et audiences sur un **mois** ou une **semaine** (boutons
-  « Mois » / « Semaine », ‹ « Aujourd'hui » › pour changer de période). Couleurs : échéance **fatale** en rouge,
-  **importante** en orange, **interne** en vert, **audience** en violet ; échéance en retard en rouge ; fait, tenue ou
-  renvoyée : grisée et barrée. Week-ends et jours fériés sur fond gris. Clic : ouvre la note (Ctrl : nouvel onglet) ;
+  « Mois » / « Semaine », ‹ « Aujourd'hui » › pour changer de période). Couleurs : celle de l'**action** de l'échéance
+  (catalogue des actions), **audience** en rouge ; action sans couleur : échéance **fatale** en rouge, **importante**
+  en orange, **interne** en vert. Échéance fatale en gras ; en retard en rouge ; fait, tenue ou renvoyée : grisée et
+  barrée. Week-ends et jours fériés sur fond gris. Clic : ouvre la note (Ctrl : nouvel onglet) ;
   clic droit : même menu que dans l'explorateur (« Fait », « Renvoyer l'audience… ») ; « +N » dans une case du mois :
   ouvre la semaine de ce jour. Le filtre ci-dessus s'applique aussi au calendrier. Nécessite Obsidian 1.10 ou plus.
 - Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués

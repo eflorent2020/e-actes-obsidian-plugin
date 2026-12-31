@@ -1,11 +1,13 @@
 import { BasesView, Keymap, Menu, setIcon, type QueryController } from "obsidian";
 import type AlexPlugin from "../main";
 import { collectItems, type AgendaItem } from "../agenda";
+import { isColor, rgbOf } from "../couleurs";
 import { nonWorkingReason, todayISO } from "../dates";
 import { appLocale } from "../locale";
 import {
   CALENDAR_VIEW_TYPE,
   itemClass,
+  itemColor,
   itemLabel,
   itemsByDay,
   monthGrid,
@@ -18,7 +20,8 @@ import {
 /**
  * Vue Bases « Calendrier » (onglet du tableau de bord Agenda.base) : échéances et audiences de la base (mêmes filtres
  * que les autres onglets, filtre « Tous / Échéances / Audiences / Agenda cabinet » compris) sur un mois ou une semaine.
- *  - couleur : audience, ou criticité de l'échéance ; retard en rouge ; fait / tenu / renvoyé… atténué ;
+ *  - couleur : celle de l'action de l'échéance (catalogue des actions, propriété `couleur`), audience en rouge, à
+ *    défaut celle de la criticité ; échéance fatale en gras ; retard en rouge ; fait / tenu / renvoyé… atténué ;
  *  - clic : ouvre la note (Ctrl/Cmd : nouvel onglet) ; clic droit : menu du fichier (entrées alex-app.fr : Fait,
  *    Renvoyer l'audience…) ; « +N » d'un jour du mois : ouvre la semaine de ce jour ;
  *  - mode (mois / semaine) retenu dans la vue (.base) ; période affichée : en mémoire, aujourd'hui à l'ouverture.
@@ -52,8 +55,23 @@ export class AgendaCalendarView extends BasesView {
     return collectItems(this.app, this.plugin.settings).filter((it) => paths.has(it.file.path));
   }
 
+  /** Couleurs des actions du catalogue : code en minuscules → #rrggbb. */
+  private actionColors(): Map<string, string> {
+    const dir = this.plugin.settings.actionsFolder.replace(/\/+$/, "") + "/";
+    const out = new Map<string, string>();
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      if (!f.path.startsWith(dir)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (fm?.type === "action" && isColor(fm.couleur)) out.set(String(fm.code ?? f.basename).trim().toLowerCase(), fm.couleur.trim());
+    }
+    return out;
+  }
+
+  private colors = new Map<string, string>();
+
   private render(): void {
     const today = todayISO();
+    this.colors = this.actionColors();
     const byDay = itemsByDay(this.items());
     this.el.empty();
     this.header();
@@ -134,8 +152,15 @@ export class AgendaCalendarView extends BasesView {
   }
 
   private chip(parent: HTMLElement, it: AgendaItem, today: string): void {
-    const el = parent.createDiv({ cls: `lcm-cal-item ${itemClass(it, today)}`, text: itemLabel(it) });
-    const details = [it.titre, it.caseLabel, it.heure && `à ${it.heure}`, it.juridiction, it.statut].filter(Boolean).join(" · ");
+    const cls = itemClass(it, today);
+    const el = parent.createDiv({ cls: `lcm-cal-item ${cls}${it.criticite === "fatale" ? " is-crit-fatale" : ""}`, text: itemLabel(it) });
+    // couleur de l'action (ou de l'audience), sauf retard (rouge) et fait (gris) qui priment
+    const color = cls === "is-late" || cls === "is-done" ? null : itemColor(it, this.colors);
+    if (color) {
+      el.style.setProperty("--lcm-cal-color", color);
+      el.style.setProperty("--lcm-cal-rgb", rgbOf(color) ?? "");
+    }
+    const details = [it.nature, it.titre, it.caseLabel, it.heure && `à ${it.heure}`, it.juridiction, it.statut].filter(Boolean).join(" · ");
     el.setAttr("aria-label", details);
     el.onclick = (ev) => void this.app.workspace.getLeaf(Keymap.isModEvent(ev)).openFile(it.file);
     el.oncontextmenu = (ev) => {

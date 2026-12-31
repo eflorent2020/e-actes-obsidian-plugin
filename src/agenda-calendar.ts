@@ -1,6 +1,7 @@
 import { addDays } from "./dates";
 import { isActive, type AgendaItem } from "./agenda";
 import { appLocale } from "./locale";
+import { AUDIENCE_COULEUR, isColor } from "./couleurs";
 
 /**
  * Vue « Calendrier » du tableau de bord d'agenda (Agenda.base) : calculs sans Obsidian (fonctions pures, testées).
@@ -66,6 +67,16 @@ export function itemClass(it: AgendaItem, today: string): string {
   if (!isActive(it)) return "is-done";
   if (it.kind === "echeance" && it.date && it.date < today) return "is-late";
   return it.kind === "audience" ? "is-audience" : `is-${it.criticite || "importante"}`;
+}
+
+/**
+ * Couleur propre d'un élément : audience (rouge), ou couleur de l'action de l'échéance (`actionColors` : code de
+ * l'action en minuscules → #rrggbb, catalogue des actions) ; null : couleur de la criticité (itemClass).
+ */
+export function itemColor(it: AgendaItem, actionColors: Map<string, string>): string | null {
+  if (it.kind === "audience") return AUDIENCE_COULEUR;
+  const c = it.nature ? actionColors.get(it.nature.trim().toLowerCase()) : undefined;
+  return c && isColor(c) ? c : null;
 }
 
 /** Libellé court d'un élément dans une case : heure, numéro de dossier, titre. */

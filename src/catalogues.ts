@@ -18,6 +18,7 @@ import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { actionSeeds, acteSeeds, matiereSeeds } from "./catalogue-seeds";
 import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { PALETTE } from "./couleurs";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
@@ -188,6 +189,7 @@ export const CATALOGUES: CatalogueDef[] = [
       ["code", "Code", "Valeur écrite dans la propriété « action » des échéances (unique)."],
       ["libelle", "Libellé"],
       ["agenda", "Agenda", "Action d'agenda."],
+      ["couleur", "Couleur", "Couleur dans le calendrier de l'agenda."],
     ],
     usedBy: (app, code) => echeancesWith(app, "action", code),
     usedByText: (n, code) => `Utilisée par ${n} échéance(s) : elles gardent le code « ${code} », qui ne sera plus proposé (hors catalogue).`,
@@ -407,6 +409,10 @@ export class NewCatalogueItemModal extends Modal {
       if (desc) s.setDesc(desc);
       const enter = (input: HTMLElement) => input.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && void this.submit());
       if (f?.kind === "checkbox") s.addToggle((t) => t.setValue(this.values[key] === true).onChange((v) => (this.values[key] = v)));
+      else if (f?.kind === "color") {
+        this.values[key] ??= PALETTE.gris;
+        s.addColorPicker((c) => c.setValue(String(this.values[key])).onChange((v) => (this.values[key] = v)));
+      }
       else if (f?.kind === "enum" && f.values) {
         s.addDropdown((d) => {
           for (const v of f.values ?? []) d.addOption(v, v);

@@ -94,7 +94,20 @@ export function hideRibbonItems(app: App, items: RibbonItem[]): void {
 
 // ---------------------------------------------------------------- types des propriétés (app.metadataTypeManager)
 
-type TypeManager = { getAssignedWidget?: (key: string) => string | null | undefined; setType?: (key: string, type: string) => void };
+/** Type de propriété du panneau Propriétés (comme ceux d'Obsidian : texte, nombre, case à cocher…). */
+export interface PropertyWidget {
+  type: string;
+  name: () => string;
+  icon: string;
+  validate: (value: unknown) => boolean;
+  /** Dessine la valeur dans `el` ; `ctx.onChange(valeur)` l'enregistre dans la note. */
+  render: (el: HTMLElement, value: unknown, ctx: { onChange: (value: unknown) => void; blur: () => void }) => { type: string; focus?: () => void };
+}
+type TypeManager = {
+  getAssignedWidget?: (key: string) => string | null | undefined;
+  setType?: (key: string, type: string) => void;
+  registeredTypeWidgets?: Record<string, unknown>;
+};
 const typeManager = (app: App) => (app as unknown as { metadataTypeManager?: TypeManager }).metadataTypeManager;
 
 /** Type d'une propriété dans le panneau Propriétés d'Obsidian (« number », « date »…), ou undefined si non assigné. */
@@ -109,6 +122,19 @@ export function setPropertyType(app: App, key: string, type: string): void {
   if (!isFn(tm?.setType)) throw new Error("API d'Obsidian indisponible (metadataTypeManager.setType)");
   tm!.setType!(key, type);
 }
+/**
+ * Ajoute un type de propriété (registeredTypeWidgets) ; renvoie la fonction qui le retire, ou null si l'API manque ou
+ * si Obsidian a déjà un type de ce nom (le sien est alors gardé).
+ */
+export function registerPropertyWidget(app: App, widget: PropertyWidget): (() => void) | null {
+  const widgets = typeManager(app)?.registeredTypeWidgets;
+  if (!widgets || typeof widgets !== "object" || widget.type in widgets) return null;
+  widgets[widget.type] = widget;
+  return () => {
+    if (widgets[widget.type] === widget) delete widgets[widget.type];
+  };
+}
+
 export const hasPropertyTypes = (app: App): boolean => isFn(typeManager(app)?.getAssignedWidget) && isFn(typeManager(app)?.setType);
 
 // ---------------------------------------------------------------- fenêtre des réglages (app.setting)

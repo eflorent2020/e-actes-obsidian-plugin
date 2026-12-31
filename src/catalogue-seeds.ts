@@ -1,4 +1,5 @@
 import { MATIERES } from "./schema";
+import { defaultActionColor } from "./couleurs";
 
 /**
  * Contenu de départ des catalogues Matières et Actes (créé par vault-init seulement dans un dossier neuf : un élément
@@ -128,8 +129,8 @@ export const ACTIONS_DEPART = [
 ];
 
 /** Actions de départ, par ordre alphabétique (français, sans tenir compte des accents ni de la casse). (fonction pure) */
-export function actionSeeds(): { code: string; libelle: string; agenda: boolean }[] {
+export function actionSeeds(): { code: string; libelle: string; agenda: boolean; couleur?: string }[] {
   return [...ACTIONS_DEPART]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
-    .map((code) => ({ code, libelle: code, agenda: true }));
+    .map((code) => ({ code, libelle: code, agenda: true, ...(defaultActionColor(code) ? { couleur: defaultActionColor(code)! } : {}) }));
 }
