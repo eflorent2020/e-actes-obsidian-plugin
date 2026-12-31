@@ -93,16 +93,19 @@ export function periodTitle(iso: string, mode: CalendarMode, locale: string = ap
   return `${date(days[0], { day: "numeric", month: "short" })} – ${date(days[6], { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
-/** Vue « Calendrier » ajoutée à Agenda.base : toutes les échéances et audiences (faites comprises, atténuées). */
+/** Vue « Calendrier » d'Agenda.base : toutes les échéances et audiences (faites comprises, atténuées). */
 export const CALENDAR_VIEW = { type: CALENDAR_VIEW_TYPE, name: "Calendrier" };
 
 /**
- * Fichier .base (objet YAML) avec la vue Calendrier ajoutée en fin de liste, si elle n'y est pas ; null si rien à
- * changer ou si le fichier n'a pas la forme attendue (`views` : liste).
+ * Fichier .base (objet YAML) avec la vue Calendrier en PREMIER (vue par défaut d'une base : la première de la liste) :
+ * ajoutée si elle manque, déplacée si elle est plus loin (réglages de la vue gardés) ; null si elle est déjà
+ * première ou si le fichier n'a pas la forme attendue (`views` : liste).
  */
 export function withCalendarView(doc: Record<string, unknown>): Record<string, unknown> | null {
   const views = doc.views;
   if (!Array.isArray(views)) return null;
-  if (views.some((v) => (v as { type?: unknown } | null)?.type === CALENDAR_VIEW_TYPE)) return null;
-  return { ...doc, views: [...views, { ...CALENDAR_VIEW }] };
+  const i = views.findIndex((v) => (v as { type?: unknown } | null)?.type === CALENDAR_VIEW_TYPE);
+  if (i === 0) return null;
+  const cal = i > 0 ? views[i] : { ...CALENDAR_VIEW };
+  return { ...doc, views: [cal, ...views.filter((_, j) => j !== i)] };
 }

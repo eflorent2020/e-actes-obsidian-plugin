@@ -293,7 +293,8 @@ async function editBase(app: App, path: string, transform: (doc: Record<string, 
 
 /**
  * Mises à jour des coffres existants (les modèles les ont déjà pour un coffre neuf), une fois chacune :
- *  - Agenda.base : onglet « Calendrier » (seulement avec l'API des vues Bases, Obsidian 1.10+) ;
+ *  - Agenda.base : onglet « Calendrier », en premier : vue par défaut (seulement avec l'API des vues Bases, Obsidian
+ *    1.10+ ; clé « -defaut » : il est aussi remis en tête là où une version précédente l'avait ajouté en dernier) ;
  *  - Actions.base : colonne « Couleur » ;
  *  - actions du catalogue sans couleur : couleur de leur famille (src/couleurs.ts), si l'action est connue.
  * Renvoie les libellés des changements.
@@ -302,7 +303,7 @@ export async function upgradeVault(plugin: AlexPlugin): Promise<string[]> {
   const { app, settings: s } = plugin;
   const out: (string | null)[] = [];
   if (typeof plugin.registerBasesView === "function")
-    out.push(await once(plugin, "base:agenda-calendrier", "onglet Calendrier", async () => ((await editBase(app, s.sidebarDashboard, withCalendarView)) ? `${s.sidebarDashboard} : onglet Calendrier` : null)));
+    out.push(await once(plugin, "base:agenda-calendrier-defaut", "onglet Calendrier", async () => ((await editBase(app, s.sidebarDashboard, withCalendarView)) ? `${s.sidebarDashboard} : onglet Calendrier par défaut` : null)));
   const actionsBase = catalogueBasePath(s.actionsFolder);
   out.push(await once(plugin, "base:actions-couleur", "colonne Couleur", async () => ((await editBase(app, actionsBase, withColorColumn)) ? `${actionsBase} : colonne Couleur` : null)));
   out.push(

@@ -683,7 +683,7 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   **Audiences** ou **Agenda cabinet** (échéances de `30 Agenda Cabinet`). Le choix vaut pour **toutes les
   vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.
   Mêmes choix par Ctrl+P → « Agenda : afficher … ».
-- Onglet **Calendrier** du tableau de bord : les échéances et audiences sur un **mois** ou une **semaine** (boutons
+- Onglet **Calendrier** du tableau de bord, affiché par défaut : les échéances et audiences sur un **mois** ou une **semaine** (boutons
   « Mois » / « Semaine », ‹ « Aujourd'hui » › pour changer de période). Couleurs : celle de l'**action** de l'échéance
   (catalogue des actions), **audience** en rouge ; action sans couleur : échéance **fatale** en rouge, **importante**
   en orange, **interne** en vert. Échéance fatale en gras ; en retard en rouge ; fait, tenue ou renvoyée : grisée et

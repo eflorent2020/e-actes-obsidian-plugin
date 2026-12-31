@@ -59,12 +59,15 @@ test("itemClass / itemLabel : criticité, audience, retard, fait ; heure + numé
   assert.equal(itemLabel(agendaItem({ caseFolder: null, titre: "TVA" })), "TVA");
 });
 
-test("withCalendarView : onglet ajouté en fin de liste une seule fois ; .base sans liste de vues : rien", () => {
+test("withCalendarView : onglet en premier (vue par défaut), ajouté ou déplacé avec ses réglages ; déjà premier : rien", () => {
   const doc = { filters: { and: ["x"] }, views: [{ type: "table", name: "7 prochains jours" }] };
   const next = withCalendarView(doc)!;
-  assert.deepEqual(next.views, [{ type: "table", name: "7 prochains jours" }, { type: "alex-calendrier", name: "Calendrier" }]);
+  assert.deepEqual(next.views, [{ type: "alex-calendrier", name: "Calendrier" }, { type: "table", name: "7 prochains jours" }]);
   assert.deepEqual(next.filters, doc.filters);
   assert.equal(doc.views.length, 1, "document d'origine inchangé");
   assert.equal(withCalendarView(next), null);
+  // ajouté en dernier par une version précédente, mode « semaine » choisi : remis en tête tel quel
+  const last = { views: [{ type: "table", name: "A" }, { type: "table", name: "B" }, { type: "alex-calendrier", name: "Calendrier", mode: "semaine" }] };
+  assert.deepEqual(withCalendarView(last)!.views, [{ type: "alex-calendrier", name: "Calendrier", mode: "semaine" }, { type: "table", name: "A" }, { type: "table", name: "B" }]);
   assert.equal(withCalendarView({}), null);
 });
