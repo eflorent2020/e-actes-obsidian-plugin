@@ -182,5 +182,5 @@ test("ribbonToHide : boutons de RIBBON_HIDDEN visibles, une fois par coffre (com
   // déjà masqué une fois puis réaffiché par l'utilisateur : laissé, sauf par la commande
   assert.deepEqual(ribbonToHide(items, ["ribbon:graph"], false).map((i) => i.id), ["canvas:Create new canvas", "templater-obsidian:Templater"]);
   assert.equal(ribbonToHide(items, ["ribbon:graph"], true).length, 3);
-  assert.deepEqual(RIBBON_HIDDEN, ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian"]);
+  assert.deepEqual(RIBBON_HIDDEN, ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian", "copilot"]);
 });

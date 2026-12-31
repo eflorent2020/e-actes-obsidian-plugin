@@ -219,9 +219,10 @@ export type SchemaPropertyType = "number" | "datetime";
 
 /**
  * Boutons du ruban masqués (id du plugin, première partie de l'id du bouton : indépendant de la langue) : vue
- * graphique, nouveau canvas, note quotidienne, insérer un modèle, nouvelle base, Templater.
+ * graphique, nouveau canvas, note quotidienne, insérer un modèle, nouvelle base, Templater, Copilot (remplacé par le
+ * bouton de l'assistant, ui/sidebar-buttons.ts).
  */
-export const RIBBON_HIDDEN = ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian"];
+export const RIBBON_HIDDEN = ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian", "copilot"];
 
 const ribbonKey = (item: RibbonItem) => `ribbon:${item.id.split(":")[0]}`;
 
