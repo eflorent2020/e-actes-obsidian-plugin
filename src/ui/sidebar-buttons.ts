@@ -1,12 +1,13 @@
 import { getIcon, setIcon } from "obsidian";
-import { openSettingsTab } from "../core/obsidian-internals";
+import { moveRibbonButtonFirst, openSettingsTab } from "../core/obsidian-internals";
 import type { UiContext, UiFeature } from "./feature";
 import { openUserGuide } from "./guide-modal";
 
 /**
  * Boutons du ruban :
  *  - balance (Lucide « scale ») : pause / reprise du plugin ; couleur d'accent comme les icônes des dossiers racine
- *    (folder-icons.ts) quand actif, atténuée en pause ;
+ *    (folder-icons.ts) quand actif, atténuée en pause ; placée en tête du ruban une fois par coffre (clé
+ *    « ribbon:alex-premier » de vaultConfigApplied : déplacée ensuite par l'utilisateur, elle reste où il l'a mise) ;
  *  - assistant, avec l'icône de Copilot (`copilot-agent`, déclarée par ce plugin ; robot s'il est absent) : ouvre /
  *    ferme son panneau (copilot.ts) ; allumé quand il est ouvert. Disponible aussi en pause. Le bouton du ruban de
  *    Copilot lui-même est masqué (RIBBON_HIDDEN, src/vault-init/index.ts).
@@ -77,6 +78,7 @@ export class SidebarButtons implements UiFeature {
     this.pause = this.ctx.plugin.addRibbonIcon(PAUSE_ICON.active, "alex-app.fr actif / en pause", () => void this.togglePause());
     this.pause.addClass("lcm-pause-button");
     this.apply();
+    void this.firstInRibbon(this.pause);
   }
 
   /**
@@ -125,6 +127,15 @@ export class SidebarButtons implements UiFeature {
       },
       true // capture
     );
+  }
+
+  /** Bouton alex-app.fr en tête du ruban, une fois par coffre. */
+  private async firstInRibbon(btn: HTMLElement): Promise<void> {
+    const p = this.ctx.plugin;
+    const key = "ribbon:alex-premier";
+    if (p.state.vaultConfigApplied.includes(key) || !moveRibbonButtonFirst(p.app, btn)) return;
+    p.state.vaultConfigApplied = [...p.state.vaultConfigApplied, key];
+    await p.saveSettings();
   }
 
   private addRobot(): void {

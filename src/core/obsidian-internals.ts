@@ -74,7 +74,7 @@ export const hasVaultConfig = (app: App): boolean => isFn(configVault(app).getCo
 // ---------------------------------------------------------------- ruban (app.workspace.leftRibbon)
 
 /** Bouton du ruban : `id` = « <id du plugin>:<titre> » (titre dans la langue d'Obsidian). */
-export type RibbonItem = { id: string; hidden: boolean };
+export type RibbonItem = { id: string; hidden: boolean; buttonEl?: HTMLElement };
 type Ribbon = { items?: RibbonItem[]; onChange?: (save: boolean) => void };
 const leftRibbon = (app: App) => (app.workspace as unknown as { leftRibbon?: Ribbon }).leftRibbon;
 
@@ -82,6 +82,23 @@ const leftRibbon = (app: App) => (app.workspace as unknown as { leftRibbon?: Rib
 export function ribbonItems(app: App): RibbonItem[] | null {
   const items = leftRibbon(app)?.items;
   return Array.isArray(items) ? items : null;
+}
+
+/**
+ * Place en tête du ruban le bouton `buttonEl` (ordre affiché et enregistré, comme un glisser-déposer). Renvoie false
+ * si l'API manque ou si le bouton n'est pas dans le ruban.
+ */
+export function moveRibbonButtonFirst(app: App, buttonEl: HTMLElement): boolean {
+  const r = leftRibbon(app);
+  const items = r?.items;
+  if (!Array.isArray(items) || !isFn(r?.onChange)) return false;
+  const i = items.findIndex((it) => it.buttonEl === buttonEl);
+  if (i < 0) return false;
+  if (i > 0) {
+    items.unshift(...items.splice(i, 1));
+    r.onChange(true);
+  }
+  return true;
 }
 
 /** Masque ces boutons du ruban, comme le clic droit natif sur le ruban (affichage mis à jour, enregistré). */
