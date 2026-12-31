@@ -97,11 +97,6 @@ L'arborescence est installée au premier lancement:
 `AGENTS.md` donne à l'assistant les règles du coffre (classement, propriétés, actes, bac à sable…). Les adapter au
 cabinet : voir « Assistant (Copilot) » → « Adapter les instructions de l'assistant ».
 
-**Ruban** (barre d'icônes tout à gauche) : les boutons sans usage au cabinet sont masqués une fois, au premier
-démarrage du plugin — vue graphique, nouveau canvas, note quotidienne, insérer un modèle, nouvelle base, Templater.
-Pour en réafficher un : clic droit sur le ruban, puis le cocher ; il n'est plus masqué ensuite (sauf par la commande
-« Initialiser la structure du coffre », qui les masque à nouveau).
-
 
 ## Dossier:  Procédure, Actes et Pièces
 
