@@ -279,3 +279,28 @@ input.lcm-combo { cursor: pointer; min-width: 260px; }
 .lcm-bulk .setting-item-name { font-weight: 600; }
 /* Filtre des pièces (src/ui/piece-filter.ts) : icône Lucide « filter » */
 body { --lcm-filter-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3'/%3E%3C/svg%3E"); }
+
+/* Vue « Calendrier » d'Agenda.base (ui/agenda-calendar-view.ts) */
+.lcm-calendar { padding: var(--size-4-2) var(--size-4-3); }
+.lcm-cal-header { display: flex; align-items: center; gap: var(--size-4-2); margin-bottom: var(--size-4-2); flex-wrap: wrap; }
+.lcm-cal-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); margin: 0 var(--size-4-2); text-transform: capitalize; flex: 1; }
+.lcm-cal-modes { display: flex; gap: 2px; }
+.lcm-cal-modes button.is-active { background-color: var(--interactive-accent); color: var(--text-on-accent); }
+.lcm-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--background-modifier-border); border-left: 1px solid var(--background-modifier-border); }
+.lcm-cal-weekday { padding: var(--size-2-2) var(--size-4-1); font-size: var(--font-ui-smaller); color: var(--text-muted); text-transform: capitalize; border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); }
+.lcm-cal-day { min-height: 6.5em; padding: 2px 3px; border-right: 1px solid var(--background-modifier-border); border-bottom: 1px solid var(--background-modifier-border); overflow: hidden; }
+.lcm-cal-week .lcm-cal-day { min-height: 20em; }
+.lcm-cal-day.is-off { background-color: var(--background-secondary); }
+.lcm-cal-day.is-other-month { opacity: 0.45; }
+.lcm-cal-daynum { font-size: var(--font-ui-smaller); color: var(--text-muted); text-align: right; }
+.lcm-cal-day.is-today .lcm-cal-daynum { color: var(--text-on-accent); background-color: var(--interactive-accent); border-radius: var(--radius-s); float: right; padding: 0 4px; }
+.lcm-cal-item { font-size: var(--font-ui-smaller); line-height: 1.35; padding: 1px 4px; margin: 1px 0; border-radius: var(--radius-s); border-left: 3px solid var(--lcm-cal-color, var(--color-accent)); background-color: rgba(var(--lcm-cal-rgb, var(--color-blue-rgb)), 0.12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; clear: both; }
+.lcm-cal-week .lcm-cal-item { white-space: normal; }
+.lcm-cal-item:hover { background-color: rgba(var(--lcm-cal-rgb, var(--color-blue-rgb)), 0.25); }
+.lcm-cal-item.is-fatale { --lcm-cal-color: var(--color-red); --lcm-cal-rgb: var(--color-red-rgb); font-weight: var(--font-semibold); }
+.lcm-cal-item.is-importante { --lcm-cal-color: var(--color-orange); --lcm-cal-rgb: var(--color-orange-rgb); }
+.lcm-cal-item.is-interne { --lcm-cal-color: var(--color-green); --lcm-cal-rgb: var(--color-green-rgb); }
+.lcm-cal-item.is-audience { --lcm-cal-color: var(--color-purple); --lcm-cal-rgb: var(--color-purple-rgb); }
+.lcm-cal-item.is-late { --lcm-cal-color: var(--text-error); --lcm-cal-rgb: var(--color-red-rgb); color: var(--text-error); font-weight: var(--font-semibold); }
+.lcm-cal-item.is-done { --lcm-cal-color: var(--text-faint); --lcm-cal-rgb: var(--mono-rgb-100); color: var(--text-faint); text-decoration: line-through; }
+.lcm-cal-more { font-size: var(--font-ui-smaller); color: var(--text-accent); cursor: pointer; padding: 0 4px; }

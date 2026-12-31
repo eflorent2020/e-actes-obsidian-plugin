@@ -677,6 +677,12 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
   **Audiences** ou **Agenda cabinet** (échéances de `30 Agenda Cabinet`). Le choix vaut pour **toutes les
   vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.
   Mêmes choix par Ctrl+P → « Agenda : afficher … ».
+- Onglet **Calendrier** du tableau de bord : les échéances et audiences sur un **mois** ou une **semaine** (boutons
+  « Mois » / « Semaine », ‹ « Aujourd'hui » › pour changer de période). Couleurs : échéance **fatale** en rouge,
+  **importante** en orange, **interne** en vert, **audience** en violet ; échéance en retard en rouge ; fait, tenue ou
+  renvoyée : grisée et barrée. Week-ends et jours fériés sur fond gris. Clic : ouvre la note (Ctrl : nouvel onglet) ;
+  clic droit : même menu que dans l'explorateur (« Fait », « Renvoyer l'audience… ») ; « +N » dans une case du mois :
+  ouvre la semaine de ce jour. Le filtre ci-dessus s'applique aussi au calendrier. Nécessite Obsidian 1.10 ou plus.
 - Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
   (ils réapparaissent quand le plugin est en pause).
 - Rappels par défaut : **échéance** le jour même (`[0]`), **audience** la veille (`[1]`).

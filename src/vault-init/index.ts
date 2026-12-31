@@ -1,4 +1,4 @@
-import { App, Notice, TAbstractFile, normalizePath } from "obsidian";
+import { App, Notice, TAbstractFile, TFile, normalizePath, parseYaml, stringifyYaml } from "obsidian";
 import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
@@ -16,6 +16,7 @@ import invoiceModelNote from "./templates/Facture.md";
 import standardPresentation from "./templates/Standard.docx";
 import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath } from "../catalogues";
+import { withCalendarView } from "../agenda-calendar";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, hideRibbonItems, propertyType, ribbonItems, setPropertyType, setVaultConfig, type RibbonItem } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
@@ -254,6 +255,35 @@ export function ensureRibbon(app: App, s: Pick<PluginState, "vaultConfigApplied"
   const seen = items.filter((it) => RIBBON_HIDDEN.includes(it.id.split(":")[0])).map(ribbonKey);
   s.vaultConfigApplied = [...new Set([...s.vaultConfigApplied, ...seen])];
   return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
+}
+
+/** Clé de `vaultConfigApplied` : vue Calendrier déjà ajoutée une fois à Agenda.base. */
+const CALENDAR_VIEW_KEY = "base:agenda-calendrier";
+
+/**
+ * Agenda.base d'un coffre existant : onglet « Calendrier » ajouté une fois (le modèle l'a déjà pour un coffre neuf) ;
+ * supprimé ensuite par l'utilisateur, il n'est pas remis. Sans l'API des vues Bases (avant Obsidian 1.10) : rien.
+ * Renvoie le libellé du changement, ou null. Jamais d'exception.
+ */
+export async function ensureCalendarView(plugin: AlexPlugin): Promise<string | null> {
+  const { app, settings: s, state } = plugin;
+  if (typeof plugin.registerBasesView !== "function" || state.vaultConfigApplied.includes(CALENDAR_VIEW_KEY)) return null;
+  const f = app.vault.getAbstractFileByPath(normalizePath(s.sidebarDashboard));
+  if (!(f instanceof TFile)) return null;
+  let added = false;
+  try {
+    await app.vault.process(f, (text) => {
+      const next = withCalendarView((parseYaml(text) ?? {}) as Record<string, unknown>);
+      added = !!next;
+      return next ? stringifyYaml(next) : text;
+    });
+  } catch (e) {
+    await plugin.log("warn", "structure", `${f.path} : onglet Calendrier non ajouté`, e);
+    return null;
+  }
+  state.vaultConfigApplied = [...state.vaultConfigApplied, CALENDAR_VIEW_KEY];
+  await plugin.saveSettings();
+  return added ? `${f.path} : onglet Calendrier` : null;
 }
 
 /** Propriétés du schéma (tous types de notes) de ce type, triées. (fonction pure, testée) */
@@ -527,6 +557,8 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
+    const calendar = await ensureCalendarView(p);
+    if (calendar) created.push(calendar);
     const provided = await this.providedFiles();
     failed.push(...provided.failed);
     created.push(...provided.changed);

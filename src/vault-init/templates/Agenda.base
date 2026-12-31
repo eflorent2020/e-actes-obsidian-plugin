@@ -146,3 +146,5 @@ views:
         direction: DESC
     columnSize:
       formula.jours: 5
+  - type: alex-calendrier
+    name: Calendrier
