@@ -42,8 +42,8 @@ Le cabinet peut donner accès à ses enregistrements Plaud (serveur MCP `plaud` 
    Parties adverses/
    Avocats/              confrères adverses, collègues
    Experts et intervenants/  médiateurs, notaires, assistants sociaux, experts judiciaires
-50 Juridictions/         une note par juridiction ou chambre : adresse, greffe, usages ; vue 50 Juridictions.base
 60 Documentation/        documentation du cabinet
+   Juridictions/         une note par juridiction ou chambre : adresse, greffe, usages ; vue Juridictions.base
    Délais/               catalogue des délais de procédure : une note par délai ; vue Délais.base
    Actions/              catalogue des actions : une note par action (code, libelle, agenda) ; vue Actions.base
    Matières/             catalogue des matières : une note par matière (code, libelle, famille), avec ses actes ; vue Matières.base
@@ -125,7 +125,7 @@ Chaque procédure est un sous-dossier de `Procédures/`, nommé `<date de saisin
 - **Correspondance :** un **dossier** par courriel ou courrier dans `Correspondance/`, contenant la note `_Correspondance.md`, le message d'origine (`original.eml`, ou `original.msg` avec Outlook) et les pièces jointes, à plat (images comprises ; pas de sous-dossier). Nom du dossier : courriel importé (Outlook ou IMAP) : `AAAA-MM-JJ <adresse de l'expéditeur> - <objet>` (adresse du premier destinataire pour un courriel envoyé), ex. `2026-11-27 martin@avocat.fr - RG 26-01234 Conclusions` ; correspondance sortante créée dans Obsidian : `AAAA-MM-JJ <Courriel|Courrier> à <qui>`, ex. `2026-11-11 Courrier à Jean Dupont`. La date est la date de réception (entrant) ou d'envoi (sortant). Propriétés : voir « Correspondance ».
 - **Notes :** `AAAA-MM-JJ <Objet>.md`, ex. `2026-01-20 Premier rendez-vous client.md`, `2026-02-11 Appel avec le notaire.md`. Création : clic droit sur `Notes/` du dossier → « Nouvelle note … » ; compte rendu de rendez-vous (sections Points abordés, Décisions, Actions à mener) : commande « Nouveau compte rendu de rendez-vous ».
 - **Personnes :** nom complet tel qu'utilisé dans les liens. Clients et parties : `Jean Dupont`. Avocats : `Me Martin` (ajouter le prénom en cas d'homonymie : `Me Paul Martin`). Création : clic droit sur `40 Personnes/` → « Nouvelle personne … » ou commande « Nouvelle personne » (rangement selon le rôle, préfixe « Me » ajouté pour un avocat).
-- **Juridictions :** nom usuel court : `JAF Lyon`, `TJ Lyon`, `CA Lyon - 2e ch. B`. Création : clic droit sur `50 Juridictions/` → « Nouvelle juridiction … » ou commande « Nouvelle juridiction ». Propriétés (`type: juridiction`) : `type_juridiction`, `formation`, `juridiction_parente` (lien : JAF Lyon → TJ Lyon), `cour_appel` (lien : cour d'appel du ressort), `adresse`, `code_postal`, `ville`, `code_insee`, `greffe`, `telephone`, `email`, `site_internet`, `horaires`, `communication` (RPVA | Télérecours | courriel | papier), `id_annuaire`, `code_judilibre` (`ca_lyon`, `tj69123`), `mis_a_jour_le`, `alias`, `tags` ; n'invente jamais un identifiant officiel (`id_annuaire`, `code_judilibre`, `code_insee`) : laisse-le vide.
+- **Juridictions :** nom usuel court : `JAF Lyon`, `TJ Lyon`, `CA Lyon - 2e ch. B`. Création : clic droit sur `60 Documentation/Juridictions/` → « Nouvelle juridiction … » ou commande « Nouvelle juridiction ». Propriétés (`type: juridiction`) : `type_juridiction`, `formation`, `juridiction_parente` (lien : JAF Lyon → TJ Lyon), `cour_appel` (lien : cour d'appel du ressort), `adresse`, `code_postal`, `ville`, `code_insee`, `greffe`, `telephone`, `email`, `site_internet`, `horaires`, `communication` (RPVA | Télérecours | courriel | papier), `id_annuaire`, `code_judilibre` (`ca_lyon`, `tj69123`), `mis_a_jour_le`, `alias`, `tags` ; n'invente jamais un identifiant officiel (`id_annuaire`, `code_judilibre`, `code_insee`) : laisse-le vide.
 - Pas de `/ \ : * ? " < > |` dans les noms de fichiers. Les accents sont autorisés.
 
 ## Pièces et bordereaux
@@ -175,7 +175,7 @@ La juridiction et le numéro RG ne sont **pas** des propriétés du dossier : il
 type: procedure
 dossier: "[[2026-014 Dupont c. Dupont/_Dossier|2026-014]]"
 nature: divorce                     # voir « Procédures » (liste ouverte)
-juridiction: "[[JAF Lyon]]"         # lien vers 50 Juridictions/
+juridiction: "[[JAF Lyon]]"         # lien vers 60 Documentation/Juridictions/
 chambre:                            # formation, cabinet du JAF, chambre de la cour
 numero_rg: 26/01234                 # un RG par procédure ; pourvoi « AA-NN.NNN » ; vide tant qu'il n'est pas attribué
 role_client: demandeur              # liste ROLES_CLIENT (src/schema.ts du plugin), autre valeur possible : demandeur | défendeur | appelant | intimé | partie civile | prévenu | créancier poursuivant | ...

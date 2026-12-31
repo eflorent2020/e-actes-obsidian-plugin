@@ -142,10 +142,9 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(s.peopleFolder);
   for (const { folder: sub } of PEOPLE_FOLDERS) folder(`${s.peopleFolder}/${sub}`);
 
-  folder(s.courtsFolder);
-
   const doc = dirOf(n(s.delaisFolder)) || "60 Documentation";
   folder(doc);
+  folder(s.courtsFolder); // 60 Documentation/Juridictions
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
   folder(dirOf(n(s.mailSignature)));
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)

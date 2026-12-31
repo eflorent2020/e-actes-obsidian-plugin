@@ -373,7 +373,7 @@ export class AudienceModal extends Modal {
         false
       );
     }
-    // listes du schéma (audience.objet : liste ouverte ; audience.juridiction : fiche de 50 Juridictions)
+    // listes du schéma (audience.objet : liste ouverte ; audience.juridiction : fiche de 60 Documentation/Juridictions)
     const objet = SCHEMA.audience.objet;
     addSuggestField(this.app, new Setting(el).setName("Objet"), {
       values: () => objet.values ?? [],

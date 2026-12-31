@@ -89,8 +89,7 @@ L'arborescence est installée au premier lancement:
 | `Tableaux de bord` | voir plus bas |
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
-| `Juridictions` | — |
-| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` ; `Juridictions/` (une fiche par juridiction, vue `Juridictions.base`) |
 | `Archives` | `Dossiers/` : un zip par dossier archivé, par année, avec les fiches des personnes liées (voir « Archiver un dossier »). |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
@@ -219,7 +218,7 @@ La documentation fait office de catalogue, de Thesaurus.
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
   des modèles de `60 Documentation/Modèles/Actes/`).
-- **Fiche de juridiction** (`50 Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
+- **Fiche de juridiction** (`60 Documentation/Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
   prud'hommes…), formation (JAF, JEX, 2e ch. B) et **juridiction parente** (JAF Lyon → TJ Lyon), **cour d'appel du
   ressort**, adresse (voie, code postal, ville, code INSEE), greffe, téléphone, courriel, site, horaires,
   communication électronique (RPVA, Télérecours…), identifiants officiels (`id_annuaire` de Service-Public.fr,

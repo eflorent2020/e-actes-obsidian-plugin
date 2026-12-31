@@ -5,7 +5,7 @@ import type { UiContext, UiFeature } from "./feature";
 import { leafFile } from "../core/obsidian-internals";
 
 /**
- * Dossiers « vue » des catalogues (src/catalogues.ts : actions, délais, sous-dossiers de 40 Personnes, 50 Juridictions) : les notes du dossier ne sont pas listées dans
+ * Dossiers « vue » des catalogues (src/catalogues.ts : actions, délais, sous-dossiers de 40 Personnes, Juridictions) : les notes du dossier ne sont pas listées dans
  * l'explorateur ; un clic sur le dossier ouvre à la place sa vue Bases (`<dossier>.base`, à côté, masquée elle aussi).
  *
  * - Masquage par CSS (attribut data-path des éléments de l'explorateur, comme explorer-css.ts) : enfants du dossier,

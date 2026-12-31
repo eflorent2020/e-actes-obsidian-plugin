@@ -277,7 +277,7 @@ export const NATURES_ACTE = [
   "convention d'honoraires",
 ];
 
-/** Types de juridiction (fiche de 50 Juridictions/, propriété `type_juridiction` ; liste ouverte). */
+/** Types de juridiction (fiche de 60 Documentation/Juridictions/, propriété `type_juridiction` ; liste ouverte). */
 export const TYPES_JURIDICTION = [
   "cour d'appel",
   "tribunal judiciaire",
@@ -490,7 +490,7 @@ export const SCHEMA: Record<NoteType, TypeSchema> = {
 
     date: h("date", { required: true }),
     heure: h("text", { pattern: /^\d{2}:\d{2}$/, patternHint: "HH:MM" }),
-    // fiche de 50 Juridictions (pas de texte libre) : reprise de la procédure, autocomplétion dans « Nouvelle audience »
+    // fiche de 60 Documentation/Juridictions (pas de texte libre) : reprise de la procédure, autocomplétion dans « Nouvelle audience »
     juridiction: h("link", { from: "courts" }),
     salle: h("text"),
     // liste ouverte : proposée par l'autocomplétion de « Nouvelle audience », saisie libre acceptée

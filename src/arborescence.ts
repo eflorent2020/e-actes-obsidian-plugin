@@ -56,7 +56,7 @@ export const ARBORESCENCE: Readonly<Arborescence> = Object.freeze({
   agendaSubfolder: "Agenda",
   officeFolder: "30 Agenda Cabinet",
   peopleFolder: "40 Personnes",
-  courtsFolder: "50 Juridictions",
+  courtsFolder: "60 Documentation/Juridictions",
   archivesFolder: "70 Archives",
   inboxFolder: "00 A classer",
   sandboxFolder: "15 Bac à sable",

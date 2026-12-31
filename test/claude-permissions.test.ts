@@ -7,7 +7,7 @@ import { editorContent } from "../src/vault-init/agents";
 
 test("restriction de l'assistant : tous les dossiers sauf 15 Bac à sable et 60 Documentation, plus .obsidian ; Bash et web permis", () => {
   const rules = sandboxDenyRules({ ...DEFAULT_SETTINGS, claudianCaseNotes: false }); // Notes : test suivant
-  for (const f of ["00 A classer", "10 Dossiers", "20 Tableaux de bord", "30 Agenda Cabinet", "40 Personnes", "50 Juridictions", "70 Archives"]) {
+  for (const f of ["00 A classer", "10 Dossiers", "20 Tableaux de bord", "30 Agenda Cabinet", "40 Personnes", "70 Archives"]) {
     assert.ok(rules.includes(`Read(./${f}/**)`), f);
     assert.ok(rules.includes(`Edit(./${f}/**)`), f);
   }

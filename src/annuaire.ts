@@ -9,7 +9,7 @@ import { allCours, existingCourt, importCourts, officialValues, searchOfficial }
 import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
- * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
+ * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (60 Documentation/Juridictions/).
  * Le contenu des notes est défini ici (le code fait foi) ; les propriétés viennent du schéma.
  */
 
@@ -64,7 +64,7 @@ export async function createPerson(plugin: AlexPlugin, v: { name: string; role: 
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
 }
 
-/** Noms des fiches de juridiction (50 Juridictions/), triés. */
+/** Noms des fiches de juridiction (60 Documentation/Juridictions/), triés. */
 export function courtNames(app: App, s: LcmSettings): string[] {
   const root = normalizePath(s.courtsFolder);
   return app.vault
@@ -75,7 +75,7 @@ export function courtNames(app: App, s: LcmSettings): string[] {
 }
 
 /**
- * Champ « Juridiction » d'une fenêtre : autocomplétion sur les fiches de 50 Juridictions (courtNames) ; saisie hors
+ * Champ « Juridiction » d'une fenêtre : autocomplétion sur les fiches de 60 Documentation/Juridictions (courtNames) ; saisie hors
  * liste refusée sauf si le schéma l'accepte (`allowText`) ; bouton « + » : nouvelle fiche, cherchée dans l'annuaire
  * officiel (NewCourtModal), aussitôt choisie. Renvoie le champ (pour y remettre une valeur).
  */
@@ -115,7 +115,7 @@ export async function createCourt(plugin: AlexPlugin, v: { name: string; values?
 
 // ---------------------------------------------------------------- suppression d'une fiche
 
-/** Fiche de l'annuaire supprimable : note `personne` dans 40 Personnes/ ou `juridiction` dans 50 Juridictions/. */
+/** Fiche de l'annuaire supprimable : note `personne` dans 40 Personnes/ ou `juridiction` dans 60 Documentation/Juridictions/. */
 export function annuaireCardKind(app: App, s: LcmSettings, file: TFile): "personne" | "juridiction" | null {
   if (file.extension !== "md") return null;
   const type = String(app.metadataCache.getFileCache(file)?.frontmatter?.type ?? "");

@@ -23,7 +23,7 @@ import { PALETTE } from "./couleurs";
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
  * vue Bases `<dossier>.base` à côté du dossier. Actuellement : délais et actions (60 Documentation/), fiches de
- * 40 Personnes/ (Clients, Parties adverses, Avocats, Experts et intervenants ; pas les archives), 50 Juridictions/.
+ * 40 Personnes/ (Clients, Parties adverses, Avocats, Experts et intervenants ; pas les archives), 60 Documentation/Juridictions/.
  *
  * Tout ce qui est commun est générique et piloté par CATALOGUES ci-dessous :
  *   - lecture des notes (catalogueFiles) ; création et suppression (openCreate / openRemove) : par défaut les fenêtres
