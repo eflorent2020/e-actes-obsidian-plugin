@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { delaiSeeds } from "../src/catalogues";
-import { configToApply, renderTemplate, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
+import { configToApply, renderTemplate, RIBBON_HIDDEN, ribbonToHide, VAULT_CONFIG, vaultSpec } from "../src/vault-init";
 import { delaiFromFrontmatter, parseDelais } from "../src/agenda";
 import delaisMd from "../src/vault-init/templates/Délais.md";
 import { DEFAULT_SETTINGS } from "../src/settings";
@@ -168,4 +168,19 @@ test("contenu de départ (seedOf) : modèles et catalogues, pas les vues recré�
   assert.ok(seeds.has("60 Documentation/Modèles/Présentations/Standard.docx"));
   assert.ok(seeds.has("60 Documentation/Modèles/Actes/ASSIGNATION EN DIVORCE DEVANT LE JUGE AUX AFFAIRES FAMILIALES DU TRIBUNAL JUDICIAIRE DE LYON.md"));
   assert.ok(![...seeds].some((p) => p.endsWith(".base")), "vues : pas du contenu de départ");
+});
+
+test("ribbonToHide : boutons de RIBBON_HIDDEN visibles, une fois par coffre (commande : tous) ; titre traduit sans effet", () => {
+  const items = [
+    { id: "graph:Ouvrir la vue graphique", hidden: false },
+    { id: "canvas:Create new canvas", hidden: false },
+    { id: "daily-notes:Ouvrir la note quotidienne", hidden: true },
+    { id: "switcher:Ouvrir le sélecteur rapide", hidden: false },
+    { id: "templater-obsidian:Templater", hidden: false },
+  ];
+  assert.deepEqual(ribbonToHide(items, [], false).map((i) => i.id), ["graph:Ouvrir la vue graphique", "canvas:Create new canvas", "templater-obsidian:Templater"]);
+  // déjà masqué une fois puis réaffiché par l'utilisateur : laissé, sauf par la commande
+  assert.deepEqual(ribbonToHide(items, ["ribbon:graph"], false).map((i) => i.id), ["canvas:Create new canvas", "templater-obsidian:Templater"]);
+  assert.equal(ribbonToHide(items, ["ribbon:graph"], true).length, 3);
+  assert.deepEqual(RIBBON_HIDDEN, ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian"]);
 });

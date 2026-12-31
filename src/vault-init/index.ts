@@ -16,7 +16,7 @@ import invoiceModelNote from "./templates/Facture.md";
 import standardPresentation from "./templates/Standard.docx";
 import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath } from "../catalogues";
-import { getVaultConfig, hasPropertyTypes, hasVaultConfig, propertyType, setPropertyType, setVaultConfig } from "../core/obsidian-internals";
+import { getVaultConfig, hasPropertyTypes, hasVaultConfig, hideRibbonItems, propertyType, ribbonItems, setPropertyType, setVaultConfig, type RibbonItem } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
 import { ensureAgents } from "./agents";
@@ -44,6 +44,9 @@ import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodeP
  * .docx exportés et les .msg) : appliqués une fois par coffre au démarrage (clé retenue dans l'état `vaultConfigApplied`,
  * un réglage que l'utilisateur désactive ensuite n'est pas réimposé), et à chaque commande « Initialiser la structure
  * du coffre ». API interne `vault.getConfig` / `vault.setConfig` (src/core/obsidian-internals.ts).
+ * Boutons du ruban sans usage au cabinet (RIBBON_HIDDEN : vue graphique, canvas…) : masqués selon la même règle (une
+ * fois par coffre, clé « ribbon:<plugin> » dans `vaultConfigApplied` ; l'utilisateur peut les réafficher par le clic
+ * droit sur le ruban), API interne `workspace.leftRibbon`.
  */
 
 export interface InitItem {
@@ -214,6 +217,44 @@ export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApp
 /** Types Obsidian imposés par le schéma : « nombre » et « date et heure ». */
 export type SchemaPropertyType = "number" | "datetime";
 
+/**
+ * Boutons du ruban masqués (id du plugin, première partie de l'id du bouton : indépendant de la langue) : vue
+ * graphique, nouveau canvas, note quotidienne, insérer un modèle, nouvelle base, Templater.
+ */
+export const RIBBON_HIDDEN = ["graph", "canvas", "daily-notes", "templates", "bases", "templater-obsidian"];
+
+const ribbonKey = (item: RibbonItem) => `ribbon:${item.id.split(":")[0]}`;
+
+/**
+ * Boutons du ruban à masquer : de RIBBON_HIDDEN, encore visibles, et pas déjà masqués une fois au démarrage
+ * (`force` = commande : tous). (fonction pure, testée)
+ */
+export function ribbonToHide(items: RibbonItem[], applied: string[], force: boolean, hidden: string[] = RIBBON_HIDDEN): RibbonItem[] {
+  return items.filter((it) => hidden.includes(it.id.split(":")[0]) && !it.hidden && (force || !applied.includes(ribbonKey(it))));
+}
+
+/**
+ * Masque les boutons du ruban de RIBBON_HIDDEN ; retient dans `vaultConfigApplied` ceux qui existent (un plugin chargé
+ * plus tard est traité au passage suivant). Jamais d'exception.
+ */
+export function ensureRibbon(app: App, s: Pick<PluginState, "vaultConfigApplied">, force: boolean): { changed: string[]; failed: string[]; settingsDirty: boolean } {
+  const items = ribbonItems(app);
+  if (!items) return { changed: [], failed: ["boutons du ruban (API d'Obsidian indisponible)"], settingsDirty: false };
+  const todo = ribbonToHide(items, s.vaultConfigApplied, force);
+  const changed: string[] = [];
+  const failed: string[] = [];
+  try {
+    if (todo.length) hideRibbonItems(app, todo);
+    if (todo.length) changed.push(`Ruban : masqué ${todo.map((it) => it.id.split(":").slice(1).join(":")).join(", ")}`);
+  } catch (e) {
+    failed.push(`boutons du ruban (${(e as Error).message})`);
+  }
+  const before = s.vaultConfigApplied.length;
+  const seen = items.filter((it) => RIBBON_HIDDEN.includes(it.id.split(":")[0])).map(ribbonKey);
+  s.vaultConfigApplied = [...new Set([...s.vaultConfigApplied, ...seen])];
+  return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
+}
+
 /** Propriétés du schéma (tous types de notes) de ce type, triées. (fonction pure, testée) */
 export function schemaProperties(type: SchemaPropertyType): string[] {
   const keys = new Set<string>();
@@ -317,6 +358,10 @@ export class VaultInit {
       name: "Initialiser la structure du coffre (dossiers système manquants)",
       callback: () => void this.run(true),
     });
+    // boutons du ruban des plugins chargés après le démarrage (Templater…) : second passage
+    this.plugin.app.workspace.onLayoutReady(() => {
+      window.setTimeout(() => void this.lateRibbon(), 5000);
+    });
     // skills modifiées dans 60 Documentation/Agent/Skills : copies des agents mises à jour (src/vault-init/skills.ts)
     const p = this.plugin;
     const inSkills = (path: string) => path.startsWith(`${skillsFolder(p.settings.delaisFolder)}/`);
@@ -327,6 +372,14 @@ export class VaultInit {
     p.registerEvent(p.app.vault.on("modify", (f) => onChange(f)));
     p.registerEvent(p.app.vault.on("delete", (f) => onChange(f)));
     p.registerEvent(p.app.vault.on("rename", (f, old) => onChange(f, old)));
+  }
+
+  private async lateRibbon(): Promise<void> {
+    const p = this.plugin;
+    if (p.ui.paused) return;
+    const r = ensureRibbon(p.app, p.state, false);
+    if (r.settingsDirty) await p.saveSettings();
+    if (r.changed.length) await p.log("info", "structure", `réglage d'Obsidian activé : ${r.changed.join(" ; ")}`);
   }
 
   private skillTimer: number | null = null;
@@ -452,8 +505,10 @@ export class VaultInit {
     const p = this.plugin;
     const { created, failed } = await ensureVaultStructure(p.app, p.settings);
     const config = ensureVaultConfig(p.app, p.state, verbose);
-    if (config.settingsDirty) await p.saveSettings();
-    failed.push(...config.failed);
+    const ribbon = ensureRibbon(p.app, p.state, verbose);
+    if (config.settingsDirty || ribbon.settingsDirty) await p.saveSettings();
+    failed.push(...config.failed, ...ribbon.failed);
+    config.changed.push(...ribbon.changed);
     const types = ensurePropertyTypes(p.app);
     failed.push(...types.failed);
     if (types.changed.length) config.changed.push(`Type « nombre » : ${types.changed.join(", ")}`);
