@@ -345,7 +345,7 @@ export function trigram(name: string): string {
 }
 
 /** Numéro de variante (2, 3…) ↔ lettres (b, c… z, aa, ab…). (fonctions pures, testées) */
-function variantLetters(k: number): string {
+export function variantLetters(k: number): string {
   let s = "";
   for (let n = k; n > 0; n = Math.floor(n / 26)) {
     n--;

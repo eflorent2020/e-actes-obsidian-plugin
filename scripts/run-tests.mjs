@@ -6,6 +6,7 @@
  */
 import esbuild from "esbuild";
 import { stellaWasm } from "./esbuild-stella-wasm.mjs";
+import { relais } from "./esbuild-relais.mjs";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -26,7 +27,7 @@ await esbuild.build({
   outdir: out,
   alias: { obsidian: path.join(testDir, "obsidian-stub.ts") },
   loader: { ".base": "text", ".md": "text", ".wasm": "binary", ".docx": "binary", ".ps1": "binary", ".applescript": "binary" },
-  plugins: [stellaWasm], // moteur d'anonymisation intégré, comme main.js
+  plugins: [stellaWasm, relais], // moteur d'anonymisation intégré, comme main.js
   logLevel: "error",
 });
 

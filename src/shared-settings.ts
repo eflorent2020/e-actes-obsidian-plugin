@@ -46,6 +46,7 @@ export const SHARED_KEYS = [
   "claudianSandboxOnly",
   "claudianCaseNotes",
   "assistantMcp",
+  "relaisBodacc",
   "assistantAgent",
   "assistantByo",
   "skillsRemoved",

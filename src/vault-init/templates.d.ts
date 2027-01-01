@@ -20,3 +20,8 @@ declare module "*.docx" {
   const content: Uint8Array;
   export default content;
 }
+// Scripts du relais BODACC du bac à sable (scripts/esbuild-relais.mjs), embarqués comme texte.
+declare module "relais:*" {
+  const content: string;
+  export default content;
+}
