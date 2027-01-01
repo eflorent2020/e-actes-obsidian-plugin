@@ -12,12 +12,12 @@ dé-anonymisation restitue aussi les jetons et références du relais.
 
 | | Claude Code (Copilot) | OpenCode (Copilot) |
 |---|---|---|
-| Mécanisme | hooks PreToolUse / PostToolUse de `.claude/settings.json` (`^mcp__alex__bodacc_.*$`), script `<plugin>/relais-bodacc.cjs` lancé par l'exécutable d'Obsidian (`ELECTRON_RUN_AS_NODE=1`) | plugin v2 `.opencode/plugins/alex-bodacc.js` : `ctx.tool.transform` remplace l'`execute` des outils `bodacc_*` du serveur `alex`, Code Mode coupé |
+| Mécanisme | hooks PreToolUse / PostToolUse de `.claude/settings.json` (`^mcp__alex__bodacc_.*$`), script `<plugin>/relais-bodacc.cjs` exécuté par le programme OpenCode en mode Bun (`BUN_BE_BUN=1` : Obsidian 1.16 n'exécute pas de script, fusible RunAsNode désactivé ; Claude Code non plus ; Node n'est pas forcément installé). Sans OpenCode : hooks non posés | plugin v2 `.opencode/plugins/alex-bodacc.js` : `ctx.tool.transform` remplace l'`execute` des outils `bodacc_*` du serveur `alex`, Code Mode coupé |
 | Ce que voit le modèle (vérifié) | ses arguments d'origine (jetons) et la réponse ré-anonymisée | idem |
 | Vrai nom stocké localement | la trace du hook « avant » dans le transcript `~/.claude/projects/…` (hors coffre) | aucun (`opencode.db`) |
-| Si le script ne démarre pas | appel bloqué (`onFailure: "block"` sur le hook « avant ») | plugin non chargé : appel avec les jetons, réponse non filtrée |
+| Si le script ne démarre pas | appel bloqué (`onFailure: "block"` sur le hook « avant ») ; le script ne lève jamais | plugin non chargé : appel avec les jetons, réponse non filtrée |
 
-Vérifications faites (janvier 2027, Claude Code 2.1.319, OpenCode 2.7.0) avec un outil MCP factice : l'entrée
+Vérifications faites (janvier 2027, Claude Code 2.1.319, OpenCode 2.7.0 et 2.2.7 — celui de Copilot) avec un outil MCP factice : l'entrée
 réécrite par un hook n'entre ni dans l'historique du modèle ni dans son transcript ; un hook « après » qui échoue
 laisse passer la réponse d'origine, d'où un script qui ne lève jamais (réponse retenue) ; OpenCode 2.x n'exécute plus
 les hooks `tool.execute.before/after` et n'enveloppe pas les appels faits en Code Mode.

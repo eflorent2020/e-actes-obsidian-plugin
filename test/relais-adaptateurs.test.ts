@@ -97,8 +97,8 @@ test("relais OpenCode : execute enveloppé, Code Mode coupé, erreur lisible", a
 });
 
 test("relais : commande du hook et fusion dans .claude/settings.json (hooks du cabinet conservés)", () => {
-  const cmd = (m: "pre" | "post") => hookCommand("C:\\Users\\me\\Obsidian.exe", PLUGIN, m);
-  assert.equal(cmd("pre"), 'ELECTRON_RUN_AS_NODE=1 "C:/Users/me/Obsidian.exe" "$CLAUDE_PROJECT_DIR/.obsidian/plugins/alex/relais-bodacc.cjs" pre ".obsidian/plugins/alex"');
+  const cmd = (m: "pre" | "post") => hookCommand("C:\\Users\\me\\.opencode\\bin\\opencode.exe", PLUGIN, m);
+  assert.equal(cmd("pre"), 'BUN_BE_BUN=1 "C:/Users/me/.opencode/bin/opencode.exe" "$CLAUDE_PROJECT_DIR/.obsidian/plugins/alex/relais-bodacc.cjs" pre ".obsidian/plugins/alex"');
   const cabinet = { permissions: { deny: ["Read(x)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "audit.sh" }] }] } };
   const on = JSON.parse(mergeClaudeHooks(JSON.stringify(cabinet), cmd)!);
   assert.deepEqual(on.permissions, cabinet.permissions);

@@ -1,8 +1,8 @@
 /**
  * Hook de Claude Code pour le relais BODACC du bac à sable (src/anonymisation/relais-bodacc.ts), posé par le plugin
- * dans `.claude/settings.json` (PreToolUse et PostToolUse, outils `^mcp__alex__bodacc_.*$`) et lancé par
- * l'exécutable d'Obsidian en mode Node (`ELECTRON_RUN_AS_NODE=1 <Obsidian> relais-bodacc.cjs pre|post`) : aucun Node
- * à installer. Entrée : le JSON du hook sur stdin ; sortie : la décision sur stdout.
+ * dans `.claude/settings.json` (PreToolUse et PostToolUse, outils `^mcp__alex__bodacc_.*$`) et exécuté par le
+ * programme OpenCode en mode Bun (`BUN_BE_BUN=1 <opencode> relais-bodacc.cjs pre|post <plugin>`) : aucun Node à
+ * installer. Entrée : le JSON du hook sur stdin ; sortie : la décision sur stdout.
  *
  * - pre : arguments désanonymisés (`updatedInput`, permission `allow`) ; erreur → appel refusé (`deny`) avec un
  *   message lisible par l'assistant. Le modèle garde ses arguments d'origine (jetons) dans son historique.

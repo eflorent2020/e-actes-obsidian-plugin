@@ -8,7 +8,9 @@ import { CLAUDE_SETTINGS_PATH } from "./claude-permissions";
  * sable » (`relaisBodacc`, désactivé par défaut ; effectif avec la restriction au bac à sable et les outils
  * juridiques). Le plugin écrit :
  * - le hook de Claude Code `<plugin>/relais-bodacc.cjs`, déclaré dans `.claude/settings.json` (PreToolUse et
- *   PostToolUse des outils `^mcp__alex__bodacc_.*$`), lancé par l'exécutable d'Obsidian en mode Node ;
+ *   PostToolUse des outils `^mcp__alex__bodacc_.*$`), exécuté par le programme OpenCode en mode Bun
+ *   (`BUN_BE_BUN=1`) : Obsidian n'exécute pas de script (fusible RunAsNode d'Electron désactivé, vérifié avec
+ *   Obsidian 1.16), Claude Code non plus, et Node n'est pas forcément installé. Sans OpenCode : hooks non posés ;
  * - le plugin d'OpenCode `.opencode/plugins/alex-bodacc.js` ;
  * - les clés de carte des copies `<plugin>/relais-bodacc.json` (anonymisation/index.ts, syncRelais).
  * Désactivé : tout est retiré (les entrées du relais seulement : hooks et règles du cabinet conservés).
@@ -24,12 +26,13 @@ export const HOOK_MATCHER = "^mcp__alex__bodacc_.*$";
 export const PLUGIN_DIR_PLACEHOLDER = "%%ALEX_PLUGIN_DIR%%";
 
 /**
- * Commande du hook : `ELECTRON_RUN_AS_NODE=1 "<Obsidian>" "$CLAUDE_PROJECT_DIR/<plugin>/relais-bodacc.cjs" pre
- * "<plugin>"` (shell de Claude Code ; chemins Windows écrits avec des « / »). (fonction pure, testée)
+ * Commande du hook : `BUN_BE_BUN=1 "<opencode>" "$CLAUDE_PROJECT_DIR/<plugin>/relais-bodacc.cjs" pre "<plugin>"`
+ * (programme OpenCode en mode Bun ; shell de Claude Code ; chemins Windows écrits avec des « / »). (fonction pure,
+ * testée)
  */
-export function hookCommand(execPath: string, pluginDir: string, mode: "pre" | "post"): string {
-  const exe = execPath.replace(/\\/g, "/");
-  return `ELECTRON_RUN_AS_NODE=1 "${exe}" "$CLAUDE_PROJECT_DIR/${pluginDir}/${HOOK_FILE}" ${mode} "${pluginDir}"`;
+export function hookCommand(runtime: string, pluginDir: string, mode: "pre" | "post"): string {
+  const exe = runtime.replace(/\\/g, "/");
+  return `BUN_BE_BUN=1 "${exe}" "$CLAUDE_PROJECT_DIR/${pluginDir}/${HOOK_FILE}" ${mode} "${pluginDir}"`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -79,13 +82,13 @@ async function removeIfExists(app: App, path: string): Promise<boolean> {
 }
 
 /**
- * Fichiers et hooks du relais posés (`on`) ou retirés ; `execPath` : exécutable d'Obsidian (process.execPath).
- * Renvoie vrai si quelque chose a changé.
+ * Fichiers et hooks du relais posés (`on`) ou retirés ; `runtime` : programme OpenCode qui exécute le hook de Claude
+ * Code (null : hooks non posés, le plugin d'OpenCode l'est quand même). Renvoie vrai si quelque chose a changé.
  */
-export async function ensureRelais(app: App, pluginDir: string, execPath: string, on: boolean): Promise<boolean> {
+export async function ensureRelais(app: App, pluginDir: string, runtime: string | null, on: boolean): Promise<boolean> {
   const dir = normalizePath(pluginDir);
   const files = await relaisFiles(app, dir, on);
-  const hooks = await relaisHooks(app, on ? (m) => hookCommand(execPath, dir, m) : null);
+  const hooks = await relaisHooks(app, on && runtime ? (m) => hookCommand(runtime, dir, m) : null);
   return files || hooks;
 }
 

@@ -496,7 +496,10 @@ export class VaultInit {
     const p = this.plugin;
     try {
       const on = relaisActif(p.settings);
-      const changed = await ensureRelais(p.app, p.manifest.dir ?? "", process.execPath, on);
+      // le hook de Claude Code est exécuté par OpenCode (mode Bun) : sans OpenCode, pas de hook (restriction entière)
+      const runtime = on ? await p.opencodeMcp.opencodeCli() : null;
+      if (on && !runtime) await p.log("warn", "structure", "relais BODACC : OpenCode introuvable, hooks de Claude Code non posés");
+      const changed = await ensureRelais(p.app, p.manifest.dir ?? "", runtime, on);
       if (on) void syncRelais(p);
       if (changed) await p.log("info", "structure", on ? "relais BODACC du bac à sable posé (Claude Code, OpenCode)" : "relais BODACC du bac à sable retiré");
       return changed;
