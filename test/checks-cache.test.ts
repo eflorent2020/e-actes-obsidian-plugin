@@ -79,3 +79,13 @@ test("DirtyCases : 1re passe complète ; affaires cumulées puis remises à zér
   assert.equal(d.take(true), null, "intervalle / manuel");
   assert.deepEqual(d.take(false), new Set(), "remis à zéro après une passe forcée");
 });
+
+test("contrôles : tout le coffre en manuel, au premier intervalle du jour, ou quand tout est à refaire ; sinon les affaires modifiées", async () => {
+  const { checksScope } = await import("../src/sync");
+  const dirty = new Set(["2026-001 Dupont"]);
+  assert.equal(checksScope(true, "manuelle", dirty, "2027-01-02", "2027-01-02"), null, "manuel");
+  assert.equal(checksScope(false, "changed", null, "2027-01-02", "2027-01-02"), null, "tout à refaire (fin d'indexation, reprise)");
+  assert.equal(checksScope(false, "intervalle", dirty, "2027-01-01", "2027-01-02"), null, "premier intervalle du jour");
+  assert.equal(checksScope(false, "intervalle", dirty, "2027-01-02", "2027-01-02"), dirty, "intervalles suivants : affaires modifiées");
+  assert.equal(checksScope(false, "changed", dirty, "", "2027-01-02"), dirty);
+});
