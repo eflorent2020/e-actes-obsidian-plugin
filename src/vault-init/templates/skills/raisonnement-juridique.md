@@ -20,7 +20,8 @@ tiendra pas. Pour critiquer des conclusions déjà rédigées, voir aussi la ski
   et chronologie s'ils existent : skills `analyser-pieces`, `construire-chronologie`).
 - Jetons des personnes (`DUP_1`) recopiés **à l'identique** ; identités jamais recherchées.
 - Vers les outils `Alex` ne partent que des **notions juridiques et des références** — jamais un nom ni un fait du
-  dossier (règle 6 d'AGENTS.md).
+  dossier (règle 6 d'AGENTS.md). Exception : les outils `bodacc_*` (BODACC, annonces légales publiques) s'interrogent
+  librement avec les noms, SIREN et lieux du dossier.
 
 ## 1. Prendre le dossier en main
 

@@ -49,7 +49,8 @@ incomplète est pire qu'aucune. Le texte est dans `segments[].content`, dans l'o
 - Un passage inaudible ou absent de la transcription : `[inaudible]`, jamais deviné. Si la transcription n'est pas
   encore prête (`processing_status`, aucun segment), dis-le et passe à l'enregistrement suivant.
 - Ne recopie jamais une dictée dans `15 Bac à sable/`, ni vers un service extérieur (outils `Alex`, web) : elle n'est
-  pas anonymisée.
+  pas anonymisée. Exception : les outils `bodacc_*` (BODACC), d'interrogation libre avec les noms, SIREN et lieux
+  qu'elle cite.
 
 ## 3. Créer la correspondance à classer — une par enregistrement
 
