@@ -5,7 +5,8 @@ import type { UiContext, UiFeature } from "./feature";
 import { leafFile } from "../core/obsidian-internals";
 
 /**
- * Dossiers « vue » des catalogues (src/catalogues.ts : actions, délais, sous-dossiers de 40 Personnes, 50 Juridictions) : les notes du dossier ne sont pas listées dans
+ * Dossiers « vue » des catalogues qui ont une vue .base (src/catalogues.ts : actions, délais, matières, sous-dossiers de
+ * 40 Personnes… ; pas les juridictions, dossier ordinaire) : les notes du dossier ne sont pas listées dans
  * l'explorateur ; un clic sur le dossier ouvre à la place sa vue Bases (`<dossier>.base`, à côté, masquée elle aussi).
  *
  * - Masquage par CSS (attribut data-path des éléments de l'explorateur, comme explorer-css.ts) : enfants du dossier,
@@ -24,10 +25,11 @@ import { leafFile } from "../core/obsidian-internals";
 export const CATALOG_VIEW_CLS = "fk-catalog-view";
 const NEW_BUTTON_CLS = "fk-catalog-new";
 
-/** Dossiers vue : [dossier, fichier .base, catalogue]. (fonction pure) */
+/** Dossiers vue (catalogues avec une vue .base) : [dossier, fichier .base, catalogue]. (fonction pure) */
 export function folderViews(s: LcmSettings): [string, string, CatalogueDef][] {
   const out: [string, string, CatalogueDef][] = [];
   for (const c of CATALOGUES) {
+    if (!c.baseTemplate) continue;
     const dir = normalizePath(c.folder(s) || "");
     if (dir && dir !== "/") out.push([dir, catalogueBasePath(dir), c]);
   }
@@ -103,7 +105,7 @@ export class FolderViews implements UiFeature {
     btn.createSpan({ cls: "text-button-label", text: def.newLabel });
     btn.onclick = () => openCreate(this.plugin, def);
     // boutons propres au catalogue (ex. « Importer un département » des juridictions), juste après « Nouveau … »
-    for (const extra of [...(def.toolbarButtons ?? [])].reverse()) {
+    for (const extra of [...(def.actions ?? [])].reverse()) {
       const x = createDiv({ cls: `bases-toolbar-item ${NEW_BUTTON_CLS}`, attr: { "aria-label": extra.label } });
       x.dataset.catalogue = def.id;
       const b = x.createDiv({ cls: "text-icon-button tappable", attr: { tabIndex: 0, role: "button" } });

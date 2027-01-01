@@ -30,6 +30,8 @@ import { KEEPALIVE_MS, Reconnect } from "./auth/reconnect";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
 import { schedulePreload } from "./anonymisation";
+import { registerCalendarView } from "./ui/agenda-calendar-view";
+import { registerColorProperty } from "./ui/color-property";
 
 /**
  * Plugin « alex-app.fr » : point d'entrée. Ce fichier ne fait qu'assembler les modules (voir DESIGN.md,
@@ -85,6 +87,8 @@ export default class AlexPlugin extends Plugin {
     this.register(watchLongTasks());
     this.addSettingTab(new LcmSettingTab(this.app, this));
     this.addRibbonIcon("calendar-clock", "Agenda (tableau de bord)", () => void this.activateView());
+    registerCalendarView(this); // vue « Calendrier » des bases (onglet d'Agenda.base, ui/agenda-calendar-view.ts)
+    registerColorProperty(this); // type de propriété « Couleur » (actions, ui/color-property.ts)
     this.changes.register(); // avant ses abonnés (synchronisation, tri, décorations)
     this.reconnect.register();
     this.sync.register();

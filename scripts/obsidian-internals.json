@@ -205,6 +205,16 @@
       "needle": "menu-separator",
       "feature": "Clic droit : séparateur entre la section alex-app.fr et les entrées d'Obsidian",
       "where": "src/ui/context-menu.ts separateOwnSection"
+    },
+    {
+      "needle": "registeredTypeWidgets",
+      "feature": "Type de propriété « Couleur » (sélecteur de couleur des actions)",
+      "where": "src/core/obsidian-internals.ts registerPropertyWidget (utilisé par ui/color-property.ts)"
+    },
+    {
+      "needle": "hiddenItems",
+      "feature": "Boutons du ruban masqués (vue graphique, canvas, note quotidienne…)",
+      "where": "src/core/obsidian-internals.ts ribbonItems / hideRibbonItems (workspace.leftRibbon, utilisé par vault-init ensureRibbon)"
     }
   ]
 }

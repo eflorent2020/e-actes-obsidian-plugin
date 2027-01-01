@@ -58,7 +58,7 @@ REDACTES (XML) ──import──▶ dossiers ouverts + Personnes        [prévu
     masqués (CLAUDE.md, AGENTS.md + réglage) ;
   - `folder-icons.ts` : icônes à la place des numéros des dossiers racine ;
   - `folder-views.ts` + `catalogue-note-bar.ts` : **catalogues** (`src/catalogues.ts`, générique : délais et actions dans
-    `60 Documentation/`, matières et actes types (liés : `linkFields`), fiches des 4 sous-dossiers de `40 Personnes/` et de `50 Juridictions/` ;
+    `60 Documentation/`, matières et actes types (liés : `linkFields`), fiches des 4 sous-dossiers de `40 Personnes/` et de `60 Documentation/Juridictions/` ;
     contenu de départ par catalogue (`seeds`, créé seulement dans un dossier neuf) ; une note par élément, vue `<dossier>.base` à
     côté du dossier ; création / suppression par les fenêtres génériques ou celles du catalogue, ex. annuaire). Explorateur : notes et
     `.base` masqués (CSS sur `data-path`), clic sur le dossier = vue (Ctrl+clic : nouvel onglet ; sans `.base`, dossier

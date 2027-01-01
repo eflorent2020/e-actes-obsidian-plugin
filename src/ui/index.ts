@@ -25,6 +25,7 @@ import { MailPreview } from "./mail-preview";
 import { PersonPickerButtons } from "./person-picker-buttons";
 import { UiDiagnostic } from "./diagnostic";
 import { AgendaFilterButton } from "./agenda-filter-button";
+import { ReadonlyDashboards } from "./readonly-dashboards";
 import { renderUiSettings } from "./settings-section";
 
 export { OWN_MENU_SECTION, menuSection } from "./context-menu";
@@ -53,6 +54,7 @@ export { OWN_MENU_SECTION, menuSection } from "./context-menu";
  *   mail-preview.ts      aperçu d'un courriel (.eml, .reml, .msg, RFC 822 sans extension) sous une note de pièce
  *   person-picker-buttons.ts  _Dossier.md : bouton de choix dans l'annuaire (clients associés, tiers…)
  *   agenda-filter-button.ts  Agenda.base : bouton « Filtre : … », boutons natifs masqués
+ *   readonly-dashboards.ts   bases de « 20 Tableaux de bord » en lecture seule
  *   diagnostic.ts        vérification des éléments internes d'Obsidian au démarrage
  *   explorer-api.ts      SEUL accès à l'API interne de l'explorateur
  *   settings-section.ts  section « Interface » des réglages
@@ -97,6 +99,7 @@ export class UiControl implements UiContext {
       new MailPreview(this),
       new PersonPickerButtons(this),
       new AgendaFilterButton(this),
+      new ReadonlyDashboards(this),
       new UiDiagnostic(plugin),
     ];
   }

@@ -22,7 +22,8 @@ test("emplacements du coffre : toujours ceux d'ARBORESCENCE, jamais lus ni enreg
 
 test("arborescence : renommage ou déplacement d'un dossier système repéré (lui-même ou un parent)", () => {
   assert.equal(systemPathMoved("10 Dossiers"), "10 Dossiers");
-  assert.equal(systemPathMoved("60 Documentation"), "60 Documentation/Délais", "parent de catalogues");
+  assert.equal(systemPathMoved("60 Documentation"), "60 Documentation/Juridictions", "parent de catalogues");
+  assert.equal(systemPathMoved("60 Documentation/Juridictions"), "60 Documentation/Juridictions");
   assert.equal(systemPathMoved("20 Tableaux de bord"), "20 Tableaux de bord/Agenda.base");
   assert.equal(systemPathMoved("10 Dossiers/2026-014 Dupont c. Dupont"), null, "une affaire n'est pas un dossier système");
   assert.equal(systemPathMoved("Agenda"), null, "nom relatif du sous-dossier d'agenda : ignoré");

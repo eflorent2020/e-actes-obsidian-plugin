@@ -3,8 +3,8 @@ import { CATALOGUES, catalogueBasePath, catalogueOf, openRemove } from "../catal
 import type { UiContext, UiFeature } from "./feature";
 
 /**
- * Barre en haut d'une note de catalogue (src/catalogues.ts : action, délai, fiche de personne ou de juridiction) : retour à la liste (vue `<dossier>.base`)
- * et bouton « Supprimer … » (fenêtre de confirmation). Affichée à l'écran seulement, entre l'en-tête de l'onglet et le
+ * Barre en haut d'une note de catalogue (src/catalogues.ts : action, délai, fiche de personne ou de juridiction) : retour à
+ * la liste (vue `<dossier>.base`, si le catalogue en a une) et bouton « Supprimer … » (fenêtre de confirmation). Affichée à l'écran seulement, entre l'en-tête de l'onglet et le
  * contenu (comme le bandeau des anomalies, checks.ts). Retirée en pause.
  */
 
@@ -45,12 +45,13 @@ export class CatalogueNoteBar implements UiFeature {
     bar.dataset.path = file.path;
     view.containerEl.insertBefore(bar, view.contentEl);
 
-    const base = this.plugin.app.vault.getAbstractFileByPath(catalogueBasePath(def.folder(this.plugin.settings)));
-    const back = bar.createEl("button", { attr: { "aria-label": `Revenir à la liste (${def.title.toLowerCase()})` } });
-    setIcon(back.createSpan(), "list");
-    back.createSpan({ text: def.title });
-    if (base instanceof TFile) back.onclick = () => void view.leaf.openFile(base);
-    else back.disabled = true;
+    const base = def.baseTemplate ? this.plugin.app.vault.getAbstractFileByPath(catalogueBasePath(def.folder(this.plugin.settings))) : null;
+    if (base instanceof TFile) {
+      const back = bar.createEl("button", { attr: { "aria-label": `Revenir à la liste (${def.title.toLowerCase()})` } });
+      setIcon(back.createSpan(), "list");
+      back.createSpan({ text: def.title });
+      back.onclick = () => void view.leaf.openFile(base);
+    }
 
     const del = bar.createEl("button", { cls: "mod-warning" });
     setIcon(del.createSpan(), "trash-2");
