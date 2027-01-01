@@ -167,6 +167,7 @@ export async function assistantState(plugin: AlexPlugin): Promise<AssistantState
     mcp: mcpStatus,
     plaudEnabled: s.plaudMcp,
     plaud,
+    plusSharing: config.plusSharing,
   };
 }
 
