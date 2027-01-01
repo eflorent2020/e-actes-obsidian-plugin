@@ -79,7 +79,8 @@ export interface MailView {
   date: Date | null;
   subject: string;
   text: string;
-  attachments: { name: string; size: number }[];
+  /** `path` : fichier extrait dans le coffre (src/mail-attachments.ts), lié depuis la note. */
+  attachments: { name: string; size: number; path?: string }[];
 }
 
 /** Date affichée : « vendredi 6 novembre 2026 à 09:06 ». */
@@ -99,7 +100,7 @@ export function mailToMarkdown(m: MailView, fileName: string): string {
   const out = [`## Courriel`, "", `> Converti sur ce poste depuis \`${fileName.replace(/`/g, "'")}\`.`, "", head.join("  \n"), "", "### Message", "", escapeMarkdownText(m.text) || "(message vide)"];
   if (m.attachments.length) {
     out.push("", `### Pièces jointes du message (${m.attachments.length})`, "");
-    for (const a of m.attachments) out.push(`- ${escapeMarkdownText(a.name)} (${formatSize(a.size)})`);
+    for (const a of m.attachments) out.push(`- ${a.path ? `[[${a.path}|${a.name.replace(/[[\]|]/g, " ")}]]` : escapeMarkdownText(a.name)} (${formatSize(a.size)})`);
   }
   return out.join("\n") + "\n";
 }

@@ -52,6 +52,24 @@ export interface CopilotConfig {
   opencodeModels: string[];
   /** Mode de départ des conversations par agent (« default » = Safe, « plan », « auto ») ; "" si non réglé. */
   modes: { claude: string; opencode: string };
+  /** Copilot Plus : fonctions actives qui envoient des données à Brevilabs (vide sans licence Plus). */
+  plusSharing: string[];
+}
+
+/**
+ * Fonctions de Copilot Plus qui envoient des données à Brevilabs (éditeur de Copilot), réactivées d'office par
+ * Copilot 4.2.1 pour les abonnés Plus (réglage absent = actif) ; onglet « Plus » des réglages de Copilot.
+ */
+export const PLUS_SHARING: [key: string, label: string][] = [
+  ["flagChatsWaitingOnYou", "AI chat status (la fin de chaque réponse de l'agent)"],
+  ["aiBoostSearch", "AI boost search (des extraits de notes)"],
+  ["premiumWebSearch", "recherche web premium (les requêtes)"],
+];
+
+/** Fonctions de Copilot Plus actives qui partagent des données ; vide sans licence Plus. (fonction pure, testée) */
+export function plusSharing(d: Record<string, unknown>): string[] {
+  if (!str(d.plusLicenseKey)) return [];
+  return PLUS_SHARING.filter(([k]) => d[k] !== false).map(([, label]) => label);
 }
 
 /** Mode « Auto » de Copilot : l'agent agit sans demander à chaque action (les refus du cabinet restent appliqués). */
@@ -160,7 +178,7 @@ export function copilotConfig(data: unknown): CopilotConfig {
   }
   const backends = (am.backends && typeof am.backends === "object" ? am.backends : {}) as Record<string, { defaultMode?: unknown } | undefined>;
   const modes = { claude: str(backends.claude?.defaultMode), opencode: str(backends.opencode?.defaultMode) };
-  return { backend, claudePaths: [...new Set(claudePaths)], opencodePaths: [...new Set(opencodePaths)], opencodeModels, modes };
+  return { backend, claudePaths: [...new Set(claudePaths)], opencodePaths: [...new Set(opencodePaths)], opencodeModels, modes, plusSharing: plusSharing(d) };
 }
 
 export const isCopilotInstalled = (app: App): boolean => isInstalled(app, COPILOT_ID);

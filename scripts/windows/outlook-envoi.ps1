@@ -330,6 +330,12 @@ try {
 
         $msgName = 'original.msg'
         $script:atts = @(); $script:missing = @()
+        # pieces jointes vues par Outlook (compare par le plugin a celles enregistrees : ecart signale et journalise)
+        $seen = 0
+        try { $seen = [int]$it.Attachments.Count } catch {}
+        if (([string]$it.MessageClass) -like 'IPM.Note.SMIME*') {
+          $script:missing += 'smime'   # code : message en francais ecrit par le plugin (src/import.ts, SMIME_MISSING)
+        }
         try {
           $it.SaveAs((Join-Path $dir $msgName), 9)
           Save-Attachments $it.Attachments $dir 0
@@ -340,7 +346,7 @@ try {
         }
 
         $imported += @{
-          messageId = $mid; folder = $folderName; msg = $msgName; attachments = $script:atts; missing = $script:missing
+          messageId = $mid; folder = $folderName; msg = $msgName; attachments = $script:atts; missing = $script:missing; attachmentCount = $seen
           subject = [string]$it.Subject; senderName = [string]$it.SenderName; senderEmail = $senderEmail
           to = $to; cc = $cc; when = $when.ToString('yyyy-MM-ddTHH:mm:ss'); outgoing = $isOut; body = [string]$it.Body
         }

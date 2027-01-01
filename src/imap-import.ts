@@ -4,6 +4,7 @@ import type { ImportContext, ImportedMail, ImportResult } from "./import";
 import { imapConnect, imapEnsureFolders, imapError, mailboxPath } from "./imap";
 import { wantedMailFolders } from "./mail-folders";
 import { CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
+import { expandZip } from "./zip-extract";
 
 /**
  * Import IMAP : équivalent du mode `import` du script Outlook (scripts/windows/outlook-envoi.ps1), même résultat
@@ -11,7 +12,7 @@ import { CORRESPONDANCE_FOLDER_NOTE, ORIGINAL_MESSAGE } from "./schema";
  *   - lit chaque courriel du dossier `importFolder` du serveur IMAP ;
  *   - écrit dans « 00 A classer » un dossier par courriel (forme d'une correspondance, src/schema.ts) : la note
  *     `_Correspondance.md` (écrite par import.ts), le message d'origine `original.eml` et les pièces jointes à plat
- *     (images du corps et pièces des messages transférés joints comprises) ; une pièce jointe illisible est signalée
+ *     (images du corps et pièces des messages transférés joints comprises, archives .zip décompressées) ; une pièce jointe illisible est signalée
  *     dans la note sans bloquer le courriel ;
  *   - déplace le courriel dans le sous-dossier `importDoneSubfolder` (créé s'il manque). Rien n'est supprimé ni envoyé.
  * Anti-doublon : en-tête Message-ID, comme le script Outlook (propriété `message_id` des notes, commune).
@@ -213,10 +214,14 @@ export async function writeAttachments(
   for (const a of list) {
     const label = a.filename || a.contentType;
     try {
-      const name = uniqueName(attachmentName(a), taken);
-      taken.add(name.toLowerCase());
-      await plugin.app.vault.createBinary(normalizePath(`${dir}/${name}`), toArrayBuffer(a.content));
-      out.attachments.push(name);
+      // archive .zip : ses fichiers écrits à la place (chacun deviendra une pièce au classement) ; original.eml la garde
+      const parts = await expandZip(attachmentName(a), new Uint8Array(a.content), (why) => out.missing.push(`${label} : archive gardée telle quelle (${why})`));
+      for (const p of parts) {
+        const name = uniqueName(cleanName(p.name, 80) || "piece-jointe", taken);
+        taken.add(name.toLowerCase());
+        await plugin.app.vault.createBinary(normalizePath(`${dir}/${name}`), toArrayBuffer(Buffer.from(p.content)));
+        out.attachments.push(name);
+      }
       if (/^message\/rfc822$/i.test(a.contentType) && depth < MAX_NESTING) {
         // message transféré joint : ses propres pièces jointes extraites à côté
         const inner = await simpleParser(a.content);

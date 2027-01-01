@@ -28,8 +28,8 @@ test("declaredUrl / declaredScope : déclaration existante", () => {
 
 test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json de Copilot", () => {
   const data = { agentMode: { activeBackend: "claude", claudeCli: { path: " /opt/claude " }, deviceProfiles: { a: { claudeCliPath: "C:\\npm\\claude.cmd" }, b: { claudeCliPath: "/opt/claude" }, c: {} } } };
-  assert.deepEqual(copilotConfig(data), { backend: "claude", claudePaths: ["/opt/claude", "C:\\npm\\claude.cmd"], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" } });
-  const none = { claudePaths: [], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" } };
+  assert.deepEqual(copilotConfig(data), { backend: "claude", claudePaths: ["/opt/claude", "C:\\npm\\claude.cmd"], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" }, plusSharing: [] });
+  const none = { claudePaths: [], opencodePaths: [], opencodeModels: [], modes: { claude: "", opencode: "" }, plusSharing: [] };
   assert.deepEqual(copilotConfig(null), { backend: "", ...none });
   assert.deepEqual(copilotConfig({ agentMode: { activeBackend: 3 } }), { backend: "", ...none });
   const oc = {
@@ -48,6 +48,7 @@ test("copilotConfig : agent choisi et chemins de Claude Code lus dans data.json 
     opencodePaths: ["/home/u/.copilot/opencode/2.2.7/bin/opencode", "/x/opencode"],
     opencodeModels: ["Mistral · Mistral Large 4", "OVH AI · llama"],
     modes: { claude: "", opencode: "" },
+    plusSharing: [],
   });
 });
 
@@ -73,7 +74,7 @@ test("coffre de départ : réglages de Copilot = agent OpenCode, mode Auto, mod�
   assert.ok(copilot.data);
   assert.equal(withAgentSettings(copilot.data!, { backend: "opencode", auto: true, noFreeModels: true }), null, "déjà réglé");
   assert.equal(copilotConfig(copilot.data).backend, "opencode");
-  assert.equal(copilot.data!.settingsVersion, 17, "CURRENT_SETTINGS_VERSION de Copilot 4.2.0 : à revoir en montant le tag");
+  assert.equal(copilot.data!.settingsVersion, 17, "CURRENT_SETTINGS_VERSION de Copilot 4.2.1 (comme 4.2.0) : à revoir en montant le tag");
   assert.doesNotMatch(JSON.stringify(copilot.data), /key|token|secret|password/i);
 });
 

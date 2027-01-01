@@ -4,10 +4,11 @@ import { EcheanceModal } from "../modals";
 import { importMails, mailImportAvailable } from "../import";
 import { mailBackendOf } from "../settings";
 import { AddAsPieceModal, acteFileCase, acteFilePartie, correspondanceFileCase, resolveBundle, resolveBundles, startClassement } from "../classer";
-import { AttachPiecesModal, NewMailModal, canAttachPieces, isOutgoingEmail, isSent, localOutlookEnabled, prepareInOutlook } from "../mail";
+import { AttachPiecesModal, NewMailModal, canAttachPieces, isOutgoingEmail, isSent, localOutlookEnabled, pieceMainFile, prepareInOutlook } from "../mail";
 import { FixLinksModal } from "../checks";
 import { isRotatable, rotateWithNotice } from "../image-rotate";
-import { MainFileModal, pieceNoteOf } from "../pieces";
+import { MainFileModal, pieceFileChoices, pieceNoteOf } from "../pieces";
+import { extractWithNotice, maybeMailFile } from "../mail-attachments";
 import { pickPartie } from "../piece-partie";
 import { MetadataModal } from "../metadata-modal";
 import { OcrModal } from "../ocr";
@@ -103,6 +104,22 @@ function outgoingMailEntries({ plugin, file }: MenuCtx): MenuEntry[] {
     out.push(entry("Répondre à tous…", "reply-all", () => void openReply(plugin, reply, true)));
   }
   return out;
+}
+
+/**
+ * Courriel déposé comme fichier (.eml, .reml, .msg, sans extension), ou pièce qui en contient un : extraire ses
+ * pièces jointes à côté de lui. Le contenu (fichier sans extension) est vérifié au clic.
+ */
+function mailAttachmentEntries({ plugin, file }: MenuCtx): MenuEntry[] {
+  let mails: TFile[] = [];
+  if (file instanceof TFile && maybeMailFile(file)) mails = [file];
+  else {
+    const note = pieceNoteOf(plugin.app, file);
+    const main = note ? pieceMainFile(plugin.app, note.path) : null;
+    if (note) mails = pieceFileChoices(plugin.app, note).filter(maybeMailFile).sort((a, b) => Number(b.path === main?.path) - Number(a.path === main?.path));
+  }
+  if (!mails.length) return [];
+  return [entry("Extraire les pièces jointes du courriel", "paperclip", () => void extractWithNotice(plugin, mails))];
 }
 
 /** Fichier (hors note) d'une correspondance, ou d'un de ses sous-dossiers : le copier comme pièce du dossier. */
@@ -261,6 +278,7 @@ const MENU_GROUPS: ((c: MenuCtx) => MenuEntry[])[] = [
   officeEntries,
   catalogueEntries,
   pieceEntries,
+  mailAttachmentEntries,
   imageEntries,
   creationEntries,
   fixEntries,

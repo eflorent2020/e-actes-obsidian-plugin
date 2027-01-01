@@ -1,10 +1,12 @@
 import { App, Modal, Notice, Platform, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField, openOnClick } from "./suggest";
 import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, listCases, sanitizeFileName } from "./agenda";
 import { readFileMetadata } from "./metadata";
 import { pieceDescription } from "./classer";
 import { NewPiece, pieceFrontmatter, piecesRoot, uniquePieceName } from "./pieces";
 import { PIECE_NOTE } from "./schema";
+import { expandZip } from "./zip-extract";
 import { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, watchedDir } from "./desktop-inbox-path";
 
 export { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, watchedDir };
@@ -16,6 +18,7 @@ export { DESKTOP_INBOX_NAME, IMPORTED_DIR, desktopInboxDir, ensureDesktopInbox, 
  * PIÈCE À CLASSER dans « 00 A classer » : un dossier « AAAA-MM-JJ <nom> » avec la note `_Piece.md` (lien `dossier`
  * vide, métadonnées et empreinte) et le fichier, numérisée automatiquement (src/ocr.ts registerAutoOcr). L'original est
  * déplacé dans le sous-dossier « Importés » du dossier du Bureau : rien n'est supprimé, rien n'est importé deux fois.
+ * Archive .zip : une pièce à classer par fichier qu'elle contient (src/zip-extract.ts).
  * Classement : clic droit → « Classer la pièce dans un dossier… » (déplacée dans Pièces/ du dossier choisi).
  * Application de bureau seulement.
  */
@@ -87,7 +90,9 @@ export async function importDesktopFiles(plugin: AlexPlugin, manual = false): Pr
       try {
         const st = await fs.promises.stat(abs);
         const bytes = await fs.promises.readFile(abs);
-        await writeInboxPiece(plugin, path.basename(abs), bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, st.mtime);
+        // archive .zip : une pièce à classer par fichier qu'elle contient (archive illisible : gardée telle quelle)
+        const parts = await expandZip(path.basename(abs), new Uint8Array(bytes), (why) => errors.push(`${rel} : archive gardée telle quelle (${why})`));
+        for (const p of parts) await writeInboxPiece(plugin, p.name, p.content.buffer.slice(p.content.byteOffset, p.content.byteOffset + p.content.byteLength) as ArrayBuffer, st.mtime);
         // original déplacé dans Importés/<même chemin> (jamais supprimé ; nom libre si déjà présent)
         const destDir = path.join(root, IMPORTED_DIR, ...rel.split("/").slice(0, -1));
         await fs.promises.mkdir(destDir, { recursive: true });
@@ -172,12 +177,20 @@ export class ClassInboxPiecesModal extends Modal {
   onOpen(): void {
     const el = this.contentEl;
     this.titleEl.setText(this.notes.length > 1 ? `Classer ${this.notes.length} pièces dans un dossier` : `Classer « ${this.notes[0].parent?.name} »`);
-    const cases = listCases(this.app, this.plugin.settings);
-    this.caseFolder = cases[0]?.folder ?? "";
-    new Setting(el).setName("Dossier").addDropdown((d) => {
-      for (const c of cases) d.addOption(c.folder, c.folder);
-      d.setValue(this.caseFolder).onChange((v) => (this.caseFolder = v));
-    });
+    // des dizaines de dossiers ouverts : saisie avec suggestions (numéro ou nom) plutôt qu'une liste déroulante
+    new Setting(el)
+      .setName("Dossier")
+      .setDesc("Tapez un numéro ou un nom, ou cliquez pour la liste de vos dossiers.")
+      .then((setting) => {
+        const input = openOnClick(
+          addSuggestField(this.app, setting, {
+            values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
+            placeholder: "Choisir un dossier ▾",
+            onChange: (v) => (this.caseFolder = v),
+          })
+        );
+        window.setTimeout(() => input.focus(), 0); // la saisie commence aussitôt
+      });
     new Setting(el)
       .setName("Pièce produite par")
       .addDropdown((d) => d.addOption("nous", "nous").addOption("adverse", "adverse").setValue(this.partie).onChange((v) => (this.partie = v as "nous" | "adverse")));
