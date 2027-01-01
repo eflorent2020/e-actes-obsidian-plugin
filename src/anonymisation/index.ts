@@ -1,6 +1,7 @@
 import { App, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type AlexPlugin from "../main";
 import { inFolder } from "../agenda";
+import { timed } from "../core/perf";
 import { absPath } from "../core/paths";
 import {
   ANON_FORMAT,
@@ -41,6 +42,9 @@ import {
   unseal,
 } from "./core";
 import { StellaPipeline, StellaSession, anonymisedLabels, stellaLabel, stellaPipeline, stellaRequested } from "./stella";
+import { CarteRelais, RelaisDico, jetonsDepuisMappings, restituerRelais } from "./relais-bodacc";
+import { writeRelaisKeys } from "../vault-init/relais-bodacc";
+import type { LcmSettings } from "../settings";
 import { digitizeAllPieces, isDigitized } from "../ocr";
 import { PIECE_NOTE } from "../schema";
 import { Redactor, newRedactor, redact, redactorExpect, restore } from "./redactor";
@@ -274,145 +278,227 @@ function undigitizedPieces(plugin: AlexPlugin, files: TFile[]): TFile[] {
  * numérisation (sinon fenêtre : numériser, anonymiser quand même, annuler), puis fait la copie anonymisée.
  */
 export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<void> {
-  const { app, settings: s } = plugin;
-  if (!canAnonymize(plugin, folder)) return void new Notice("Anonymisation : choisir un dossier d'affaire de « 10 Dossiers ».");
   const pw = password(plugin);
-  if (!pw) return;
+  const files = pw ? notesToCopy(plugin, folder, skipDigitizeCheck) : null;
+  if (pw && files) await exclusive(`anonymisation de « ${folder.name} »`, () => runAnonymize(plugin, folder, files, pw));
+}
+
+/** Message d'arrêt affiché ; rend null. */
+const stop = (message: string): null => {
+  new Notice(message);
+  return null;
+};
+
+/** Notes à copier, ou null (message, ou fenêtre « pièces non numérisées », affiché). */
+function notesToCopy(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck: boolean): TFile[] | null {
+  if (!canAnonymize(plugin, folder)) return stop("Anonymisation : choisir un dossier d'affaire de « 10 Dossiers ».");
   const files = markdownFiles(folder);
-  if (!files.length) return void new Notice(`« ${folder.name} » : aucune note Markdown à anonymiser.`);
-  if (!skipDigitizeCheck) {
-    const missing = undigitizedPieces(plugin, files);
-    if (missing.length) return void new UndigitizedModal(plugin, folder, missing).open();
+  if (!files.length) return stop(`« ${folder.name} » : aucune note Markdown à anonymiser.`);
+  const missing = skipDigitizeCheck ? [] : undigitizedPieces(plugin, files);
+  if (!missing.length) return files;
+  new UndigitizedModal(plugin, folder, missing).open();
+  return null;
+}
+
+// ------------------------------------------------------------------ une opération à la fois
+
+/** Anonymisation ou dé-anonymisation en cours (une seule à la fois : deux copies du même dossier sont impossibles). */
+let running: string | null = null;
+
+/**
+ * Exécute `fn` si aucune autre anonymisation ou dé-anonymisation n'est en cours (double clic, menu relancé, retour
+ * pendant une mise à jour…) ; sinon le signale et ne fait rien.
+ */
+async function exclusive<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
+  if (running) {
+    new Notice(`Attendre la fin de l'${running} avant de relancer.`, 8000);
+    return undefined;
   }
-  const notice = new Notice(`Anonymisation de « ${folder.name} » : chargement du moteur…`, 0);
-  let destRoot: string | null = null;
-  let complete = false;
+  running = label;
   try {
-    const pipeline = await stellaPipeline(ANON_LANGUAGE);
-    const texts = await Promise.all(files.map((f) => app.vault.read(f)));
-    const rels = files.map((f) => f.path.slice(folder.path.length + 1));
-    // fiches des personnes liées : copiées aussi (contexte), jamais restituées
-    const people = linkedPeople(plugin, files);
-    const peopleTexts = await Promise.all(people.map((f) => app.vault.read(f)));
-    const peopleRels = people.map((f) => peopleRel(plugin, f));
+    return await fn();
+  } finally {
+    running = null;
+  }
+}
 
-    notice.setMessage(`Anonymisation de « ${folder.name} » : recherche des noms…`);
+// ------------------------------------------------------------------ anonymisation
+
+/** Message de progression d'une anonymisation (« Anonymisation de « X » : <étape>… »). */
+const progress = (notice: Notice, folder: TFolder) => (step: string) => notice.setMessage(`Anonymisation de « ${folder.name} » : ${step}…`);
+
+async function runAnonymize(plugin: AlexPlugin, folder: TFolder, files: TFile[], pw: string): Promise<void> {
+  const notice = new Notice(`Anonymisation de « ${folder.name} » : ${stellaRequested(ANON_LANGUAGE) ? "préparation" : "chargement du moteur"}…`, 0);
+  const say = progress(notice, folder);
+  try {
+    const pipeline = await timed("anonymisation : moteur", () => stellaPipeline(ANON_LANGUAGE));
+    say("lecture des notes");
+    const c = await readCase(plugin, folder, files, pipeline);
+    // copie déjà faite, retrouvée par son numéro (sans détection) : seules les notes nouvelles ou modifiées
+    const byNumber = copyOfNumber(plugin, c.numero);
+    if (byNumber) return await refreshCopy(plugin, byNumber, pipeline, pw, c, say);
+
+    say("recherche des noms");
     await tick();
-    const guessed = detectedPersons(pipeline, [folder.name, ...rels, ...texts, ...peopleRels, ...peopleTexts]);
-    const tokens = uniqueTokens([...caseNames(plugin, folder, files, people, texts), ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
-
-    const now = new Date();
+    const tokens = c.tokensFor([...c.rels, ...c.texts, ...c.peopleRels, ...c.peopleTexts]);
     const sid = newSessionId();
-    const numero = caseNumberOf(folder.name);
-    const red: Redactor = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(numero), anonymisedLabels());
-    const limit = segmentLimit(app);
-    let count = 0;
-    const seg = (x: string, id: string) => {
-      const r = redact(red, x, id);
-      count += r.count;
-      return clampSegment(r.text, limit);
-    };
+    const red = newRedactor(pipeline.createRedactionSession(sid), sid, tokens, caseNumberForms(c.numero), anonymisedLabels());
     // nom stable de la copie : numéro de dossier en clair en tête, toujours le même dossier pour un dossier d'affaire
-    const copyName = clampSegment(`${seg(folder.name, "d")} - anonymisé`, limit);
-    const destPath = normalizePath(`${s.sandboxFolder}/${copyName}`);
-    const existing = app.vault.getAbstractFileByPath(destPath);
-    if (existing instanceof TFolder) {
-      const hasManifest = app.vault.getAbstractFileByPath(`${destPath}/${ANON_NOTE}`) instanceof TFile;
-      const pending = hasManifest ? await pendingNotes(plugin, existing) : null;
-      const decision = copyReuse(hasManifest, pending);
-      if (decision !== "mettre-a-jour") {
-        notice.hide();
-        const why =
-          decision === "sans-dictionnaire"
-            ? `« ${destPath} » existe déjà sans dictionnaire (« ${ANON_NOTE} ») : supprimez ce dossier d'abord.`
-            : decision === "dictionnaire-illisible"
-              ? `le dictionnaire de « ${existing.name} » est illisible (mot de passe des réglages ?) : supprimez la copie d'abord.`
-              : `des notes modifiées ou ajoutées dans « ${existing.name} » attendent la dé-anonymisation (détail au journal) : dé-anonymisez d'abord, ou supprimez la copie.`;
-        if (decision === "notes-en-attente") await plugin.log("warn", "anonymisation", `${folder.path} : copie existante conservée, notes non restituées : ${pending?.join(", ")}`);
-        return void new Notice(`Anonymisation impossible : ${why}`, 15000);
-      }
-      notice.setMessage(`Anonymisation de « ${folder.name} » : mise à jour de la copie…`);
-      await updateCopy(plugin, existing, pipeline, pw, { folder, files, texts, rels, people, peopleTexts, peopleRels, tokens, numero, limit });
-      notice.hide();
-      return;
-    } else if (existing) {
-      notice.hide();
-      return void new Notice(`Anonymisation impossible : « ${destPath} » existe déjà (fichier).`, 10000);
-    }
-    destRoot = destPath;
-    const carte: AnonCarte = { source: folder.path, fichiers: [], variantes: {} };
-    const collisions: string[] = [];
-    for (let i = 0; i < files.length; i++) {
-      if (i % 20 === 0) {
-        notice.setMessage(`Anonymisation de « ${folder.name} » : ${i} / ${files.length} note(s)…`);
-        await tick();
-      }
-      const relAnon = rels[i]
-        .split("/")
-        .map((part, j, all) => (j === all.length - 1 ? seg(part.replace(/\.md$/, ""), `f${i}.`) + ".md" : seg(part, `f${i}.${j}.`)))
-        .join("/");
-      const body = redact(red, texts[i], `t${i}.`);
-      count += body.count;
-      const written = await writeNote(app, `${destRoot}/${relAnon}`, body.text);
-      carte.fichiers.push({ source: rels[i], copie: written.slice(destRoot.length + 1), hashSource: sha256(texts[i]), hashCopie: sha256(body.text) });
-    }
+    const destPath = normalizePath(`${plugin.settings.sandboxFolder}/${clampSegment(`${redact(red, folder.name, "d").text} - anonymisé`, c.limit)}`);
+    const byName = plugin.app.vault.getAbstractFileByPath(destPath);
+    if (byName instanceof TFolder) return await refreshCopy(plugin, byName, pipeline, pw, { ...c, tokensFor: () => tokens }, say);
+    if (byName) throw new Error(`« ${destPath} » existe déjà (fichier).`);
+    await createCopy(plugin, c, red, destPath, pw, say);
+  } catch (e) {
+    new Notice(`Anonymisation impossible : ${(e as Error).message}`, 10000);
+    await plugin.log("error", "anonymisation", folder.path, e);
+  } finally {
+    notice.hide();
+  }
+}
 
-    const anonPath = (rel: string, i: string) =>
-      rel
-        .split("/")
-        .map((part, j, all) => (j === all.length - 1 ? seg(part.replace(/\.md$/, ""), `${i}.`) + ".md" : seg(part, `${i}.${j}.`)))
-        .join("/");
-    for (let i = 0; i < people.length; i++) {
-      const body = redact(red, peopleTexts[i], `pt${i}.`);
-      count += body.count;
-      await writeNote(app, `${destRoot}/${anonPath(peopleRels[i], `p${i}`)}`, body.text);
-    }
+/** Notes du dossier, fiches des personnes liées (contexte, jamais restituées) et noms de l'affaire. */
+async function readCase(plugin: AlexPlugin, folder: TFolder, files: TFile[], pipeline: StellaPipeline): Promise<CaseSnapshot> {
+  const { app } = plugin;
+  const texts = await Promise.all(files.map((f) => app.vault.read(f)));
+  const people = linkedPeople(plugin, files);
+  const known = caseNames(plugin, folder, files, people, texts);
+  return {
+    folder,
+    files,
+    texts,
+    rels: files.map((f) => f.path.slice(folder.path.length + 1)),
+    people,
+    peopleTexts: await Promise.all(people.map((f) => app.vault.read(f))),
+    peopleRels: people.map((f) => peopleRel(plugin, f)),
+    // noms connus (métadonnées) et noms que stella détecte dans les textes donnés
+    tokensFor: (detectIn) => {
+      const guessed = timed("anonymisation : recherche des noms", () => detectedPersons(pipeline, [folder.name, ...detectIn]));
+      return uniqueTokens([...known, ...confirmedNames(intituleMaybeNames(folder.name), guessed)], guessed);
+    },
+    numero: caseNumberOf(folder.name),
+    limit: segmentLimit(app),
+  };
+}
 
-    // texte d'origine déjà lu comme un jeton de la session (« EFL_3 ») : il serait remplacé au retour
-    const expect = redactorExpect(red);
-    for (let i = 0; i < files.length; i++) if (hasDisplayToken(texts[i], sid, expect) || hasDisplayToken(rels[i], sid, expect)) collisions.push(rels[i]);
+/** Copie existante mise à jour, si rien n'attend sa dé-anonymisation. */
+async function refreshCopy(plugin: AlexPlugin, root: TFolder, pipeline: StellaPipeline, pw: string, c: CaseSnapshot, say: (s: string) => void): Promise<void> {
+  if (!(await reusable(plugin, c.folder, root))) return;
+  say("mise à jour de la copie");
+  await tick();
+  await timed("anonymisation : mise à jour de la copie", () => updateCopy(plugin, root, pipeline, pw, c));
+  if (relaisActif(plugin.settings)) void syncRelais(plugin);
+}
 
+/** Chemin anonymisé d'une note (chaque segment anonymisé et borné). */
+function anonymizedPath(red: Redactor, rel: string, id: string, limit: number): { path: string; count: number } {
+  let count = 0;
+  const seg = (x: string, sid: string) => {
+    const r = redact(red, x, sid);
+    count += r.count;
+    return clampSegment(r.text, limit);
+  };
+  const parts = rel.split("/");
+  const path = parts.map((part, j) => (j === parts.length - 1 ? seg(part.replace(/\.md$/, ""), `${id}.`) + ".md" : seg(part, `${id}.${j}.`))).join("/");
+  return { path, count };
+}
+
+/** Nouvelle copie : notes et fiches liées anonymisées, puis dictionnaire chiffré ; copie partielle retirée en cas d'échec. */
+async function createCopy(plugin: AlexPlugin, c: CaseSnapshot, red: Redactor, destRoot: string, pw: string, say: (s: string) => void): Promise<void> {
+  const { app } = plugin;
+  const carte: AnonCarte = { source: c.folder.path, fichiers: [], variantes: {} };
+  let count = 0;
+  try {
+    count = (await copyNotes(app, destRoot, red, c, carte, say)) + (await redoPeople(app, destRoot, red, c, writeNote));
     carte.variantes = Object.fromEntries(red.variantes);
-    notice.setMessage(`Anonymisation de « ${folder.name} » : chiffrement du dictionnaire…`);
+    say("chiffrement du dictionnaire");
     const kdf = newKdf();
     const keys = await deriveKeys(pw, kdf);
     const manifest: AnonManifest = {
       format: ANON_FORMAT,
-      dateAnonymisation: isoLocal(now),
-      session: sid,
+      dateAnonymisation: isoLocal(new Date()),
+      session: red.sid,
       langue: ANON_LANGUAGE,
       moteur: stellaLabel(),
-      nombreFichiers: files.length,
-      personnesLiees: people.length,
+      nombreFichiers: c.files.length,
+      personnesLiees: c.people.length,
       nombreRemplacements: count,
-      numeroDossier: numero ?? "",
+      numeroDossier: c.numero ?? "",
       kdf,
       archive: Buffer.from(red.session.toEncryptedArchive(keys.session)).toString("base64"),
       carte: seal(carte, keys.carte),
     };
     await writeNote(app, `${destRoot}/${ANON_NOTE}`, buildManifestNote(manifest));
-    complete = true;
-    notice.hide();
-    new Notice(`Copie anonymisée : ${files.length} note(s), ${people.length} fiche(s) de personne liée(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
-    if (collisions.length) {
-      new Notice(`⚠ ${collisions.length} note(s) contiennent déjà un texte de la forme d'un jeton (« EFL_3 ») : il serait pris pour un jeton au retour. Voir le journal.`, 15000);
-      await plugin.log("warn", "anonymisation", `texte de la forme d'un jeton déjà présent : ${collisions.join(", ")}`);
-    }
-    await plugin.log("info", "anonymisation", `${folder.path} → ${destRoot} (${files.length} notes, session ${sid})`);
   } catch (e) {
-    notice.hide();
     // copie partielle (pas de dictionnaire écrit) : inutilisable, retirée pour ne pas laisser un faux bac à sable
-    if (destRoot && !complete) {
-      try {
-        await app.vault.adapter.rmdir(destRoot, true);
-        await plugin.log("info", "anonymisation", `copie partielle retirée : ${destRoot}`);
-      } catch {
-        /* copie partielle laissée en place */
-      }
-    }
-    new Notice(`Anonymisation impossible : ${(e as Error).message}`, 10000);
-    await plugin.log("error", "anonymisation", folder.path, e);
+    await app.vault.adapter.rmdir(destRoot, true).then(
+      () => plugin.log("info", "anonymisation", `copie partielle retirée : ${destRoot}`),
+      () => undefined
+    );
+    throw e;
   }
+  new Notice(`Copie anonymisée : ${c.files.length} note(s), ${c.people.length} fiche(s) de personne liée(s), ${count} remplacement(s) → « ${destRoot} ».`, 8000);
+  await warnCollisions(plugin, c, red);
+  await plugin.log("info", "anonymisation", `${c.folder.path} → ${destRoot} (${c.files.length} notes, session ${red.sid})`);
+  if (relaisActif(plugin.settings)) void syncRelais(plugin);
+}
+
+/** Notes du dossier anonymisées dans une nouvelle copie ; carte remplie. Rend le nombre de remplacements. */
+async function copyNotes(app: App, destRoot: string, red: Redactor, c: CaseSnapshot, carte: AnonCarte, say: (s: string) => void): Promise<number> {
+  let count = 0;
+  for (let i = 0; i < c.files.length; i++) {
+    if (i % 20 === 0) {
+      say(`${i} / ${c.files.length} note(s)`);
+      await tick();
+    }
+    const p = anonymizedPath(red, c.rels[i], `f${i}`, c.limit);
+    const body = redact(red, c.texts[i], `t${i}.`);
+    count += p.count + body.count;
+    const written = await writeNote(app, `${destRoot}/${p.path}`, body.text);
+    carte.fichiers.push({ source: c.rels[i], copie: written.slice(destRoot.length + 1), hashSource: sha256(c.texts[i]), hashCopie: sha256(body.text) });
+  }
+  return count;
+}
+
+/** Texte d'origine déjà lu comme un jeton de la session (« EFL_3 ») : il serait remplacé au retour ; signalé. */
+async function warnCollisions(plugin: AlexPlugin, c: CaseSnapshot, red: Redactor, only?: number[]): Promise<void> {
+  const expect = redactorExpect(red);
+  const idx = only ?? c.rels.map((_r, i) => i);
+  const collisions = idx.filter((i) => hasDisplayToken(c.texts[i], red.sid, expect) || hasDisplayToken(c.rels[i], red.sid, expect)).map((i) => c.rels[i]);
+  if (!collisions.length) return;
+  new Notice(`⚠ ${collisions.length} note(s) contiennent déjà un texte de la forme d'un jeton (« EFL_3 ») : il serait pris pour un jeton au retour. Voir le journal.`, 15000);
+  await plugin.log("warn", "anonymisation", `texte de la forme d'un jeton déjà présent : ${collisions.join(", ")}`);
+}
+
+/**
+ * Copie du bac à sable d'un numéro de dossier, sans anonymiser quoi que ce soit : le seul dossier du bac à sable
+ * dont le nom commence par ce numéro et qui a un dictionnaire ; null sinon (pas de numéro, aucune copie, ou
+ * plusieurs : le nom de la copie est alors recalculé).
+ */
+function copyOfNumber(plugin: AlexPlugin, numero: string | null): TFolder | null {
+  const sandbox = plugin.app.vault.getAbstractFileByPath(normalizePath(plugin.settings.sandboxFolder));
+  if (!numero || !(sandbox instanceof TFolder)) return null;
+  const folders = sandbox.children.filter((c): c is TFolder => c instanceof TFolder && c.name.endsWith(" - anonymisé"));
+  const names = casesWithNumber(folders.map((f) => f.name), numero);
+  const hits = folders.filter((f) => names.includes(f.name) && plugin.app.vault.getAbstractFileByPath(`${f.path}/${ANON_NOTE}`) instanceof TFile);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** Copie existante réutilisable (dictionnaire lisible, rien n'attend la dé-anonymisation) ; sinon message, et faux. */
+async function reusable(plugin: AlexPlugin, folder: TFolder, existing: TFolder): Promise<boolean> {
+  const hasManifest = plugin.app.vault.getAbstractFileByPath(`${existing.path}/${ANON_NOTE}`) instanceof TFile;
+  const pending = hasManifest ? await pendingNotes(plugin, existing) : null;
+  const decision = copyReuse(hasManifest, pending);
+  if (decision === "mettre-a-jour") return true;
+  const why =
+    decision === "sans-dictionnaire"
+      ? `« ${existing.path} » existe déjà sans dictionnaire (« ${ANON_NOTE} ») : supprimez ce dossier d'abord.`
+      : decision === "dictionnaire-illisible"
+        ? `le dictionnaire de « ${existing.name} » est illisible (mot de passe des réglages ?) : supprimez la copie d'abord.`
+        : `des notes modifiées ou ajoutées dans « ${existing.name} » attendent la dé-anonymisation (détail au journal) : dé-anonymisez d'abord, ou supprimez la copie.`;
+  if (decision === "notes-en-attente") await plugin.log("warn", "anonymisation", `${folder.path} : copie existante conservée, notes non restituées : ${pending?.join(", ")}`);
+  new Notice(`Anonymisation impossible : ${why}`, 15000);
+  return false;
 }
 
 /** Écrit une note à ce chemin : la remplace si elle existe (mise à jour d'une copie), la crée sinon. */
@@ -433,7 +519,8 @@ interface CaseSnapshot {
   people: TFile[];
   peopleTexts: string[];
   peopleRels: string[];
-  tokens: ReturnType<typeof uniqueTokens>;
+  /** Noms de l'affaire, stella cherchant dans les textes donnés (les seules notes à anonymiser, et les fiches liées). */
+  tokensFor: (detectIn: string[]) => ReturnType<typeof uniqueTokens>;
   numero: string | null;
   limit: number;
 }
@@ -447,85 +534,97 @@ interface CaseSnapshot {
  */
 async function updateCopy(plugin: AlexPlugin, root: TFolder, pipeline: StellaPipeline, pw: string, c: CaseSnapshot): Promise<void> {
   const { app } = plugin;
+  const o = await openForUpdate(app, root, pipeline, pw);
+  sameCase(app, root, o.carte, c.folder);
+  const hashes = c.texts.map((t) => sha256(t));
+  const todo = new Set(notesToAnonymize(c.files.map((f, i) => ({ rel: c.rels[i], mtime: f.stat.mtime, hash: hashes[i] })), o.carte.fichiers, Date.parse(o.manifest.dateAnonymisation)));
+  const todoIdx = c.rels.map((r, i) => (todo.has(r) ? i : -1)).filter((i) => i >= 0);
+  // stella ne cherche des noms que dans les notes à refaire et les fiches liées
+  const tokens = c.tokensFor([...todoIdx.flatMap((i) => [c.rels[i], c.texts[i]]), ...c.peopleRels, ...c.peopleTexts]);
+  const red: Redactor = newRedactor(o.session, o.manifest.session, tokens, caseNumberForms(c.numero), anonymisedLabels());
+  for (const [k, v] of Object.entries(o.carte.variantes ?? {})) red.variantes.set(k, v);
+
+  const count = (await updateNotes(app, root, red, c, todoIdx, o.carte, hashes)) + (await redoPeople(app, root, red, c));
+  o.carte.variantes = Object.fromEntries(red.variantes);
+  const updated: AnonManifest = {
+    ...o.manifest,
+    dateAnonymisation: isoLocal(new Date()),
+    moteur: stellaLabel(),
+    nombreFichiers: c.files.length,
+    personnesLiees: c.people.length,
+    nombreRemplacements: o.manifest.nombreRemplacements + count,
+    archive: Buffer.from(o.session.toEncryptedArchive(o.keys.session)).toString("base64"),
+    carte: seal(o.carte, o.keys.carte),
+  };
+  await app.vault.modify(o.manifestFile, buildManifestNote(updated));
+
+  const since = o.manifest.dateAnonymisation.slice(0, 16).replace("T", " à ");
+  new Notice(
+    todoIdx.length
+      ? `Copie anonymisée mise à jour : ${todoIdx.length} note(s) nouvelle(s) ou modifiée(s) depuis le ${since}, mêmes jetons → « ${root.path} ».`
+      : `« ${c.folder.name} » : la copie anonymisée est à jour (aucune note nouvelle ou modifiée depuis le ${since}).`,
+    8000
+  );
+  await warnCollisions(plugin, c, red, todoIdx);
+  const gone = o.carte.fichiers.filter((f) => !c.rels.includes(f.source)).length;
+  await plugin.log("info", "anonymisation", `${c.folder.path} → ${root.path} : mise à jour, ${todoIdx.length} note(s) anonymisée(s)${gone ? `, ${gone} note(s) retirée(s) du dossier gardée(s) dans la copie` : ""} (session ${o.manifest.session})`);
+}
+
+/**
+ * La copie retrouvée (par son numéro) est-elle celle de ce dossier ? Autre dossier existant de même numéro : erreur ;
+ * dossier d'origine renommé ou déplacé (ancien chemin absent) : la carte suit le nouveau chemin.
+ */
+function sameCase(app: App, root: TFolder, carte: AnonCarte, folder: TFolder): void {
+  if (carte.source === folder.path) return;
+  if (app.vault.getAbstractFileByPath(carte.source)) throw new Error(`« ${root.name} » est la copie de « ${carte.source} », qui porte le même numéro de dossier.`);
+  carte.source = folder.path;
+}
+
+/** Copie existante ouverte pour une mise à jour : dictionnaire déchiffré, session stella restaurée. */
+async function openForUpdate(app: App, root: TFolder, pipeline: StellaPipeline, pw: string) {
   const manifestFile = app.vault.getAbstractFileByPath(`${root.path}/${ANON_NOTE}`) as TFile;
   const manifest = parseManifestNote(await app.vault.read(manifestFile));
   if (!manifest) throw new Error(`« ${manifestFile.path} » : dictionnaire illisible.`);
-  const keys = await deriveKeys(pw, manifest.kdf);
+  const keys = await timed("anonymisation : clés (scrypt)", () => deriveKeys(pw, manifest.kdf));
   const carte = unseal<AnonCarte>(manifest.carte, keys.carte);
   const session = pipeline.restoreEncryptedRedactionSession({
     archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
     key: keys.session,
     expectedSessionId: manifest.session,
   });
-  const sid = manifest.session;
-  const red: Redactor = newRedactor(session, sid, c.tokens, caseNumberForms(c.numero), anonymisedLabels());
-  for (const [k, v] of Object.entries(carte.variantes ?? {})) red.variantes.set(k, v);
-  let count = 0;
-  const seg = (x: string, id: string) => {
-    const r = redact(red, x, id);
-    count += r.count;
-    return clampSegment(r.text, c.limit);
-  };
-  const anonPath = (rel: string, i: string) =>
-    rel
-      .split("/")
-      .map((part, j, all) => (j === all.length - 1 ? seg(part.replace(/\.md$/, ""), `${i}.`) + ".md" : seg(part, `${i}.${j}.`)))
-      .join("/");
+  return { manifestFile, manifest, keys, carte, session };
+}
 
-  const since = Date.parse(manifest.dateAnonymisation);
-  const hashes = c.texts.map((t) => sha256(t));
-  const todo = new Set(notesToAnonymize(c.files.map((f, i) => ({ rel: c.rels[i], mtime: f.stat.mtime, hash: hashes[i] })), carte.fichiers, since));
+/** Notes nouvelles ou modifiées anonymisées dans la copie ; carte à jour. Rend le nombre de remplacements. */
+async function updateNotes(app: App, root: TFolder, red: Redactor, c: CaseSnapshot, todoIdx: number[], carte: AnonCarte, hashes: string[]): Promise<number> {
   const bySource = new Map(carte.fichiers.map((f) => [f.source, f]));
-  const collisions: string[] = [];
-  const expect = redactorExpect(red);
-  let done = 0;
-  for (let i = 0; i < c.files.length; i++) {
-    if (!todo.has(c.rels[i])) continue;
-    const body = redact(red, c.texts[i], `u${i}.`);
-    count += body.count;
-    const entry = bySource.get(c.rels[i]);
-    // une note déjà copiée garde son chemin dans la copie ; une nouvelle en reçoit un
-    const written = entry
-      ? await putNote(app, `${root.path}/${entry.copie}`, body.text)
-      : await writeNote(app, `${root.path}/${anonPath(c.rels[i], `f${i}`)}`, body.text);
-    const fresh: CarteFichier = { source: c.rels[i], copie: written.slice(root.path.length + 1), hashSource: hashes[i], hashCopie: sha256(body.text) };
-    if (entry) Object.assign(entry, fresh);
-    else carte.fichiers.push(fresh);
-    if (hasDisplayToken(c.texts[i], sid, expect) || hasDisplayToken(c.rels[i], sid, expect)) collisions.push(c.rels[i]);
-    done++;
-  }
-  // fiches des personnes liées : contexte, refaites à chaque fois (elles ne sont jamais restituées)
-  for (let i = 0; i < c.people.length; i++) {
-    const body = redact(red, c.peopleTexts[i], `pt${i}.`);
-    count += body.count;
-    await putNote(app, `${root.path}/${anonPath(c.peopleRels[i], `p${i}`)}`, body.text);
-  }
+  let count = 0;
+  for (const i of todoIdx) count += await updateNote(app, root, red, c, i, carte, bySource.get(c.rels[i]), hashes[i]);
+  return count;
+}
 
-  const before = manifest.dateAnonymisation;
-  carte.variantes = Object.fromEntries(red.variantes);
-  const updated: AnonManifest = {
-    ...manifest,
-    dateAnonymisation: isoLocal(new Date()),
-    moteur: stellaLabel(),
-    nombreFichiers: c.files.length,
-    personnesLiees: c.people.length,
-    nombreRemplacements: manifest.nombreRemplacements + count,
-    archive: Buffer.from(session.toEncryptedArchive(keys.session)).toString("base64"),
-    carte: seal(carte, keys.carte),
-  };
-  await app.vault.modify(manifestFile, buildManifestNote(updated));
-  const gone = carte.fichiers.filter((f) => !c.rels.includes(f.source)).length;
-  new Notice(
-    done
-      ? `Copie anonymisée mise à jour : ${done} note(s) nouvelle(s) ou modifiée(s) depuis le ${before.slice(0, 16).replace("T", " à ")}, mêmes jetons → « ${root.path} ».`
-      : `« ${c.folder.name} » : la copie anonymisée est à jour (aucune note nouvelle ou modifiée depuis le ${before.slice(0, 16).replace("T", " à ")}).`,
-    8000
-  );
-  if (collisions.length) {
-    new Notice(`⚠ ${collisions.length} note(s) contiennent déjà un texte de la forme d'un jeton (« EFL_3 ») : il serait pris pour un jeton au retour. Voir le journal.`, 15000);
-    await plugin.log("warn", "anonymisation", `texte de la forme d'un jeton déjà présent : ${collisions.join(", ")}`);
+/** Une note anonymisée : déjà copiée, elle garde son chemin dans la copie ; nouvelle, elle en reçoit un. */
+async function updateNote(app: App, root: TFolder, red: Redactor, c: CaseSnapshot, i: number, carte: AnonCarte, entry: CarteFichier | undefined, hash: string): Promise<number> {
+  const body = redact(red, c.texts[i], `u${i}.`);
+  const p = entry ? { path: entry.copie, count: 0 } : anonymizedPath(red, c.rels[i], `f${i}`, c.limit);
+  const written = await (entry ? putNote : writeNote)(app, `${root.path}/${p.path}`, body.text);
+  const fresh: CarteFichier = { source: c.rels[i], copie: written.slice(root.path.length + 1), hashSource: hash, hashCopie: sha256(body.text) };
+  if (entry) Object.assign(entry, fresh);
+  else carte.fichiers.push(fresh);
+  return body.count + p.count;
+}
+
+/** Fiches des personnes liées refaites (contexte, jamais restituées). */
+async function redoPeople(app: App, root: TFolder | string, red: Redactor, c: CaseSnapshot, write = putNote): Promise<number> {
+  const base = typeof root === "string" ? root : root.path;
+  let count = 0;
+  for (let i = 0; i < c.people.length; i++) {
+    const p = anonymizedPath(red, c.peopleRels[i], `p${i}`, c.limit);
+    const body = redact(red, c.peopleTexts[i], `pt${i}.`);
+    count += p.count + body.count;
+    await write(app, `${base}/${p.path}`, body.text);
   }
-  await plugin.log("info", "anonymisation", `${c.folder.path} → ${root.path} : mise à jour, ${done} note(s) anonymisée(s)${gone ? `, ${gone} note(s) retirée(s) du dossier gardée(s) dans la copie` : ""} (session ${sid})`);
+  return count;
 }
 
 /** Copie du bac à sable ouverte : dictionnaire déchiffré, session stella restaurée, notes visées. */
@@ -579,7 +678,7 @@ function originalRel(c: OpenCopy, rel: string, entry: CarteFichier | undefined):
     entry?.source ??
     rel
       .split("/")
-      .map((part) => safeSegment(restore(c.session, c.manifest.session, c.variantes, part)))
+      .map((part) => safeSegment(restituerRelais(restore(c.session, c.manifest.session, c.variantes, part), (c.carte as CarteRelais).relais)))
       .join("/")
   );
 }
@@ -627,6 +726,10 @@ function targetCase(plugin: AlexPlugin, c: OpenCopy): TFolder {
  * l'utilisateur, puis écrit les notes choisies dans le dossier d'affaire d'origine.
  */
 export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile): Promise<void> {
+  await exclusive(`examen de « ${target.name} » pour la dé-anonymisation`, () => examineReturn(plugin, target));
+}
+
+async function examineReturn(plugin: AlexPlugin, target: TAbstractFile): Promise<void> {
   const { app } = plugin;
   const notice = new Notice("Dé-anonymisation…", 0);
   try {
@@ -645,7 +748,7 @@ export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile): P
       const rel = originalRel(c, relCopy, entry ?? undefined);
       const targetPath = normalizePath(`${caseFolder.path}/${rel}`);
       const copyText = await app.vault.read(copy);
-      const text = restore(c.session, c.manifest.session, c.variantes, copyText);
+      const text = restituerRelais(restore(c.session, c.manifest.session, c.variantes, copyText), (c.carte as CarteRelais).relais);
       const tf = app.vault.getAbstractFileByPath(targetPath);
       const hashCible = tf instanceof TFile ? sha256(await app.vault.read(tf)) : tf ? "dossier" : null;
       const hashCopie = sha256(copyText);
@@ -663,6 +766,11 @@ export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile): P
 
 /** Écrit les notes choisies, met à jour les empreintes de la carte et la note `_Anonymisation.md`. */
 async function writeReturn(plugin: AlexPlugin, c: OpenCopy, caseFolder: TFolder, chosen: ReturnItem[]): Promise<{ written: string[]; skipped: string[] }> {
+  const r = await exclusive(`dé-anonymisation de « ${c.root.name} »`, () => doWriteReturn(plugin, c, caseFolder, chosen));
+  return r ?? { written: [], skipped: [] };
+}
+
+async function doWriteReturn(plugin: AlexPlugin, c: OpenCopy, caseFolder: TFolder, chosen: ReturnItem[]): Promise<{ written: string[]; skipped: string[] }> {
   const { app } = plugin;
   const written: string[] = [];
   const skipped: string[] = [];
@@ -881,4 +989,74 @@ class DeleteCopyModal extends Modal {
   onClose(): void {
     this.contentEl.empty();
   }
+}
+
+// ------------------------------------------------------------------ relais BODACC du bac à sable
+
+/** Relais BODACC effectif : réglage actif, assistant restreint au bac à sable, outils juridiques. */
+export const relaisActif = (s: LcmSettings): boolean => s.relaisBodacc && s.claudianSandboxOnly && s.assistantMcp;
+
+let relaisEnCours: Promise<void> | null = null;
+
+/**
+ * Relais BODACC (src/anonymisation/relais-bodacc.ts) : dictionnaire du relais de chaque copie du bac à sable refait si
+ * sa session a changé (jetons affichés → texte d'origine, exportés de la session stella ; noms et références du relais
+ * gardés), puis clés de carte des copies écrites pour le hook et le plugin d'OpenCode. Inactif ou sans mot de passe :
+ * clés retirées. Un appel à la fois.
+ */
+export function syncRelais(plugin: AlexPlugin): Promise<void> {
+  relaisEnCours ??= doSyncRelais(plugin).finally(() => (relaisEnCours = null));
+  return relaisEnCours;
+}
+
+async function doSyncRelais(plugin: AlexPlugin): Promise<void> {
+  const pw = plugin.settings.anonymisationPassword;
+  const cles = relaisActif(plugin.settings) && pw ? await relaisKeys(plugin, pw) : {};
+  await writeRelaisKeys(plugin.app, plugin.manifest.dir ?? "", cles);
+  const n = Object.keys(cles).length;
+  if (n) await plugin.log("info", "anonymisation", `relais BODACC : ${n} copie(s) ouverte(s)`);
+}
+
+/** Clé de carte de chaque copie du bac à sable (base64), dictionnaire du relais mis à jour au passage. */
+async function relaisKeys(plugin: AlexPlugin, pw: string): Promise<Record<string, string>> {
+  const { app, settings: s } = plugin;
+  const cles: Record<string, string> = {};
+  for (const f of app.vault.getFiles().filter((x) => x.name === ANON_NOTE && inFolder(x.path, s.sandboxFolder))) {
+    try {
+      cles[f.parent?.path ?? ""] = await relaisCopie(app, f, pw);
+    } catch (e) {
+      await plugin.log("warn", "anonymisation", `relais BODACC : copie « ${f.path} » non ouverte`, e);
+    }
+  }
+  return cles;
+}
+
+/** Dictionnaire du relais d'une copie refait si sa session a changé ; rend la clé de carte (base64). */
+async function relaisCopie(app: App, f: TFile, pw: string): Promise<string> {
+  const manifest = parseManifestNote(await app.vault.read(f));
+  if (!manifest) throw new Error("dictionnaire illisible");
+  const keys = await deriveKeys(pw, manifest.kdf);
+  const carte = unseal<CarteRelais>(manifest.carte, keys.carte);
+  if (carte.relais?.archive !== sha256(manifest.archive)) {
+    carte.relais = await relaisDico(manifest, keys.session, carte);
+    await app.vault.process(f, () => buildManifestNote({ ...manifest, carte: seal(carte, keys.carte) }));
+  }
+  return Buffer.from(keys.carte).toString("base64");
+}
+
+/** Jetons affichés de la session → texte d'origine (stella) ; noms et références du relais gardés. */
+async function relaisDico(manifest: AnonManifest, sessionKey: Uint8Array, carte: CarteRelais): Promise<RelaisDico> {
+  const pipeline = await stellaPipeline(manifest.langue || ANON_LANGUAGE);
+  const session = pipeline.restoreEncryptedRedactionSession({
+    archive: new Uint8Array(Buffer.from(manifest.archive, "base64")),
+    key: sessionKey,
+    expectedSessionId: manifest.session,
+  });
+  const mappings = (JSON.parse(session.toPlaintextJson()) as { mappings?: { placeholder: string; original: string }[] }).mappings ?? [];
+  return {
+    jetons: jetonsDepuisMappings(mappings, manifest.session, carte.variantes ?? {}),
+    noms: carte.relais?.noms ?? {},
+    refs: carte.relais?.refs ?? {},
+    archive: sha256(manifest.archive),
+  };
 }

@@ -175,6 +175,13 @@ export interface LcmSettings extends Arborescence {
    * secret ; Claude Code s'y connecte avec le compte alex-app.fr (src/assistant-mcp.ts, src/vault-init/mcp-config.ts).
    */
   assistantMcp: boolean;
+  /**
+   * Recherches BODACC depuis le bac à sable (src/anonymisation/relais-bodacc.ts) : le relais remplace les jetons des
+   * copies par les vrais noms avant l'appel des outils bodacc_* et ré-anonymise la réponse. Effectif avec la restriction
+   * au bac à sable et les outils juridiques. Désactivé par défaut : les clés des copies sont écrites dans le dossier du
+   * plugin, lisibles par un assistant qui a Bash.
+   */
+  relaisBodacc: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
   /**
@@ -249,6 +256,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
+  relaisBodacc: false,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   assistantByo: false, // modèle proposé par alex-app.fr
   skillsRemoved: [],
@@ -478,6 +486,19 @@ export class LcmSettingTab extends PluginSettingTab {
           await this.plugin.assistantMcp.apply();
           await this.plugin.vaultInit.applyOpencodeMcp();
           void renderAssistantCheck(this.plugin, check);
+        })
+      );
+    new Setting(containerEl)
+      .setName("Recherches BODACC depuis le bac à sable")
+      .setDesc(
+        "Avec la restriction au bac à sable et les outils juridiques : l'assistant interroge le BODACC avec les jetons de la copie anonymisée (EFL_7). Le plugin remplace les jetons par les vrais noms juste avant l'appel, demande au serveur de masquer les personnes physiques et remplace les noms de la réponse par des jetons : le vrai nom ne passe jamais par le modèle (Claude Code et OpenCode). Les clés des copies sont écrites dans le dossier du plugin (.obsidian) : un assistant qui utilise Bash pourrait les lire. Ouvrir une nouvelle conversation après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.relaisBodacc).onChange(async (v) => {
+          s.relaisBodacc = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction(false);
+          new Notice(v ? "Recherches BODACC depuis le bac à sable activées : ouvrir une nouvelle conversation." : "Recherches BODACC depuis le bac à sable désactivées.");
         })
       );
     new Setting(containerEl)
