@@ -1,4 +1,5 @@
 import { App, Modal, Notice, Platform, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
+import { addSuggestField, openOnClick } from "./suggest";
 import type AlexPlugin from "./main";
 import { caseLink, ensureFolder, inFolder, listCases, sanitizeFileName } from "./agenda";
 import { readFileMetadata } from "./metadata";
@@ -172,12 +173,20 @@ export class ClassInboxPiecesModal extends Modal {
   onOpen(): void {
     const el = this.contentEl;
     this.titleEl.setText(this.notes.length > 1 ? `Classer ${this.notes.length} pièces dans un dossier` : `Classer « ${this.notes[0].parent?.name} »`);
-    const cases = listCases(this.app, this.plugin.settings);
-    this.caseFolder = cases[0]?.folder ?? "";
-    new Setting(el).setName("Dossier").addDropdown((d) => {
-      for (const c of cases) d.addOption(c.folder, c.folder);
-      d.setValue(this.caseFolder).onChange((v) => (this.caseFolder = v));
-    });
+    // des dizaines de dossiers ouverts : saisie avec suggestions (numéro ou nom) plutôt qu'une liste déroulante
+    new Setting(el)
+      .setName("Dossier")
+      .setDesc("Tapez un numéro ou un nom, ou cliquez pour la liste de vos dossiers.")
+      .then((setting) => {
+        const input = openOnClick(
+          addSuggestField(this.app, setting, {
+            values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
+            placeholder: "Choisir un dossier ▾",
+            onChange: (v) => (this.caseFolder = v),
+          })
+        );
+        window.setTimeout(() => input.focus(), 0); // la saisie commence aussitôt
+      });
     new Setting(el)
       .setName("Pièce produite par")
       .addDropdown((d) => d.addOption("nous", "nous").addOption("adverse", "adverse").setValue(this.partie).onChange((v) => (this.partie = v as "nous" | "adverse")));

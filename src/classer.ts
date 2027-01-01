@@ -1,5 +1,5 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
-import { addSuggestField } from "./suggest";
+import { addSuggestField, openOnClick } from "./suggest";
 import type AlexPlugin from "./main";
 import { caseLinkFull, ensureFolder, inFolder, listCases } from "./agenda";
 import { formatDate, normalizeDate } from "./dates";
@@ -302,17 +302,14 @@ class ClassementModal extends Modal {
       .setName("Dossier")
       .setDesc(proposals.length ? "Une proposition ci-dessus, ou n'importe quel dossier : cliquez pour la liste, ou tapez un numéro ou un nom." : "Cliquez pour la liste de vos dossiers, ou tapez un numéro ou un nom.")
       .then((setting) => {
-        const input = addSuggestField(this.app, setting, {
-          values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
-          value: this.caseFolder ?? "",
-          placeholder: "Choisir un dossier ▾",
-          onChange: (v) => v && this.pick(v),
-        });
-        input.addClass("lcm-combo");
-        // liste ouverte au clic, comme une liste déroulante
-        const show = () => input.dispatchEvent(new Event("input"));
-        input.addEventListener("focus", show);
-        input.addEventListener("click", show);
+        openOnClick(
+          addSuggestField(this.app, setting, {
+            values: () => listCases(this.app, this.plugin.settings).map((c) => c.folder),
+            value: this.caseFolder ?? "",
+            placeholder: "Choisir un dossier ▾",
+            onChange: (v) => v && this.pick(v),
+          })
+        );
       });
     const n = this.b.attachments.length;
     el.createDiv({

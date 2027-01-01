@@ -57,6 +57,15 @@ export class ListSuggest extends AbstractInputSuggest<string> {
   }
 }
 
+/** Liste de suggestions ouverte au clic et à l'arrivée dans le champ, comme une liste déroulante (classe `lcm-combo`). */
+export function openOnClick(input: HTMLInputElement): HTMLInputElement {
+  input.addClass("lcm-combo");
+  const show = () => input.dispatchEvent(new Event("input"));
+  input.addEventListener("focus", show);
+  input.addEventListener("click", show);
+  return input;
+}
+
 /**
  * Champ de choix avec autocomplétion, à la place d'une liste déroulante : `values` proposées au fil de la frappe ;
  * `onChange` reçoit la valeur de la liste choisie (ou saisie à l'identique, sans casse ni accents), ou "" si le champ
