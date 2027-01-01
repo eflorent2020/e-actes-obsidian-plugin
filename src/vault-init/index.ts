@@ -25,6 +25,8 @@ import { ensureAgents } from "./agents";
 import { seedSkills, skillsFolder, syncSkills } from "./skills";
 import { CNB_MODELES, seedProvidedFiles } from "./modeles-cnb";
 import { dicteesFolder, ensureClaudePermissions, sandboxAllowRules } from "./claude-permissions";
+import { ensureRelais } from "./relais-bodacc";
+import { relaisActif, syncRelais } from "../anonymisation";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry } from "./opencode-config";
 
 /**
@@ -482,7 +484,29 @@ export class VaultInit {
       p.state.claudeAllowRules = perms.rules.allow;
       await p.saveSettings();
     }
-    return (await this.opencodeRules()) || perms.changed;
+    const relais = await this.relaisBodacc();
+    return (await this.opencodeRules()) || perms.changed || relais;
+  }
+
+  /**
+   * Relais BODACC du bac à sable (réglage « Recherches BODACC depuis le bac à sable ») : hook de Claude Code, plugin
+   * d'OpenCode et clés des copies posés ou retirés. Jamais d'exception.
+   */
+  private async relaisBodacc(): Promise<boolean> {
+    const p = this.plugin;
+    try {
+      const on = relaisActif(p.settings);
+      // le hook de Claude Code est exécuté par OpenCode (mode Bun) : sans OpenCode, pas de hook (restriction entière)
+      const runtime = on ? await p.opencodeMcp.opencodeCli() : null;
+      if (on && !runtime) await p.log("warn", "structure", "relais BODACC : OpenCode introuvable, hooks de Claude Code non posés");
+      const changed = await ensureRelais(p.app, p.manifest.dir ?? "", runtime, on);
+      if (on) void syncRelais(p);
+      if (changed) await p.log("info", "structure", on ? "relais BODACC du bac à sable posé (Claude Code, OpenCode)" : "relais BODACC du bac à sable retiré");
+      return changed;
+    } catch (e) {
+      await p.log("error", "structure", "relais BODACC non posé", e);
+      return false;
+    }
   }
 
   /**
