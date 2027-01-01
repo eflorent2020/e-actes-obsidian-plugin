@@ -3,6 +3,7 @@ import { AuthError } from "./auth/session";
 import type AlexPlugin from "./main";
 import { pieceMainFile } from "./mail";
 import { isMailFile, mailToMarkdown, readMailFile } from "./mail-text";
+import { extractMailAttachments } from "./mail-attachments";
 import { pieceFileChoices } from "./pieces";
 import { OCR_DEFAULT_LANGUAGE, OCR_LANGUAGES, ocrLanguageOf } from "./ocr-languages";
 import { PIECES_DIR, PIECE_NOTE, toDatetime } from "./schema";
@@ -175,11 +176,19 @@ export async function ocrPiece(plugin: AlexPlugin, note: TFile, file: TFile, aut
   return written;
 }
 
-/** Courriel de la pièce converti localement en Markdown, écrit comme le résultat d'un OCR (même règle `auto`). */
+/**
+ * Courriel de la pièce converti localement en Markdown, écrit comme le résultat d'un OCR (même règle `auto`) ;
+ * ses pièces jointes sont extraites dans le dossier de la pièce et liées depuis la note.
+ */
 async function mailPiece(plugin: AlexPlugin, note: TFile, file: TFile, auto: boolean, quiet = false): Promise<boolean> {
   const m = await readMailFile(plugin.app, file);
   if (!m) throw new Error("courriel illisible");
-  const md = mailToMarkdown(m, file.name);
+  const extracted = await extractMailAttachments(plugin.app, file).catch(async (e) => {
+    await plugin.log("error", "ocr", `${file.path} : extraction des pièces jointes impossible`, e);
+    return null;
+  });
+  if (extracted?.missing.length) await plugin.log("warn", "ocr", `${file.path} : pièces jointes non extraites : ${extracted.missing.join(" ; ")}`);
+  const md = mailToMarkdown(extracted ? { ...m, attachments: extracted.files } : m, file.name);
   let written = false;
   await plugin.app.vault.process(note, (c) => {
     if (auto && hasBody(c)) return c;
@@ -190,7 +199,8 @@ async function mailPiece(plugin: AlexPlugin, note: TFile, file: TFile, auto: boo
   await plugin.log("info", "ocr", `${auto ? "auto " : ""}${file.path} : courriel converti localement${written ? "" : ", NON écrit (la note a déjà du texte)"}`);
   const where = note.parent?.name ?? note.path;
   if (quiet) return written;
-  if (written) new Notice(`Courriel « ${file.name} » converti sur ce poste et écrit dans « ${where} ».`, 5000);
+  const pj = extracted?.written ? ` ${extracted.written} pièce(s) jointe(s) extraite(s).` : "";
+  if (written) new Notice(`Courriel « ${file.name} » converti sur ce poste et écrit dans « ${where} ».${pj}`, 5000);
   else new Notice(`Courriel de « ${where} » non écrit : la note contient déjà du texte. Clic droit → « Reconnaissance optique de caractères … » pour le remplacer.`, 10000);
   return written;
 }

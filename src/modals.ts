@@ -17,7 +17,7 @@ import { NewProcedureModal, defaultProcedure, listProcedures, procedureDropdown,
 import { STATUT_AUDIENCE, STATUT_ECHEANCE } from "./vocabulaire";
 import { addCourtField } from "./annuaire";
 import { SCHEMA } from "./schema";
-import { addSuggestField } from "./suggest";
+import { addSuggestField, openOnClick } from "./suggest";
 import { ActionSuggest, actionOfValue, echeanceName } from "./action-picker";
 import type { ActionType } from "./agenda";
 
@@ -36,12 +36,18 @@ function dateInput(setting: Setting, value: string, onChange: (v: string) => voi
   return el as unknown as HTMLInputElement;
 }
 
-function caseDropdown(plugin: AlexPlugin, setting: Setting, value: string | null, onChange: (v: string | null) => void): void {
-  setting.addDropdown((d) => {
-    d.addOption("", "Cabinet (hors dossier)");
-    for (const c of listCases(plugin.app, plugin.settings)) d.addOption(c.folder, c.folder);
-    d.setValue(value ?? "").onChange((v) => onChange(v || null));
-  });
+const CABINET = "Cabinet (hors dossier)";
+
+/** Dossier de l'échéance ou de l'audience : saisie avec suggestions (numéro ou nom), « Cabinet » ou champ vide = hors dossier. */
+function caseField(plugin: AlexPlugin, setting: Setting, value: string | null, onChange: (v: string | null) => void): void {
+  openOnClick(
+    addSuggestField(plugin.app, setting, {
+      values: () => [CABINET, ...listCases(plugin.app, plugin.settings).map((c) => c.folder)],
+      value: value ?? CABINET,
+      placeholder: "Choisir un dossier ▾",
+      onChange: (v) => onChange(v && v !== CABINET ? v : null),
+    })
+  );
 }
 
 async function openFile(app: App, file: TFile): Promise<void> {
@@ -88,7 +94,7 @@ export class EcheanceModal extends Modal {
     const el = this.body;
     el.empty();
     const s = new Setting(el).setName("Dossier");
-    caseDropdown(this.plugin, s, this.caseFolder, (v) => {
+    caseField(this.plugin, s, this.caseFolder, (v) => {
       this.caseFolder = v;
       this.procFolder = defaultProc(this.plugin, v);
       this.render();
@@ -327,7 +333,7 @@ export class AudienceModal extends Modal {
     this.titleEl.setText(this.renvoiDe ? "Renvoi : nouvelle audience" : "Nouvelle audience");
     if (!this.renvoiDe) {
       const s = new Setting(el).setName("Dossier");
-      caseDropdown(this.plugin, s, this.d.caseFolder, (v) => {
+      caseField(this.plugin, s, this.d.caseFolder, (v) => {
         this.d.caseFolder = v;
         this.d.procFolder = defaultProc(this.plugin, v);
         this.d.juridiction = this.caseJuridiction(v, this.d.procFolder);

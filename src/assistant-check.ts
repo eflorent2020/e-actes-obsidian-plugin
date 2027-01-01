@@ -38,6 +38,8 @@ export interface AssistantState {
   /** Enregistreur Plaud activé (réglage `plaudMcp`) et état de sa connexion. */
   plaudEnabled?: boolean;
   plaud?: AssistantMcpStatus;
+  /** Copilot Plus : fonctions actives qui envoient des données à Brevilabs (src/copilot.ts, plusSharing). */
+  plusSharing?: string[];
 }
 
 export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
@@ -46,7 +48,7 @@ export type CheckState = "ok" | "todo" | "warn" | "blocked" | "off";
 export type CheckAction = "install-copilot" | "enable-copilot" | "install-claude" | "install-opencode" | "copilot-settings" | "copilot-agent" | "copilot-auto" | "connect-mcp" | "connect-plaud" | null;
 
 export interface CheckRow {
-  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils" | "plaud";
+  id: "copilot" | "programme" | "compte" | "agent" | "mode" | "outils" | "plaud" | "plus";
   label: string;
   state: CheckState;
   detail: string;
@@ -182,10 +184,29 @@ export function assistantChecklist(s: AssistantState): CheckRow[] {
           },
         ]
       : []),
+    ...plusRow(s),
+  ];
+}
+
+/**
+ * Avertissement Copilot Plus : fonctions qui envoient des données à Brevilabs (secret professionnel), réactivées
+ * d'office par Copilot 4.2.1. Facultatif : ne compte pas pour « prêt ». (fonction pure, testée)
+ */
+function plusRow(s: AssistantState): CheckRow[] {
+  const on = s.plusSharing ?? [];
+  if (!on.length) return [];
+  return [
+    {
+      id: "plus",
+      label: "Copilot Plus : envois à Brevilabs",
+      state: "warn",
+      detail: `Actif : ${on.join(" ; ")}. Ces fonctions envoient ces données à Brevilabs (éditeur de Copilot) : à couper dans l'onglet « Plus » des réglages de Copilot pour respecter le secret professionnel.`,
+      action: "copilot-settings",
+    },
   ];
 }
 
 /** L'assistant est-il prêt (tout est fait, outils juridiques compris s'ils sont activés) ? (fonction pure, testée) */
-export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.id === "mode" || r.id === "plaud" || r.state === "ok" || r.state === "off");
+export const assistantReady = (rows: CheckRow[]): boolean => rows.every((r) => r.id === "mode" || r.id === "plaud" || r.id === "plus" || r.state === "ok" || r.state === "off");
 
 export const CHECK_ICONS: Record<CheckState, string> = { ok: "✅", todo: "⬜", warn: "⚠️", blocked: "⏳", off: "⏭" };

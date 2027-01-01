@@ -41,6 +41,8 @@ export class SyncEngine {
   private status!: StatusBar;
   private readonly ics: IcsExport;
   private running = false;
+  /** Jour (AAAA-MM-JJ) des derniers contrôles de tout le coffre : l'intervalle ne les refait qu'une fois par jour. */
+  private checkedDay = "";
   private again = false;
   private intervalId: number | null = null;
   private readonly debounced: Debouncer<[], void>;
@@ -123,18 +125,25 @@ export class SyncEngine {
       return;
     }
     this.running = true;
-    const cases = this.dirty.take(manual || trigger === "intervalle");
+    const dirty = this.dirty.take(false);
+    // dates (échéances, retards, rappels) : tout le coffre à l'intervalle (changement de jour) et en manuel
+    const cases = manual || trigger === "intervalle" ? null : dirty;
+    // contrôles : ne dépendent pas de la date ; à l'intervalle, tout le coffre une fois par jour seulement
+    const checkCases = checksScope(manual, trigger, dirty, this.checkedDay, todayISO());
     const t0 = performance.now();
     try {
       const steps: [string, number][] = [];
       const step = async <T>(name: string, fn: () => T | Promise<T>): Promise<T> => {
+        // la main rendue au navigateur entre deux étapes : une passe n'est plus un seul bloc (gel ressenti)
+        await new Promise<void>((r) => window.setTimeout(r, 0));
         const s0 = performance.now();
         const r = await timed(`sync · ${name}`, fn);
         steps.push([name, performance.now() - s0]);
         return r;
       };
       this.items = await step("collectItems (agenda)", () => collectItems(p.app, p.settings));
-      const links = await step(cases ? "contrôles (affaires modifiées)" : "contrôles (tout le coffre)", () => this.checks.run(p.app, p.settings, cases));
+      const links = await step(checkCases ? "contrôles (affaires modifiées)" : "contrôles (tout le coffre)", () => this.checks.run(p.app, p.settings, checkCases));
+      if (!checkCases) this.checkedDay = todayISO();
       const outgoing = await step("syncOutgoing", () => syncOutgoing(p));
       const invoices = await step("invoiceAnomalies", () => invoiceAnomalies(p));
       const payments = await step("paymentAnomalies", () => paymentAnomalies(p));
@@ -155,6 +164,7 @@ export class SyncEngine {
       perfRecordPass(`${cases ? `${cases.size} affaire(s)` : "tout le coffre"}, ${trigger}`, total, steps, this.anomalies.length);
     } catch (e) {
       this.dirty.mark(null); // passe interrompue : contrôles à refaire en entier
+      this.checkedDay = "";
       this.checks.invalidate();
       await p.log("error", "synchronisation agenda", "erreur", e);
     } finally {
@@ -248,6 +258,15 @@ export class DirtyCases {
     this.cases = new Set();
     return out;
   }
+}
+
+/**
+ * Affaires à recontrôler : toutes (null) en manuel, quand toutes sont à refaire, et à l'intervalle une fois par jour ;
+ * sinon les affaires modifiées. (fonction pure, testée)
+ */
+export function checksScope(manual: boolean, trigger: string, dirty: Set<string> | null, checkedDay: string, today: string): Set<string> | null {
+  if (manual || dirty === null) return null;
+  return trigger === "intervalle" && checkedDay !== today ? null : dirty;
 }
 
 /** Passe de synchronisation : durée totale mémorisée ; détail dans la console si elle dépasse 100 ms. */

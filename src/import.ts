@@ -5,7 +5,8 @@ import { todayISO } from "./dates";
 import { absPath } from "./core/paths";
 import { Platform } from "obsidian";
 import { asList, outlookAvailable, runScript } from "./mail";
-import { fetchImapMails } from "./imap-import";
+import { cleanName, fetchImapMails, uniqueName } from "./imap-import";
+import { expandZip, isZipName } from "./zip-extract";
 import { mailBackendOf } from "./settings";
 import { CORRESPONDANCE_FOLDER_NOTE, toDatetime } from "./schema";
 import { CaseCandidate, caseCandidates, emailIndex, matchCase } from "./case-match";
@@ -19,6 +20,8 @@ export interface ImportedMail {
   attachments: string[];
   /** Pièces jointes non enregistrées (pièce jointe « cloud » d'Outlook, illisible…) : « nom : raison ». */
   missing?: string[];
+  /** Pièces jointes vues par Outlook (script d'import ; absent : IMAP, version antérieure du script). */
+  attachmentCount?: number;
   subject: string;
   senderName: string;
   senderEmail: string;
@@ -217,8 +220,30 @@ export function toArray<T>(v: T | T[] | null | undefined): T[] {
 }
 
 /** Courriel tel que renvoyé par le script, listes rétablies (pièces jointes, destinataires). (fonction pure, testée) */
+/** Code renvoyé par le script d'import pour un courriel S/MIME (script en ASCII), et son message. */
+export const SMIME_MISSING = "courriel chiffré ou signé (S/MIME) : Outlook ne donne pas accès à ses pièces jointes par programme, les ouvrir dans Outlook";
+
 export function normalizeMail(m: ImportedMail): ImportedMail {
-  return { ...m, attachments: toArray(m.attachments), missing: toArray(m.missing), to: toArray(m.to), cc: toArray(m.cc) };
+  const attachments = toArray(m.attachments);
+  const missing = toArray(m.missing).map((x) => (x === "smime" ? SMIME_MISSING : x));
+  return { ...m, attachments, missing: [...missing, ...unexplainedMissing(m.attachmentCount, attachments, missing)], to: toArray(m.to), cc: toArray(m.cc) };
+}
+
+/**
+ * Outlook voit des pièces jointes, le script n'en a enregistré aucune et n'a rien signalé : écart rendu visible dans la
+ * note (encadré « Pièces jointes non enregistrées ») plutôt qu'un silence. (fonction pure, testée)
+ */
+export function unexplainedMissing(seen: number | undefined, saved: string[], missing: string[]): string[] {
+  if (!seen || saved.length || missing.length) return [];
+  return [`${seen} pièce(s) jointe(s) vue(s) par Outlook, aucune enregistrée : les ouvrir dans Outlook (message d'origine), et signaler ce courriel`];
+}
+
+/** Ligne du journal sur les pièces jointes d'un courriel importé ; null s'il n'y a rien à dire. (fonction pure, testée) */
+export function attachmentLogLine(m: ImportedMail): string | null {
+  const missing = m.missing ?? [];
+  if (!m.attachmentCount && !missing.length) return null;
+  const seen = m.attachmentCount === undefined ? "" : `${m.attachmentCount} vue(s) par Outlook, `;
+  return `« ${m.folder} » : pièces jointes ${seen}${m.attachments.length} enregistrée(s)${missing.length ? `, ${missing.length} non enregistrée(s) (${missing.join(" ; ")})` : ""}`;
 }
 
 /** Résumé de l'import (morceaux de la notice et du journal). (fonction pure, testée) */
@@ -233,11 +258,49 @@ export function importSummary(r: { created: number; suggested: number; duplicate
 }
 
 /** Écrit une note par courriel dans « À classer » ; renvoie les notes créées et le nombre de dossiers suggérés. */
+/**
+ * Import Outlook : archives .zip jointes (écrites par le script) remplacées par les fichiers qu'elles contiennent,
+ * comme à l'import IMAP (src/zip-extract.ts) ; le .msg d'origine garde l'archive. Archive illisible : gardée, notée.
+ * Dossier écrit hors d'Obsidian, pas encore indexé : lecture et écriture par l'adapter.
+ */
+export async function expandOutlookZips(plugin: AlexPlugin, ctx: ImportContext, m: ImportedMail): Promise<ImportedMail> {
+  if (!m.attachments.some(isZipName)) return m;
+  const fs = plugin.app.vault.adapter;
+  const dir = normalizePath(`${ctx.inbox}/${m.folder}`);
+  const taken = new Set([m.msg, CORRESPONDANCE_FOLDER_NOTE, ...m.attachments].map((n) => n.toLowerCase()));
+  const attachments: string[] = [];
+  const missing = [...(m.missing ?? [])];
+  for (const a of m.attachments) {
+    if (!isZipName(a)) {
+      attachments.push(a);
+      continue;
+    }
+    try {
+      const parts = await expandZip(a, new Uint8Array(await fs.readBinary(`${dir}/${a}`)), (why) => missing.push(`${a} : archive gardée telle quelle (${why})`));
+      if (parts.length === 1 && parts[0].name === a) {
+        attachments.push(a);
+        continue;
+      }
+      for (const p of parts) {
+        const name = uniqueName(cleanName(p.name, 80) || "piece-jointe", taken);
+        taken.add(name.toLowerCase());
+        await fs.writeBinary(`${dir}/${name}`, p.content.buffer.slice(p.content.byteOffset, p.content.byteOffset + p.content.byteLength) as ArrayBuffer);
+        attachments.push(name);
+      }
+      await fs.remove(`${dir}/${a}`);
+    } catch (e) {
+      attachments.push(a);
+      missing.push(`${a} : décompression impossible (${(e as Error).message})`);
+    }
+  }
+  return { ...m, attachments, missing };
+}
+
 async function writeImportedMails(plugin: AlexPlugin, ctx: ImportContext, mails: ImportedMail[], errors: string[]): Promise<{ created: string[]; suggested: number }> {
   const created: string[] = [];
   let suggested = 0;
   for (const raw of mails) {
-    const m = normalizeMail(raw);
+    const m = await expandOutlookZips(plugin, ctx, normalizeMail(raw));
     if (suggestCase(m, ctx)) suggested++;
     const path = normalizePath(`${ctx.inbox}/${m.folder}/${CORRESPONDANCE_FOLDER_NOTE}`);
     try {
@@ -248,6 +311,8 @@ async function writeImportedMails(plugin: AlexPlugin, ctx: ImportContext, mails:
       if (vault.getFolderByPath(parent) && !vault.getAbstractFileByPath(path)) await vault.create(path, buildImportNote(m, ctx));
       else await vault.adapter.write(path, buildImportNote(m, ctx));
       created.push(path);
+      const line = attachmentLogLine(m);
+      if (line) await plugin.log(m.missing?.length ? "warn" : "info", "import", line);
     } catch (e) {
       errors.push(`${m.subject} : ${(e as Error).message}`);
     }
