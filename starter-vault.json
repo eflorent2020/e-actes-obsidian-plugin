@@ -21,16 +21,16 @@
       "id": "copilot",
       "name": "Copilot",
       "repo": "logancyang/obsidian-copilot",
-      "tag": "4.2.0",
+      "tag": "4.2.1",
       "spdx": "AGPL-3.0",
       "license": {
         "path": "LICENSE",
         "sha256": "4df3c306dddaaf4baffdff5ca820cc679ac8cd6dc263c6a74517783e42fa7a3b"
       },
       "files": {
-        "main.js": "51fa785759251de46d07bc942aeccaee76efbc9c3edae4d8a5ed74e1efe8cf21",
-        "manifest.json": "1e5fb5c45b7440487bbbafc6888986abfa16f193f17cff460accd2a29b2e98f9",
-        "styles.css": "82a505b63ad71b7bb1bfd7eeae8200f6a44961a7e6438ee924b0a87f6bf0781d"
+        "main.js": "5fe46b901587919fcb6903b3f621aff6d46de7877baf6e9a21b59c70a11d5700",
+        "manifest.json": "f6ec4217fc49605a55e9a276b733de4c1e95dfa9e7731ef03b3d902e1c66e9a9",
+        "styles.css": "5d367887a22ac56944854aa5f16bfe0c37b788de05df3eb68983d9af662647d7"
       },
       "data": {
         "settingsVersion": 17,
