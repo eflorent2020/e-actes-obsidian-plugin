@@ -20,6 +20,8 @@ export interface ImportedMail {
   attachments: string[];
   /** Pièces jointes non enregistrées (pièce jointe « cloud » d'Outlook, illisible…) : « nom : raison ». */
   missing?: string[];
+  /** Pièces jointes vues par Outlook (script d'import ; absent : IMAP, version antérieure du script). */
+  attachmentCount?: number;
   subject: string;
   senderName: string;
   senderEmail: string;
@@ -218,8 +220,30 @@ export function toArray<T>(v: T | T[] | null | undefined): T[] {
 }
 
 /** Courriel tel que renvoyé par le script, listes rétablies (pièces jointes, destinataires). (fonction pure, testée) */
+/** Code renvoyé par le script d'import pour un courriel S/MIME (script en ASCII), et son message. */
+export const SMIME_MISSING = "courriel chiffré ou signé (S/MIME) : Outlook ne donne pas accès à ses pièces jointes par programme, les ouvrir dans Outlook";
+
 export function normalizeMail(m: ImportedMail): ImportedMail {
-  return { ...m, attachments: toArray(m.attachments), missing: toArray(m.missing), to: toArray(m.to), cc: toArray(m.cc) };
+  const attachments = toArray(m.attachments);
+  const missing = toArray(m.missing).map((x) => (x === "smime" ? SMIME_MISSING : x));
+  return { ...m, attachments, missing: [...missing, ...unexplainedMissing(m.attachmentCount, attachments, missing)], to: toArray(m.to), cc: toArray(m.cc) };
+}
+
+/**
+ * Outlook voit des pièces jointes, le script n'en a enregistré aucune et n'a rien signalé : écart rendu visible dans la
+ * note (encadré « Pièces jointes non enregistrées ») plutôt qu'un silence. (fonction pure, testée)
+ */
+export function unexplainedMissing(seen: number | undefined, saved: string[], missing: string[]): string[] {
+  if (!seen || saved.length || missing.length) return [];
+  return [`${seen} pièce(s) jointe(s) vue(s) par Outlook, aucune enregistrée : les ouvrir dans Outlook (message d'origine), et signaler ce courriel`];
+}
+
+/** Ligne du journal sur les pièces jointes d'un courriel importé ; null s'il n'y a rien à dire. (fonction pure, testée) */
+export function attachmentLogLine(m: ImportedMail): string | null {
+  const missing = m.missing ?? [];
+  if (!m.attachmentCount && !missing.length) return null;
+  const seen = m.attachmentCount === undefined ? "" : `${m.attachmentCount} vue(s) par Outlook, `;
+  return `« ${m.folder} » : pièces jointes ${seen}${m.attachments.length} enregistrée(s)${missing.length ? `, ${missing.length} non enregistrée(s) (${missing.join(" ; ")})` : ""}`;
 }
 
 /** Résumé de l'import (morceaux de la notice et du journal). (fonction pure, testée) */
@@ -287,6 +311,8 @@ async function writeImportedMails(plugin: AlexPlugin, ctx: ImportContext, mails:
       if (vault.getFolderByPath(parent) && !vault.getAbstractFileByPath(path)) await vault.create(path, buildImportNote(m, ctx));
       else await vault.adapter.write(path, buildImportNote(m, ctx));
       created.push(path);
+      const line = attachmentLogLine(m);
+      if (line) await plugin.log(m.missing?.length ? "warn" : "info", "import", line);
     } catch (e) {
       errors.push(`${m.subject} : ${(e as Error).message}`);
     }
