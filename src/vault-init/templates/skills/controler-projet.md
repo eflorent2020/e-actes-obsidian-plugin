@@ -33,7 +33,7 @@ une relecture de style. La décision finale appartient à l'avocat.
    destinataires, pièces jointes réellement disponibles.
 6. Sources juridiques : rouvre chaque texte et chaque décision selon la méthode de la skill `raisonnement-juridique`
    (§ 5 : texte en version applicable, décision pesée selon sa formation et sa publication ; références et notions
-   seulement vers les outils `Alex`, règle 6). Une source qui ne s'ouvre pas est une anomalie, jamais confirmée
+   seulement vers les outils `Alex`, règle 6 ; outils `bodacc_*` exceptés, d'interrogation libre). Une source qui ne s'ouvre pas est une anomalie, jamais confirmée
    d'après le texte du projet. Signale une source défavorable pertinente passée sous silence.
 7. Lecture adverse : ambiguïtés et points faciles à contester.
 

@@ -10,7 +10,8 @@ metadata:
 
 Règles d'AGENTS.md à garder en tête : **règle 1** (ne modifie JAMAIS l'acte critiqué : les corrections sont
 proposées dans la note), **règle 3** (ne renumérote aucune pièce), **règle 5** (rien d'inventé ; ce qui n'est pas
-vérifié est `À VÉRIFIER`), **règle 6** (vers les outils `Alex` : notions et références seulement).
+vérifié est `À VÉRIFIER`), **règle 6** (vers les outils `Alex` : notions et références seulement ; outils `bodacc_*` exceptés, d'interrogation
+libre).
 
 La **méthode de fond** — prétentions / moyens / arguments, syllogisme, recherche et poids des sources — est celle de
 la skill `raisonnement-juridique` : applique-la, ne la réinvente pas.
