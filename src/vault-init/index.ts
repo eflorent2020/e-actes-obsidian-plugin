@@ -1,4 +1,4 @@
-import { App, Notice, TAbstractFile, normalizePath } from "obsidian";
+import { App, Notice, TAbstractFile, TFile, normalizePath, parseYaml, stringifyYaml } from "obsidian";
 import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
@@ -16,6 +16,8 @@ import invoiceModelNote from "./templates/Facture.md";
 import standardPresentation from "./templates/Standard.docx";
 import assignationDivorce from "./templates/Assignation en divorce JAF.md";
 import { CATALOGUES, catalogueBasePath } from "../catalogues";
+import { withCalendarView } from "../agenda-calendar";
+import { defaultActionColor, isColor, withColorColumn } from "../couleurs";
 import { getVaultConfig, hasPropertyTypes, hasVaultConfig, hideRibbonItems, propertyType, ribbonItems, setPropertyType, setVaultConfig, type RibbonItem } from "../core/obsidian-internals";
 import type { PluginState } from "../core/store";
 import { SCHEMA } from "../schema";
@@ -140,10 +142,9 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
   folder(s.peopleFolder);
   for (const { folder: sub } of PEOPLE_FOLDERS) folder(`${s.peopleFolder}/${sub}`);
 
-  folder(s.courtsFolder);
-
   const doc = dirOf(n(s.delaisFolder)) || "60 Documentation";
   folder(doc);
+  folder(s.courtsFolder); // 60 Documentation/Juridictions
   for (const sub of DOCUMENTATION_SUBFOLDERS) folder(`${doc}/${sub}`);
   folder(dirOf(n(s.mailSignature)));
   file(s.mailSignature, signatureNote); // signature des courriels SMTP, créée si elle manque (jamais réécrite)
@@ -161,7 +162,7 @@ export function vaultSpec(s: LcmSettings): InitItem[] {
     const dir = n(c.folder(s) || "");
     if (!dir || dir === "/") continue;
     folder(dir);
-    file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
+    if (c.baseTemplate) file(catalogueBasePath(dir), c.baseTemplate.split("{{catalogueFolder}}").join(dir));
     for (const d of c.seeds?.(s) ?? []) seed(dir, `${d.name}.md`, d.content);
   }
 
@@ -215,7 +216,7 @@ export function ensureVaultConfig(app: App, s: Pick<PluginState, "vaultConfigApp
 }
 
 /** Types Obsidian imposés par le schéma : « nombre » et « date et heure ». */
-export type SchemaPropertyType = "number" | "datetime";
+export type SchemaPropertyType = "number" | "datetime" | "color";
 
 /**
  * Boutons du ruban masqués (id du plugin, première partie de l'id du bouton : indépendant de la langue) : vue
@@ -256,6 +257,71 @@ export function ensureRibbon(app: App, s: Pick<PluginState, "vaultConfigApplied"
   return { changed, failed, settingsDirty: s.vaultConfigApplied.length !== before };
 }
 
+/**
+ * Mise à jour d'un coffre existant faite une seule fois (clé retenue dans `vaultConfigApplied`) : ce que l'utilisateur
+ * défait ensuite n'est pas refait. `run` renvoie le libellé du changement, ou null s'il n'y avait rien à faire.
+ * Erreur : journalisée, réessayée au démarrage suivant. Jamais d'exception.
+ */
+async function once(plugin: AlexPlugin, key: string, what: string, run: () => Promise<string | null>): Promise<string | null> {
+  const state = plugin.state;
+  if (state.vaultConfigApplied.includes(key)) return null;
+  let done: string | null;
+  try {
+    done = await run();
+  } catch (e) {
+    await plugin.log("warn", "structure", `${what} : non fait`, e);
+    return null;
+  }
+  state.vaultConfigApplied = [...state.vaultConfigApplied, key];
+  await plugin.saveSettings();
+  return done;
+}
+
+/** Fichier .base modifié par `transform` (objet YAML → nouvel objet, ou null si rien à changer). */
+async function editBase(app: App, path: string, transform: (doc: Record<string, unknown>) => Record<string, unknown> | null): Promise<boolean> {
+  const f = app.vault.getAbstractFileByPath(normalizePath(path));
+  if (!(f instanceof TFile)) return false;
+  let changed = false;
+  await app.vault.process(f, (text) => {
+    const next = transform((parseYaml(text) ?? {}) as Record<string, unknown>);
+    changed = !!next;
+    return next ? stringifyYaml(next) : text;
+  });
+  return changed;
+}
+
+/**
+ * Mises à jour des coffres existants (les modèles les ont déjà pour un coffre neuf), une fois chacune :
+ *  - Agenda.base : onglet « Calendrier », en premier : vue par défaut (seulement avec l'API des vues Bases, Obsidian
+ *    1.10+ ; clé « -defaut » : il est aussi remis en tête là où une version précédente l'avait ajouté en dernier) ;
+ *  - Actions.base : colonne « Couleur » ;
+ *  - actions du catalogue sans couleur : couleur de leur famille (src/couleurs.ts), si l'action est connue.
+ * Renvoie les libellés des changements.
+ */
+export async function upgradeVault(plugin: AlexPlugin): Promise<string[]> {
+  const { app, settings: s } = plugin;
+  const out: (string | null)[] = [];
+  if (typeof plugin.registerBasesView === "function")
+    out.push(await once(plugin, "base:agenda-calendrier-defaut", "onglet Calendrier", async () => ((await editBase(app, s.sidebarDashboard, withCalendarView)) ? `${s.sidebarDashboard} : onglet Calendrier par défaut` : null)));
+  const actionsBase = catalogueBasePath(s.actionsFolder);
+  out.push(await once(plugin, "base:actions-couleur", "colonne Couleur", async () => ((await editBase(app, actionsBase, withColorColumn)) ? `${actionsBase} : colonne Couleur` : null)));
+  out.push(
+    await once(plugin, "actions:couleur", "couleurs des actions", async () => {
+      let n = 0;
+      for (const f of app.vault.getMarkdownFiles()) {
+        if (!f.path.startsWith(normalizePath(s.actionsFolder) + "/")) continue;
+        const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+        const color = fm?.type === "action" && !isColor(fm.couleur) ? defaultActionColor(String(fm.code ?? f.basename)) : null;
+        if (!color) continue;
+        await app.fileManager.processFrontMatter(f, (m: Record<string, unknown>) => (m.couleur = color));
+        n++;
+      }
+      return n ? `couleur ajoutée à ${n} action(s)` : null;
+    })
+  );
+  return out.filter((x): x is string => !!x);
+}
+
 /** Propriétés du schéma (tous types de notes) de ce type, triées. (fonction pure, testée) */
 export function schemaProperties(type: SchemaPropertyType): string[] {
   const keys = new Set<string>();
@@ -270,13 +336,13 @@ export function propertyTypesToSet(type: SchemaPropertyType, current: (key: stri
 
 /**
  * Types des propriétés du schéma dans le panneau Propriétés d'Obsidian (« nombre » : saisie numérique, tri ; « date
- * et heure ») : appliqués à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
+ * et heure » ; « couleur » : sélecteur de couleur) : appliqués à chaque démarrage et par la commande, le schéma fait foi. Jamais d'exception.
  */
 export function ensurePropertyTypes(app: App): { changed: string[]; failed: string[] } {
   if (!hasPropertyTypes(app)) return { changed: [], failed: ["types des propriétés (API d'Obsidian indisponible)"] };
   const changed: string[] = [];
   const failed: string[] = [];
-  const types: SchemaPropertyType[] = ["number", "datetime"];
+  const types: SchemaPropertyType[] = ["number", "datetime", "color"]; // « color » : type du plugin, ui/color-property.ts
   const wanted = types.flatMap((type) => propertyTypesToSet(type, (key) => propertyType(app, key)).map((k) => [k, type] as const));
   for (const [k, type] of wanted) {
     try {
@@ -527,6 +593,7 @@ export class VaultInit {
     }
     failed.push(...agents.failed);
     created.push(...agents.changed);
+    created.push(...(await upgradeVault(p)));
     const provided = await this.providedFiles();
     failed.push(...provided.failed);
     created.push(...provided.changed);

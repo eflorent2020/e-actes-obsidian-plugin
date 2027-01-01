@@ -27,7 +27,6 @@ export function folderIconFor(path: string, s: Record<string, unknown>): { icon:
     [dirOf(s.sidebarDashboard), "layout-dashboard"],
     [s.officeFolder, "calendar-days"],
     [s.peopleFolder, "users"],
-    [s.courtsFolder, "landmark"],
     [dirOf(s.delaisFolder), "book-open"],
     [s.archivesFolder, "archive"],
   ];

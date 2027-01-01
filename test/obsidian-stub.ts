@@ -9,6 +9,8 @@ export const Platform = { isDesktop: true, isMobile: false, isWin: false, isMacO
 export const debounce = <T extends (...a: never[]) => unknown>(fn: T) => fn;
 export const setIcon = (): void => {};
 export const getIcon = (): SVGSVGElement | null => null;
+export const parseYaml = (): unknown => ({});
+export const stringifyYaml = (): string => "";
 export const displayTooltip = (): void => {};
 export const addIcon = (): void => {};
 export const sanitizeHTMLToDom = (_html: string): never => {

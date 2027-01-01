@@ -2,10 +2,13 @@ import { Menu, Notice, TFile, WorkspaceLeaf, normalizePath, parseYaml, setIcon, 
 import type { UiContext, UiFeature } from "./feature";
 import { FILTRE_AGENDA, FILTRE_AGENDA_LABELS, FiltreAgenda, currentFilter, withFilter } from "../agenda-filter";
 import { leafFile } from "../core/obsidian-internals";
+import { newAudience, newEcheance } from "../actions/agenda-actions";
 
 /**
  * Bouton « Filtre : Tous ▾ » dans la barre d'outils du tableau de bord d'agenda (`sidebarDashboard`, src/arborescence.ts),
  * et commandes Ctrl+P équivalentes. Le choix réécrit les filtres généraux du .base (agenda-filter.ts).
+ * À droite de la barre, deux boutons d'appel à l'action : « Nouvelle action » et « Nouvelle audience » (mêmes fenêtres
+ * que les commandes, actions/agenda-actions.ts).
  *
  * Dans ce tableau de bord seulement, les boutons natifs « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
  * (classe `fk-agenda-dashboard` sur l'onglet, règles dans styles.css) ; ils réapparaissent en pause.
@@ -18,6 +21,7 @@ import { leafFile } from "../core/obsidian-internals";
 export const BASES_TOOLBAR = ".bases-toolbar";
 const BUTTON_CLS = "fk-agenda-filter";
 const DASHBOARD_CLS = "fk-agenda-dashboard";
+const CTA_CLS = "fk-agenda-cta";
 /** Boutons natifs masqués dans le tableau de bord d'agenda (voir styles.css). */
 export const HIDDEN_TOOLBAR_ITEMS = [".bases-toolbar-group-menu", ".bases-toolbar-filter-menu", ".bases-toolbar-properties-menu", ".bases-toolbar-new-item-menu"];
 
@@ -50,11 +54,12 @@ export class AgendaFilterButton implements UiFeature {
       let item = bar.querySelector<HTMLElement>(`.${BUTTON_CLS}`);
       if (!item) item = this.create(bar);
       this.render(item, current);
+      if (!bar.querySelector(`.${CTA_CLS}`)) this.addCtas(bar);
     }
   }
 
   dispose(): void {
-    document.querySelectorAll(`.${BUTTON_CLS}`).forEach((el) => el.remove());
+    document.querySelectorAll(`.${BUTTON_CLS}, .${CTA_CLS}`).forEach((el) => el.remove());
     document.querySelectorAll(`.${DASHBOARD_CLS}`).forEach((el) => el.removeClass(DASHBOARD_CLS));
   }
 
@@ -91,6 +96,21 @@ export class AgendaFilterButton implements UiFeature {
     btn.onclick = (evt) => void this.openMenu(evt);
     bar.prepend(item);
     return item;
+  }
+
+  /** « Nouvelle action » et « Nouvelle audience », en fin de barre, mis en avant (styles.css). */
+  private addCtas(bar: HTMLElement): void {
+    const p = this.ctx.plugin;
+    const cta = (label: string, icon: string, run: () => void) => {
+      const item = bar.createDiv({ cls: `bases-toolbar-item ${CTA_CLS}` });
+      const btn = item.createDiv({ cls: "text-icon-button tappable", attr: { tabIndex: 0, role: "button", "aria-label": label } });
+      setIcon(btn.createSpan("text-button-icon"), icon);
+      btn.createSpan({ cls: "text-button-label", text: label });
+      btn.onclick = run;
+      btn.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), run());
+    };
+    cta("Nouvelle action", "alarm-clock", () => newEcheance(p));
+    cta("Nouvelle audience", "landmark", () => newAudience(p));
   }
 
   private render(item: HTMLElement, current: FiltreAgenda): void {

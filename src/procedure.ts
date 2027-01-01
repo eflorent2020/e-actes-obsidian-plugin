@@ -1,10 +1,9 @@
 import { App, Modal, Notice, Setting, TFile, TFolder, normalizePath } from "obsidian";
 import { addSuggestField } from "./suggest";
 import type AlexPlugin from "./main";
-import { NewCourtModal } from "./annuaire";
+import { NewCourtModal, courtNames } from "./annuaire";
 import { ACTES_DE_LA_PROCEDURE, PIECES_DE_LA_PROCEDURE, linkedViewSection, withLinkedView } from "./vues-liees";
 import { caseLink, ensureFolder, inFolder, linkText, listCases, sanitizeFileName } from "./agenda";
-import { appLocale } from "./locale";
 import { LcmSettings } from "./settings";
 import { NATURES_PROCEDURE, PROCEDURES_DIR, PROCEDURE_SUBFOLDERS, SCHEMA, asLink, renderFrontmatter, stripFrontmatter, validate, withDefaults } from "./schema";
 import { STATUT_PROCEDURE } from "./vocabulaire";
@@ -271,10 +270,7 @@ export class NewProcedureModal extends Modal {
     });
     const parent = new Setting(el).setName("Procédure parente").setDesc("Ex. le fond pour un appel, l'appel pour un pourvoi.");
     procedureDropdown(app, s, parent, this.caseFolder, this.values.procedure_parente ?? null, (v) => (this.values.procedure_parente = v));
-    const courts = (app.vault.getAbstractFileByPath(normalizePath(s.courtsFolder)) as TFolder | null)?.children
-      .filter((c): c is TFile => c instanceof TFile && c.extension === "md")
-      .map((c) => c.basename)
-      .sort((a, b) => a.localeCompare(b, appLocale())) ?? [];
+    const courts = courtNames(app, s);
     procedureFields(app, s, el, this.values, courts, {
       juridiction: { label: "Nouvelle juridiction (recherche dans l'annuaire officiel)", run: (done) => new NewCourtModal(this.plugin, (f) => done(f.basename)).open() },
     });

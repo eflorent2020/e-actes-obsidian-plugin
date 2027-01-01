@@ -10,7 +10,6 @@ import { ImportDepartementModal } from "./juridictions/import";
 import actionsBase from "./vault-init/templates/Actions.base";
 import delaisBase from "./vault-init/templates/Délais.base";
 import personnesBase from "./vault-init/templates/Personnes.base";
-import juridictionsBase from "./vault-init/templates/Juridictions.base";
 import matieresBase from "./vault-init/templates/Matières.base";
 import actesBase from "./vault-init/templates/Actes types.base";
 import jurisprudenceBase from "./vault-init/templates/Jurisprudence.base";
@@ -18,11 +17,12 @@ import delaisMd from "./vault-init/templates/Délais.md";
 import { parseDelais } from "./agenda";
 import { actionSeeds, acteSeeds, matiereSeeds } from "./catalogue-seeds";
 import { ACTES_LIES, AUDIENCES_A_VENIR, DOSSIERS_LIES, LinkedView, MODELES_LIES, PROCEDURES_LIEES, linkedViewSection, withLinkedView } from "./vues-liees";
+import { PALETTE } from "./couleurs";
 
 /**
  * Catalogues : listes tenues comme UNE NOTE PAR ÉLÉMENT dans un dossier (frontmatter décrit par schema.ts), avec une
  * vue Bases `<dossier>.base` à côté du dossier. Actuellement : délais et actions (60 Documentation/), fiches de
- * 40 Personnes/ (Clients, Parties adverses, Avocats, Experts et intervenants ; pas les archives), 50 Juridictions/.
+ * 40 Personnes/ (Clients, Parties adverses, Avocats, Experts et intervenants ; pas les archives), 60 Documentation/Juridictions/.
  *
  * Tout ce qui est commun est générique et piloté par CATALOGUES ci-dessous :
  *   - lecture des notes (catalogueFiles) ; création et suppression (openCreate / openRemove) : par défaut les fenêtres
@@ -49,13 +49,19 @@ export interface CatalogueDef {
   title: string;
   /** Libellés des boutons et commandes. */
   newLabel: string;
-  /** Boutons supplémentaires de la barre de la vue .base, après « Nouveau … » (src/ui/folder-views.ts). */
-  toolbarButtons?: { label: string; icon: string; run: (plugin: AlexPlugin) => void }[];
+  /**
+   * Actions propres au catalogue : clic droit sur son dossier (actions/file-menu.ts) et, s'il a une vue .base, boutons
+   * de sa barre après « Nouveau … » (src/ui/folder-views.ts).
+   */
+  actions?: { label: string; icon: string; run: (plugin: AlexPlugin) => void }[];
   deleteLabel: string;
   /** Identifiants des commandes (stables : raccourcis clavier de l'utilisateur). */
   commandIds: { create: string; remove: string };
-  /** Modèle de la vue `<dossier>.base` (`{{catalogueFolder}}` = le dossier ; autres variables : vault-init). */
-  baseTemplate: string;
+  /**
+   * Modèle de la vue `<dossier>.base` (`{{catalogueFolder}}` = le dossier ; autres variables : vault-init) : le dossier
+   * est alors un dossier « vue » (ui/folder-views.ts). Sans modèle : dossier ordinaire, notes visibles dans l'explorateur.
+   */
+  baseTemplate?: string;
   /** Fenêtres propres au catalogue (sinon : fenêtres génériques ci-dessous). */
   create?: (plugin: AlexPlugin) => void;
   remove?: (plugin: AlexPlugin, file: TFile) => void;
@@ -188,6 +194,7 @@ export const CATALOGUES: CatalogueDef[] = [
       ["code", "Code", "Valeur écrite dans la propriété « action » des échéances (unique)."],
       ["libelle", "Libellé"],
       ["agenda", "Agenda", "Action d'agenda."],
+      ["couleur", "Couleur", "Couleur dans le calendrier de l'agenda."],
     ],
     usedBy: (app, code) => echeancesWith(app, "action", code),
     usedByText: (n, code) => `Utilisée par ${n} échéance(s) : elles gardent le code « ${code} », qui ne sera plus proposé (hors catalogue).`,
@@ -308,7 +315,8 @@ export const CATALOGUES: CatalogueDef[] = [
       linkedViews: [[DOSSIERS_LIES, []]],
     })
   ),
-  // fiches de juridictions : fenêtres de l'annuaire
+  // fiches de juridictions (60 Documentation/Juridictions/, une note par juridiction) : dossier ordinaire, sans vue
+  // .base ; fenêtres de l'annuaire
   {
     id: "juridictions",
     type: "juridiction",
@@ -317,11 +325,10 @@ export const CATALOGUES: CatalogueDef[] = [
     newLabel: "Nouvelle juridiction",
     deleteLabel: "Supprimer la fiche",
     commandIds: { create: "nouvelle-fiche-juridiction", remove: "supprimer-fiche-juridiction" },
-    baseTemplate: juridictionsBase,
     create: (plugin) => new NewCourtModal(plugin).open(),
     remove: (plugin, file) => new DeleteCardModal(plugin, file, "juridiction").open(),
     // l'import REDACTES écrivait une liste figée « ## Dossiers » : remplacée par les procédures liées ; audiences à venir
-    toolbarButtons: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
+    actions: [{ label: "Importer un département", icon: "download", run: (plugin) => new ImportDepartementModal(plugin).open() }],
     linkedViews: [
       [PROCEDURES_LIEES, ["Dossiers"]],
       [AUDIENCES_A_VENIR, []],
@@ -407,6 +414,10 @@ export class NewCatalogueItemModal extends Modal {
       if (desc) s.setDesc(desc);
       const enter = (input: HTMLElement) => input.addEventListener("keydown", (e) => (e as KeyboardEvent).key === "Enter" && void this.submit());
       if (f?.kind === "checkbox") s.addToggle((t) => t.setValue(this.values[key] === true).onChange((v) => (this.values[key] = v)));
+      else if (f?.kind === "color") {
+        this.values[key] ??= PALETTE.gris;
+        s.addColorPicker((c) => c.setValue(String(this.values[key])).onChange((v) => (this.values[key] = v)));
+      }
       else if (f?.kind === "enum" && f.values) {
         s.addDropdown((d) => {
           for (const v of f.values ?? []) d.addOption(v, v);

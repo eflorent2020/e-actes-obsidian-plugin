@@ -151,6 +151,7 @@ function catalogueEntries({ plugin, file, s }: MenuCtx): MenuEntry[] {
   const out: MenuEntry[] = [];
   const catDir = file instanceof TFolder ? catalogueOfFolder(s, file.path) : null;
   if (catDir) out.push(entry(`${catDir.newLabel} …`, "plus", () => openCreate(plugin, catDir)));
+  for (const a of catDir?.actions ?? []) out.push(entry(`${a.label} …`, a.icon, () => a.run(plugin))); // ex. « Importer un département »
   const catNote = file instanceof TFile ? catalogueOf(app, s, file) : null;
   if (catNote && file instanceof TFile) out.push(entry(`${catNote.deleteLabel} …`, "trash-2", () => openRemove(plugin, catNote, file)));
   // annuaire : personnes (rôle par défaut = sous-dossier cliqué) et juridictions

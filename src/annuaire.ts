@@ -2,13 +2,14 @@ import { AbstractInputSuggest, App, Modal, Notice, Setting, TFile, normalizePath
 import type AlexPlugin from "./main";
 import { ensureFolder, inFolder, sanitizeFileName } from "./agenda";
 import { LcmSettings } from "./settings";
+import { addSuggestField } from "./suggest";
 import { SCHEMA, TYPES_JURIDICTION, asLink, renderFrontmatter } from "./schema";
 import { OfficialCourt, ressortOf } from "./juridictions/annuaire-officiel";
 import { allCours, existingCourt, importCourts, officialValues, searchOfficial } from "./juridictions/import";
 import { AUDIENCES_A_VENIR, DOSSIERS_LIES, PROCEDURES_LIEES, linkedViewSection } from "./vues-liees";
 
 /**
- * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (50 Juridictions/).
+ * Annuaire : fiches personnes (40 Personnes/<catégorie>/) et juridictions (60 Documentation/Juridictions/).
  * Le contenu des notes est défini ici (le code fait foi) ; les propriétés viennent du schéma.
  */
 
@@ -63,7 +64,7 @@ export async function createPerson(plugin: AlexPlugin, v: { name: string; role: 
   return app.vault.create(`${folder}/${name}.md`, `${fm}\n${personBody(name)}`);
 }
 
-/** Noms des fiches de juridiction (50 Juridictions/), triés. */
+/** Noms des fiches de juridiction (60 Documentation/Juridictions/), triés. */
 export function courtNames(app: App, s: LcmSettings): string[] {
   const root = normalizePath(s.courtsFolder);
   return app.vault
@@ -71,6 +72,33 @@ export function courtNames(app: App, s: LcmSettings): string[] {
     .filter((f) => inFolder(f.path, root))
     .map((f) => f.basename)
     .sort((a, b) => a.localeCompare(b, "fr"));
+}
+
+/**
+ * Champ « Juridiction » d'une fenêtre : autocomplétion sur les fiches de 60 Documentation/Juridictions (courtNames) ; saisie hors
+ * liste refusée sauf si le schéma l'accepte (`allowText`) ; bouton « + » : nouvelle fiche, cherchée dans l'annuaire
+ * officiel (NewCourtModal), aussitôt choisie. Renvoie le champ (pour y remettre une valeur).
+ */
+export function addCourtField(
+  plugin: AlexPlugin,
+  setting: Setting,
+  opts: { value: string; free?: boolean; onChange: (name: string) => void }
+): HTMLInputElement {
+  const courts = courtNames(plugin.app, plugin.settings);
+  const input = addSuggestField(plugin.app, setting, { values: () => courts, value: opts.value, free: opts.free, onChange: opts.onChange });
+  setting.addExtraButton((b) =>
+    b
+      .setIcon("plus")
+      .setTooltip("Nouvelle juridiction (recherche dans l'annuaire officiel)")
+      .onClick(() =>
+        new NewCourtModal(plugin, (f) => {
+          if (!courts.includes(f.basename)) courts.push(f.basename);
+          input.value = f.basename;
+          opts.onChange(f.basename);
+        }).open()
+      )
+  );
+  return input;
 }
 
 /** Crée la fiche d'une juridiction ; erreur si elle existe déjà. */
@@ -87,7 +115,7 @@ export async function createCourt(plugin: AlexPlugin, v: { name: string; values?
 
 // ---------------------------------------------------------------- suppression d'une fiche
 
-/** Fiche de l'annuaire supprimable : note `personne` dans 40 Personnes/ ou `juridiction` dans 50 Juridictions/. */
+/** Fiche de l'annuaire supprimable : note `personne` dans 40 Personnes/ ou `juridiction` dans 60 Documentation/Juridictions/. */
 export function annuaireCardKind(app: App, s: LcmSettings, file: TFile): "personne" | "juridiction" | null {
   if (file.extension !== "md") return null;
   const type = String(app.metadataCache.getFileCache(file)?.frontmatter?.type ?? "");

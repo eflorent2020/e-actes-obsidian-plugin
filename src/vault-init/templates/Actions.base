@@ -4,9 +4,12 @@ filters:
     - file.inFolder("{{catalogueFolder}}")
 formulas:
   code_lien: file.asLink(code)
+  pastille: 'if(couleur, html("<span class=fk-swatch style=background-color:" + couleur + "></span>"), "")'
 properties:
   formula.code_lien:
     displayName: Code
+  formula.pastille:
+    displayName: Couleur
   code:
     displayName: Code
   libelle:
@@ -18,6 +21,7 @@ views:
     name: Toutes les actions
     order:
       - formula.code_lien
+      - formula.pastille
       - libelle
       - agenda
     sort:
@@ -30,6 +34,7 @@ views:
         - agenda == true
     order:
       - formula.code_lien
+      - formula.pastille
       - libelle
     sort:
       - property: code
@@ -41,6 +46,7 @@ views:
         - agenda != true
     order:
       - formula.code_lien
+      - formula.pastille
       - libelle
     sort:
       - property: code

@@ -89,8 +89,7 @@ L'arborescence est installée au premier lancement:
 | `Tableaux de bord` | voir plus bas |
 | `Agenda Cabinet` | Pour saisir les événements hors-dossier |
 | `Personnes` | `Clients/`, `Parties adverses/`, `Avocats/`, `Experts et intervenants/` |
-| `Juridictions` | — |
-| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` |
+| `Documentation` | `Modèles/` (avec `Présentations/Standard.docx`, `Actes/` (une assignation en divorce type), `Courriels/Signature.md` et `Factures/Facture.md`) ; catalogues `Délais/` (8 délais de départ, à vérifier) et `Actions/`, avec leurs vues `Délais.base` et `Actions.base` ; `Juridictions/` (une note par juridiction ; clic droit → « Nouvelle juridiction … », « Importer un département … ») |
 | `Archives` | `Dossiers/` : un zip par dossier archivé, par année, avec les fiches des personnes liées (voir « Archiver un dossier »). |
 
 **Instructions des assistants (`AGENTS.md`, `CLAUDE.md`)** : à la racine du coffre, masquées dans l'explorateur ;
@@ -209,11 +208,17 @@ La documentation fait office de catalogue, de Thesaurus.
 - Les délais alimentent « Nouvelle action » → « Calculer à partir d'un délai » ; les actions, le champ « Action ».
   Un coffre neuf reçoit 32 actions de départ (A Faire, Appeler, Rendez-vous, Signifier…), modifiables et
   supprimables ; un dossier `Actions` existant n'est jamais complété.
+- **Couleur des actions** : propriété `couleur` (type « Couleur » : sélecteur de couleur dans le panneau Propriétés,
+  et dans « Nouvelle action »), colonne « Couleur » de `Actions.base`. Elle colore l'action dans le calendrier de
+  l'agenda. Couleurs de départ par famille, reprises de REDACTES : actes de procédure et mise en état en **violet**,
+  délibéré en **rose**, rendez-vous et expertises en **vert**, absences et permanences en **noir**, tâches en
+  **bleu**, facturation et règlements en **orange**, divers en **gris** ; les audiences sont en **rouge**. Une
+  action sans couleur prend celle de la criticité de l'échéance.
 - Matières et actes types sont liés : un acte cite ses matières (propriété `matieres`), une matière affiche ses actes
   (section « Actes », en direct). « Nouvel acte » demande les matières par leurs codes (ex. `divorce, saisie immobilière`).
   Un acte type affiche aussi ses **modèles d'actes** (section « Modèles », en direct ; lien facultatif `acte_type`
   des modèles de `60 Documentation/Modèles/Actes/`).
-- **Fiche de juridiction** (`50 Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
+- **Fiche de juridiction** (`60 Documentation/Juridictions/`, « Nouvelle juridiction ») : type (cour d'appel, tribunal judiciaire,
   prud'hommes…), formation (JAF, JEX, 2e ch. B) et **juridiction parente** (JAF Lyon → TJ Lyon), **cour d'appel du
   ressort**, adresse (voie, code postal, ville, code INSEE), greffe, téléphone, courriel, site, horaires,
   communication électronique (RPVA, Télérecours…), identifiants officiels (`id_annuaire` de Service-Public.fr,
@@ -673,12 +678,23 @@ toutes les notes : seul son titre reste visible, la note commence directement pa
 
 - L'icône **Agenda** du ruban, la barre d'état et Ctrl+P → « Ouvrir l'agenda » ouvrent le tableau de bord
   `20 Tableaux de bord/Agenda.base` dans un onglet.
+- Boutons **« Nouvelle action »** et **« Nouvelle audience »** de la barre d'outils de l'agenda : ouvrent les
+  mêmes fenêtres que Ctrl+P → « Nouvelle action » / « Nouvelle audience » (dossier à choisir dans la fenêtre).
 - Le bouton **« Filtre : Tous ▾ »** de la barre d'outils de l'agenda montre **Tous**, **Échéances**,
   **Audiences** ou **Agenda cabinet** (échéances de `30 Agenda Cabinet`). Le choix vaut pour **toutes les
   vues** et reste en place jusqu'au prochain changement ; le bouton passe en couleur quand un filtre est actif.
   Mêmes choix par Ctrl+P → « Agenda : afficher … ».
-- Dans ce tableau de bord, les boutons d'Obsidian « Groupe », « Filtre », « Propriétés » et « + Nouveau » sont masqués
-  (ils réapparaissent quand le plugin est en pause).
+- Onglet **Calendrier** du tableau de bord, affiché par défaut : les échéances et audiences sur un **mois** ou une **semaine** (boutons
+  « Mois » / « Semaine », ‹ « Aujourd'hui » › pour changer de période). Couleurs : celle de l'**action** de l'échéance
+  (catalogue des actions), **audience** en rouge ; action sans couleur : échéance **fatale** en rouge, **importante**
+  en orange, **interne** en vert. Échéance fatale en gras ; en retard en rouge ; fait, tenue ou renvoyée : grisée et
+  barrée. Week-ends et jours fériés sur fond gris. Clic : ouvre la note (Ctrl : nouvel onglet) ;
+  clic droit : même menu que dans l'explorateur (« Fait », « Renvoyer l'audience… ») ; « +N » dans une case du mois :
+  ouvre la semaine de ce jour. Le filtre ci-dessus s'applique aussi au calendrier. Nécessite Obsidian 1.10 ou plus.
+- Les tableaux de bord de `20 Tableaux de bord` (Agenda, Rôle, Échéances, Audiences, Correspondance) sont en
+  **lecture seule** : on choisit la vue et on clique sur un lien pour ouvrir la note, mais on ne modifie ni les
+  cellules ni les colonnes ; les boutons d'Obsidian « Tri », « Groupe », « Filtre », « Propriétés », « Affichage » et
+  « + Nouveau » sont masqués. Tout redevient modifiable quand le plugin est en pause.
 - Rappels par défaut : **échéance** le jour même (`[0]`), **audience** la veille (`[1]`).
   Modifiables pour une note dans sa propriété `rappels`, ou pour les nouvelles notes dans Paramètres →
   alex-app.fr → Rappels.
