@@ -5,7 +5,8 @@ import { todayISO } from "./dates";
 import { absPath } from "./core/paths";
 import { Platform } from "obsidian";
 import { asList, outlookAvailable, runScript } from "./mail";
-import { fetchImapMails } from "./imap-import";
+import { cleanName, fetchImapMails, uniqueName } from "./imap-import";
+import { expandZip, isZipName } from "./zip-extract";
 import { mailBackendOf } from "./settings";
 import { CORRESPONDANCE_FOLDER_NOTE, toDatetime } from "./schema";
 import { CaseCandidate, caseCandidates, emailIndex, matchCase } from "./case-match";
@@ -233,11 +234,49 @@ export function importSummary(r: { created: number; suggested: number; duplicate
 }
 
 /** Écrit une note par courriel dans « À classer » ; renvoie les notes créées et le nombre de dossiers suggérés. */
+/**
+ * Import Outlook : archives .zip jointes (écrites par le script) remplacées par les fichiers qu'elles contiennent,
+ * comme à l'import IMAP (src/zip-extract.ts) ; le .msg d'origine garde l'archive. Archive illisible : gardée, notée.
+ * Dossier écrit hors d'Obsidian, pas encore indexé : lecture et écriture par l'adapter.
+ */
+export async function expandOutlookZips(plugin: AlexPlugin, ctx: ImportContext, m: ImportedMail): Promise<ImportedMail> {
+  if (!m.attachments.some(isZipName)) return m;
+  const fs = plugin.app.vault.adapter;
+  const dir = normalizePath(`${ctx.inbox}/${m.folder}`);
+  const taken = new Set([m.msg, CORRESPONDANCE_FOLDER_NOTE, ...m.attachments].map((n) => n.toLowerCase()));
+  const attachments: string[] = [];
+  const missing = [...(m.missing ?? [])];
+  for (const a of m.attachments) {
+    if (!isZipName(a)) {
+      attachments.push(a);
+      continue;
+    }
+    try {
+      const parts = await expandZip(a, new Uint8Array(await fs.readBinary(`${dir}/${a}`)), (why) => missing.push(`${a} : archive gardée telle quelle (${why})`));
+      if (parts.length === 1 && parts[0].name === a) {
+        attachments.push(a);
+        continue;
+      }
+      for (const p of parts) {
+        const name = uniqueName(cleanName(p.name, 80) || "piece-jointe", taken);
+        taken.add(name.toLowerCase());
+        await fs.writeBinary(`${dir}/${name}`, p.content.buffer.slice(p.content.byteOffset, p.content.byteOffset + p.content.byteLength) as ArrayBuffer);
+        attachments.push(name);
+      }
+      await fs.remove(`${dir}/${a}`);
+    } catch (e) {
+      attachments.push(a);
+      missing.push(`${a} : décompression impossible (${(e as Error).message})`);
+    }
+  }
+  return { ...m, attachments, missing };
+}
+
 async function writeImportedMails(plugin: AlexPlugin, ctx: ImportContext, mails: ImportedMail[], errors: string[]): Promise<{ created: string[]; suggested: number }> {
   const created: string[] = [];
   let suggested = 0;
   for (const raw of mails) {
-    const m = normalizeMail(raw);
+    const m = await expandOutlookZips(plugin, ctx, normalizeMail(raw));
     if (suggestCase(m, ctx)) suggested++;
     const path = normalizePath(`${ctx.inbox}/${m.folder}/${CORRESPONDANCE_FOLDER_NOTE}`);
     try {
