@@ -178,8 +178,8 @@ export interface LcmSettings extends Arborescence {
   /**
    * Recherches BODACC depuis le bac à sable (src/anonymisation/relais-bodacc.ts) : le relais remplace les jetons des
    * copies par les vrais noms avant l'appel des outils bodacc_* et ré-anonymise la réponse. Effectif avec la restriction
-   * au bac à sable et les outils juridiques. Désactivé par défaut : les clés des copies sont écrites dans le dossier du
-   * plugin, lisibles par un assistant qui a Bash.
+   * au bac à sable et les outils juridiques. Actif par défaut (choix du cabinet) : les clés des copies sont écrites
+   * dans le dossier du plugin, lisibles par un assistant qui a Bash.
    */
   relaisBodacc: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
@@ -256,7 +256,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
-  relaisBodacc: false,
+  relaisBodacc: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   assistantByo: false, // modèle proposé par alex-app.fr
   skillsRemoved: [],
