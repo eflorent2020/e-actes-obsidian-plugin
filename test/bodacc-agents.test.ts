@@ -24,6 +24,14 @@ test("AGENTS bac à sable et skills : la même dérogation BODACC", () => {
     assert.match(SKILLS[s], /bodacc_\*/, s);
 });
 
+test("AGENTS : une réponse demandée s'écrit en correspondance sortante (skill repondre-courriel), jamais seulement dans la conversation", async () => {
+  const { editorContent } = await import("../src/vault-init/agents");
+  for (const t of [agents, editorContent(true)]) {
+    assert.match(t, /repondre-courriel/);
+    assert.match(t, /jamais seulement dans la conversation/);
+  }
+});
+
 test("AGENTS bac à sable : consigne BODACC selon l'état du relais (inactif : jamais d'appel avec un jeton)", () => {
   const off = editorContent(true, false, false);
   const on = editorContent(true, false, true);
