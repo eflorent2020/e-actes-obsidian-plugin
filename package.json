@@ -19,7 +19,7 @@
     "e2e:backup": "node scripts/e2e-backup.mjs",
     "package-starter-vault": "node scripts/package-starter-vault.mjs"
   },
-  "license": "GPL-3.0-only",
+  "license": "AGPL-3.0-only",
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.10.0",
