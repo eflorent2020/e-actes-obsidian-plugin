@@ -10,7 +10,8 @@ import type AlexPlugin from "../main";
 import { confirmModal } from "../mail";
 import { caseNumberOf } from "./core";
 import { anonymizeCase, copyOfNumber, returnToCase } from "./index";
-import { DEMANDE_ACTION, Operation, Resultat, etatNote, etatPath, parseDemande, sansNom } from "./demandes-core";
+import { ensureLinuxHandler } from "./linux-handler";
+import { DEMANDE_ACTION, Demande, Operation, Resultat, etatNote, etatPath, motifRefus, parseDemande, sansNom } from "./demandes-core";
 
 /** Une demande à la fois : des adresses répétées n'empilent pas les fenêtres. */
 let busy = false;
@@ -19,16 +20,29 @@ export function registerDemandes(plugin: AlexPlugin): void {
   plugin.registerObsidianProtocolHandler(DEMANDE_ACTION, (params) => {
     void handle(plugin, params);
   });
+  // Linux (AppImage) : adresses obsidian:// associées à Obsidian, sans quoi xdg-open n'aboutit pas
+  plugin.app.workspace.onLayoutReady(() => {
+    if (!plugin.settings.demandesAssistant || !plugin.settings.claudianSandboxOnly) return;
+    void ensureLinuxHandler().then((done) => {
+      if (done) void plugin.log("info", "anonymisation", done);
+    });
+  });
+}
+
+/** Demande recevable, ou null (raison affichée). */
+function recevable(plugin: AlexPlugin, params: Record<string, string>): Demande | null {
+  const d = parseDemande(params);
+  const refus = motifRefus(plugin.settings.demandesAssistant && plugin.settings.claudianSandboxOnly, d, busy);
+  if (refus === null && !("erreur" in d)) return d;
+  new Notice(refus ?? "", 10000);
+  return null;
 }
 
 async function handle(plugin: AlexPlugin, params: Record<string, string>): Promise<void> {
-  const s = plugin.settings;
-  if (!s.demandesAssistant || !s.claudianSandboxOnly) return void new Notice("Demande de l'assistant ignorée : « Anonymisation à la demande de l'assistant » est désactivée.");
-  const d = parseDemande(params);
-  if ("erreur" in d) return void new Notice(`Demande de l'assistant refusée : ${d.erreur}.`, 10000);
-  if (busy) return void new Notice("Une demande de l'assistant attend déjà votre réponse.");
+  const d = recevable(plugin, params);
+  if (!d) return;
   busy = true;
-  const path = etatPath(normalizePath(s.sandboxFolder), new Date(), d.op, d.numero);
+  const path = etatPath(normalizePath(plugin.settings.sandboxFolder), new Date(), d.op, d.numero);
   const write = (r: Resultat) => writeEtat(plugin, path, d.op, d.numero, r);
   try {
     await write({ etat: "en attente", message: "En attente de la confirmation de l'utilisateur dans Obsidian." });

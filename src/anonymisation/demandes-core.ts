@@ -29,13 +29,25 @@ export interface Resultat {
 const NUMERO = /^\d{4}-\d{3,4}$/;
 const OPERATIONS: Operation[] = ["anonymiser", "deanonymiser"];
 
+export interface Demande {
+  op: Operation;
+  numero: string;
+}
+
 /** Demande lue dans les paramètres de l'adresse, ou la raison du refus (jamais d'action sur un paramètre douteux). */
-export function parseDemande(params: Record<string, string | undefined>): { op: Operation; numero: string } | { erreur: string } {
+export function parseDemande(params: Record<string, string | undefined>): Demande | { erreur: string } {
   const op = (params.op ?? "").trim() as Operation;
   const numero = (params.dossier ?? "").trim();
   if (!OPERATIONS.includes(op)) return { erreur: `opération inconnue « ${op} »` };
   if (!NUMERO.test(numero)) return { erreur: `numéro de dossier invalide « ${numero} » (attendu : AAAA-NNN, ex. 2025-022)` };
   return { op, numero };
+}
+
+/** Raison du refus d'une demande (affichée), ou null si elle est recevable. (fonction pure, testée) */
+export function motifRefus(actif: boolean, d: Demande | { erreur: string }, occupe: boolean): string | null {
+  if (!actif) return "Demande de l'assistant ignorée : « Anonymisation à la demande de l'assistant » est désactivée.";
+  if ("erreur" in d) return `Demande de l'assistant refusée : ${d.erreur}.`;
+  return occupe ? "Une demande de l'assistant attend déjà votre réponse." : null;
 }
 
 /** Adresse `obsidian://alex?…` d'une demande (le coffre nommé : plusieurs coffres possibles sur le poste). */

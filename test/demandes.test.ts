@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { demandeUri, etatNote, etatPath, launchCommand, parseDemande, sansNom } from "../src/anonymisation/demandes-core";
+import { demandeUri, etatNote, etatPath, launchCommand, motifRefus, parseDemande, sansNom } from "../src/anonymisation/demandes-core";
 import { DEMANDES_INACTIVES, demandesConsigne, editorContent } from "../src/vault-init/agents";
 
 test("demande de l'assistant : numéro de dossier seulement, opération connue", () => {
@@ -44,4 +44,37 @@ test("AGENTS bac à sable : consigne des demandes (commandes exactes, pas de con
   const off = editorContent(true, false, true);
   assert.ok(off.includes(DEMANDES_INACTIVES));
   assert.doesNotMatch(off, /obsidian:\/\/alex|\{\{/);
+});
+
+test("Linux (AppImage) : entrée .desktop des adresses obsidian://, jamais à la place d'une autre application", async () => {
+  const { desktopEntry, handlerAction, DESKTOP_NAME } = await import("../src/anonymisation/linux-handler");
+  const e = desktopEntry("/home/u/bin/Obsidian-1.16.2.AppImage");
+  assert.match(e, /^\[Desktop Entry\]\n/);
+  assert.match(e, /\nExec="\/home\/u\/bin\/Obsidian-1\.16\.2\.AppImage" %u\n/);
+  assert.match(e, /\nMimeType=x-scheme-handler\/obsidian;\n/);
+  assert.match(desktopEntry('/a "b"/$c.AppImage'), /Exec="\/a \\"b\\"\/\\\$c\.AppImage" %u/);
+  assert.equal(handlerAction("", null, e), "ecrire", "rien d'associé");
+  assert.equal(handlerAction("obsidian.desktop\n", null, e), "rien", "autre application : jamais remplacée");
+  assert.equal(handlerAction(DESKTOP_NAME, e, e), "rien", "déjà à jour");
+  assert.equal(handlerAction(DESKTOP_NAME, desktopEntry("/old/Obsidian-1.15.AppImage"), e), "ecrire", "AppImage mise à jour");
+});
+
+test("Linux (AppImage) : nom du fichier AppImage d'après le montage d'Obsidian", async () => {
+  const { mountedAppImage } = await import("../src/anonymisation/linux-handler");
+  const info = [
+    "46 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw",
+    "120 46 0:57 / /tmp/.mount_Obsidie0Elcu ro,nosuid,nodev,relatime shared:425 - fuse.Obsidian-1.16.2.AppImage Obsidian-1.16.2.AppImage ro,user_id=1000",
+    "121 46 0:58 / /tmp/.mount_Autre ro shared:426 - fuse.Autre.AppImage Autre.AppImage ro",
+  ].join("\n");
+  assert.equal(mountedAppImage(info, "/tmp/.mount_Obsidie0Elcu"), "Obsidian-1.16.2.AppImage");
+  assert.equal(mountedAppImage(info, "/usr/share/obsidian"), null, ".deb : pas de montage");
+  assert.equal(mountedAppImage(info, "/"), null, "pas une AppImage");
+});
+
+test("demande de l'assistant : refusée si désactivée, invalide, ou si une autre attend", () => {
+  const ok = parseDemande({ op: "anonymiser", dossier: "2025-022" });
+  assert.equal(motifRefus(true, ok, false), null);
+  assert.match(motifRefus(false, ok, false) ?? "", /désactivée/);
+  assert.match(motifRefus(true, parseDemande({ op: "x", dossier: "2025-022" }), false) ?? "", /opération inconnue/);
+  assert.match(motifRefus(true, ok, true) ?? "", /attend déjà/);
 });
