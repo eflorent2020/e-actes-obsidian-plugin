@@ -47,6 +47,7 @@ export const SHARED_KEYS = [
   "claudianCaseNotes",
   "assistantMcp",
   "relaisBodacc",
+  "demandesAssistant",
   "assistantAgent",
   "assistantByo",
   "skillsRemoved",
