@@ -128,3 +128,12 @@ test("modèles d'actes : la note _Notes.md à côté d'un modèle n'est jamais p
   const { MODEL_NOTES } = await import("../src/modeles");
   assert.equal(MODEL_NOTES, "_Notes.md");
 });
+
+test("skill repondre-courriel : brouillon de correspondance sortante dans la copie, jamais seulement dans la conversation, jamais envoyé", () => {
+  const c = SKILLS["repondre-courriel"];
+  for (const t of ["type: correspondance", "sens: sortant", "envoye: false", "en_reponse_a:", "## Objet", "## Message", "RE: ", "15 Bac à sable", "Dé-anonymiser", "à l'identique", "règle 10", "point-client", "dictee-correspondance"])
+    assert.ok(c.includes(t), t);
+  assert.match(c, /Jamais seulement dans la conversation/);
+  assert.match(c, /\[\[Correspondance\/<nom du dossier d'origine>\/_Correspondance\|/, "lien relatif : juste après la restitution");
+  assert.doesNotMatch(c, /envoye: true\n/, "jamais envoyé");
+});
