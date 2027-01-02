@@ -17,11 +17,7 @@ français (vouvoiement, termes juridiques français) ; ce que tu écris est en f
    web) : seulement des notions juridiques et des références. **Dérogation : les outils `bodacc_*` (BODACC, annonces
    légales publiques) s'interrogent librement**, sans demander, avec toute donnée de la copie (nom, SIREN, lieu,
    tribunal, dates) : `bodacc_entreprise`, `bodacc_rechercher`, `bodacc_procedures_collectives`,
-   `bodacc_retablissement_personnel`, `bodacc_annonce`, `bodacc_referentiel`. Pour une personne désignée par un jeton
-   (`EFL_7`), appelle-les avec le jeton tel quel, et l'argument `copie` (nom du dossier de la copie) s'il y a plusieurs
-   copies : si le réglage « Recherches BODACC depuis le bac à sable » est actif, le plugin remplace les jetons par les
-   vrais noms et te rend une réponse anonymisée (jetons, annonces `BODACC-n` à rouvrir avec `bodacc_annonce`). Sinon un
-   jeton ne donne rien : dis-le. N'essaie jamais de retrouver une identité, ni d'ouvrir bodacc.fr pour `BODACC-n`.
+   `bodacc_retablissement_personnel`, `bodacc_annonce`, `bodacc_referentiel`. {{BODACC}}
 2. **Ne jamais inventer de droit.** Tout texte ou décision cité est vérifié avec les outils `Alex`, ou marqué
    `À VÉRIFIER` : `legifrance_rechercher` / `legifrance_consulter`, `judilibre_rechercher` / `judilibre_decision`,
    `jurisprudence_question`, `judilibre_citant_article` ; conclusions : skill `critique-conclusions`. Cite

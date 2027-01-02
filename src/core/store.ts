@@ -57,6 +57,11 @@ export interface PluginState {
    * éléments de la liste sont renseignés).
    */
   onboardingDone: boolean;
+  /**
+   * Relais BODACC du bac à sable activé une fois d'office (réglage `relaisBodacc`, actif par défaut depuis 0.18.1 ;
+   * désactivé auparavant sans choix du cabinet) : ensuite, le choix du cabinet est respecté.
+   */
+  relaisBodaccParDefaut: boolean;
   /** Sauvegarde activée sur ce coffre (src/backup/). */
   backupEnabled: boolean;
   /**
@@ -93,6 +98,7 @@ export const DEFAULT_STATE: PluginState = {
   opencodeRules: [],
   skillHashes: {},
   onboardingDone: false,
+  relaisBodaccParDefaut: false,
   backupEnabled: false,
   backupVaultId: "",
   backupActivatedAt: "",
@@ -139,6 +145,7 @@ export function loadState(rawState: unknown, rawSettings: unknown): PluginState 
         ? Object.fromEntries(Object.entries(st.skillHashes as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
         : {},
     onboardingDone: st.onboardingDone === true,
+    relaisBodaccParDefaut: st.relaisBodaccParDefaut === true,
     backupEnabled: st.backupEnabled === true,
     backupVaultId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str(st.backupVaultId)) ? str(st.backupVaultId) : "",
     backupActivatedAt: /^\d{4}-\d{2}-\d{2}$/.test(str(st.backupActivatedAt)) ? str(st.backupActivatedAt) : "",
@@ -206,6 +213,17 @@ export function migrateSettings(s: LcmSettings): void {
 }
 
 /**
+ * Relais BODACC activé une fois d'office (coffres d'une version où il était désactivé par défaut) ; vrai si les
+ * réglages ont changé (à enregistrer). Ensuite, le choix du cabinet est respecté. (fonction pure, testée)
+ */
+export function relaisParDefaut(s: LcmSettings, st: PluginState): boolean {
+  if (st.relaisBodaccParDefaut) return false;
+  st.relaisBodaccParDefaut = true;
+  s.relaisBodacc = true;
+  return true;
+}
+
+/**
  * Données enregistrées du plugin (data.json) : réglages, rappels déjà affichés, état mémorisé.
  * `settings` et `state` sont des objets uniques, partagés par tout le plugin (modifiés sur place puis enregistrés
  * par `save()`).
@@ -223,6 +241,7 @@ export class Store {
     this.notified = raw.notified ?? {};
     this.state = loadState(raw.state, raw.settings);
     migrateSettings(this.settings);
+    const relais = relaisParDefaut(this.settings, this.state);
     const fromFile = this.readSecrets(this.settings);
     // coffre existant, d'avant la configuration initiale : terminée si tout est déjà renseigné
     if (!hasKey(raw.state, "onboardingDone")) this.state.onboardingDone = onboardingMissing(this.settings).length === 0;
@@ -230,6 +249,10 @@ export class Store {
     if (fromFile) {
       await this.save();
       await this.journal.log("info", "store", "mots de passe déplacés de data.json vers le trousseau d'Obsidian");
+    }
+    if (relais) {
+      await this.save();
+      await this.journal.log("info", "store", "relais BODACC du bac à sable activé (actif par défaut)");
     }
     if (hasObsoleteKeys(raw.settings, raw.state)) {
       await this.save();

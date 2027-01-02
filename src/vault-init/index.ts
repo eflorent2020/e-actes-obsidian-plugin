@@ -540,7 +540,7 @@ export class VaultInit {
   /** AGENTS.md : instructions complètes, ou version bac à sable. */
   private async agents(): Promise<{ changed: string[]; failed: string[] }> {
     const p = this.plugin;
-    return ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes);
+    return ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes, relaisActif(p.settings));
   }
 
   /**

@@ -1,6 +1,6 @@
 # Relais BODACC du bac à sable
 
-Réglage **« Recherches BODACC depuis le bac à sable »** (`relaisBodacc`, désactivé par défaut ; effectif avec la
+Réglage **« Recherches BODACC depuis le bac à sable »** (`relaisBodacc`, actif par défaut depuis 0.18.1 ; effectif avec la
 restriction au bac à sable et les outils juridiques).
 
 L'assistant, restreint aux copies anonymisées, appelle les outils `bodacc_*` du serveur MCP « Alex » avec les jetons
@@ -25,7 +25,7 @@ les hooks `tool.execute.before/after` et n'enveloppe pas les appels faits en Cod
 Le relais ne charge pas stella : le plugin (mot de passe des copies dans le trousseau d'Obsidian, moteur) écrit dans la
 carte chiffrée de chaque copie le dictionnaire du relais (jeton affiché → texte d'origine), et les clés de carte des
 copies dans `<plugin>/relais-bodacc.json`. **Limite** : un assistant qui utilise Bash pourrait lire ce fichier ; d'où
-un réglage explicite, désactivé par défaut.
+un réglage désactivable (actif par défaut, choix du cabinet).
 
 Code : `src/anonymisation/relais-bodacc.ts` (logique pure), `src/relais/` (hook, plugin OpenCode, fichiers),
 `src/vault-init/relais-bodacc.ts` (installation), `anonymisation/index.ts` (`syncRelais`, restitution) ; serveur :
