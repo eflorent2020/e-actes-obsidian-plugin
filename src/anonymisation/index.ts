@@ -43,6 +43,7 @@ import {
 } from "./core";
 import { StellaPipeline, StellaSession, anonymisedLabels, stellaLabel, stellaPipeline, stellaRequested } from "./stella";
 import { CarteRelais, RelaisDico, jetonsDepuisMappings, restituerRelais } from "./relais-bodacc";
+import type { Resultat } from "./demandes-core";
 import { writeRelaisKeys } from "../vault-init/relais-bodacc";
 import type { LcmSettings } from "../settings";
 import { digitizeAllPieces, isDigitized } from "../ocr";
@@ -277,27 +278,30 @@ function undigitizedPieces(plugin: AlexPlugin, files: TFile[]): TFile[] {
  * Clic droit sur un dossier d'affaire → « Anonymiser » : vérifie d'abord que toutes les pièces ont une date de
  * numérisation (sinon fenêtre : numériser, anonymiser quand même, annuler), puis fait la copie anonymisée.
  */
-export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<void> {
+export async function anonymizeCase(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck = false): Promise<Resultat> {
   const pw = password(plugin);
-  const files = pw ? notesToCopy(plugin, folder, skipDigitizeCheck) : null;
-  if (pw && files) await exclusive(`anonymisation de « ${folder.name} »`, () => runAnonymize(plugin, folder, files, pw));
+  if (!pw) return { etat: "refusé", message: "Mot de passe des copies pas encore créé : redémarrer Obsidian." };
+  const files = notesToCopy(plugin, folder, skipDigitizeCheck);
+  if (typeof files === "string") return { etat: "refusé", message: files };
+  const r = await exclusive(`anonymisation de « ${folder.name} »`, () => runAnonymize(plugin, folder, files, pw));
+  return r ?? { etat: "refusé", message: "Une autre anonymisation ou dé-anonymisation est en cours : réessayer ensuite." };
 }
 
-/** Message d'arrêt affiché ; rend null. */
-const stop = (message: string): null => {
+/** Message d'arrêt affiché ; le rend. */
+const stop = (message: string): string => {
   new Notice(message);
-  return null;
+  return message;
 };
 
-/** Notes à copier, ou null (message, ou fenêtre « pièces non numérisées », affiché). */
-function notesToCopy(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck: boolean): TFile[] | null {
+/** Notes à copier, ou la raison de l'arrêt (message, ou fenêtre « pièces non numérisées », affiché). */
+function notesToCopy(plugin: AlexPlugin, folder: TFolder, skipDigitizeCheck: boolean): TFile[] | string {
   if (!canAnonymize(plugin, folder)) return stop("Anonymisation : choisir un dossier d'affaire de « 10 Dossiers ».");
   const files = markdownFiles(folder);
   if (!files.length) return stop(`« ${folder.name} » : aucune note Markdown à anonymiser.`);
   const missing = skipDigitizeCheck ? [] : undigitizedPieces(plugin, files);
   if (!missing.length) return files;
   new UndigitizedModal(plugin, folder, missing).open();
-  return null;
+  return `${missing.length} pièce(s) pas encore numérisée(s) : l'utilisateur choisit dans Obsidian (numériser, ou anonymiser quand même), puis relancer la demande.`;
 }
 
 // ------------------------------------------------------------------ une opération à la fois
@@ -327,7 +331,7 @@ async function exclusive<T>(label: string, fn: () => Promise<T>): Promise<T | un
 /** Message de progression d'une anonymisation (« Anonymisation de « X » : <étape>… »). */
 const progress = (notice: Notice, folder: TFolder) => (step: string) => notice.setMessage(`Anonymisation de « ${folder.name} » : ${step}…`);
 
-async function runAnonymize(plugin: AlexPlugin, folder: TFolder, files: TFile[], pw: string): Promise<void> {
+async function runAnonymize(plugin: AlexPlugin, folder: TFolder, files: TFile[], pw: string): Promise<Resultat> {
   const notice = new Notice(`Anonymisation de « ${folder.name} » : ${stellaRequested(ANON_LANGUAGE) ? "préparation" : "chargement du moteur"}…`, 0);
   const say = progress(notice, folder);
   try {
@@ -349,9 +353,11 @@ async function runAnonymize(plugin: AlexPlugin, folder: TFolder, files: TFile[],
     if (byName instanceof TFolder) return await refreshCopy(plugin, byName, pipeline, pw, { ...c, tokensFor: () => tokens }, say);
     if (byName) throw new Error(`« ${destPath} » existe déjà (fichier).`);
     await createCopy(plugin, c, red, destPath, pw, say);
+    return { etat: "terminé", message: "Copie anonymisée créée.", copie: destPath };
   } catch (e) {
     new Notice(`Anonymisation impossible : ${(e as Error).message}`, 10000);
     await plugin.log("error", "anonymisation", folder.path, e);
+    return { etat: "erreur", message: `Anonymisation impossible : ${(e as Error).message}` };
   } finally {
     notice.hide();
   }
@@ -382,12 +388,14 @@ async function readCase(plugin: AlexPlugin, folder: TFolder, files: TFile[], pip
 }
 
 /** Copie existante mise à jour, si rien n'attend sa dé-anonymisation. */
-async function refreshCopy(plugin: AlexPlugin, root: TFolder, pipeline: StellaPipeline, pw: string, c: CaseSnapshot, say: (s: string) => void): Promise<void> {
-  if (!(await reusable(plugin, c.folder, root))) return;
+async function refreshCopy(plugin: AlexPlugin, root: TFolder, pipeline: StellaPipeline, pw: string, c: CaseSnapshot, say: (s: string) => void): Promise<Resultat> {
+  const why = await reusable(plugin, c.folder, root);
+  if (why) return { etat: "refusé", message: why, copie: root.path };
   say("mise à jour de la copie");
   await tick();
   await timed("anonymisation : mise à jour de la copie", () => updateCopy(plugin, root, pipeline, pw, c));
   if (relaisActif(plugin.settings)) void syncRelais(plugin);
+  return { etat: "terminé", message: "Copie anonymisée mise à jour (notes nouvelles ou modifiées).", copie: root.path };
 }
 
 /** Chemin anonymisé d'une note (chaque segment anonymisé et borné). */
@@ -475,7 +483,7 @@ async function warnCollisions(plugin: AlexPlugin, c: CaseSnapshot, red: Redactor
  * dont le nom commence par ce numéro et qui a un dictionnaire ; null sinon (pas de numéro, aucune copie, ou
  * plusieurs : le nom de la copie est alors recalculé).
  */
-function copyOfNumber(plugin: AlexPlugin, numero: string | null): TFolder | null {
+export function copyOfNumber(plugin: AlexPlugin, numero: string | null): TFolder | null {
   const sandbox = plugin.app.vault.getAbstractFileByPath(normalizePath(plugin.settings.sandboxFolder));
   if (!numero || !(sandbox instanceof TFolder)) return null;
   const folders = sandbox.children.filter((c): c is TFolder => c instanceof TFolder && c.name.endsWith(" - anonymisé"));
@@ -484,12 +492,12 @@ function copyOfNumber(plugin: AlexPlugin, numero: string | null): TFolder | null
   return hits.length === 1 ? hits[0] : null;
 }
 
-/** Copie existante réutilisable (dictionnaire lisible, rien n'attend la dé-anonymisation) ; sinon message, et faux. */
-async function reusable(plugin: AlexPlugin, folder: TFolder, existing: TFolder): Promise<boolean> {
+/** Copie existante réutilisable (dictionnaire lisible, rien n'attend la dé-anonymisation) : null ; sinon la raison (affichée). */
+async function reusable(plugin: AlexPlugin, folder: TFolder, existing: TFolder): Promise<string | null> {
   const hasManifest = plugin.app.vault.getAbstractFileByPath(`${existing.path}/${ANON_NOTE}`) instanceof TFile;
   const pending = hasManifest ? await pendingNotes(plugin, existing) : null;
   const decision = copyReuse(hasManifest, pending);
-  if (decision === "mettre-a-jour") return true;
+  if (decision === "mettre-a-jour") return null;
   const why =
     decision === "sans-dictionnaire"
       ? `« ${existing.path} » existe déjà sans dictionnaire (« ${ANON_NOTE} ») : supprimez ce dossier d'abord.`
@@ -498,7 +506,7 @@ async function reusable(plugin: AlexPlugin, folder: TFolder, existing: TFolder):
         : `des notes modifiées ou ajoutées dans « ${existing.name} » attendent la dé-anonymisation (détail au journal) : dé-anonymisez d'abord, ou supprimez la copie.`;
   if (decision === "notes-en-attente") await plugin.log("warn", "anonymisation", `${folder.path} : copie existante conservée, notes non restituées : ${pending?.join(", ")}`);
   new Notice(`Anonymisation impossible : ${why}`, 15000);
-  return false;
+  return `Anonymisation impossible : ${why}`;
 }
 
 /** Écrit une note à ce chemin : la remplace si elle existe (mise à jour d'une copie), la crée sinon. */
@@ -725,11 +733,12 @@ function targetCase(plugin: AlexPlugin, c: OpenCopy): TFolder {
  * Clic droit dans une copie → « Dé-anonymiser » : examine les notes visées, soumet la liste à
  * l'utilisateur, puis écrit les notes choisies dans le dossier d'affaire d'origine.
  */
-export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile): Promise<void> {
-  await exclusive(`examen de « ${target.name} » pour la dé-anonymisation`, () => examineReturn(plugin, target));
+export async function returnToCase(plugin: AlexPlugin, target: TAbstractFile, onDone?: (r: Resultat) => void): Promise<void> {
+  const r = await exclusive(`examen de « ${target.name} » pour la dé-anonymisation`, () => examineReturn(plugin, target, onDone));
+  if (r === undefined) onDone?.({ etat: "refusé", message: "Une autre anonymisation ou dé-anonymisation est en cours : réessayer ensuite." });
 }
 
-async function examineReturn(plugin: AlexPlugin, target: TAbstractFile): Promise<void> {
+async function examineReturn(plugin: AlexPlugin, target: TAbstractFile, onDone?: (r: Resultat) => void): Promise<true> {
   const { app } = plugin;
   const notice = new Notice("Dé-anonymisation…", 0);
   try {
@@ -756,12 +765,14 @@ async function examineReturn(plugin: AlexPlugin, target: TAbstractFile): Promise
       items.push({ copy, targetPath, rel, status, text, hashCopie, hashCible, unknown: countPlaceholders(text, c.manifest.session), entry });
     }
     notice.hide();
-    new ReturnModal(plugin, c, caseFolder, items).open();
+    new ReturnModal(plugin, c, caseFolder, items, onDone).open();
   } catch (e) {
     notice.hide();
     new Notice(`Dé-anonymisation impossible : ${(e as Error).message}`, 10000);
     await plugin.log("error", "anonymisation", `restitution ${target.path}`, e);
+    onDone?.({ etat: "erreur", message: "Dé-anonymisation impossible (détail au journal d'Obsidian)." });
   }
+  return true;
 }
 
 /** Écrit les notes choisies, met à jour les empreintes de la carte et la note `_Anonymisation.md`. */
@@ -803,7 +814,10 @@ async function doWriteReturn(plugin: AlexPlugin, c: OpenCopy, caseFolder: TFolde
 class ReturnModal extends Modal {
   private selected: Set<ReturnItem>;
 
-  constructor(private plugin: AlexPlugin, private c: OpenCopy, private caseFolder: TFolder, private items: ReturnItem[]) {
+  /** Résultat transmis une fois (demande de l'assistant) : restitution faite, ou fenêtre fermée sans restituer. */
+  private done = false;
+
+  constructor(private plugin: AlexPlugin, private c: OpenCopy, private caseFolder: TFolder, private items: ReturnItem[], private onDone?: (r: Resultat) => void) {
     super(plugin.app);
     this.selected = new Set(items.filter((it) => WRITABLE.includes(it.status)));
   }
@@ -848,6 +862,8 @@ class ReturnModal extends Modal {
               const { written, skipped } = await writeReturn(this.plugin, this.c, this.caseFolder, [...this.selected]);
               const warn = skipped.length ? ` ${skipped.length} note(s) écartée(s) : modifiée(s) entre-temps dans le dossier.` : "";
               new Notice(`Dé-anonymisation : ${written.length} note(s) restituée(s) dans « ${this.caseFolder.name} ».${warn}`, 10000);
+              // sans nom : l'assistant lit ce résultat
+              this.finish({ etat: "terminé", message: `${written.length} note(s) restituée(s) dans le dossier ${this.c.manifest.numeroDossier || ""}.${warn}`.replace(" .", "."), copie: this.c.root.path });
               this.close();
               this.plugin.scheduleSync();
             } catch (e) {
@@ -859,7 +875,14 @@ class ReturnModal extends Modal {
       );
   }
 
+  private finish(r: Resultat): void {
+    if (this.done) return;
+    this.done = true;
+    this.onDone?.(r);
+  }
+
   onClose(): void {
+    this.finish({ etat: "refusé", message: "Fenêtre « Dé-anonymiser » fermée sans restituer (annulée par l'utilisateur, ou rien à restituer).", copie: this.c.root.path });
     this.contentEl.empty();
   }
 }

@@ -1,4 +1,4 @@
-import { App, Notice, TAbstractFile, TFile, normalizePath, parseYaml, stringifyYaml } from "obsidian";
+import { App, Notice, Platform, TAbstractFile, TFile, normalizePath, parseYaml, stringifyYaml } from "obsidian";
 import type AlexPlugin from "../main";
 import type { LcmSettings } from "../settings";
 import { PEOPLE_FOLDERS } from "../annuaire";
@@ -28,6 +28,17 @@ import { dicteesFolder, ensureClaudePermissions, sandboxAllowRules } from "./cla
 import { ensureRelais } from "./relais-bodacc";
 import { relaisActif, syncRelais } from "../anonymisation";
 import { OPENCODE_CONFIG_PATH, ensureOpencodeConfig, opencodeMcpEntry, opencodePlaudEntry } from "./opencode-config";
+import type { DemandesCmd } from "./agents";
+import { demandeUri, launchCommand } from "../anonymisation/demandes-core";
+
+/** Commandes de demande écrites dans la consigne du bac à sable (système et coffre de ce poste), ou null si désactivé. */
+export function demandesCmd(p: AlexPlugin): DemandesCmd | null {
+  if (!p.settings.demandesAssistant || !p.settings.claudianSandboxOnly) return null;
+  const platform = Platform.isWin ? "win32" : Platform.isMacOS ? "darwin" : "linux";
+  const vault = p.app.vault.getName();
+  const cmd = (op: "anonymiser" | "deanonymiser") => launchCommand(platform, demandeUri(vault, op, "AAAA-NNN"));
+  return { anonymiser: cmd("anonymiser"), deanonymiser: cmd("deanonymiser") };
+}
 
 /**
  * Structure « système » du coffre : dossiers racine numérotés et leur contenu par défaut.
@@ -540,7 +551,7 @@ export class VaultInit {
   /** AGENTS.md : instructions complètes, ou version bac à sable. */
   private async agents(): Promise<{ changed: string[]; failed: string[] }> {
     const p = this.plugin;
-    return ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes, relaisActif(p.settings));
+    return ensureAgents(p.app, p.manifest.dir ?? "", p.settings.claudianSandboxOnly, p.settings.claudianCaseNotes, relaisActif(p.settings), demandesCmd(p));
   }
 
   /**

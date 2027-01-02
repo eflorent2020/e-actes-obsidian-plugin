@@ -182,6 +182,12 @@ export interface LcmSettings extends Arborescence {
    * dans le dossier du plugin, lisibles par un assistant qui a Bash.
    */
   relaisBodacc: boolean;
+  /**
+   * Avec la restriction au bac à sable : l'assistant peut demander l'anonymisation d'un dossier (accès refusé) et la
+   * dé-anonymisation d'une copie par une adresse obsidian://alex (src/anonymisation/demandes.ts). Chaque demande est
+   * confirmée par l'utilisateur dans Obsidian ; la dé-anonymisation garde sa fenêtre de validation.
+   */
+  demandesAssistant: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
   /**
@@ -257,6 +263,7 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
   relaisBodacc: true,
+  demandesAssistant: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   assistantByo: false, // modèle proposé par alex-app.fr
   skillsRemoved: [],
@@ -499,6 +506,18 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction(false);
           new Notice(v ? "Recherches BODACC depuis le bac à sable activées : ouvrir une nouvelle conversation." : "Recherches BODACC depuis le bac à sable désactivées.");
+        })
+      );
+    new Setting(containerEl)
+      .setName("Anonymisation à la demande de l'assistant")
+      .setDesc(
+        "Avec la restriction au bac à sable : quand l'accès à un dossier lui est refusé, l'assistant demande sa copie anonymisée (par son numéro, 2025-022) et reprend le travail dedans ; à votre demande, il lance la dé-anonymisation d'une copie. Chaque demande s'affiche ici pour confirmation ; la dé-anonymisation garde sa fenêtre de validation. Ouvrir une nouvelle conversation après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.demandesAssistant).onChange(async (v) => {
+          s.demandesAssistant = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction(false);
         })
       );
     new Setting(containerEl)

@@ -8,8 +8,7 @@ français (vouvoiement, termes juridiques français) ; ce que tu écris est en f
 - Lecture et écriture **refusées** partout sauf dans {{ACCES}}. **N'utilise jamais Bash** (`cat`, `ls`, `find`…) ni
   autre moyen pour lire, lister ou modifier ailleurs : c'est la règle du cabinet (secret professionnel).
 {{NOTES}}- **Un seul dossier par conversation.** Pour en changer, propose d'ouvrir une nouvelle conversation.
-- Tâche hors du bac à sable (classer un courriel, agenda, créer un dossier) : dis-le et propose d'anonymiser le dossier
-  (clic droit → « Anonymiser ») ou que l'utilisateur la fasse.
+{{DEMANDES}}
 
 ## Règles impératives
 
