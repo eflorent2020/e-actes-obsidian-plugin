@@ -205,7 +205,9 @@ As required by the Obsidian developer policies:
 
 ## License
 
-[GPL-3.0](LICENSE). Bundled third-party packages and data keep their own licenses — notably the anonymisation
+[AGPL-3.0](LICENSE) (GNU Affero General Public License v3, no "or later" clause). The companion services
+(e-actes.app, MCP server, OCR API) are under the same license: anyone running a modified version as a network
+service must offer its source to the users interacting with it (section 13). Bundled third-party packages and data keep their own licenses — notably the anonymisation
 engine [`@stll/anonymize-wasm`](https://github.com/stella/anonymize) (Apache-2.0), whose dictionaries include
 GeoNames (CC BY 4.0) and Office for National Statistics (OGL v3) data: see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (regenerated with `npm run notices`, also shipped in
 the release zip).

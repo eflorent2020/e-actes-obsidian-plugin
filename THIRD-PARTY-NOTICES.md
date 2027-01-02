@@ -1,6 +1,6 @@
 # Third-party notices
 
-alex-app.fr (GPL-3.0) bundles the following third-party packages in `main.js`. Their licenses, notices and
+alex-app.fr (AGPL-3.0) bundles the following third-party packages in `main.js`. Their licenses, notices and
 attributions are reproduced below. Generated from `package-lock.json` by `scripts/third-party-notices.mjs`.
 
 | Package | Version | License |
@@ -13,7 +13,6 @@ attributions are reproduced below. Generated from `package-lock.json` by `script
 | @selderee/plugin-htmlparser2 | 0.12.0 | MIT |
 | @stll/anonymize-data | 0.0.10 | Apache-2.0 |
 | @stll/anonymize-wasm | 4.0.0 | Apache-2.0 |
-| @zone-eu/mailsplit | 5.4.31 | (MIT OR EUPL-1.1+) |
 | atomic-sleep | 1.0.0 | MIT |
 | core-util-is | 1.0.3 | MIT |
 | deepmerge-ts | 8.0.2 | BSD-3-Clause |
@@ -30,7 +29,7 @@ attributions are reproduced below. Generated from `package-lock.json` by `script
 | htmlparser2 | 10.1.0 | MIT |
 | iconv-lite | 0.6.3 | MIT |
 | iconv-lite | 0.7.3 | MIT |
-| imapflow | 2.12.2 | MIT |
+| imapflow | 2.15.1 | MIT |
 | immediate | 3.0.6 | MIT |
 | inherits | 2.0.4 | ISC |
 | ip-address | 10.7.7 | MIT |
@@ -41,9 +40,9 @@ attributions are reproduced below. Generated from `package-lock.json` by `script
 | libmime | 5.6.5 | MIT |
 | libqp | 3.0.2 | MIT |
 | lie | 3.3.0 | MIT |
-| linkify-it | 6.1.0 | MIT |
-| mailparser | 3.15.4 | MIT |
-| nodemailer | 10.6.6 | MIT-0 |
+| linkify-it | 6.1.2 | MIT |
+| mailparser | 3.15.8 | MIT |
+| nodemailer | 11.1.0 | MIT-0 |
 | on-exit-leak-free | 2.1.2 | MIT |
 | pako | 1.0.11 | (MIT AND Zlib) |
 | parseley | 0.13.1 | MIT |
@@ -1399,7 +1398,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## imapflow 2.12.2
+## imapflow 2.15.1
 
 ### LICENSE.txt
 
@@ -1617,7 +1616,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 ```
 
-## linkify-it 6.1.0
+## linkify-it 6.1.2
 
 ### LICENSE
 
@@ -1646,7 +1645,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## mailparser 3.15.4
+## mailparser 3.15.8
 
 ### LICENSE
 
@@ -1669,7 +1668,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## nodemailer 10.6.6
+## nodemailer 11.1.0
 
 ### LICENSE
 

@@ -4,6 +4,9 @@ Les notes détaillées de chaque version sont celles des [releases GitHub](https
 
 ## À venir
 
+- Relicensing : le plugin passe de **GPL-3.0-only à AGPL-3.0-only** (GNU Affero GPL v3), comme les services
+  e-actes.app, MCP et OCR : une version modifiée proposée en service réseau doit offrir son code source aux
+  utilisateurs qui interagissent avec elle (section 13). Les composants tiers embarqués gardent leur licence.
 - « Classer dans un dossier… », étape 2 : « Tout sélectionner » avec le compte des pièces copiées, et la partie de
   toutes les pièces cochées en un choix (« Les N pièces cochées sont produites par » : notre pièce, pièce adverse ou
   autre) ; chaque pièce garde son propre choix (« Selon la pièce » quand elles diffèrent).
