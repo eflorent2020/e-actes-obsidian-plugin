@@ -30,6 +30,7 @@ import { KEEPALIVE_MS, Reconnect } from "./auth/reconnect";
 import { ensureDesktopInbox } from "./desktop-inbox-path";
 import { record, timed, watchLongTasks } from "./core/perf";
 import { schedulePreload } from "./anonymisation";
+import { registerDemandes } from "./anonymisation/demandes";
 import { registerCalendarView } from "./ui/agenda-calendar-view";
 import { registerColorProperty } from "./ui/color-property";
 
@@ -98,6 +99,7 @@ export default class AlexPlugin extends Plugin {
     registerFileMenus(this);
     this.backup.register(); // sauvegarde : événements du coffre (sans effet tant qu'elle n'est pas activée)
     registerAutoOcr(this); // nouvelle pièce : courriel converti localement ; OCR si connecté au compte alex-app.fr (src/ocr.ts)
+    registerDemandes(this); // obsidian://alex : anonymisation et dé-anonymisation à la demande de l'assistant (confirmées)
     schedulePreload(this); // moteur d'anonymisation préchargé 20 s après le coffre, s'il a déjà des copies (src/anonymisation/)
     record("démarrage · onload", performance.now() - t0);
 

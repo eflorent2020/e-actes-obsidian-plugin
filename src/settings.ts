@@ -178,10 +178,16 @@ export interface LcmSettings extends Arborescence {
   /**
    * Recherches BODACC depuis le bac à sable (src/anonymisation/relais-bodacc.ts) : le relais remplace les jetons des
    * copies par les vrais noms avant l'appel des outils bodacc_* et ré-anonymise la réponse. Effectif avec la restriction
-   * au bac à sable et les outils juridiques. Désactivé par défaut : les clés des copies sont écrites dans le dossier du
-   * plugin, lisibles par un assistant qui a Bash.
+   * au bac à sable et les outils juridiques. Actif par défaut (choix du cabinet) : les clés des copies sont écrites
+   * dans le dossier du plugin, lisibles par un assistant qui a Bash.
    */
   relaisBodacc: boolean;
+  /**
+   * Avec la restriction au bac à sable : l'assistant peut demander l'anonymisation d'un dossier (accès refusé) et la
+   * dé-anonymisation d'une copie par une adresse obsidian://alex (src/anonymisation/demandes.ts). Chaque demande est
+   * confirmée par l'utilisateur dans Obsidian ; la dé-anonymisation garde sa fenêtre de validation.
+   */
+  demandesAssistant: boolean;
   /** Agent de l'assistant dans Copilot (src/assistant-check.ts) : guide la liste de vérification. */
   assistantAgent: AssistantAgent;
   /**
@@ -256,7 +262,8 @@ export const DEFAULT_SETTINGS: LcmSettings = {
   desktopInboxPath: "",
   claudianSandboxOnly: true, // par défaut : l'assistant limité aux copies anonymisées (secret professionnel)
   assistantMcp: true,
-  relaisBodacc: false,
+  relaisBodacc: true,
+  demandesAssistant: true,
   assistantAgent: "opencode", // coffre de départ : Copilot réglé sur OpenCode (starter-vault.json)
   assistantByo: false, // modèle proposé par alex-app.fr
   skillsRemoved: [],
@@ -499,6 +506,18 @@ export class LcmSettingTab extends PluginSettingTab {
           await save();
           await this.plugin.vaultInit.applyClaudeRestriction(false);
           new Notice(v ? "Recherches BODACC depuis le bac à sable activées : ouvrir une nouvelle conversation." : "Recherches BODACC depuis le bac à sable désactivées.");
+        })
+      );
+    new Setting(containerEl)
+      .setName("Anonymisation à la demande de l'assistant")
+      .setDesc(
+        "Avec la restriction au bac à sable : quand l'accès à un dossier lui est refusé, l'assistant demande sa copie anonymisée (par son numéro, 2025-022) et reprend le travail dedans ; à votre demande, il lance la dé-anonymisation d'une copie. Chaque demande s'affiche ici pour confirmation ; la dé-anonymisation garde sa fenêtre de validation. Ouvrir une nouvelle conversation après un changement."
+      )
+      .addToggle((t) =>
+        t.setValue(s.demandesAssistant).onChange(async (v) => {
+          s.demandesAssistant = v;
+          await save();
+          await this.plugin.vaultInit.applyClaudeRestriction(false);
         })
       );
     new Setting(containerEl)

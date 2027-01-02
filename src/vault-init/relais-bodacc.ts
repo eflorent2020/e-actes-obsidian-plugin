@@ -5,7 +5,7 @@ import { CLAUDE_SETTINGS_PATH } from "./claude-permissions";
 
 /**
  * Relais BODACC du bac à sable (src/anonymisation/relais-bodacc.ts), réglage « Recherches BODACC depuis le bac à
- * sable » (`relaisBodacc`, désactivé par défaut ; effectif avec la restriction au bac à sable et les outils
+ * sable » (`relaisBodacc`, actif par défaut ; effectif avec la restriction au bac à sable et les outils
  * juridiques). Le plugin écrit :
  * - le hook de Claude Code `<plugin>/relais-bodacc.cjs`, déclaré dans `.claude/settings.json` (PreToolUse et
  *   PostToolUse des outils `^mcp__alex__bodacc_.*$`), exécuté par le programme OpenCode en mode Bun
